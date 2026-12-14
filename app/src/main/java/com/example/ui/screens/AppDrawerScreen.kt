@@ -1,0 +1,1159 @@
+package com.example.ui.screens
+
+import android.content.Intent
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.model.DrawerFolderItem
+import com.example.model.DrawerLayoutMode
+import com.example.model.DrawerScrollDirection
+import com.example.model.LauncherAppInfo
+import com.example.model.LauncherPreferences
+import com.example.ui.components.AppLabelText
+import com.example.ui.components.FrostedDrawerContainer
+import com.example.ui.components.FrostedDrawerSearchBarContainer
+import com.example.ui.components.LocalLaunchOriginRecorder
+import com.example.ui.components.ThemedAppIcon
+import com.example.ui.components.drawerContentColor
+import com.example.ui.components.drawerLabelTextStyle
+import com.example.ui.components.drawerSearchBarContentColor
+import com.example.ui.components.resolveExternalIcon
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AppDrawerScreen(
+    apps: List<LauncherAppInfo>,
+    preferences: LauncherPreferences,
+    externalIconMap: Map<String, Drawable>,
+    listState: LazyListState = rememberLazyListState(),
+    gridState: LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+    folderGridState: LazyGridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState(),
+    savedHorizontalPage: Int = 0,
+    onHorizontalPageChanged: (Int) -> Unit = {},
+    activeFolderId: String? = null,
+    onActiveFolderIdChange: ((String?) -> Unit)? = null,
+    isDrawerBeingPulled: () -> Boolean,
+    onDragDrawerDelta: (Float) -> Unit,
+    onSettleDrawerAfterDrag: (Float) -> Unit,
+    onLaunchApp: (LauncherAppInfo) -> Unit,
+    onLongPressApp: (LauncherAppInfo, Offset) -> Unit,
+    onStartAppDrag: (LauncherAppInfo, Offset) -> Unit,
+    onUpdateAppDrag: (Offset) -> Unit,
+    onEndAppDrag: (cancelled: Boolean) -> Unit,
+    onCreateDrawerFolder: (name: String, appKeys: List<String>, colorHex: Long?, seed: List<DrawerFolderItem>) -> Unit = { _, _, _, _ -> },
+    onUpdateDrawerFolder: (folderId: String, name: String, appKeys: List<String>, colorHex: Long?, seed: List<DrawerFolderItem>) -> Unit = { _, _, _, _, _ -> },
+    onRenameDrawerFolder: (folderId: String, newName: String, seed: List<DrawerFolderItem>) -> Unit = { _, _, _ -> },
+    onDeleteDrawerFolder: (folderId: String, seed: List<DrawerFolderItem>) -> Unit = { _, _ -> },
+    onResetDrawerFolders: () -> Unit = {},
+    onCustomizeDrawerFolder: (folderId: String?, bounds: Rect?) -> Unit = { _, _ -> },
+    onSetFolderColor: (Long?) -> Unit = {},
+    onSetFolderBackgroundEnabled: (Boolean) -> Unit = {},
+    onSetFolderBackgroundOpacity: (Float) -> Unit = {},
+    onSetFolderBackgroundBlurDp: (Float) -> Unit = {},
+    onSetFolderSizeScale: (Float) -> Unit = {},
+    onSetFolderCornerRadiusDp: (Int) -> Unit = {},
+    onResetFolderStyle: () -> Unit = {},
+    onOpenSettings: () -> Unit,
+    isDraggingApp: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var query by remember { mutableStateOf("") }
+    var localActiveFolderId by remember { mutableStateOf<String?>(null) }
+    val currentActiveFolderId = if (onActiveFolderIdChange != null) activeFolderId else localActiveFolderId
+    fun updateActiveFolderId(nextId: String?) {
+        if (onActiveFolderIdChange != null) {
+            onActiveFolderIdChange(nextId)
+        } else {
+            localActiveFolderId = nextId
+        }
+    }
+    var editingDrawerFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
+    var creatingDrawerFolder by remember { mutableStateOf(false) }
+    var showCategoriesEditor by remember { mutableStateOf(false) }
+    var showFolderStylePopup by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val visibleApps = remember(apps, preferences.hiddenKeys, preferences.appOverrides, query) {
+        val trimmed = query.trim().lowercase()
+        apps.filter { app ->
+            val rawKey = app.key.serialized()
+            if (rawKey in preferences.hiddenKeys) return@filter false
+            val displayLabel = preferences.appOverrides[rawKey]?.customLabel ?: app.label
+            trimmed.isEmpty() || displayLabel.lowercase().contains(trimmed)
+        }.sortedBy { app ->
+            (preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label).lowercase()
+        }
+    }
+
+    val letterIndexMap = remember(visibleApps, preferences.appOverrides) {
+        buildMap<Char, Int> {
+            visibleApps.forEachIndexed { idx, app ->
+                val label = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
+                val first = label.firstOrNull()?.uppercaseChar() ?: '#'
+                val bucket = if (first in 'A'..'Z') first else '#'
+                if (!containsKey(bucket)) put(bucket, idx)
+            }
+        }
+    }
+
+    fun openWebSearch(q: String) {
+        val encoded = Uri.encode(q.trim())
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    val drawerNestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && (isDrawerBeingPulled() || available.y > 0f)) {
+                    onDragDrawerDelta(available.y)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    onDragDrawerDelta(available.y)
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (isDrawerBeingPulled()) {
+                    onSettleDrawerAfterDrag(available.y)
+                    return available
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val pullHandleDragModifier = Modifier.pointerInput(Unit) {
+        val velocityTracker = VelocityTracker()
+        detectVerticalDragGestures(
+            onDragStart = { velocityTracker.resetTracking() },
+            onDragEnd = {
+                val vy = velocityTracker.calculateVelocity().y
+                onSettleDrawerAfterDrag(vy)
+            },
+            onDragCancel = { onSettleDrawerAfterDrag(0f) },
+            onVerticalDrag = { change, dragAmount ->
+                change.consume()
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                onDragDrawerDelta(dragAmount)
+            }
+        )
+    }
+
+    FrostedDrawerContainer(
+        preferences = preferences,
+        shape = RoundedCornerShape(0.dp),
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("app_drawer_root")
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(drawerNestedScrollConnection)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            val (resolvedFolders, autoFolderSeed) = remember(
+                visibleApps,
+                preferences.drawerFolders,
+                preferences.drawerFoldersCustomized,
+                preferences.drawerRecentCategoryHidden
+            ) {
+                resolveEffectiveDrawerFolders(visibleApps, preferences)
+            }
+            val openFolder = currentActiveFolderId?.let { id -> resolvedFolders.firstOrNull { it.id == id } }
+            val isGridMode = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 600.dp)
+                    .padding(horizontal = if (isGridMode) 8.dp else 16.dp)
+                    .graphicsLayer { alpha = if (openFolder != null && !isDraggingApp) 0f else 1f }
+            ) {
+                // Minimal subtle swipe-down handle (top title/action bar removed)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(pullHandleDragModifier)
+                        .padding(top = 8.dp, bottom = 4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(34.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(drawerContentColor(preferences).copy(alpha = 0.28f))
+                    )
+                }
+
+                val searchBar = @Composable {
+                    val searchShape = RoundedCornerShape(percent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50))
+                    val searchContentTint = drawerSearchBarContentColor(preferences)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (!preferences.drawerSearchAtBottom) pullHandleDragModifier else Modifier)
+                    ) {
+                        FrostedDrawerSearchBarContainer(
+                            preferences = preferences,
+                            shape = searchShape,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp)
+                                .testTag("drawer_search_container")
+                        ) {
+                            OutlinedTextField(
+                                value = query,
+                                onValueChange = { query = it },
+                                placeholder = { Text(stringResource(R.string.drawer_search_hint)) },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.Search, contentDescription = null)
+                                },
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (query.isNotEmpty()) {
+                                            IconButton(onClick = { query = "" }) {
+                                                Icon(
+                                                    Icons.Outlined.Close,
+                                                    contentDescription = stringResource(R.string.cd_clear_search)
+                                                )
+                                            }
+                                        }
+                                        if (preferences.drawerLayoutMode == DrawerLayoutMode.CATEGORY_FOLDERS) {
+                                            IconButton(
+                                                onClick = { showCategoriesEditor = true },
+                                                modifier = Modifier.testTag("drawer_edit_categories_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Edit,
+                                                    contentDescription = "Edit categories"
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = onOpenSettings,
+                                            modifier = Modifier.testTag("drawer_settings_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Settings,
+                                                contentDescription = stringResource(R.string.cd_open_settings)
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                shape = searchShape,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    focusedBorderColor = Color.Transparent,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    focusedTextColor = searchContentTint,
+                                    unfocusedTextColor = searchContentTint,
+                                    focusedLeadingIconColor = searchContentTint,
+                                    unfocusedLeadingIconColor = searchContentTint.copy(alpha = 0.85f),
+                                    focusedTrailingIconColor = searchContentTint,
+                                    unfocusedTrailingIconColor = searchContentTint.copy(alpha = 0.85f),
+                                    focusedPlaceholderColor = searchContentTint.copy(alpha = 0.65f),
+                                    unfocusedPlaceholderColor = searchContentTint.copy(alpha = 0.65f),
+                                    cursorColor = searchContentTint
+                                ),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        val first = visibleApps.firstOrNull()
+                                        if (first != null && query.isNotBlank()) {
+                                            onLaunchApp(first)
+                                        } else if (query.isNotBlank()) {
+                                            openWebSearch(query)
+                                        }
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("drawer_search_input")
+                            )
+                        }
+                    }
+                }
+
+                if (!preferences.drawerSearchAtBottom) {
+                    Box(modifier = Modifier.padding(horizontal = if (isGridMode) 8.dp else 0.dp)) {
+                        searchBar()
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    when {
+                        preferences.drawerLayoutMode == DrawerLayoutMode.CATEGORY_FOLDERS && query.isBlank() -> {
+                            AppDrawerCategoryFoldersGrid(
+                                apps = visibleApps,
+                                preferences = preferences,
+                                externalIconMap = externalIconMap,
+                                gridState = folderGridState,
+                                onOpenFolder = { folder -> updateActiveFolderId(folder.id) },
+                                onCustomizeFolder = { folder, bounds ->
+                                    onCustomizeDrawerFolder(folder.id, bounds)
+                                }
+                            )
+                        }
+                        preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID &&
+                            preferences.drawerScrollDirection == DrawerScrollDirection.HORIZONTAL &&
+                            query.isBlank() -> {
+                            HorizontalPagedDrawerContent(
+                                apps = visibleApps,
+                                preferences = preferences,
+                                externalIconMap = externalIconMap,
+                                initialPage = savedHorizontalPage,
+                                onPageChanged = onHorizontalPageChanged,
+                                onLaunchApp = onLaunchApp,
+                                onLongPressApp = onLongPressApp,
+                                onStartAppDrag = onStartAppDrag,
+                                onUpdateAppDrag = onUpdateAppDrag,
+                                onEndAppDrag = onEndAppDrag,
+                                isDraggingApp = isDraggingApp
+                            )
+                        }
+                        preferences.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST -> {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                LazyColumn(
+                                    state = listState,
+                                    userScrollEnabled = !isDraggingApp,
+                                    contentPadding = PaddingValues(vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .testTag("drawer_vertical_list")
+                                ) {
+                                    items(visibleApps, key = { it.key.serialized() }) { app ->
+                                        DrawerListAppRow(
+                                            app = app,
+                                            preferences = preferences,
+                                            externalIconMap = externalIconMap,
+                                            onLaunchApp = onLaunchApp,
+                                            onLongPressApp = onLongPressApp,
+                                            onStartAppDrag = onStartAppDrag,
+                                            onUpdateAppDrag = onUpdateAppDrag,
+                                            onEndAppDrag = onEndAppDrag
+                                        )
+                                    }
+                                    if (query.isNotBlank()) {
+                                        item {
+                                            WebSearchRow(
+                                                query = query,
+                                                onClick = { openWebSearch(query) }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Alphabet Scroller Rail
+                                if (query.isBlank() && letterIndexMap.isNotEmpty()) {
+                                    AlphabetRail(
+                                        letters = letterIndexMap.keys.toList().sorted(),
+                                        onSelectLetter = { letter ->
+                                            letterIndexMap[letter]?.let { idx ->
+                                                coroutineScope.launch { listState.scrollToItem(idx) }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        else -> {
+                            val cols = preferences.drawerGridColumns.coerceIn(3, 6)
+                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
+                                val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.drawerLabelSizeSp * 2 + 6) else 8
+                                val minCellHeight = (iconDp + labelExtra + 14).dp
+                                val rowsPerPage = (maxHeight / minCellHeight).toInt().coerceIn(2, 8)
+                                val cellHeight = (maxHeight / rowsPerPage).coerceAtLeast(minCellHeight)
+                                LazyVerticalGrid(
+                                    state = gridState,
+                                    columns = GridCells.Fixed(cols),
+                                    userScrollEnabled = !isDraggingApp,
+                                    contentPadding = PaddingValues(vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .testTag("drawer_vertical_grid")
+                                ) {
+                                    items(visibleApps, key = { it.key.serialized() }) { app ->
+                                        DrawerGridAppTile(
+                                            app = app,
+                                            preferences = preferences,
+                                            externalIconMap = externalIconMap,
+                                            onLaunchApp = onLaunchApp,
+                                            onLongPressApp = onLongPressApp,
+                                            onStartAppDrag = onStartAppDrag,
+                                            onUpdateAppDrag = onUpdateAppDrag,
+                                            onEndAppDrag = onEndAppDrag,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(cellHeight)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (preferences.drawerSearchAtBottom) {
+                    Box(modifier = Modifier.padding(horizontal = if (isGridMode) 8.dp else 0.dp)) {
+                        searchBar()
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+            }
+
+            var lastOpenedFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
+            if (openFolder != null) {
+                lastOpenedFolder = openFolder
+            }
+
+            // Open Category Folder overlay with smooth bloom animation when a 2x2 folder card is tapped
+            AnimatedVisibility(
+                visible = openFolder != null,
+                enter = fadeIn(animationSpec = tween(180)),
+                exit = fadeOut(animationSpec = tween(150))
+            ) {
+                val folderToShow = openFolder ?: lastOpenedFolder
+                if (folderToShow != null) {
+                    CategoryFolderModalOverlay(
+                        folder = folderToShow,
+                        preferences = preferences,
+                        externalIconMap = externalIconMap,
+                        onLaunchApp = onLaunchApp,
+                        onLongPressApp = onLongPressApp,
+                        onStartAppDrag = onStartAppDrag,
+                        onUpdateAppDrag = onUpdateAppDrag,
+                        onEndAppDrag = onEndAppDrag,
+                        onRenameFolder = { newName ->
+                            onRenameDrawerFolder(folderToShow.id, newName, autoFolderSeed)
+                        },
+                        onEditFolderApps = { folder -> editingDrawerFolder = folder },
+                        onDismiss = { updateActiveFolderId(null) },
+                        isDraggingApp = isDraggingApp,
+                        cardModifier = Modifier.animateEnterExit(
+                            enter = scaleIn(
+                                initialScale = 0.84f,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
+                            ),
+                            exit = scaleOut(
+                                targetScale = 0.88f,
+                                animationSpec = tween(150)
+                            )
+                        )
+                    )
+                }
+            }
+
+            if (showCategoriesEditor) {
+                DrawerCategoriesEditorDialog(
+                    preferences = preferences,
+                    folders = resolvedFolders,
+                    onCreateNewCategory = { creatingDrawerFolder = true },
+                    onEditCategoryApps = { folder -> editingDrawerFolder = folder },
+                    onResetAutoCategories = onResetDrawerFolders,
+                    onDismiss = { showCategoriesEditor = false }
+                )
+            }
+
+            if (showFolderStylePopup) {
+                DrawerFolderStylePopup(
+                    preferences = preferences,
+                    folders = resolvedFolders,
+                    onSetFolderColor = onSetFolderColor,
+                    onSetFolderBackgroundEnabled = onSetFolderBackgroundEnabled,
+                    onSetFolderBackgroundOpacity = onSetFolderBackgroundOpacity,
+                    onSetFolderBackgroundBlurDp = onSetFolderBackgroundBlurDp,
+                    onSetFolderSizeScale = onSetFolderSizeScale,
+                    onSetFolderCornerRadiusDp = onSetFolderCornerRadiusDp,
+                    onResetFolderStyle = onResetFolderStyle,
+                    onCreateNewFolder = { creatingDrawerFolder = true },
+                    onEditFolderApps = { folder -> editingDrawerFolder = folder },
+                    onResetAutoFolders = onResetDrawerFolders,
+                    onDismiss = { showFolderStylePopup = false }
+                )
+            }
+
+            if (creatingDrawerFolder) {
+                CustomizeDrawerFolderDialog(
+                    existingFolder = null,
+                    allApps = visibleApps,
+                    preferences = preferences,
+                    externalIconMap = externalIconMap,
+                    onDismiss = { creatingDrawerFolder = false },
+                    onSave = { name, appKeys, colorHex ->
+                        onCreateDrawerFolder(name, appKeys, colorHex, autoFolderSeed)
+                    }
+                )
+            }
+
+            editingDrawerFolder?.let { targetFolder ->
+                CustomizeDrawerFolderDialog(
+                    existingFolder = targetFolder,
+                    allApps = visibleApps,
+                    preferences = preferences,
+                    externalIconMap = externalIconMap,
+                    onDismiss = { editingDrawerFolder = null },
+                    onSave = { name, appKeys, colorHex ->
+                        onUpdateDrawerFolder(targetFolder.id, name, appKeys, colorHex, autoFolderSeed)
+                    },
+                    onDelete = {
+                        onDeleteDrawerFolder(targetFolder.id, autoFolderSeed)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorizontalPagedDrawerContent(
+    apps: List<LauncherAppInfo>,
+    preferences: LauncherPreferences,
+    externalIconMap: Map<String, Drawable>,
+    initialPage: Int,
+    onPageChanged: (Int) -> Unit,
+    onLaunchApp: (LauncherAppInfo) -> Unit,
+    onLongPressApp: (LauncherAppInfo, Offset) -> Unit,
+    onStartAppDrag: (LauncherAppInfo, Offset) -> Unit,
+    onUpdateAppDrag: (Offset) -> Unit,
+    onEndAppDrag: (cancelled: Boolean) -> Unit,
+    isDraggingApp: Boolean = false
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val availableHeightDp = (maxHeight - 24.dp).coerceAtLeast(180.dp)
+        val cols = preferences.drawerGridColumns.coerceIn(3, 6)
+        val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
+        val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.drawerLabelSizeSp * 2 + 6) else 8
+        val minCellHeight = (iconDp + labelExtra + 12).dp
+        val rowsPerPage = (availableHeightDp / minCellHeight).toInt().coerceIn(2, 8)
+        val itemsPerPage = cols * rowsPerPage
+        val pages = remember(apps, itemsPerPage) {
+            if (apps.isEmpty()) listOf(emptyList()) else apps.chunked(itemsPerPage)
+        }
+        val safeInitial = initialPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+        val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { pages.size })
+        val dotTint = drawerContentColor(preferences)
+
+        LaunchedEffect(pagerState.currentPage) {
+            onPageChanged(pagerState.currentPage)
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            HorizontalPager(
+                state = pagerState,
+                userScrollEnabled = !isDraggingApp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("drawer_horizontal_pager")
+            ) { pageIndex ->
+                val pageApps = pages.getOrElse(pageIndex) { emptyList() }
+                val gridRows = pageApps.chunked(cols)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(vertical = 4.dp)
+                ) {
+                    for (rowIdx in 0 until rowsPerPage) {
+                        val rowApps = gridRows.getOrNull(rowIdx)
+                        if (rowApps != null) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f)
+                            ) {
+                                rowApps.forEach { app ->
+                                    DrawerGridAppTile(
+                                        app = app,
+                                        preferences = preferences,
+                                        externalIconMap = externalIconMap,
+                                        onLaunchApp = onLaunchApp,
+                                        onLongPressApp = onLongPressApp,
+                                        onStartAppDrag = onStartAppDrag,
+                                        onUpdateAppDrag = onUpdateAppDrag,
+                                        onEndAppDrag = onEndAppDrag,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                    )
+                                }
+                                repeat(cols - rowApps.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+
+            // Horizontal page indicator dots matching adaptive contrast
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(vertical = 8.dp)
+                    .testTag("drawer_page_indicator")
+            ) {
+                repeat(pages.size) { idx ->
+                    val isCurrent = idx == pagerState.currentPage
+                    Box(
+                        modifier = Modifier
+                            .width(if (isCurrent) 18.dp else 6.dp)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isCurrent) {
+                                    dotTint.copy(alpha = 0.92f)
+                                } else {
+                                    dotTint.copy(alpha = 0.35f)
+                                }
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerListAppRow(
+    app: LauncherAppInfo,
+    preferences: LauncherPreferences,
+    externalIconMap: Map<String, Drawable>,
+    onLaunchApp: (LauncherAppInfo) -> Unit,
+    onLongPressApp: (LauncherAppInfo, Offset) -> Unit,
+    onStartAppDrag: (LauncherAppInfo, Offset) -> Unit,
+    onUpdateAppDrag: (Offset) -> Unit,
+    onEndAppDrag: (cancelled: Boolean) -> Unit
+) {
+    val override = preferences.appOverrides[app.key.serialized()]
+    val displayLabel = override?.customLabel ?: app.label
+    val externalDrawable = externalIconMap.resolveExternalIcon(app)
+
+    val listIconDp = preferences.drawerIconSizeDp.coerceIn(36, 84).dp
+    val verticalRowPad = if (listIconDp > 60.dp) 6.dp else 9.dp
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .drawerAppDragGesture(
+                app = app,
+                onTap = { onLaunchApp(app) },
+                onLongPressOnly = { anchor -> onLongPressApp(app, anchor) },
+                onStartDrag = onStartAppDrag,
+                onUpdateDrag = onUpdateAppDrag,
+                onEndDrag = onEndAppDrag
+            )
+            .padding(horizontal = 10.dp, vertical = verticalRowPad)
+            .testTag("drawer_row_${app.key.packageName}")
+    ) {
+        val badgeCount = if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
+        ThemedAppIcon(
+            app = app,
+            iconPackStyle = preferences.iconPackStyle,
+            size = listIconDp,
+            override = override,
+            externalDrawable = externalDrawable,
+            showNotificationDot = badgeCount > 0,
+            notificationCount = badgeCount,
+            badgeStyle = preferences.notificationBadgeStyle,
+            badgeColorHex = preferences.notificationBadgeColorHex
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            AppLabelText(
+                text = displayLabel,
+                style = drawerLabelTextStyle(
+                    preferences = preferences,
+                    scaleFactor = 1.2f,
+                    textAlign = TextAlign.Start
+                ),
+                highContrast = preferences.drawerLabelHighContrast,
+                maxLines = 1,
+                textAlign = TextAlign.Start
+            )
+            if (app.isInternalSettings) {
+                Text(
+                    text = "Icons, dock & gestures",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DrawerGridAppTile(
+    app: LauncherAppInfo,
+    preferences: LauncherPreferences,
+    externalIconMap: Map<String, Drawable>,
+    onLaunchApp: (LauncherAppInfo) -> Unit,
+    onLongPressApp: (LauncherAppInfo, Offset) -> Unit,
+    onStartAppDrag: (LauncherAppInfo, Offset) -> Unit,
+    onUpdateAppDrag: (Offset) -> Unit,
+    onEndAppDrag: (cancelled: Boolean) -> Unit,
+    labelColorOverride: Color? = null,
+    modifier: Modifier = Modifier
+) {
+    val override = preferences.appOverrides[app.key.serialized()]
+    val displayLabel = override?.customLabel ?: app.label
+    val externalDrawable = externalIconMap.resolveExternalIcon(app)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .drawerAppDragGesture(
+                app = app,
+                onTap = { onLaunchApp(app) },
+                onLongPressOnly = { anchor -> onLongPressApp(app, anchor) },
+                onStartDrag = onStartAppDrag,
+                onUpdateDrag = onUpdateAppDrag,
+                onEndDrag = onEndAppDrag
+            )
+            .padding(vertical = 6.dp, horizontal = 4.dp)
+            .testTag("drawer_tile_${app.key.packageName}")
+    ) {
+        val badgeCount = if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
+        ThemedAppIcon(
+            app = app,
+            iconPackStyle = preferences.iconPackStyle,
+            size = preferences.drawerIconSizeDp.coerceIn(36, 84).dp,
+            override = override,
+            externalDrawable = externalDrawable,
+            showNotificationDot = badgeCount > 0,
+            notificationCount = badgeCount,
+            badgeStyle = preferences.notificationBadgeStyle,
+            badgeColorHex = preferences.notificationBadgeColorHex
+        )
+        if (preferences.showAppLabelsDrawer) {
+            Spacer(modifier = Modifier.height(6.dp))
+            AppLabelText(
+                text = displayLabel,
+                style = drawerLabelTextStyle(
+                    preferences = preferences,
+                    colorOverride = labelColorOverride
+                ),
+                highContrast = preferences.drawerLabelHighContrast,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun Modifier.drawerAppDragGesture(
+    app: LauncherAppInfo,
+    onTap: () -> Unit,
+    onLongPressOnly: (Offset) -> Unit,
+    onStartDrag: (LauncherAppInfo, Offset) -> Unit,
+    onUpdateDrag: (Offset) -> Unit,
+    onEndDrag: (cancelled: Boolean) -> Unit
+): Modifier {
+    val coroutineScope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val hostView = LocalView.current
+    val launchOriginRecorder = LocalLaunchOriginRecorder.current
+    val dragThresholdPx = with(density) { 12.dp.toPx() }
+    val itemTopLeft = remember { object { var value = Offset.Zero } }
+    val itemSize = remember { object { var value = Offset(120f, 120f) } }
+    val itemCoords = remember { object { var value: LayoutCoordinates? = null } }
+    val interactionSource = remember { MutableInteractionSource() }
+    val currentApp by rememberUpdatedState(app)
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentLongPressOnly by rememberUpdatedState(onLongPressOnly)
+    val currentStartDrag by rememberUpdatedState(onStartDrag)
+    val currentUpdateDrag by rememberUpdatedState(onUpdateDrag)
+    val currentEndDrag by rememberUpdatedState(onEndDrag)
+
+    var isPressedDown by remember { mutableStateOf(false) }
+    var isLaunchingPop by remember { mutableStateOf(false) }
+    var isHoldingWiggle by remember { mutableStateOf(false) }
+    var isThisTileDragging by remember { mutableStateOf(false) }
+
+    // Guarantee drag state is always cleaned up if the tile leaves composition mid-drag
+    DisposableEffect(app.key) {
+        onDispose {
+            if (isThisTileDragging) {
+                isThisTileDragging = false
+                currentEndDrag(true)
+            }
+        }
+    }
+
+    val wiggleTransition = rememberInfiniteTransition(label = "drawer_icon_wiggle")
+    val wiggleAngle by wiggleTransition.animateFloat(
+        initialValue = -4.2f,
+        targetValue = 4.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "drawer_wiggle_angle"
+    )
+    val tileScale by animateFloatAsState(
+        targetValue = when {
+            isHoldingWiggle -> 1.08f
+            isLaunchingPop -> 1.12f
+            isPressedDown -> 0.91f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 560f),
+        label = "drawer_tile_scale"
+    )
+
+    return this
+        .onGloballyPositioned { coords ->
+            itemCoords.value = coords
+            itemTopLeft.value = coords.positionInRoot()
+            itemSize.value = Offset(coords.size.width.toFloat(), coords.size.height.toFloat())
+        }
+        .indication(interactionSource, LocalIndication.current)
+        .semantics(mergeDescendants = true) {
+            onClick {
+                launchOriginRecorder?.record(hostView, itemTopLeft.value, itemSize.value)
+                currentOnTap()
+                true
+            }
+        }
+        .pointerInput(app.key) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                isPressedDown = true
+                val press = PressInteraction.Press(down.position)
+                coroutineScope.launch { interactionSource.emit(press) }
+
+                val touchSlop = viewConfiguration.touchSlop
+                val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+
+                var tapped = false
+                var lastPosition = down.position
+
+                val beforeTimeoutResult = withTimeoutOrNull(longPressTimeout) {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        lastPosition = change.position
+                        if (!change.pressed) {
+                            if (!change.isConsumed && (change.position - down.position).getDistance() <= touchSlop) {
+                                change.consume()
+                                tapped = true
+                            }
+                            break
+                        }
+                        if ((change.position - down.position).getDistance() > touchSlop) {
+                            break
+                        }
+                    }
+                    true
+                }
+
+                if (tapped) {
+                    isPressedDown = false
+                    coroutineScope.launch { interactionSource.emit(PressInteraction.Release(press)) }
+                    coroutineScope.launch {
+                        isLaunchingPop = true
+                        delay(130L)
+                        isLaunchingPop = false
+                    }
+                    launchOriginRecorder?.record(hostView, itemTopLeft.value, itemSize.value)
+                    currentOnTap()
+                    return@awaitEachGesture
+                }
+
+                if (beforeTimeoutResult != null) {
+                    isPressedDown = false
+                    coroutineScope.launch { interactionSource.emit(PressInteraction.Cancel(press)) }
+                    return@awaitEachGesture
+                }
+
+                // Touch-and-hold triggered -> wiggle & allow dragging anywhere; release without drag opens menu
+                isPressedDown = false
+                coroutineScope.launch { interactionSource.emit(PressInteraction.Cancel(press)) }
+                isHoldingWiggle = true
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+
+                var dragStarted = false
+                var dragEnded = false
+                var completedNormally = false
+                var cancelled = false
+                var accum = Offset.Zero
+                var globalPointer = itemCoords.value
+                    ?.takeIf { it.isAttached }
+                    ?.localToRoot(lastPosition)
+                    ?: (itemTopLeft.value + lastPosition)
+
+                try {
+                    while (true) {
+                        // Read on Initial pass once long-press is active so parent LazyGrid/Pager never steals or freezes the drag
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            if (event.changes.none { it.pressed }) {
+                                completedNormally = true
+                            } else {
+                                cancelled = true
+                            }
+                            break
+                        }
+                        if (!change.pressed) {
+                            change.consume()
+                            completedNormally = true
+                            break
+                        }
+                        val delta = change.positionChange()
+                        if (delta != Offset.Zero) {
+                            change.consume()
+                            accum += delta
+                            globalPointer = itemCoords.value
+                                ?.takeIf { it.isAttached }
+                                ?.localToRoot(change.position)
+                                ?: (globalPointer + delta)
+                            if (!dragStarted && accum.getDistance() >= dragThresholdPx) {
+                                dragStarted = true
+                                isThisTileDragging = true
+                                isHoldingWiggle = false
+                                currentStartDrag(currentApp, globalPointer)
+                            } else if (dragStarted) {
+                                currentUpdateDrag(globalPointer)
+                            }
+                        } else if (dragStarted) {
+                            change.consume()
+                        }
+                    }
+                } finally {
+                    isHoldingWiggle = false
+                    if (dragStarted && !dragEnded) {
+                        dragEnded = true
+                        isThisTileDragging = false
+                        currentEndDrag(cancelled || !completedNormally)
+                    }
+                }
+
+                if (!dragStarted && !cancelled && completedNormally) {
+                    val anchor = Offset(
+                        x = itemTopLeft.value.x + itemSize.value.x / 2f,
+                        y = itemTopLeft.value.y
+                    )
+                    currentLongPressOnly(anchor)
+                }
+            }
+        }
+        .graphicsLayer {
+            rotationZ = if (isHoldingWiggle) wiggleAngle else 0f
+            scaleX = tileScale
+            scaleY = tileScale
+        }
+}
+
+@Composable
+private fun AlphabetRail(
+    letters: List<Char>,
+    onSelectLetter: (Char) -> Unit
+) {
+    var railHeightPx by remember { mutableIntStateOf(1) }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceEvenly,
+        modifier = Modifier
+            .fillMaxHeight()
+            .padding(vertical = 12.dp, horizontal = 2.dp)
+            .width(26.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f))
+            .onSizeChanged { railHeightPx = it.height.coerceAtLeast(1) }
+            .pointerInput(letters) {
+                detectVerticalDragGestures { change, _ ->
+                    change.consume()
+                    val fraction = (change.position.y / railHeightPx.toFloat()).coerceIn(0f, 0.999f)
+                    val idx = (fraction * letters.size).toInt().coerceIn(0, letters.lastIndex)
+                    onSelectLetter(letters[idx])
+                }
+            }
+    ) {
+        letters.forEach { letter ->
+            Text(
+                text = letter.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clickable { onSelectLetter(letter) }
+                    .padding(vertical = 1.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WebSearchRow(
+    query: String,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 14.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.TravelExplore,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.width(14.dp))
+        Text(
+            text = "Search web for \"$query\"",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
+    }
+}

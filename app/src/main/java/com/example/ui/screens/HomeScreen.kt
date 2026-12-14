@@ -1,0 +1,1479 @@
+package com.example.ui.screens
+
+import android.graphics.drawable.Drawable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Explore
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import com.example.R
+import com.example.data.AppWidgetController
+import com.example.model.AppKey
+import com.example.model.HomeFolderItem
+import com.example.model.HomeWidgetItem
+import com.example.model.LauncherAppInfo
+import com.example.model.LauncherPreferences
+import com.example.model.SearchBarMode
+import com.example.model.SearchBarPosition
+import com.example.ui.components.AppLabelText
+import com.example.ui.components.FrostedDockContainer
+import com.example.ui.components.FrostedSearchBarContainer
+import com.example.ui.components.HomeFolderGridTile
+import com.example.ui.components.WidgetEditActionBar
+import com.example.ui.components.WidgetGridBounds
+import com.example.ui.components.HomeWidgetCard
+import com.example.ui.components.ThemedAppIcon
+import com.example.ui.components.adaptiveWallpaperContentColor
+import com.example.ui.components.iconLabelTextStyle
+import com.example.ui.components.searchBarContentColor
+import com.example.ui.theme.GoogleBlue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+sealed interface HomeDropTarget {
+    data class HomeSlot(val pageIndex: Int, val index: Int) : HomeDropTarget
+    data class DockSlot(val index: Int) : HomeDropTarget
+}
+
+fun resolveDockDropTarget(
+    position: Offset,
+    dockContainerBounds: Rect?,
+    dockSlotBounds: Map<HomeDropTarget.DockSlot, Rect>,
+    dockCols: Int,
+    verticalPaddingPx: Float
+): HomeDropTarget.DockSlot? {
+    val safeCols = dockCols.coerceIn(3, 7)
+    val directSlotHit = dockSlotBounds.entries.firstOrNull { (_, rect) ->
+        position.x >= (rect.left - 12f) &&
+            position.x <= (rect.right + 12f) &&
+            position.y >= (rect.top - verticalPaddingPx) &&
+            position.y <= (rect.bottom + verticalPaddingPx)
+    }?.key
+    if (directSlotHit != null) return directSlotHit
+
+    val container = dockContainerBounds ?: return null
+    val inDockBand = position.y >= (container.top - verticalPaddingPx) &&
+        position.x >= (container.left - 32f) &&
+        position.x <= (container.right + 32f)
+    if (!inDockBand) return null
+
+    if (dockSlotBounds.isNotEmpty()) {
+        return dockSlotBounds.entries.minByOrNull { (_, rect) ->
+            kotlin.math.abs(rect.center.x - position.x)
+        }?.key
+    }
+    val width = container.width.coerceAtLeast(1f)
+    val fraction = ((position.x - container.left) / width).coerceIn(0f, 0.999f)
+    return HomeDropTarget.DockSlot((fraction * safeCols).toInt().coerceIn(0, safeCols - 1))
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HomeScreen(
+    pageIndex: Int,
+    pageSlots: List<String>,
+    pageWidgets: List<HomeWidgetItem>,
+    preferences: LauncherPreferences,
+    appsByKey: Map<String, LauncherAppInfo>,
+    externalIconMap: Map<String, Drawable>,
+    widgetController: AppWidgetController,
+    bottomClearanceDp: Dp,
+    onLaunchApp: (LauncherAppInfo) -> Unit,
+    onLongPressApp: (LauncherAppInfo, Offset) -> Unit,
+    onLongPressAppWithBounds: ((LauncherAppInfo, Offset, Rect?) -> Unit)? = null,
+    contextMenuAppKey: AppKey? = null,
+    onRemoveContextApp: ((LauncherAppInfo) -> Unit)? = null,
+    onOpenHomeFolder: (HomeFolderItem) -> Unit,
+    onLongPressHomeFolder: (HomeFolderItem, Rect?) -> Unit,
+    onLongPressEmptySpace: () -> Unit,
+    onDoubleTapEmptySpace: () -> Unit,
+    onGoogleSearchClick: () -> Unit,
+    onCustomizeSearchBar: (Rect?) -> Unit = {},
+    onUpdateQuickNote: (String) -> Unit,
+    onUpdateWidget: (HomeWidgetItem) -> Unit = {},
+    onClearQuickNote: () -> Unit = { onUpdateQuickNote("") },
+    onSetWidgetGridBounds: (widgetId: String, pageIndex: Int, cellCol: Int, cellRow: Int, colSpan: Int, rowSpan: Int) -> Unit,
+    onToggleWidgetBackground: (HomeWidgetItem) -> Unit,
+    onSyncBackgrounds: () -> Unit = {},
+    onOpenWidgetSettings: (HomeWidgetItem) -> Unit,
+    onRemoveWidget: (HomeWidgetItem) -> Unit,
+    onAnyWidgetEditingChanged: (Boolean) -> Unit = {},
+    draggingApp: LauncherAppInfo? = null,
+    draggingFolder: HomeFolderItem? = null,
+    isDraggingFromDrawer: Boolean = false,
+    dragPositionInRoot: Offset? = null,
+    dockContainerBounds: Rect? = null,
+    dockSlotBounds: Map<HomeDropTarget.DockSlot, Rect> = emptyMap(),
+    onStartAppDrag: (LauncherAppInfo, Offset) -> Unit = { _, _ -> },
+    onUpdateAppDrag: (Offset) -> Unit = {},
+    onEndAppDrag: (cancelled: Boolean) -> Unit = {},
+    onStartFolderDrag: (HomeFolderItem, Offset) -> Unit = { _, _ -> },
+    onUpdateFolderDrag: (Offset) -> Unit = {},
+    onEndFolderDrag: (Offset) -> Unit = {},
+    onHoveredDropTargetChanged: (HomeDropTarget?) -> Unit = {},
+    isActivePage: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val cols = preferences.gridColumns.coerceIn(4, 5)
+    val maxRows = preferences.gridRows.coerceIn(4, 6)
+    val capacity = cols * maxRows
+
+    val slotTokens = remember(pageSlots, capacity) {
+        List(capacity) { idx -> pageSlots.getOrNull(idx)?.takeIf { it.isNotBlank() } }
+    }
+
+    val slotBoundsMap = remember(pageIndex) { mutableStateMapOf<HomeDropTarget, Rect>() }
+    val isDragging = draggingApp != null || draggingFolder != null
+    var childTouchActive by remember { mutableStateOf(false) }
+    var editingWidgetId by remember(pageIndex) { mutableStateOf<String?>(null) }
+    var resizingWidgetId by remember(pageIndex) { mutableStateOf<String?>(null) }
+    var draggingWidgetId by remember(pageIndex) { mutableStateOf<String?>(null) }
+    val liveResizePreviews = remember(pageIndex) { mutableStateMapOf<String, WidgetGridBounds>() }
+
+    // Clear editing state if the active widget was removed from this page
+    LaunchedEffect(pageWidgets) {
+        if (editingWidgetId != null && pageWidgets.none { it.id == editingWidgetId }) {
+            editingWidgetId = null
+            resizingWidgetId = null
+            draggingWidgetId = null
+        }
+    }
+
+    val anyWidgetEditing = editingWidgetId != null || resizingWidgetId != null
+
+    LaunchedEffect(anyWidgetEditing) {
+        onAnyWidgetEditingChanged(anyWidgetEditing)
+    }
+
+    val firstEmptyHomeSlot = remember(slotTokens, pageWidgets, cols, maxRows) {
+        (0 until capacity).firstOrNull { idx ->
+            val col = idx % cols
+            val row = idx / cols
+            slotTokens[idx] == null && pageWidgets.none { it.occupiesCell(col, row, cols, maxRows) }
+        } ?: (capacity - 1)
+    }
+
+    val dockHitPaddingPx = with(LocalDensity.current) { 24.dp.toPx() }
+    val dockCols = preferences.dockColumns.coerceIn(3, 7)
+
+    val hoveredDropTarget = remember(
+        isActivePage,
+        isDragging,
+        isDraggingFromDrawer,
+        draggingFolder,
+        dragPositionInRoot,
+        slotBoundsMap.toMap(),
+        dockContainerBounds,
+        dockSlotBounds,
+        dockCols,
+        dockHitPaddingPx,
+        firstEmptyHomeSlot,
+        slotTokens,
+        pageIndex
+    ) {
+        if (!isActivePage || !isDragging || dragPositionInRoot == null) {
+            null
+        } else {
+            val dockHit = if (draggingFolder == null && preferences.showDock) {
+                resolveDockDropTarget(
+                    position = dragPositionInRoot,
+                    dockContainerBounds = dockContainerBounds,
+                    dockSlotBounds = dockSlotBounds,
+                    dockCols = dockCols,
+                    verticalPaddingPx = dockHitPaddingPx
+                )
+            } else {
+                null
+            }
+            if (dockHit != null) {
+                dockHit
+            } else {
+                val validSlots = slotBoundsMap.entries.filter { (key, rect) ->
+                    key is HomeDropTarget.HomeSlot &&
+                        key.pageIndex == pageIndex &&
+                        rect.width > 0f &&
+                        rect.height > 0f
+                }
+                val exactHomeHit = validSlots.firstOrNull { (_, rect) ->
+                    rect.contains(dragPositionInRoot)
+                }?.key
+                if (isDraggingFromDrawer) {
+                    when (exactHomeHit) {
+                        is HomeDropTarget.HomeSlot -> {
+                            if (slotTokens.getOrNull(exactHomeHit.index) == null) {
+                                exactHomeHit
+                            } else {
+                                HomeDropTarget.HomeSlot(pageIndex, firstEmptyHomeSlot)
+                            }
+                        }
+                        else -> HomeDropTarget.HomeSlot(pageIndex, firstEmptyHomeSlot)
+                    }
+                } else {
+                    exactHomeHit ?: validSlots.minByOrNull { (_, rect) ->
+                        val dx = rect.center.x - dragPositionInRoot.x
+                        val dy = rect.center.y - dragPositionInRoot.y
+                        dx * dx + dy * dy
+                    }?.key ?: HomeDropTarget.HomeSlot(pageIndex, firstEmptyHomeSlot)
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(isActivePage, hoveredDropTarget) {
+        if (isActivePage) {
+            onHoveredDropTargetChanged(hoveredDropTarget)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(if (pageIndex == 0) "home_screen_root" else "home_screen_page_$pageIndex")
+            .windowInsetsPadding(WindowInsets.statusBars),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        // Dedicated background hit-catcher layer: ONLY empty wallpaper touches reach here!
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {
+                        editingWidgetId = null
+                        resizingWidgetId = null
+                    },
+                    onLongClick = {
+                        if (!childTouchActive && !anyWidgetEditing && !isDragging) {
+                            onLongPressEmptySpace()
+                        }
+                    },
+                    onDoubleClick = {
+                        if (!childTouchActive && !anyWidgetEditing && !isDragging) {
+                            onDoubleTapEmptySpace()
+                        }
+                    }
+                )
+                .testTag(if (pageIndex == 0) "home_wallpaper_background" else "home_wallpaper_background_$pageIndex")
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 580.dp)
+                .padding(bottom = bottomClearanceDp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Persistent Search Bar at Top of Screen (when configured)
+            if (preferences.persistentSearchBarEnabled && preferences.searchBarPosition == SearchBarPosition.TOP) {
+                Spacer(modifier = Modifier.height(10.dp))
+                PersistentGoogleSearchBar(
+                    preferences = preferences,
+                    onClick = onGoogleSearchClick,
+                    onLongClick = onCustomizeSearchBar,
+                    modifier = Modifier
+                        .padding(horizontal = 18.dp)
+                        .testTag("home_search_bar_top")
+                )
+            }
+
+            // Fixed, non-scrolling Home Grid hosting widgets, apps, and Home folders.
+            // Margins are applied to child offsets (not BoxWithConstraints itself) so widget corner
+            // resize handles remain 100% inside BoxWithConstraints's hit-test bounds even on edge widgets.
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag(if (isDragging) "home_drag_drop_zone" else "home_fixed_grid")
+            ) {
+                val gridMarginH = 10.dp
+                val gridMarginTop = 6.dp
+                val gridMarginBottom = 6.dp
+                val gapX = 6.dp
+                val gapY = 6.dp
+                val gridInnerW = (maxWidth - gridMarginH * 2).coerceAtLeast(160.dp)
+                val gridInnerH = (maxHeight - gridMarginTop - gridMarginBottom).coerceAtLeast(180.dp)
+                val cellW = ((gridInnerW - gapX * (cols - 1)) / cols).coerceAtLeast(48.dp)
+                val cellH = ((gridInnerH - gapY * (maxRows - 1)) / maxRows).coerceAtLeast(52.dp)
+                val density = LocalDensity.current
+                val cellWPx = with(density) { (cellW + gapX).toPx() }
+                val cellHPx = with(density) { (cellH + gapY).toPx() }
+
+                // 0. Subtle full-grid cell guides whenever a widget is being moved or resized on the grid
+                if (anyWidgetEditing) {
+                    for (rowIdx in 0 until maxRows) {
+                        for (colIdx in 0 until cols) {
+                            val offsetX = gridMarginH + (cellW + gapX) * colIdx
+                            val offsetY = gridMarginTop + (cellH + gapY) * rowIdx
+                            Box(
+                                modifier = Modifier
+                                    .zIndex(0f)
+                                    .offset(x = offsetX, y = offsetY)
+                                    .size(width = cellW, height = cellH)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.08f))
+                                    .border(
+                                        width = 1.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f),
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                // 1. App and Home Folder cells on the grid (skip cells occupied by widgets)
+                for (rowIdx in 0 until maxRows) {
+                    for (colIdx in 0 until cols) {
+                        val occupiedByWidget = pageWidgets.any { w ->
+                            w.occupiesCell(colIdx, rowIdx, cols, maxRows)
+                        }
+                        if (occupiedByWidget) continue
+
+                        val slotIdx = rowIdx * cols + colIdx
+                        val target = HomeDropTarget.HomeSlot(pageIndex, slotIdx)
+                        val rawToken = slotTokens[slotIdx]
+                        val folderId = HomeFolderItem.folderIdFromSlot(rawToken)
+                        val homeFolder = folderId?.let { preferences.homeFolders[it] }
+                        val app = if (folderId == null && rawToken != null) appsByKey[rawToken] else null
+                        val isHovered = isDragging && hoveredDropTarget == target
+                        val offsetX = gridMarginH + (cellW + gapX) * colIdx
+                        val offsetY = gridMarginTop + (cellH + gapY) * rowIdx
+
+                        if (homeFolder != null) {
+                            val folderApps = homeFolder.appKeys.mapNotNull { appsByKey[it] }
+                            val isBeingDragged = draggingFolder?.id == homeFolder.id
+                            val isMergeHover = isHovered && draggingApp != null
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .offset(x = offsetX, y = offsetY)
+                                    .size(width = cellW, height = cellH)
+                                    .testTag("home_slot_$slotIdx")
+                                    .onGloballyPositioned { coords ->
+                                        slotBoundsMap[target] = coords.boundsInRoot()
+                                    }
+                                    .then(
+                                        if (isDragging) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .background(
+                                                    if (isHovered) {
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.14f)
+                                                    }
+                                                )
+                                                .border(
+                                                    width = if (isMergeHover) 2.5.dp else if (isHovered) 2.dp else 1.dp,
+                                                    color = if (isHovered) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                                    },
+                                                    shape = RoundedCornerShape(18.dp)
+                                                )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            ) {
+                                HomeFolderGridTile(
+                                    folder = homeFolder,
+                                    apps = folderApps,
+                                    preferences = preferences,
+                                    externalIconMap = externalIconMap,
+                                    isDropTarget = isMergeHover,
+                                    isBeingDragged = isBeingDragged,
+                                    onOpen = { onOpenHomeFolder(homeFolder) },
+                                    onLongPressMenu = { _ -> onLongPressHomeFolder(homeFolder, slotBoundsMap[target]) },
+                                    onStartDrag = { pos -> onStartFolderDrag(homeFolder, pos) },
+                                    onDragMove = onUpdateFolderDrag,
+                                    onDragEnd = onEndFolderDrag,
+                                    onChildTouchChanged = { active -> childTouchActive = active },
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        } else if (app != null) {
+                            val override = preferences.appOverrides[app.key.serialized()]
+                            val displayLabel = override?.customLabel ?: app.label
+                            val externalDrawable = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
+                                ?: externalIconMap[app.key.packageName]
+                            val isBeingDragged = draggingApp?.key == app.key
+                            val isFolderMergeTarget = isHovered && draggingApp != null && !isBeingDragged
+                            val cellMaxIcon = minOf(
+                                cellH.value - if (preferences.showAppLabelsHome) 22f else 6f,
+                                cellW.value - 4f
+                            ).toInt().coerceAtLeast(36)
+                            val maxIconForCell = preferences.iconSizeDp.coerceIn(32, cellMaxIcon)
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .offset(x = offsetX, y = offsetY)
+                                    .size(width = cellW, height = cellH)
+                                    .testTag("home_slot_$slotIdx")
+                                    .onGloballyPositioned { coords ->
+                                        slotBoundsMap[target] = coords.boundsInRoot()
+                                    }
+                                    .then(
+                                        if (isDragging) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(if (isFolderMergeTarget) 22.dp else 16.dp))
+                                                .background(
+                                                    if (isFolderMergeTarget) {
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.62f)
+                                                    } else if (isHovered) {
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.14f)
+                                                    }
+                                                )
+                                                .border(
+                                                    width = if (isFolderMergeTarget) 2.5.dp else if (isHovered) 2.dp else 1.dp,
+                                                    color = if (isHovered) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f)
+                                                    },
+                                                    shape = RoundedCornerShape(if (isFolderMergeTarget) 22.dp else 16.dp)
+                                                )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            ) {
+                                HomeAppTile(
+                                    app = app,
+                                    displayLabel = displayLabel,
+                                    preferences = preferences,
+                                    override = override,
+                                    externalDrawable = externalDrawable,
+                                    showLabel = preferences.showAppLabelsHome,
+                                    showRemoveButton = isActivePage && contextMenuAppKey == app.key && onRemoveContextApp != null,
+                                    onRemoveClick = { onRemoveContextApp?.invoke(app) },
+                                    onClick = { onLaunchApp(app) },
+                                    onLongClick = { anchor -> onLongPressApp(app, anchor) },
+                                    onLongClickWithBounds = { anchor, iconBounds ->
+                                        onLongPressAppWithBounds?.invoke(app, anchor, iconBounds)
+                                            ?: onLongPressApp(app, anchor)
+                                    },
+                                    onStartDrag = onStartAppDrag,
+                                    onUpdateDrag = onUpdateAppDrag,
+                                    onEndDrag = onEndAppDrag,
+                                    onChildTouchChanged = { active -> childTouchActive = active },
+                                    iconSizeDpOverride = maxIconForCell,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            alpha = if (isBeingDragged) 0.22f else 1f
+                                            val mergeScale = if (isFolderMergeTarget) 1.08f else 1f
+                                            scaleX = mergeScale
+                                            scaleY = mergeScale
+                                        }
+                                )
+                            }
+                        } else if (isDragging) {
+                            val isFirstEmpty = slotIdx == firstEmptyHomeSlot
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .offset(x = offsetX, y = offsetY)
+                                    .size(width = cellW, height = cellH)
+                                    .testTag("home_slot_$slotIdx")
+                                    .onGloballyPositioned { coords ->
+                                        if (isDragging) {
+                                            slotBoundsMap[target] = coords.boundsInRoot()
+                                        }
+                                    }
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        when {
+                                            isHovered -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            isFirstEmpty -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.28f)
+                                            isDragging -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.14f)
+                                            else -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.08f)
+                                        }
+                                    )
+                                    .border(
+                                        width = if (isHovered) 2.dp else 1.dp,
+                                        color = when {
+                                            isHovered -> MaterialTheme.colorScheme.primary
+                                            isFirstEmpty -> MaterialTheme.colorScheme.outline.copy(alpha = 0.52f)
+                                            isDragging -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                                        },
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .then(if (isFirstEmpty) Modifier.testTag("home_drop_new_slot") else Modifier)
+                            ) {
+                                if (isHovered || isFirstEmpty) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = "Drop item here",
+                                        tint = if (isHovered) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                        },
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. Grid-placed Widgets rendered directly onto their (cellCol, cellRow, colSpan, rowSpan) bounding boxes
+                pageWidgets.forEach { widget ->
+                    key(widget.id) {
+                        val safeCol = widget.cellCol.coerceIn(0, cols - 1)
+                        val safeRow = widget.cellRow.coerceIn(0, maxRows - 1)
+                        val safeColSpan = widget.colSpan.coerceIn(1, cols - safeCol)
+                        val safeRowSpan = widget.rowSpan.coerceIn(1, maxRows - safeRow)
+                        val widgetX = gridMarginH + (cellW + gapX) * safeCol
+                        val widgetY = gridMarginTop + (cellH + gapY) * safeRow
+                        val widgetW = cellW * safeColSpan + gapX * (safeColSpan - 1)
+                        val widgetH = cellH * safeRowSpan + gapY * (safeRowSpan - 1)
+
+                        val isThisWidgetEditing = editingWidgetId == widget.id
+                        val isThisWidgetResizing = resizingWidgetId == widget.id
+                        val handleInset = if (isThisWidgetEditing || isThisWidgetResizing) 16.dp else 0.dp
+                        val otherPageWidgets = remember(pageWidgets, widget.id) {
+                            pageWidgets.filter { it.id != widget.id }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .zIndex(if (isThisWidgetEditing || isThisWidgetResizing) 10f else 1f)
+                                .offset(x = widgetX - handleInset, y = widgetY - handleInset)
+                                .size(width = widgetW + handleInset * 2, height = widgetH + handleInset * 2)
+                        ) {
+                            HomeWidgetCard(
+                                widget = widget,
+                                otherPageWidgets = otherPageWidgets,
+                                preferences = preferences,
+                                widgetController = widgetController,
+                                quickNoteText = preferences.quickNoteText,
+                                gridCols = cols,
+                                gridRows = maxRows,
+                                cellWidthPx = cellWPx,
+                                cellHeightPx = cellHPx,
+                                isEditing = isThisWidgetEditing,
+                                isResizing = isThisWidgetResizing,
+                                onEnterEditMode = {
+                                    editingWidgetId = widget.id
+                                    resizingWidgetId = null
+                                },
+                                onUpdateQuickNote = onUpdateQuickNote,
+                                onUpdateWidget = onUpdateWidget,
+                                onClearQuickNote = onClearQuickNote,
+                                onSetGridBounds = { col, row, cSpan, rSpan ->
+                                    onSetWidgetGridBounds(widget.id, pageIndex, col, row, cSpan, rSpan)
+                                },
+                                onDraggingStateChanged = { dragging ->
+                                    draggingWidgetId = if (dragging) widget.id else if (draggingWidgetId == widget.id) null else draggingWidgetId
+                                },
+                                onLiveResizePreviewChanged = { preview ->
+                                    if (preview != null) {
+                                        liveResizePreviews[widget.id] = preview
+                                    } else {
+                                        liveResizePreviews.remove(widget.id)
+                                    }
+                                },
+                                contentInset = handleInset
+                            )
+                        }
+                    }
+                }
+
+                // 3. Live grid-snap preview outline while holding and dragging any widget corner handle
+                liveResizePreviews.forEach { (widgetId, preview) ->
+                    val widgetCornerRadius = pageWidgets.firstOrNull { it.id == widgetId }
+                        ?.cornerRadiusDp?.coerceIn(0, 36) ?: 22
+                    val previewCol = preview.col.coerceIn(0, cols - 1)
+                    val previewRow = preview.row.coerceIn(0, maxRows - 1)
+                    val previewColSpan = preview.colSpan.coerceIn(1, cols - previewCol)
+                    val previewRowSpan = preview.rowSpan.coerceIn(1, maxRows - previewRow)
+                    val previewX = gridMarginH + (cellW + gapX) * previewCol
+                    val previewY = gridMarginTop + (cellH + gapY) * previewRow
+                    val previewW = cellW * previewColSpan + gapX * (previewColSpan - 1)
+                    val previewH = cellH * previewRowSpan + gapY * (previewRowSpan - 1)
+                    val previewShape = RoundedCornerShape(widgetCornerRadius.dp)
+
+                    Box(
+                        modifier = Modifier
+                            .zIndex(12f)
+                            .offset(x = previewX, y = previewY)
+                            .size(width = previewW, height = previewH)
+                            .clip(previewShape)
+                            .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f))
+                            .border(
+                                width = 2.5.dp,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                shape = previewShape
+                            )
+                            .testTag("widget_live_resize_frame")
+                    )
+                }
+
+                // 4. Vertical widget action dropdown rendered directly in the Home Grid Box
+                val editingWidget = editingWidgetId?.let { id -> pageWidgets.firstOrNull { it.id == id } }
+                if (editingWidget != null && draggingWidgetId == null && liveResizePreviews.isEmpty()) {
+                    val safeCol = editingWidget.cellCol.coerceIn(0, cols - 1)
+                    val safeRow = editingWidget.cellRow.coerceIn(0, maxRows - 1)
+                    val safeColSpan = editingWidget.colSpan.coerceIn(1, cols - safeCol)
+                    val safeRowSpan = editingWidget.rowSpan.coerceIn(1, maxRows - safeRow)
+                    val widgetX = gridMarginH + (cellW + gapX) * safeCol
+                    val widgetY = gridMarginTop + (cellH + gapY) * safeRow
+                    val widgetW = cellW * safeColSpan + gapX * (safeColSpan - 1)
+                    val widgetH = cellH * safeRowSpan + gapY * (safeRowSpan - 1)
+                    val menuWidth = 216.dp
+                    val menuHeightEst = 256.dp
+                    val belowY = widgetY + widgetH + 10.dp
+                    val aboveY = (widgetY - menuHeightEst - 10.dp).coerceAtLeast(6.dp)
+                    val barY = if (belowY + menuHeightEst <= maxHeight - 4.dp) {
+                        belowY
+                    } else if (widgetY - menuHeightEst - 10.dp >= 6.dp) {
+                        aboveY
+                    } else {
+                        ((maxHeight - menuHeightEst) / 2f).coerceAtLeast(6.dp)
+                    }
+                    val centeredX = (widgetX + (widgetW - menuWidth) / 2f)
+                        .coerceIn(8.dp, (maxWidth - menuWidth - 8.dp).coerceAtLeast(8.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .zIndex(40f)
+                            .offset(x = centeredX, y = barY)
+                    ) {
+                        WidgetEditActionBar(
+                            widget = editingWidget,
+                            isResizing = resizingWidgetId == editingWidget.id,
+                            onToggleResize = {
+                                resizingWidgetId = if (resizingWidgetId == editingWidget.id) null else editingWidget.id
+                            },
+                            onToggleBackground = {
+                                onToggleWidgetBackground(editingWidget)
+                            },
+                            onSyncBackgrounds = {
+                                onSyncBackgrounds()
+                            },
+                            onOpenSettings = {
+                                editingWidgetId = null
+                                resizingWidgetId = null
+                                onOpenWidgetSettings(editingWidget)
+                            },
+                            onRemove = {
+                                editingWidgetId = null
+                                resizingWidgetId = null
+                                onRemoveWidget(editingWidget)
+                            },
+                            onDone = {
+                                editingWidgetId = null
+                                resizingWidgetId = null
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Left & Right Edge Drop Indicators while dragging to switch/create pages
+        if (isDragging) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .fillMaxHeight(0.55f)
+                    .width(12.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                                Color.Transparent
+                            )
+                        )
+                    )
+                    .testTag("home_edge_left_indicator")
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .fillMaxHeight(0.55f)
+                    .width(12.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            )
+                        )
+                    )
+                    .testTag("home_edge_right_indicator")
+            )
+        }
+
+        // Overlay drop hint banner while dragging
+        val draggedName = draggingApp?.label ?: draggingFolder?.name
+        if (draggedName != null) {
+            val hintText = when {
+                draggingApp != null && hoveredDropTarget is HomeDropTarget.DockSlot ->
+                    "Release to pin to Dock"
+                draggingApp != null && isDraggingFromDrawer ->
+                    "Drop on Home or Dock · Hold edge to switch pages"
+                draggingApp != null ->
+                    "Drop on an app to make a folder · Hold edge for new page"
+                else ->
+                    "Move folder $draggedName · Hold edge for new page"
+            }
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 10.dp)
+                    .testTag("home_drop_hint")
+            ) {
+                Text(
+                    text = hintText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Stationary bottom bar (Page Indicators + Optional Drawer Arrow + Search Bar + Dock)
+ * rendered OUTSIDE HorizontalPager so the Dock never moves when switching Home pages.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun StationaryHomeBottomBar(
+    activeHomePageIndex: Int,
+    homePageCount: Int,
+    preferences: LauncherPreferences,
+    appsByKey: Map<String, LauncherAppInfo>,
+    externalIconMap: Map<String, Drawable>,
+    draggingApp: LauncherAppInfo?,
+    hoveredDropTarget: HomeDropTarget?,
+    onSelectHomePage: (Int) -> Unit,
+    onOpenDrawerClick: () -> Unit,
+    onGoogleSearchClick: () -> Unit,
+    onCustomizeSearchBar: (Rect?) -> Unit = {},
+    onCustomizeDock: (Rect?) -> Unit = {},
+    onLaunchApp: (LauncherAppInfo) -> Unit,
+    onLongPressApp: (LauncherAppInfo, Offset) -> Unit,
+    onLongPressAppWithBounds: ((LauncherAppInfo, Offset, Rect?) -> Unit)? = null,
+    contextMenuAppKey: AppKey? = null,
+    onRemoveContextApp: ((LauncherAppInfo) -> Unit)? = null,
+    onStartAppDrag: (LauncherAppInfo, Offset) -> Unit,
+    onUpdateAppDrag: (Offset) -> Unit,
+    onEndAppDrag: (cancelled: Boolean) -> Unit,
+    onDockSlotBoundsChanged: (HomeDropTarget.DockSlot, Rect) -> Unit,
+    onDockContainerBoundsChanged: (Rect?) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val dockCols = preferences.dockColumns.coerceIn(3, 7)
+    val dockApps = remember(preferences.dockKeys, appsByKey, dockCols) {
+        preferences.dockKeys.mapNotNull { appsByKey[it] }.take(dockCols)
+    }
+    val isDraggingApp = draggingApp != null
+    val adaptiveContrastColor = adaptiveWallpaperContentColor(
+        style = preferences.wallpaperStyle,
+        customWallpaperUri = preferences.customWallpaperUri
+    )
+    val navIndicatorColor = if (preferences.navAndPageDotsAutoInvert) {
+        adaptiveContrastColor
+    } else {
+        preferences.navAndPageDotsColorHex?.let { Color(it) } ?: adaptiveContrastColor
+    }
+    var dockBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 580.dp)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .padding(horizontal = 18.dp)
+            .padding(bottom = 10.dp)
+            .testTag("stationary_home_bottom_bar")
+    ) {
+        if (preferences.showDrawerArrow) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenDrawerClick)
+                    .testTag("open_drawer_pill")
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.home_swipe_up_hint),
+                    tint = navIndicatorColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        if (preferences.feedPluginEnabled || homePageCount > 1) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(vertical = 4.dp)
+                    .testTag("home_page_indicators")
+            ) {
+                if (preferences.feedPluginEnabled) {
+                    val isFeedActive = activeHomePageIndex == -1
+                    Box(
+                        modifier = Modifier
+                            .width(if (isFeedActive) 16.dp else 6.dp)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isFeedActive) {
+                                    navIndicatorColor.copy(alpha = 0.95f)
+                                } else {
+                                    navIndicatorColor.copy(alpha = 0.42f)
+                                }
+                            )
+                            .clickable { onSelectHomePage(-1) }
+                            .testTag("page_dot_feed_plugin")
+                    )
+                }
+                for (idx in 0 until homePageCount) {
+                    val isActive = idx == activeHomePageIndex
+                    Box(
+                        modifier = Modifier
+                            .width(if (isActive) 16.dp else 6.dp)
+                            .height(6.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (isActive) {
+                                    navIndicatorColor.copy(alpha = 0.95f)
+                                } else {
+                                    navIndicatorColor.copy(alpha = 0.42f)
+                                }
+                            )
+                            .clickable { onSelectHomePage(idx) }
+                            .testTag("page_dot_home_$idx")
+                    )
+                }
+            }
+        }
+
+        if (preferences.persistentSearchBarEnabled && preferences.searchBarPosition == SearchBarPosition.ABOVE_DOCK) {
+            Spacer(modifier = Modifier.height(4.dp))
+            PersistentGoogleSearchBar(
+                preferences = preferences,
+                onClick = onGoogleSearchClick,
+                onLongClick = onCustomizeSearchBar,
+                modifier = Modifier.testTag("home_search_bar_above_dock")
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+        }
+
+        if (preferences.showDock && (dockApps.isNotEmpty() || isDraggingApp)) {
+            Spacer(modifier = Modifier.height(4.dp))
+            val dockIconSizeDp = when {
+                dockCols >= 7 -> minOf(preferences.dockIconSizeDp, 38)
+                dockCols == 6 -> minOf(preferences.dockIconSizeDp, 44)
+                else -> preferences.dockIconSizeDp
+            }
+            val dockHorizontalPadding = if (dockCols >= 6) 8.dp else 12.dp
+            val dockShape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp)
+            FrostedDockContainer(
+                preferences = preferences,
+                shape = dockShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            val rect = coords.boundsInRoot()
+                            dockBoundsInRoot = rect
+                            onDockContainerBoundsChanged(rect)
+                        }
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .testTag("home_dock_container")
+            ) {
+                val dockSlotCount = if (isDraggingApp) dockCols else dockApps.size
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = dockHorizontalPadding, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    for (dockIdx in 0 until dockSlotCount) {
+                        val target = HomeDropTarget.DockSlot(dockIdx)
+                        val app = dockApps.getOrNull(dockIdx)
+                        val isHovered = isDraggingApp && hoveredDropTarget == target
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_dock_slot_$dockIdx")
+                                .onGloballyPositioned { coords ->
+                                    onDockSlotBoundsChanged(target, coords.boundsInRoot())
+                                }
+                                .then(
+                                    if (isDraggingApp) {
+                                        Modifier
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .background(
+                                                if (isHovered) {
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f)
+                                                }
+                                            )
+                                            .border(
+                                                width = if (isHovered) 2.dp else 1.dp,
+                                                color = if (isHovered) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                },
+                                                shape = RoundedCornerShape(16.dp)
+                                            )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                        ) {
+                            if (app != null) {
+                                val override = preferences.appOverrides[app.key.serialized()]
+                                val displayLabel = override?.customLabel ?: app.label
+                                val externalDrawable = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
+                                    ?: externalIconMap[app.key.packageName]
+                                val isBeingDragged = draggingApp?.key == app.key
+                                HomeAppTile(
+                                    app = app,
+                                    displayLabel = displayLabel,
+                                    preferences = preferences,
+                                    override = override,
+                                    externalDrawable = externalDrawable,
+                                    showLabel = false,
+                                    showRemoveButton = contextMenuAppKey == app.key && onRemoveContextApp != null,
+                                    onRemoveClick = { onRemoveContextApp?.invoke(app) },
+                                    onClick = { onLaunchApp(app) },
+                                    onLongClick = { anchor -> onLongPressApp(app, anchor) },
+                                    onLongClickWithBounds = { anchor, iconBounds ->
+                                        onLongPressAppWithBounds?.invoke(app, anchor, iconBounds)
+                                            ?: onLongPressApp(app, anchor)
+                                    },
+                                    onStartDrag = onStartAppDrag,
+                                    onUpdateDrag = onUpdateAppDrag,
+                                    onEndDrag = onEndAppDrag,
+                                    iconSizeDpOverride = dockIconSizeDp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .graphicsLayer {
+                                            alpha = if (isBeingDragged) 0.22f else 1f
+                                        }
+                                )
+                            } else {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height((dockIconSizeDp + 12).dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = "Drop app in dock",
+                                        tint = if (isHovered) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (preferences.persistentSearchBarEnabled && preferences.searchBarPosition == SearchBarPosition.UNDER_DOCK) {
+            Spacer(modifier = Modifier.height(8.dp))
+            PersistentGoogleSearchBar(
+                preferences = preferences,
+                onClick = onGoogleSearchClick,
+                onLongClick = onCustomizeSearchBar,
+                modifier = Modifier.testTag("home_search_bar_under_dock")
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PersistentGoogleSearchBar(
+    preferences: LauncherPreferences,
+    onClick: () -> Unit,
+    onLongClick: (Rect?) -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val isGoogleMode = preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH
+    val contentTint = searchBarContentColor(preferences)
+    val promptLabel = if (isGoogleMode) "Search Google" else "Search apps & web"
+    var barBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
+    val barRadiusDp = (if (preferences.searchBarMatchDock) {
+        preferences.dockCornerRadiusDp
+    } else {
+        preferences.searchBarCornerRadiusDp
+    }).coerceIn(0, 36)
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {}
+            .then(modifier)
+    ) {
+        FrostedSearchBarContainer(
+            preferences = preferences,
+            shape = RoundedCornerShape(barRadiusDp.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached) {
+                        barBoundsInRoot = coords.boundsInRoot()
+                    }
+                }
+                .clickable(
+                    onClick = onClick
+                )
+                .testTag("home_persistent_search_bar")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val badgeBackground = if (isGoogleMode) {
+                        if (preferences.searchBarGoogleIconMonochrome) {
+                            contentTint.copy(alpha = 0.14f)
+                        } else {
+                            Color.White
+                        }
+                    } else {
+                        preferences.searchBarAppIconColorHex?.let { Color(it).copy(alpha = 0.14f) }
+                            ?: MaterialTheme.colorScheme.surface
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(badgeBackground)
+                            .testTag("search_bar_leading_icon"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isGoogleMode) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                contentDescription = "Google",
+                                colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
+                                    ColorFilter.tint(contentTint)
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .testTag("search_bar_google_logo")
+                            )
+                        } else {
+                            val searchTint = preferences.searchBarAppIconColorHex?.let { Color(it) }
+                                ?: MaterialTheme.colorScheme.primary
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = "App Search + Web",
+                                tint = searchTint,
+                                modifier = Modifier
+                                    .size(17.dp)
+                                    .testTag("search_bar_app_search_icon")
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(
+                        text = promptLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentTint
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = promptLabel,
+                    tint = contentTint
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeAppTile(
+    app: LauncherAppInfo,
+    displayLabel: String,
+    preferences: LauncherPreferences,
+    override: com.example.model.AppOverride?,
+    externalDrawable: Drawable?,
+    showLabel: Boolean,
+    showRemoveButton: Boolean = false,
+    onRemoveClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+    onLongClick: (Offset) -> Unit = {},
+    onLongClickWithBounds: ((Offset, Rect?) -> Unit)? = null,
+    onStartDrag: ((LauncherAppInfo, Offset) -> Unit)? = null,
+    onUpdateDrag: ((Offset) -> Unit)? = null,
+    onEndDrag: ((cancelled: Boolean) -> Unit)? = null,
+    onChildTouchChanged: ((Boolean) -> Unit)? = null,
+    iconSizeDpOverride: Int? = null,
+    modifier: Modifier = Modifier
+) {
+    val tilePosition = remember { mutableStateOf(Offset.Zero) }
+    val tileSize = remember { mutableStateOf(Offset(120f, 120f)) }
+    val iconBoundsInRoot = remember { mutableStateOf<Rect?>(null) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    val launchOriginRecorder = com.example.ui.components.LocalLaunchOriginRecorder.current
+
+    val currentApp by rememberUpdatedState(app)
+    val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
+    val currentOnLongClickWithBounds by rememberUpdatedState(onLongClickWithBounds)
+    val currentOnStartDrag by rememberUpdatedState(onStartDrag)
+    val currentOnUpdateDrag by rememberUpdatedState(onUpdateDrag)
+    val currentOnEndDrag by rememberUpdatedState(onEndDrag)
+    val currentOnChildTouch by rememberUpdatedState(onChildTouchChanged)
+
+    var isPressedDown by remember { mutableStateOf(false) }
+    var isLaunchingPop by remember { mutableStateOf(false) }
+    var isHoldingWiggle by remember { mutableStateOf(false) }
+
+    val wiggleTransition = rememberInfiniteTransition(label = "icon_wiggle")
+    val wiggleAngle by wiggleTransition.animateFloat(
+        initialValue = -4.2f,
+        targetValue = 4.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "icon_wiggle_angle"
+    )
+    val tileScale by animateFloatAsState(
+        targetValue = when {
+            isHoldingWiggle -> 1.09f
+            isLaunchingPop -> 1.13f
+            isPressedDown -> 0.90f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 560f),
+        label = "icon_tile_scale"
+    )
+
+    val moveSlopPx = with(density) { 10.dp.toPx() }
+    val dragThresholdPx = with(density) { 10.dp.toPx() }
+    val effectiveIconSize = (iconSizeDpOverride ?: preferences.iconSizeDp).dp
+
+    val gestureModifier = Modifier
+        .clip(RoundedCornerShape(16.dp))
+        .indication(interactionSource, LocalIndication.current)
+        .semantics(mergeDescendants = true) {
+            onClick {
+                launchOriginRecorder?.record(hostView, tilePosition.value, tileSize.value)
+                currentOnClick()
+                true
+            }
+        }
+        .pointerInput(app.key) {
+            val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                isPressedDown = true
+                currentOnChildTouch?.invoke(true)
+                val downPosition = down.position
+                val press = PressInteraction.Press(downPosition)
+                scope.launch { interactionSource.emit(press) }
+
+                var longPressArmed = false
+                var dragStarted = false
+                var dragEnded = false
+                var completedNormally = false
+                var movedBeforeHold = false
+                var cancelled = false
+                var pointerPos = downPosition
+
+                val holdJob: Job = scope.launch {
+                    delay(longPressTimeoutMs)
+                    if (!movedBeforeHold && !cancelled) {
+                        longPressArmed = true
+                        isPressedDown = false
+                        isHoldingWiggle = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                }
+
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null) {
+                            if (event.changes.none { it.pressed }) {
+                                completedNormally = true
+                            } else {
+                                cancelled = true
+                            }
+                            break
+                        }
+                        if (!change.pressed) {
+                            if (change.isConsumed) {
+                                cancelled = true
+                            }
+                            if (dragStarted || longPressArmed) {
+                                change.consume()
+                            }
+                            completedNormally = true
+                            break
+                        }
+
+                        pointerPos = change.position
+                        val totalDx = pointerPos.x - downPosition.x
+                        val totalDy = pointerPos.y - downPosition.y
+                        val distance = kotlin.math.hypot(totalDx.toDouble(), totalDy.toDouble()).toFloat()
+
+                        if (dragStarted) {
+                            change.consume()
+                            val globalPointer = tilePosition.value + pointerPos
+                            currentOnUpdateDrag?.invoke(globalPointer)
+                        } else if (longPressArmed) {
+                            if (currentOnStartDrag != null && distance > dragThresholdPx) {
+                                dragStarted = true
+                                isHoldingWiggle = false
+                                change.consume()
+                                val globalPointer = tilePosition.value + pointerPos
+                                currentOnStartDrag?.invoke(currentApp, globalPointer)
+                            } else {
+                                change.consume()
+                            }
+                        } else if (distance > moveSlopPx) {
+                            movedBeforeHold = true
+                            isPressedDown = false
+                            holdJob.cancel()
+                            val delta = change.positionChange()
+                            if (delta != Offset.Zero) {
+                                cancelled = true
+                                break
+                            }
+                        }
+                    }
+                } finally {
+                    holdJob.cancel()
+                    isPressedDown = false
+                    isHoldingWiggle = false
+                    currentOnChildTouch?.invoke(false)
+                    // Only finish drag here when pointer lifted cleanly on this tile.
+                    // If this tile's coroutine was cancelled because HorizontalPager scrolled
+                    // to another Home page mid-drag, the root BoxWithConstraints Final-pass
+                    // tracker continues tracking the finger and commits the drop on release.
+                    if (dragStarted && !dragEnded && completedNormally && !cancelled) {
+                        dragEnded = true
+                        currentOnEndDrag?.invoke(false)
+                    }
+                    scope.launch {
+                        if (cancelled || dragStarted) {
+                            interactionSource.emit(PressInteraction.Cancel(press))
+                        } else {
+                            interactionSource.emit(PressInteraction.Release(press))
+                        }
+                    }
+                }
+
+                when {
+                    dragStarted -> Unit
+                    longPressArmed && !cancelled && completedNormally -> {
+                        val anchor = Offset(
+                            x = tilePosition.value.x + tileSize.value.x / 2f,
+                            y = tilePosition.value.y
+                        )
+                        val handler = currentOnLongClickWithBounds
+                        if (handler != null) {
+                            handler(anchor, iconBoundsInRoot.value)
+                        } else {
+                            currentOnLongClick(anchor)
+                        }
+                    }
+                    !movedBeforeHold && !cancelled && completedNormally -> {
+                        scope.launch {
+                            isLaunchingPop = true
+                            delay(130L)
+                            isLaunchingPop = false
+                        }
+                        launchOriginRecorder?.record(hostView, tilePosition.value, tileSize.value)
+                        currentOnClick()
+                    }
+                }
+            }
+        }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .onGloballyPositioned { coords ->
+                tilePosition.value = coords.positionInRoot()
+                tileSize.value = Offset(coords.size.width.toFloat(), coords.size.height.toFloat())
+            }
+            .graphicsLayer {
+                rotationZ = if (isHoldingWiggle) wiggleAngle else 0f
+                scaleX = tileScale
+                scaleY = tileScale
+            }
+            .then(gestureModifier)
+            .padding(vertical = 2.dp, horizontal = 2.dp)
+            .testTag("home_app_${app.key.packageName}")
+    ) {
+        val badgeCount = if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
+        ThemedAppIcon(
+            app = app,
+            iconPackStyle = preferences.iconPackStyle,
+            size = effectiveIconSize,
+            override = override,
+            externalDrawable = externalDrawable,
+            showNotificationDot = badgeCount > 0,
+            notificationCount = badgeCount,
+            badgeStyle = preferences.notificationBadgeStyle,
+            badgeColorHex = preferences.notificationBadgeColorHex,
+            showRemoveButton = showRemoveButton,
+            onRemoveClick = onRemoveClick,
+            modifier = Modifier.onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    iconBoundsInRoot.value = coords.boundsInRoot()
+                }
+            }
+        )
+        if (showLabel) {
+            Spacer(modifier = Modifier.height(4.dp))
+            AppLabelText(
+                text = displayLabel,
+                style = iconLabelTextStyle(preferences),
+                highContrast = preferences.iconLabelHighContrast,
+                maxLines = 1
+            )
+        }
+    }
+}

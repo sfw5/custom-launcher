@@ -1,0 +1,3110 @@
+package com.example.ui.screens
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.SearchManager
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.Build
+import android.os.SystemClock
+import android.provider.AlarmClock
+import android.provider.MediaStore
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.util.Log
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.data.FeedConnectionPreference
+import com.example.data.StillFeedBridgeClient
+import com.example.data.SystemWidgetProviderItem
+import com.example.data.toConnectionPreference
+import com.example.model.BuiltInWidgetType
+import com.example.model.ExternalIconPackInfo
+import com.example.model.GestureAction
+import com.example.model.GestureBinding
+import com.example.model.HomeFolderItem
+import com.example.model.HomeFolderOpenStyle
+import com.example.model.HomeWidgetItem
+import com.example.model.IconPackDrawableEntry
+import com.example.model.IconPackStyle
+import com.example.model.LauncherAppInfo
+import com.example.model.SearchBarMode
+import com.example.ui.components.AppIconPopupMenu
+import com.example.ui.components.BuiltInWidgetSettingsDialog
+import com.example.ui.components.CustomizeTarget
+import com.example.ui.components.EditAppIconDialog
+import com.example.ui.components.HomeActionsSheet
+import com.example.ui.components.HomeFolderOverlay
+import com.example.ui.components.HomeFolderPopupMenu
+import com.example.ui.components.LaunchOriginRecorder
+import com.example.ui.components.LocalLaunchOriginRecorder
+import com.example.ui.components.PageManagerSheet
+import com.example.ui.components.PrePlaceWidgetCustomizeSheet
+import com.example.ui.components.ThemedAppIcon
+import com.example.ui.components.WallpaperBackground
+import com.example.ui.components.WallpaperStylePopupSheet
+import com.example.ui.components.WidgetCustomizeSheet
+import com.example.ui.components.WidgetPickerSheet
+import com.example.viewmodel.LauncherViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+private const val ROUTE_LAUNCHER = "launcher"
+private const val ROUTE_SETTINGS_BASE = "settings"
+private const val ROUTE_SETTINGS_PATTERN = "settings?tab={tab}"
+
+private data class EdgeScrollRequest(
+    val targetPage: Int,
+    val snapFromPage: Int? = null,
+    val seq: Int
+)
+
+private sealed interface PendingWidgetPlacement {
+    val draft: HomeWidgetItem
+
+    data class BuiltIn(override val draft: HomeWidgetItem) : PendingWidgetPlacement
+    data class System(
+        val provider: SystemWidgetProviderItem,
+        override val draft: HomeWidgetItem
+    ) : PendingWidgetPlacement
+}
+
+private data class PendingSystemWidgetBind(
+    val appWidgetId: Int,
+    val provider: SystemWidgetProviderItem,
+    val targetPageIndex: Int,
+    val draftOverride: HomeWidgetItem? = null
+)
+
+private enum class AppContextMenuOrigin {
+    HOME_GRID,
+    DOCK,
+    HOME_FOLDER,
+    DRAWER
+}
+
+data class FeedOverlayUiState(
+    val isBridgeBound: Boolean = false,
+    val isDirectGoogleOverlayBound: Boolean = false,
+    val isConnecting: Boolean = false,
+    val isWindowAttached: Boolean = false,
+    val isOverlayActive: Boolean = false,
+    val lastOverlayStatus: Int = 0,
+    val negotiatedDescriptor: String? = null,
+    val diagnosticNote: String? = null
+) {
+    val isAnyConnected: Boolean get() = isBridgeBound || isDirectGoogleOverlayBound
+
+    fun summaryLabel(): String = when {
+        isOverlayActive && isDirectGoogleOverlayBound -> "Active · Direct Google App"
+        isOverlayActive && isBridgeBound -> "Active · Companion Bridge"
+        isOverlayActive -> "Active"
+        !diagnosticNote.isNullOrBlank() -> diagnosticNote
+        isConnecting -> "Connecting in background…"
+        isDirectGoogleOverlayBound -> "Direct Google App bound · Attaching…"
+        isBridgeBound -> "Companion Bridge bound · Attaching…"
+        else -> "Standby"
+    }
+}
+
+@Composable
+fun LauncherRoot(
+    viewModel: LauncherViewModel,
+    windowAttachedSignal: Int = 0,
+    onSettingsVisibilityChanged: (Boolean) -> Unit = {}
+) {
+    val context = LocalContext.current
+    val hostActivity = remember(context) { StillFeedBridgeClient.findActivity(context) }
+    val navController = rememberNavController()
+    val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val preferencesLoaded by viewModel.preferencesLoaded.collectAsStateWithLifecycle()
+    val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
+    val externalIconPacks by viewModel.externalIconPacks.collectAsStateWithLifecycle()
+    val externalIconMap by viewModel.externalIconMap.collectAsStateWithLifecycle()
+    val activeIconPackEntries by viewModel.activeIconPackEntries.collectAsStateWithLifecycle()
+    val systemWidgets by viewModel.availableSystemWidgets.collectAsStateWithLifecycle()
+
+    var homeReturnSignal by remember { mutableIntStateOf(0) }
+    var isOnSettings by remember { mutableStateOf(false) }
+
+    // Hoist the native Google Discover overlay bridge above NavHost so navigating to Settings
+    // never tears down the live DrawerOverlayService session, and toggling Feed OFF -> ON updates
+    // client_options in-place (official LauncherClient protocol) without unbinding the Activity.
+    val feedBridge = remember { StillFeedBridgeClient.BridgeConnection() }
+    var feedOverlayState by remember { mutableStateOf(FeedOverlayUiState()) }
+    var overlayScrollCallback by remember { mutableStateOf<((Float) -> Unit)?>(null) }
+    var hasInitializedFeedBind by remember { mutableStateOf(false) }
+    var activeBoundPreference by remember { mutableStateOf<FeedConnectionPreference?>(null) }
+    var wasOnSettings by remember { mutableStateOf(false) }
+
+    fun syncFeedOverlayState() {
+        feedOverlayState = FeedOverlayUiState(
+            isBridgeBound = feedBridge.isServiceConnected && feedBridge.isBridgeApkBound,
+            isDirectGoogleOverlayBound = feedBridge.isServiceConnected && feedBridge.isDirectGoogleOverlayBound,
+            isConnecting = feedBridge.isConnecting,
+            isWindowAttached = feedBridge.isWindowAttached,
+            isOverlayActive = feedBridge.isOverlayAvailable,
+            lastOverlayStatus = feedBridge.lastKnownStatus,
+            negotiatedDescriptor = feedBridge.negotiatedDescriptor,
+            diagnosticNote = feedBridge.diagnosticNote
+        )
+    }
+
+    fun bindFeedBridge(
+        preference: FeedConnectionPreference = preferences.feedConnectionMode.toConnectionPreference()
+    ) {
+        activeBoundPreference = preference
+        hasInitializedFeedBind = true
+        feedBridge.bind(
+            context = context,
+            activity = hostActivity,
+            preference = preference,
+            onOverlayScroll = { progress -> overlayScrollCallback?.invoke(progress) }
+        ) { _, _ ->
+            syncFeedOverlayState()
+        }
+        syncFeedOverlayState()
+    }
+
+    // Single authoritative synchronous trigger for startup bind, OFF -> ON in-place toggle,
+    // and fallback mode switches. Waits for DataStore's first emission so persisted mode/toggle
+    // never triggers a frame-0 bind followed by an immediate tear-down 10ms later.
+    DisposableEffect(
+        context,
+        preferencesLoaded,
+        preferences.feedPluginEnabled,
+        preferences.feedConnectionMode
+    ) {
+        if (!preferencesLoaded) {
+            return@DisposableEffect onDispose {}
+        }
+        val desiredPref = preferences.feedConnectionMode.toConnectionPreference()
+        if (preferences.feedPluginEnabled) {
+            if (feedBridge.isServiceConnected && activeBoundPreference == desiredPref) {
+                feedBridge.setFeedEnabled(enabled = true, activity = hostActivity)
+                syncFeedOverlayState()
+            } else {
+                bindFeedBridge(desiredPref)
+            }
+        } else {
+            if (feedBridge.isServiceConnected) {
+                feedBridge.setFeedEnabled(enabled = false, activity = hostActivity)
+                syncFeedOverlayState()
+            } else if (feedBridge.isConnecting) {
+                feedBridge.unbind(context, isChangingConfigurations = false)
+                activeBoundPreference = null
+                syncFeedOverlayState()
+            }
+        }
+        onDispose {
+            // Keep Binder session alive across toggle/mode changes; final teardown runs below
+            // only when LauncherRoot leaves composition (Activity destroy).
+        }
+    }
+
+    // Manual Reconnect trigger from Settings or the fallback card.
+    LaunchedEffect(viewModel) {
+        viewModel.feedReconnectEvent.collect {
+            if (preferences.feedPluginEnabled) {
+                bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+            }
+        }
+    }
+
+    // Only tear down the Binder session when LauncherRoot leaves composition (Activity destroy).
+    DisposableEffect(context) {
+        onDispose {
+            val isChangingConfig = hostActivity?.isChangingConfigurations == true
+            feedBridge.unbind(context, isChangingConfigurations = isChangingConfig)
+        }
+    }
+
+    var lastAttachedWindowSignal by remember { mutableIntStateOf(-1) }
+
+    // Re-attach window when MainActivity finishes attaching its window (onAttachedToWindow)
+    // or if the service connected before the window was attached.
+    LaunchedEffect(windowAttachedSignal, preferences.feedPluginEnabled, feedOverlayState.isAnyConnected) {
+        if (preferences.feedPluginEnabled &&
+            feedOverlayState.isAnyConnected &&
+            hostActivity != null
+        ) {
+            val signalChanged = windowAttachedSignal > 0 && windowAttachedSignal != lastAttachedWindowSignal
+            if (signalChanged || !feedBridge.isWindowAttached) {
+                lastAttachedWindowSignal = windowAttachedSignal
+                feedBridge.attachWindow(hostActivity, forceReattach = true)
+                syncFeedOverlayState()
+            }
+        }
+    }
+
+    // When returning from Settings back to Home, re-attach and resume the overlay cleanly.
+    LaunchedEffect(isOnSettings) {
+        if (wasOnSettings && !isOnSettings && preferences.feedPluginEnabled) {
+            if (feedBridge.isServiceConnected) {
+                hostActivity?.let { activity ->
+                    feedBridge.attachWindow(activity, forceReattach = true)
+                }
+                feedBridge.onResume()
+                syncFeedOverlayState()
+            } else if (hasInitializedFeedBind && !feedBridge.isConnecting) {
+                bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+            }
+        }
+        wasOnSettings = isOnSettings
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (preferences.feedPluginEnabled && feedBridge.isServiceConnected) {
+            feedBridge.onStart()
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.refreshExternalIconPacks()
+        if (preferences.feedPluginEnabled) {
+            if (feedBridge.isServiceConnected) {
+                if (!feedBridge.isWindowAttached || !feedBridge.isOverlayAvailable) {
+                    hostActivity?.let { feedBridge.attachWindow(it, forceReattach = true) }
+                }
+                feedBridge.onResume()
+                syncFeedOverlayState()
+            } else if (hasInitializedFeedBind && !feedBridge.isConnecting) {
+                bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+            }
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        if (preferences.feedPluginEnabled && feedBridge.isServiceConnected) {
+            feedBridge.onPause()
+        }
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (preferences.feedPluginEnabled && feedBridge.isServiceConnected) {
+            feedBridge.onStop()
+        }
+    }
+
+    // Home button always returns from Still Settings to the default Home page
+    LaunchedEffect(viewModel) {
+        viewModel.homePressedEvent.collect {
+            if (navController.currentDestination?.route != ROUTE_LAUNCHER) {
+                navController.popBackStack(ROUTE_LAUNCHER, inclusive = false)
+            }
+            homeReturnSignal++
+        }
+    }
+
+    fun navigateToSettings(initialTab: SettingsTab? = null) {
+        val currentRoute = navController.currentDestination?.route
+        if (currentRoute != ROUTE_SETTINGS_PATTERN) {
+            val tabParam = initialTab?.name ?: "REMEMBER"
+            navController.navigate("$ROUTE_SETTINGS_BASE?tab=$tabParam")
+        }
+    }
+
+    NavHost(
+        navController = navController,
+        startDestination = ROUTE_LAUNCHER,
+        enterTransition = {
+            fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.94f, animationSpec = tween(220))
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(160)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180))
+        },
+        popEnterTransition = {
+            fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = tween(200))
+        },
+        popExitTransition = {
+            fadeOut(animationSpec = tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(180))
+        }
+    ) {
+        composable(ROUTE_LAUNCHER) {
+            LaunchedEffect(Unit) {
+                isOnSettings = false
+                onSettingsVisibilityChanged(false)
+            }
+            LauncherPagerHome(
+                viewModel = viewModel,
+                preferences = preferences,
+                installedApps = installedApps,
+                externalIconPacks = externalIconPacks,
+                externalIconMap = externalIconMap,
+                activeIconPackEntries = activeIconPackEntries,
+                systemWidgets = systemWidgets,
+                homeReturnSignal = homeReturnSignal,
+                feedBridge = feedBridge,
+                feedOverlayState = feedOverlayState,
+                onRegisterOverlayScrollCallback = { callback ->
+                    overlayScrollCallback = callback
+                },
+                onReconnectFeed = {
+                    bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+                },
+                onOpenNativeFeedOverlay = {
+                    if (feedBridge.isServiceConnected) {
+                        hostActivity?.let {
+                            if (!feedBridge.isWindowAttached) {
+                                feedBridge.attachWindow(it, forceReattach = true)
+                                syncFeedOverlayState()
+                            }
+                        }
+                        feedBridge.openOverlay(flags = 1)
+                    } else {
+                        bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+                        feedBridge.openOverlay(flags = 1)
+                    }
+                },
+                onOpenSettings = { tab -> navigateToSettings(tab) }
+            )
+        }
+        composable(
+            route = ROUTE_SETTINGS_PATTERN,
+            arguments = listOf(
+                navArgument("tab") {
+                    type = NavType.StringType
+                    defaultValue = "REMEMBER"
+                }
+            )
+        ) { backStackEntry ->
+            LaunchedEffect(Unit) {
+                isOnSettings = true
+                onSettingsVisibilityChanged(true)
+            }
+            val tabArg = backStackEntry.arguments?.getString("tab")
+            val initialTab = SettingsTab.entries.firstOrNull { it.name == tabArg }
+            SettingsScreen(
+                preferences = preferences,
+                installedApps = installedApps,
+                externalIconPacks = externalIconPacks,
+                externalIconMap = externalIconMap,
+                viewModel = viewModel,
+                initialTab = initialTab,
+                feedStatusSummary = feedOverlayState.summaryLabel(),
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LauncherPagerHome(
+    viewModel: LauncherViewModel,
+    preferences: com.example.model.LauncherPreferences,
+    installedApps: List<LauncherAppInfo>,
+    externalIconPacks: List<ExternalIconPackInfo>,
+    externalIconMap: Map<String, android.graphics.drawable.Drawable>,
+    activeIconPackEntries: List<IconPackDrawableEntry>,
+    systemWidgets: List<SystemWidgetProviderItem>,
+    homeReturnSignal: Int,
+    feedBridge: StillFeedBridgeClient.BridgeConnection,
+    feedOverlayState: FeedOverlayUiState,
+    onRegisterOverlayScrollCallback: (((Float) -> Unit)?) -> Unit,
+    onReconnectFeed: () -> Unit,
+    onOpenNativeFeedOverlay: () -> Boolean,
+    onOpenSettings: (SettingsTab?) -> Unit
+) {
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    val appsByKey = remember(installedApps) {
+        installedApps.associateBy { it.key.serialized() }
+    }
+
+    val drawerProgress = remember { Animatable(0f) } // 0 = closed, 1 = open
+    var isDrawerDragInProgress by remember { mutableStateOf(false) }
+    var drawerAnimJob by remember { mutableStateOf<Job?>(null) }
+    val drawerListState = rememberLazyListState()
+    val drawerGridState = rememberLazyGridState()
+    val drawerFolderGridState = rememberLazyGridState()
+    var drawerHorizontalPage by rememberSaveable { mutableIntStateOf(0) }
+    var drawerActiveFolderId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    var showQuickSearch by remember { mutableStateOf(false) }
+    var showGoogleSearchPopup by remember { mutableStateOf(false) }
+    var showInstallGoogleAppDialog by remember { mutableStateOf(false) }
+    var showHideSearchBarPrompt by remember { mutableStateOf(false) }
+    var showHomeActions by remember { mutableStateOf(false) }
+    var showPageManager by remember { mutableStateOf(false) }
+    var showWallpaperStylePopup by remember { mutableStateOf(false) }
+    var showWidgetPicker by remember { mutableStateOf(false) }
+    var customizeTarget by remember { mutableStateOf<CustomizeTarget?>(null) }
+    var flashlightOn by remember { mutableStateOf(false) }
+    var contextMenuApp by remember { mutableStateOf<LauncherAppInfo?>(null) }
+    var contextMenuAnchor by remember { mutableStateOf(Offset.Zero) }
+    var contextMenuFolderId by remember { mutableStateOf<String?>(null) }
+    var contextMenuOrigin by remember { mutableStateOf(AppContextMenuOrigin.HOME_GRID) }
+    var contextMenuPageIndex by remember { mutableIntStateOf(0) }
+    var contextMenuIconBounds by remember { mutableStateOf<Rect?>(null) }
+    var activeHomeFolderId by remember { mutableStateOf<String?>(null) }
+    var lastOpenedHomeFolder by remember { mutableStateOf<HomeFolderItem?>(null) }
+    var folderPopupTarget by remember { mutableStateOf<Pair<HomeFolderItem, Offset>?>(null) }
+    var editAppTarget by remember { mutableStateOf<LauncherAppInfo?>(null) }
+    var editAppAnchor by remember { mutableStateOf(Offset.Zero) }
+    var anyWidgetEditing by remember { mutableStateOf(false) }
+    var builtInSettingsWidgetId by remember { mutableStateOf<String?>(null) }
+    var pendingBindWidget by remember { mutableStateOf<PendingSystemWidgetBind?>(null) }
+    var pendingConfigureWidget by remember { mutableStateOf<PendingSystemWidgetBind?>(null) }
+    var pendingWidgetPlacement by remember { mutableStateOf<PendingWidgetPlacement?>(null) }
+    var draggingApp by remember { mutableStateOf<LauncherAppInfo?>(null) }
+    var draggingFolder by remember { mutableStateOf<HomeFolderItem?>(null) }
+    var draggingFromDrawer by remember { mutableStateOf(false) }
+    var draggingFromHomeFolderId by remember { mutableStateOf<String?>(null) }
+    var dragPositionInRoot by remember { mutableStateOf(Offset.Zero) }
+    var hoveredDropTarget by remember { mutableStateOf<HomeDropTarget?>(null) }
+    var dockContainerBounds by remember { mutableStateOf<Rect?>(null) }
+    val dockSlotBoundsMap = remember { mutableStateMapOf<HomeDropTarget.DockSlot, Rect>() }
+    var bottomBarHeightPx by remember { mutableIntStateOf(0) }
+    var activeHomePageIndex by remember { mutableIntStateOf(preferences.safeDefaultHomePageIndex) }
+    val launchOriginRecorder = remember { LaunchOriginRecorder() }
+
+    fun clearContextMenu() {
+        contextMenuApp = null
+        contextMenuFolderId = null
+        contextMenuIconBounds = null
+    }
+
+    fun removeAppFromContextMenu(
+        app: LauncherAppInfo,
+        origin: AppContextMenuOrigin,
+        pageIndex: Int,
+        folderId: String?
+    ) {
+        when (origin) {
+            AppContextMenuOrigin.HOME_GRID -> viewModel.removeAppFromHomePage(app.key, pageIndex)
+            AppContextMenuOrigin.DOCK -> {
+                if (app.key.serialized() in preferences.dockKeys) {
+                    viewModel.togglePinToDock(app.key)
+                }
+            }
+            AppContextMenuOrigin.HOME_FOLDER -> {
+                val targetFolderId = folderId ?: return
+                viewModel.removeAppFromHomeFolder(
+                    folderId = targetFolderId,
+                    appKey = app.key,
+                    placeOnHomePageIndex = null
+                )
+            }
+            AppContextMenuOrigin.DRAWER -> Unit
+        }
+        clearContextMenu()
+    }
+
+    fun launchAppWithAnimation(app: LauncherAppInfo) {
+        val (sourceView, sourceBounds) = launchOriginRecorder.consume()
+        viewModel.launchApp(
+            app = app,
+            sourceView = sourceView,
+            sourceBounds = sourceBounds,
+            onOpenSettings = { onOpenSettings(null) }
+        )
+    }
+
+    val configureWidgetLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val pending = pendingConfigureWidget
+        pendingConfigureWidget = null
+        if (pending != null) {
+            if (result.resultCode == Activity.RESULT_OK) {
+                viewModel.addSystemWidget(
+                    appWidgetId = pending.appWidgetId,
+                    provider = pending.provider,
+                    pageIndex = pending.targetPageIndex,
+                    draftOverride = pending.draftOverride
+                )
+            } else {
+                viewModel.widgetController.setPendingBindWidgetId(null)
+                viewModel.widgetController.deleteWidgetId(pending.appWidgetId)
+            }
+        }
+    }
+
+    fun configureOrPlaceBoundSystemWidget(pending: PendingSystemWidgetBind) {
+        val configureComponent = pending.provider.providerInfo.configure
+        if (configureComponent != null) {
+            pendingConfigureWidget = pending
+            val configureIntent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+                component = configureComponent
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pending.appWidgetId)
+            }
+            val launched = runCatching {
+                configureWidgetLauncher.launch(configureIntent)
+            }.isSuccess
+            if (!launched) {
+                pendingConfigureWidget = null
+                viewModel.addSystemWidget(
+                    appWidgetId = pending.appWidgetId,
+                    provider = pending.provider,
+                    pageIndex = pending.targetPageIndex,
+                    draftOverride = pending.draftOverride
+                )
+            }
+        } else {
+            viewModel.addSystemWidget(
+                appWidgetId = pending.appWidgetId,
+                provider = pending.provider,
+                pageIndex = pending.targetPageIndex,
+                draftOverride = pending.draftOverride
+            )
+        }
+    }
+
+    val bindWidgetLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val pending = pendingBindWidget
+        pendingBindWidget = null
+        if (pending != null) {
+            if (result.resultCode == Activity.RESULT_OK) {
+                configureOrPlaceBoundSystemWidget(pending)
+            } else {
+                viewModel.widgetController.setPendingBindWidgetId(null)
+                viewModel.widgetController.deleteWidgetId(pending.appWidgetId)
+            }
+        }
+    }
+
+    fun requestAddSystemWidget(
+        provider: SystemWidgetProviderItem,
+        targetPageIndex: Int,
+        draftOverride: HomeWidgetItem? = null
+    ) {
+        val widgetId = viewModel.widgetController.allocateWidgetId() ?: return
+        viewModel.widgetController.setPendingBindWidgetId(widgetId)
+        val bound = viewModel.widgetController.bindIfAllowed(widgetId, provider.providerInfo)
+        val pending = PendingSystemWidgetBind(widgetId, provider, targetPageIndex, draftOverride)
+        if (bound) {
+            configureOrPlaceBoundSystemWidget(pending)
+        } else {
+            pendingBindWidget = pending
+            val intent = viewModel.widgetController.createBindIntent(widgetId, provider.providerInfo)
+            runCatching { bindWidgetLauncher.launch(intent) }.onFailure {
+                pendingBindWidget = null
+                viewModel.widgetController.setPendingBindWidgetId(null)
+                viewModel.widgetController.deleteWidgetId(widgetId)
+            }
+        }
+    }
+
+    fun snapDrawerProgress(target: Float) {
+        isDrawerDragInProgress = true
+        val clamped = target.coerceIn(0f, 1f)
+        drawerAnimJob?.cancel()
+        drawerAnimJob = coroutineScope.launch {
+            drawerProgress.snapTo(clamped)
+        }
+    }
+
+    fun openDrawer() {
+        isDrawerDragInProgress = false
+        drawerAnimJob?.cancel()
+        drawerAnimJob = coroutineScope.launch {
+            drawerProgress.animateTo(
+                1f,
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+            )
+            drawerProgress.snapTo(1f)
+        }
+    }
+
+    fun closeDrawer() {
+        isDrawerDragInProgress = false
+        drawerAnimJob?.cancel()
+        drawerAnimJob = coroutineScope.launch {
+            drawerProgress.animateTo(
+                0f,
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+            )
+            drawerProgress.snapTo(0f)
+            if (!preferences.drawerRememberPosition) {
+                drawerListState.scrollToItem(0)
+                drawerGridState.scrollToItem(0)
+                drawerFolderGridState.scrollToItem(0)
+                drawerHorizontalPage = 0
+                drawerActiveFolderId = null
+            }
+        }
+    }
+
+    // Failsafe settlement: guarantees the App Drawer never stays stranded partway open
+    LaunchedEffect(
+        isDrawerDragInProgress,
+        drawerProgress.isRunning,
+        drawerProgress.value,
+        draggingApp,
+        draggingFolder
+    ) {
+        val draggingItem = draggingApp != null || draggingFolder != null
+        if (!isDrawerDragInProgress && !drawerProgress.isRunning && !draggingItem) {
+            val v = drawerProgress.value
+            if (v > 0.005f && v < 0.995f) {
+                if (v >= 0.25f) openDrawer() else closeDrawer()
+            }
+        }
+    }
+
+    val homePages = preferences.effectiveHomePages
+    val hasFeedPage = preferences.feedPluginEnabled
+    val totalPageCount = homePages.size.coerceAtLeast(1)
+    val defaultHomeIndex = preferences.safeDefaultHomePageIndex
+        .coerceIn(0, (homePages.size - 1).coerceAtLeast(0))
+    val defaultPagerIndex = defaultHomeIndex
+
+    val pagerState = rememberPagerState(
+        initialPage = defaultPagerIndex,
+        pageCount = { totalPageCount }
+    )
+
+    LaunchedEffect(pagerState.currentPage, homePages.size) {
+        activeHomePageIndex = pagerState.currentPage
+            .coerceIn(0, (homePages.size - 1).coerceAtLeast(0))
+    }
+
+    val hostActivity = remember(context) { StillFeedBridgeClient.findActivity(context) }
+    val isAnyFeedOverlayConnected = feedOverlayState.isAnyConnected
+
+    // Real-time -1 Google Discover overlay progress (0f = Home fully visible, 1f = Discover fully open).
+    // Drives 1:1 edge-to-edge translation of Home + Dock with zero fake blank pager page.
+    var feedOverlayProgress by remember { mutableFloatStateOf(0f) }
+    var isFeedDragging by remember { mutableStateOf(false) }
+    var lastOverlayCallbackTimeMs by remember { mutableLongStateOf(0L) }
+    var feedSettleAnimJob by remember { mutableStateOf<Job?>(null) }
+
+    val latestHasFeedPage by rememberUpdatedState(hasFeedPage)
+    val latestIsAnyFeedOverlayConnected by rememberUpdatedState(isAnyFeedOverlayConnected)
+    val latestIsFeedDragging by rememberUpdatedState(isFeedDragging)
+
+    fun animateFeedProgressToZero(durationMs: Int = 180) {
+        feedSettleAnimJob?.cancel()
+        val start = feedOverlayProgress
+        if (start <= 0.001f) {
+            feedOverlayProgress = 0f
+            return
+        }
+        feedSettleAnimJob = coroutineScope.launch {
+            animate(
+                initialValue = start,
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = durationMs)
+            ) { value, _ ->
+                if (!latestIsFeedDragging) {
+                    feedOverlayProgress = if (value < 0.002f) 0f else value
+                }
+            }
+            if (!latestIsFeedDragging) {
+                feedOverlayProgress = 0f
+            }
+        }
+    }
+
+    fun closeFeedOverlay() {
+        isFeedDragging = false
+        val closeTimeMs = SystemClock.uptimeMillis()
+        if (feedBridge.isServiceConnected) {
+            feedBridge.closeOverlay(flags = 1)
+        }
+        if (feedOverlayProgress > 0.001f) {
+            feedSettleAnimJob?.cancel()
+            feedSettleAnimJob = coroutineScope.launch {
+                delay(120L)
+                if (!latestIsFeedDragging &&
+                    lastOverlayCallbackTimeMs < closeTimeMs &&
+                    feedOverlayProgress > 0.001f
+                ) {
+                    val start = feedOverlayProgress
+                    animate(
+                        initialValue = start,
+                        targetValue = 0f,
+                        animationSpec = tween(durationMillis = 180)
+                    ) { value, _ ->
+                        if (!latestIsFeedDragging) {
+                            feedOverlayProgress = if (value < 0.002f) 0f else value
+                        }
+                    }
+                    if (!latestIsFeedDragging) {
+                        feedOverlayProgress = 0f
+                    }
+                }
+            }
+        }
+    }
+
+    // Receive live overlayScrollChanged(0..1) frames from Google App when Discover opens or closes.
+    // Because HorizontalPager holds only real Home pages, sliding from 1.0 -> 0.0 brings Home Page 0
+    // directly back to translationX = 0f with zero blank page, zero spacing gap, and zero double swipe.
+    DisposableEffect(Unit) {
+        onRegisterOverlayScrollCallback { progress ->
+            lastOverlayCallbackTimeMs = SystemClock.uptimeMillis()
+            if (!latestHasFeedPage) {
+                feedOverlayProgress = 0f
+                return@onRegisterOverlayScrollCallback
+            }
+            if (!latestIsFeedDragging) {
+                feedSettleAnimJob?.cancel()
+                val clamped = progress.coerceIn(0f, 1f)
+                feedOverlayProgress = if (clamped < 0.005f) 0f else clamped
+            }
+        }
+        onDispose {
+            onRegisterOverlayScrollCallback(null)
+        }
+    }
+
+    // Reset overlay translation cleanly whenever the Feed toggle is turned off or the bridge disconnects.
+    LaunchedEffect(hasFeedPage, isAnyFeedOverlayConnected) {
+        if (!hasFeedPage) {
+            feedSettleAnimJob?.cancel()
+            isFeedDragging = false
+            feedOverlayProgress = 0f
+            if (feedBridge.isServiceConnected) {
+                feedBridge.closeOverlay(flags = 1)
+            }
+        } else if (!isAnyFeedOverlayConnected && !isFeedDragging && feedOverlayProgress > 0.001f) {
+            animateFeedProgressToZero()
+        }
+    }
+
+    // Handle Home button press from secondary Home pages or open overlays/drawer
+    LaunchedEffect(homeReturnSignal) {
+        if (homeReturnSignal > 0) {
+            showQuickSearch = false
+            showGoogleSearchPopup = false
+            showHomeActions = false
+            showPageManager = false
+            showWallpaperStylePopup = false
+            showWidgetPicker = false
+            customizeTarget = null
+            editAppTarget = null
+            anyWidgetEditing = false
+            clearContextMenu()
+            if (drawerProgress.value > 0.01f) {
+                closeDrawer()
+            }
+            if (feedOverlayProgress > 0.01f || isAnyFeedOverlayConnected) {
+                closeFeedOverlay()
+            }
+            val targetHomePagerIdx = preferences.safeDefaultHomePageIndex
+                .coerceIn(0, (totalPageCount - 1).coerceAtLeast(0))
+            if (pagerState.currentPage != targetHomePagerIdx) {
+                pagerState.animateScrollToPage(targetHomePagerIdx)
+            }
+        }
+    }
+
+    fun executeGestureAction(binding: GestureBinding) {
+        when (binding.action) {
+            GestureAction.NONE -> Unit
+
+            // Android & Launcher Shortcuts
+            GestureAction.OPEN_DRAWER -> openDrawer()
+            GestureAction.OPEN_FEED -> {
+                if (hasFeedPage) {
+                    coroutineScope.launch {
+                        if (pagerState.currentPage != 0) {
+                            pagerState.animateScrollToPage(0)
+                        }
+                        onOpenNativeFeedOverlay()
+                    }
+                } else {
+                    StillFeedBridgeClient.openGoogleApp(context)
+                }
+            }
+            GestureAction.GOOGLE_SEARCH -> launchGoogleAppSearchDirect(context)
+            GestureAction.VOICE_SEARCH -> launchVoiceSearch(context)
+            GestureAction.QUICK_SEARCH -> showQuickSearch = true
+            GestureAction.OPEN_SETTINGS -> onOpenSettings(null)
+                GestureAction.OPEN_CAMERA -> launchSafeIntent(
+                    context,
+                    Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
+                )
+                GestureAction.OPEN_DIALER -> launchSafeIntent(
+                    context,
+                    Intent(Intent.ACTION_DIAL)
+                )
+                GestureAction.OPEN_MESSAGES -> launchSafeIntent(
+                    context,
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
+                )
+                GestureAction.OPEN_CALENDAR -> launchSafeIntent(
+                    context,
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR)
+                )
+                GestureAction.OPEN_CLOCK -> launchSafeIntent(
+                    context,
+                    Intent(AlarmClock.ACTION_SHOW_ALARMS)
+                )
+                GestureAction.OPEN_CALCULATOR -> launchSafeIntent(
+                    context,
+                    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR)
+                )
+
+                // System Controls
+                GestureAction.EXPAND_NOTIFICATIONS -> expandSystemStatusBar(context, quickSettings = false)
+                GestureAction.EXPAND_QUICK_SETTINGS -> expandSystemStatusBar(context, quickSettings = true)
+                GestureAction.TOGGLE_FLASHLIGHT -> {
+                    flashlightOn = toggleFlashlight(context, flashlightOn)
+                }
+                GestureAction.VOLUME_PANEL -> showVolumeControls(context)
+                GestureAction.MEDIA_PLAY_PAUSE -> dispatchMediaPlayPause(context)
+                GestureAction.WIFI_PANEL -> {
+                    val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+                    } else {
+                        Settings.ACTION_WIFI_SETTINGS
+                    }
+                    launchSafeIntent(context, Intent(action))
+                }
+                GestureAction.BLUETOOTH_SETTINGS -> launchSafeIntent(
+                    context,
+                    Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
+                )
+                GestureAction.DISPLAY_SETTINGS -> launchSafeIntent(
+                    context,
+                    Intent(Settings.ACTION_DISPLAY_SETTINGS)
+                )
+                GestureAction.SYSTEM_SETTINGS -> launchSafeIntent(
+                    context,
+                    Intent(Settings.ACTION_SETTINGS)
+                )
+
+                // Launch Installed App
+                GestureAction.LAUNCH_APP -> {
+                    val targetApp = binding.appKey?.let { appsByKey[it] }
+                    if (targetApp != null) {
+                        launchAppWithAnimation(targetApp)
+                    }
+                }
+            }
+        }
+
+        // Back button closes active popups/folders/drawer/feed, cancels active drag, or returns to default Home page
+        BackHandler(
+            enabled = customizeTarget == null && (
+                draggingApp != null ||
+                    draggingFolder != null ||
+                    contextMenuApp != null ||
+                    folderPopupTarget != null ||
+                    activeHomeFolderId != null ||
+                    showQuickSearch ||
+                    drawerProgress.value > 0.1f ||
+                    feedOverlayProgress > 0.05f ||
+                    pagerState.currentPage != defaultPagerIndex
+                )
+        ) {
+            when {
+                draggingApp != null || draggingFolder != null -> {
+                    draggingApp = null
+                    draggingFolder = null
+                    draggingFromDrawer = false
+                    draggingFromHomeFolderId = null
+                    hoveredDropTarget = null
+                    coroutineScope.launch { drawerProgress.snapTo(0f) }
+                }
+                contextMenuApp != null -> clearContextMenu()
+                folderPopupTarget != null -> folderPopupTarget = null
+                activeHomeFolderId != null -> activeHomeFolderId = null
+                showQuickSearch -> showQuickSearch = false
+                drawerProgress.value > 0.1f -> closeDrawer()
+                feedOverlayProgress > 0.05f -> closeFeedOverlay()
+                pagerState.currentPage != defaultPagerIndex -> {
+                    coroutineScope.launch { pagerState.animateScrollToPage(defaultPagerIndex) }
+                }
+            }
+        }
+
+        val drawerDim = drawerProgress.value * 0.25f
+
+        fun finishActiveDrag(cancelled: Boolean) {
+            val droppedApp = draggingApp
+            val droppedFolder = draggingFolder
+            val fromDrawer = draggingFromDrawer
+            val fromHomeFolderId = draggingFromHomeFolderId
+            if (droppedApp == null && droppedFolder == null) return
+
+            val dropPage = if (activeHomePageIndex < 0) 0 else activeHomePageIndex
+            val dockHitOnRelease = if (droppedApp != null && preferences.showDock) {
+                resolveDockDropTarget(
+                    position = dragPositionInRoot,
+                    dockContainerBounds = dockContainerBounds,
+                    dockSlotBounds = dockSlotBoundsMap,
+                    dockCols = preferences.dockColumns.coerceIn(3, 7),
+                    verticalPaddingPx = with(density) { 24.dp.toPx() }
+                )
+            } else {
+                null
+            }
+            val target = dockHitOnRelease ?: hoveredDropTarget
+            draggingApp = null
+            draggingFolder = null
+            draggingFromDrawer = false
+            draggingFromHomeFolderId = null
+            hoveredDropTarget = null
+
+            if (!cancelled) {
+                if (droppedApp != null && fromHomeFolderId != null) {
+                    activeHomeFolderId = null
+                    when (target) {
+                        is HomeDropTarget.DockSlot -> {
+                            viewModel.moveAppFromHomeFolderToDockSlot(
+                                folderId = fromHomeFolderId,
+                                appKey = droppedApp.key,
+                                dockIndex = target.index
+                            )
+                        }
+                        is HomeDropTarget.HomeSlot -> {
+                            val matchingSlot = if (target.pageIndex == dropPage) target.index else null
+                            if (matchingSlot != null) {
+                                viewModel.moveAppFromHomeFolderToHomeSlot(
+                                    folderId = fromHomeFolderId,
+                                    appKey = droppedApp.key,
+                                    pageIndex = dropPage,
+                                    slotIndex = matchingSlot
+                                )
+                            } else {
+                                viewModel.removeAppFromHomeFolder(
+                                    folderId = fromHomeFolderId,
+                                    appKey = droppedApp.key,
+                                    placeOnHomePageIndex = dropPage
+                                )
+                            }
+                        }
+                        null -> {
+                            viewModel.removeAppFromHomeFolder(
+                                folderId = fromHomeFolderId,
+                                appKey = droppedApp.key,
+                                placeOnHomePageIndex = dropPage
+                            )
+                        }
+                    }
+                } else if (droppedApp != null && fromDrawer) {
+                    when (target) {
+                        is HomeDropTarget.DockSlot -> {
+                            viewModel.moveAppToDockSlot(droppedApp.key, target.index)
+                        }
+                        is HomeDropTarget.HomeSlot -> {
+                            val matchingSlot = if (target.pageIndex == dropPage) target.index else null
+                            viewModel.pinAppFromDrawerToHome(
+                                appKey = droppedApp.key,
+                                pageIndex = dropPage,
+                                targetIndex = matchingSlot,
+                                allowMergeAtTarget = false
+                            )
+                        }
+                        null -> {
+                            viewModel.pinAppFromDrawerToHome(
+                                appKey = droppedApp.key,
+                                pageIndex = dropPage,
+                                targetIndex = null,
+                                allowMergeAtTarget = false
+                            )
+                        }
+                    }
+                } else if (droppedApp != null) {
+                    when (target) {
+                        is HomeDropTarget.DockSlot -> {
+                            viewModel.moveAppToDockSlot(droppedApp.key, target.index)
+                        }
+                        is HomeDropTarget.HomeSlot -> {
+                            val matchingSlot = if (target.pageIndex == dropPage) target.index else null
+                            viewModel.moveAppToHomePageSlot(
+                                appKey = droppedApp.key,
+                                pageIndex = dropPage,
+                                targetSlot = matchingSlot,
+                                removeFromDock = true
+                            )
+                        }
+                        null -> {
+                            viewModel.moveAppToHomePageSlot(
+                                appKey = droppedApp.key,
+                                pageIndex = dropPage,
+                                targetSlot = null,
+                                removeFromDock = true
+                            )
+                        }
+                    }
+                } else if (droppedFolder != null) {
+                    val matchingSlot = if (target is HomeDropTarget.HomeSlot && target.pageIndex == dropPage) {
+                        target.index
+                    } else {
+                        null
+                    }
+                    viewModel.moveHomeFolderToSlot(
+                        folderId = droppedFolder.id,
+                        pageIndex = dropPage,
+                        targetSlot = matchingSlot
+                    )
+                }
+            }
+            if (fromDrawer) {
+                coroutineScope.launch { drawerProgress.snapTo(0f) }
+            }
+        }
+
+        val latestIsDraggingActive by rememberUpdatedState(draggingApp != null || draggingFolder != null)
+        val latestFinishActiveDrag by rememberUpdatedState(::finishActiveDrag)
+
+        CompositionLocalProvider(LocalLaunchOriginRecorder provides launchOriginRecorder) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    // Root-level drag tracker on Final pass:
+                    // Tracks finger in true root window coordinates across HorizontalPager page switches
+                    // (even if the origin page scrolls off-screen or is disposed) and always resolves drop on lift.
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                            if (latestIsDraggingActive) {
+                                val activePointer = event.changes.firstOrNull { it.pressed }
+                                if (activePointer != null) {
+                                    dragPositionInRoot = activePointer.position
+                                } else if (event.changes.none { it.pressed }) {
+                                    latestFinishActiveDrag(false)
+                                }
+                            }
+                        }
+                    }
+                }
+        ) {
+            val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+            val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+            val edgeZonePx = with(density) { 64.dp.toPx() }
+            val isDraggingAny = draggingApp != null || draggingFolder != null
+
+            // Drag-to-edge auto page switching & automatic page creation (left or right edge)
+            var edgeScrollRequest by remember { mutableStateOf<EdgeScrollRequest?>(null) }
+            var edgeScrollSeq by remember { mutableIntStateOf(0) }
+
+            // Executes the full page scroll independently of drag edge state so it never cancels mid-scroll
+            LaunchedEffect(edgeScrollRequest, totalPageCount) {
+                val req = edgeScrollRequest ?: return@LaunchedEffect
+                if (req.targetPage in 0 until totalPageCount) {
+                    req.snapFromPage?.let { snapFrom ->
+                        val safeSnap = snapFrom.coerceIn(0, totalPageCount - 1)
+                        if (pagerState.currentPage != safeSnap) {
+                            pagerState.scrollToPage(safeSnap)
+                        }
+                    }
+                    if (pagerState.currentPage != req.targetPage) {
+                        pagerState.animateScrollToPage(req.targetPage)
+                    }
+                    edgeScrollRequest = null
+                }
+            }
+
+            val isAtLeftEdge = isDraggingAny && dragPositionInRoot.x <= edgeZonePx
+            val isAtRightEdge = isDraggingAny && dragPositionInRoot.x >= (containerWidthPx - edgeZonePx)
+            val latestHomePagesCount by rememberUpdatedState(homePages.size)
+            val latestIsDraggingAny by rememberUpdatedState(isDraggingAny)
+            val latestIsAtLeftEdge by rememberUpdatedState(isAtLeftEdge)
+            val latestIsAtRightEdge by rememberUpdatedState(isAtRightEdge)
+            val latestEdgeScrollPending by rememberUpdatedState(edgeScrollRequest != null)
+            LaunchedEffect(draggingApp?.key, draggingFolder?.id, isAtLeftEdge, isAtRightEdge) {
+                if (!latestIsDraggingAny || (!latestIsAtLeftEdge && !latestIsAtRightEdge)) return@LaunchedEffect
+                delay(300L)
+                var createdNewPageThisDwell = false
+                // Step through existing pages while held at the edge; create at most one new page per edge dwell
+                while (latestIsDraggingAny && (latestIsAtLeftEdge || latestIsAtRightEdge)) {
+                    if (!latestEdgeScrollPending) {
+                        val latestHomeCount = latestHomePagesCount
+                        val minHomePagerIdx = 0
+                        val maxHomePagerIdx = (latestHomeCount - 1).coerceAtLeast(0)
+                        val currentPagerIdx = pagerState.currentPage.coerceIn(minHomePagerIdx, maxHomePagerIdx)
+                        var stepped = false
+                        when {
+                            latestIsAtLeftEdge -> {
+                                if (currentPagerIdx > minHomePagerIdx) {
+                                    edgeScrollSeq++
+                                    edgeScrollRequest = EdgeScrollRequest(
+                                        targetPage = currentPagerIdx - 1,
+                                        snapFromPage = null,
+                                        seq = edgeScrollSeq
+                                    )
+                                    stepped = true
+                                } else if (!createdNewPageThisDwell && latestHomeCount < 9) {
+                                    createdNewPageThisDwell = true
+                                    viewModel.addHomePage(insertAt = 0) { newIdx ->
+                                        edgeScrollSeq++
+                                        edgeScrollRequest = EdgeScrollRequest(
+                                            targetPage = newIdx,
+                                            snapFromPage = newIdx + 1,
+                                            seq = edgeScrollSeq
+                                        )
+                                    }
+                                    break
+                                }
+                            }
+                            latestIsAtRightEdge -> {
+                                if (currentPagerIdx < maxHomePagerIdx) {
+                                    edgeScrollSeq++
+                                    edgeScrollRequest = EdgeScrollRequest(
+                                        targetPage = currentPagerIdx + 1,
+                                        snapFromPage = null,
+                                        seq = edgeScrollSeq
+                                    )
+                                    stepped = true
+                                } else if (!createdNewPageThisDwell && latestHomeCount < 9) {
+                                    createdNewPageThisDwell = true
+                                    viewModel.addHomePage(insertAt = null) { newIdx ->
+                                        edgeScrollSeq++
+                                        edgeScrollRequest = EdgeScrollRequest(
+                                            targetPage = newIdx,
+                                            snapFromPage = null,
+                                            seq = edgeScrollSeq
+                                        )
+                                    }
+                                    break
+                                }
+                            }
+                        }
+                        if (!stepped) break
+                    }
+                    // Wait for scroll completion plus comfortable dwell before considering another page step
+                    delay(650L)
+                }
+            }
+
+            // Clear stale hovered target whenever active Home page switches mid-drag
+            LaunchedEffect(activeHomePageIndex) {
+                val current = hoveredDropTarget
+                if (isDraggingAny && current is HomeDropTarget.HomeSlot && current.pageIndex != activeHomePageIndex) {
+                    hoveredDropTarget = null
+                }
+            }
+
+            LaunchedEffect(preferences.dockColumns, preferences.showDock) {
+                val maxCols = preferences.dockColumns.coerceIn(3, 7)
+                dockSlotBoundsMap.keys.toList().forEach { slot ->
+                    if (!preferences.showDock || slot.index >= maxCols) {
+                        dockSlotBoundsMap.remove(slot)
+                    }
+                }
+                if (!preferences.showDock) {
+                    dockContainerBounds = null
+                }
+            }
+
+            LaunchedEffect(isDraggingAny) {
+                if (!isDraggingAny) {
+                    edgeScrollRequest = null
+                }
+            }
+
+            WallpaperBackground(
+                style = preferences.wallpaperStyle,
+                customWallpaperUri = preferences.customWallpaperUri,
+                extraDimAlpha = drawerDim.coerceIn(0f, 0.5f)
+            )
+
+            val openHomeFolder = activeHomeFolderId?.let { preferences.homeFolders[it] }
+            val isFullscreenWallpaperFolderOpen = openHomeFolder != null &&
+                (openHomeFolder.openStyle ?: preferences.homeFolderOpenStyle) == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN &&
+                preferences.fullscreenFolderUseWallpaper &&
+                !isDraggingAny &&
+                draggingFromHomeFolderId == null
+            val effectiveDrawerProgress = if (isDraggingAny) 0f else drawerProgress.value
+            // Fade home screen icons, widgets, and dock completely away (0f) so apps never bleed behind App Drawer or Fullscreen Wallpaper folder
+            val homeContentAlpha = if (isFullscreenWallpaperFolderOpen) {
+                0f
+            } else {
+                (1f - (effectiveDrawerProgress * 1.45f)).coerceIn(0f, 1f)
+            }
+            val handleSearchBarClick: () -> Unit = {
+                when (preferences.searchBarMode) {
+                    SearchBarMode.APP_SEARCH -> showQuickSearch = true
+                    SearchBarMode.GOOGLE_SEARCH -> {
+                        launchOfficialGoogleAppSearch(
+                            context = context,
+                            onGoogleAppNotInstalled = { showInstallGoogleAppDialog = true }
+                        )
+                    }
+                }
+            }
+
+            val latestSwipeUpAction by rememberUpdatedState(preferences.swipeUpAction)
+            val latestSwipeDownAction by rememberUpdatedState(preferences.swipeDownAction)
+            val latestTwoFingerSwipeUpAction by rememberUpdatedState(preferences.twoFingerSwipeUpAction)
+            val latestTwoFingerSwipeDownAction by rememberUpdatedState(preferences.twoFingerSwipeDownAction)
+            val latestPinchInAction by rememberUpdatedState(preferences.pinchInAction)
+            val latestPinchOutAction by rememberUpdatedState(preferences.pinchOutAction)
+            val latestExecuteGestureAction by rememberUpdatedState(::executeGestureAction)
+            val latestAnyWidgetEditing by rememberUpdatedState(anyWidgetEditing)
+            val latestBottomBarSwipeEnabled by rememberUpdatedState(
+                !isDraggingAny &&
+                    !anyWidgetEditing &&
+                    activeHomeFolderId == null &&
+                    !showQuickSearch
+            )
+            val latestHomePageSwipeEnabled by rememberUpdatedState(
+                !isDraggingAny &&
+                    !anyWidgetEditing &&
+                    activeHomeFolderId == null &&
+                    !showQuickSearch
+            )
+            val dragDistanceToOpenPx = (containerHeightPx * 0.28f)
+                .coerceIn(140f, with(density) { 280.dp.toPx() })
+            val upwardSlopPx = with(density) { 8.dp.toPx() }
+            val downwardSlopPx = with(density) { 12.dp.toPx() }
+            val horizontalYieldSlopPx = with(density) { 14.dp.toPx() }
+            val swipeUpTriggerDistancePx = with(density) { 20.dp.toPx() }
+            val swipeDownThresholdPx = with(density) { 32.dp.toPx() }
+            val multiTouchPanThresholdPx = with(density) { 72.dp.toPx() }
+
+            val latestFeedSwipeEnabled by rememberUpdatedState(
+                hasFeedPage &&
+                    pagerState.currentPage == 0 &&
+                    !pagerState.isScrollInProgress &&
+                    effectiveDrawerProgress < 0.05f &&
+                    !isDraggingAny &&
+                    !anyWidgetEditing &&
+                    activeHomeFolderId == null &&
+                    !showQuickSearch &&
+                    contextMenuApp == null &&
+                    folderPopupTarget == null &&
+                    customizeTarget == null &&
+                    !showHomeActions &&
+                    !showPageManager
+            )
+            val latestContainerWidthPx by rememberUpdatedState(containerWidthPx)
+            val latestFeedOverlayProgress by rememberUpdatedState(feedOverlayProgress)
+            val latestOpenNativeFeedOverlay by rememberUpdatedState(onOpenNativeFeedOverlay)
+            val feedHorizontalLockSlopPx = with(density) { 8.dp.toPx() }
+            val feedVerticalYieldSlopPx = with(density) { 8.dp.toPx() }
+
+            // Interactive -1 Google Discover overlay wrapper:
+            // Translates Home + Dock right in 1:1 edge-to-edge lockstep with Google Discover's WINDOW_OVERLAY.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .homeFeedSwipeGesture(
+                        horizontalLockSlopPx = feedHorizontalLockSlopPx,
+                        verticalYieldSlopPx = feedVerticalYieldSlopPx,
+                        getWidthPx = { latestContainerWidthPx },
+                        isEnabled = { latestFeedSwipeEnabled },
+                        getIsFeedDragging = { latestIsFeedDragging },
+                        getFeedOverlayProgress = { latestFeedOverlayProgress },
+                        getMsSinceLastOverlayCallback = { SystemClock.uptimeMillis() - lastOverlayCallbackTimeMs },
+                        onForceResetOverlayProgress = {
+                            feedSettleAnimJob?.cancel()
+                            isFeedDragging = false
+                            feedOverlayProgress = 0f
+                        },
+                        onStartFeedDrag = {
+                            feedSettleAnimJob?.cancel()
+                            isFeedDragging = true
+                            if (latestIsAnyFeedOverlayConnected) {
+                                hostActivity?.let { activity ->
+                                    if (!feedBridge.isWindowAttached) {
+                                        feedBridge.attachWindow(activity, forceReattach = false)
+                                    }
+                                }
+                                feedBridge.startScroll()
+                            }
+                        },
+                        onUpdateFeedDrag = { progress ->
+                            feedOverlayProgress = progress
+                            if (latestIsAnyFeedOverlayConnected) {
+                                feedBridge.onScroll(progress)
+                            }
+                        },
+                        onEndFeedDrag = { finalProgress, velocityX ->
+                            isFeedDragging = false
+                            val releaseTimeMs = SystemClock.uptimeMillis()
+                            if (latestIsAnyFeedOverlayConnected) {
+                                feedBridge.endScroll()
+                                if (velocityX > 750f && finalProgress >= 0.06f && finalProgress < 0.50f) {
+                                    feedBridge.openOverlay(flags = 1)
+                                } else if (velocityX < -750f && finalProgress > 0.02f) {
+                                    feedBridge.closeOverlay(flags = 1)
+                                }
+                                // Safety net: if Google App stops emitting overlayScrollChanged after release,
+                                // smoothly return Home to 0f so the user is never stranded on an offset screen.
+                                feedSettleAnimJob?.cancel()
+                                feedSettleAnimJob = coroutineScope.launch {
+                                    delay(220L)
+                                    if (!latestIsFeedDragging &&
+                                        lastOverlayCallbackTimeMs < releaseTimeMs &&
+                                        feedOverlayProgress > 0.001f
+                                    ) {
+                                        val start = feedOverlayProgress
+                                        animate(
+                                            initialValue = start,
+                                            targetValue = 0f,
+                                            animationSpec = tween(durationMillis = 180)
+                                        ) { value, _ ->
+                                            if (!latestIsFeedDragging) {
+                                                feedOverlayProgress = if (value < 0.002f) 0f else value
+                                            }
+                                        }
+                                        if (!latestIsFeedDragging) {
+                                            feedOverlayProgress = 0f
+                                        }
+                                    }
+                                }
+                            } else {
+                                if (finalProgress >= 0.25f || (velocityX > 500f && finalProgress >= 0.06f)) {
+                                    latestOpenNativeFeedOverlay()
+                                }
+                                animateFeedProgressToZero(durationMs = 200)
+                            }
+                        }
+                    )
+            ) {
+            // Horizontal Pager: Multi-page Home Screens (real Home pages only — zero fake blank page)
+            HorizontalPager(
+                state = pagerState,
+                beyondViewportPageCount = 0,
+                userScrollEnabled = effectiveDrawerProgress < 0.05f &&
+                    !isFeedDragging &&
+                    feedOverlayProgress < 0.02f &&
+                    !showQuickSearch &&
+                    !isDraggingAny &&
+                    !anyWidgetEditing &&
+                    activeHomeFolderId == null,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val scale = 1f - (effectiveDrawerProgress * 0.04f)
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = homeContentAlpha
+                        translationX = feedOverlayProgress * containerWidthPx
+                    }
+            ) { page ->
+                val homePageIdx = page.coerceIn(0, (homePages.size - 1).coerceAtLeast(0))
+                val pageSlots = homePages.getOrElse(homePageIdx) { emptyList() }
+                val pageWidgets = remember(preferences.widgets, homePageIdx) {
+                    preferences.widgets.filter { it.pageIndex == homePageIdx }
+                }
+
+                    val nestedScrollState = remember {
+                        object {
+                            var liveDrawerProgress: Float = 0f
+                            var upwardDragPx: Float = 0f
+                            var downwardDragPx: Float = 0f
+                        }
+                    }
+
+                    val homeNestedScrollConnection = remember(
+                        dragDistanceToOpenPx,
+                        swipeUpTriggerDistancePx,
+                        swipeDownThresholdPx
+                    ) {
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                if (latestAnyWidgetEditing) return Offset.Zero
+                                val currentProgress = maxOf(drawerProgress.value, nestedScrollState.liveDrawerProgress)
+                                if (source == NestedScrollSource.UserInput && currentProgress > 0f) {
+                                    nestedScrollState.downwardDragPx = 0f
+                                    nestedScrollState.upwardDragPx =
+                                        (nestedScrollState.upwardDragPx - available.y).coerceAtLeast(0f)
+                                    val deltaProgress = -available.y / dragDistanceToOpenPx
+                                    val target = (currentProgress + deltaProgress).coerceIn(0f, 1f)
+                                    nestedScrollState.liveDrawerProgress = target
+                                    snapDrawerProgress(target)
+                                    return Offset(0f, available.y)
+                                }
+                                return Offset.Zero
+                            }
+
+                            override fun onPostScroll(
+                                consumed: Offset,
+                                available: Offset,
+                                source: NestedScrollSource
+                            ): Offset {
+                                if (source != NestedScrollSource.UserInput || latestAnyWidgetEditing) return Offset.Zero
+                                return when {
+                                    available.y < 0f -> {
+                                        if (nestedScrollState.downwardDragPx > 0f) {
+                                            nestedScrollState.downwardDragPx =
+                                                (nestedScrollState.downwardDragPx + available.y).coerceAtLeast(0f)
+                                        } else if (latestSwipeUpAction.action == GestureAction.OPEN_DRAWER) {
+                                            val currentProgress = maxOf(
+                                                drawerProgress.value,
+                                                nestedScrollState.liveDrawerProgress
+                                            )
+                                            val deltaProgress = -available.y / dragDistanceToOpenPx
+                                            val target = (currentProgress + deltaProgress).coerceIn(0f, 1f)
+                                            nestedScrollState.liveDrawerProgress = target
+                                            nestedScrollState.upwardDragPx += -available.y
+                                            snapDrawerProgress(target)
+                                        } else {
+                                            nestedScrollState.upwardDragPx += -available.y
+                                        }
+                                        Offset(0f, available.y)
+                                    }
+                                    available.y > 0f &&
+                                        drawerProgress.value == 0f &&
+                                        nestedScrollState.liveDrawerProgress == 0f -> {
+                                        if (nestedScrollState.upwardDragPx > 0f) {
+                                            nestedScrollState.upwardDragPx =
+                                                (nestedScrollState.upwardDragPx - available.y).coerceAtLeast(0f)
+                                        } else {
+                                            nestedScrollState.downwardDragPx += available.y
+                                        }
+                                        Offset(0f, available.y)
+                                    }
+                                    else -> Offset.Zero
+                                }
+                            }
+
+                            override suspend fun onPreFling(available: Velocity): Velocity {
+                                val progress = maxOf(drawerProgress.value, nestedScrollState.liveDrawerProgress)
+                                val upPx = nestedScrollState.upwardDragPx
+                                val downPx = nestedScrollState.downwardDragPx
+                                nestedScrollState.liveDrawerProgress = 0f
+                                nestedScrollState.upwardDragPx = 0f
+                                nestedScrollState.downwardDragPx = 0f
+                                isDrawerDragInProgress = false
+                                if (progress > 0f) {
+                                    val endedMovingDown = available.y > 260f
+                                    if (!endedMovingDown &&
+                                        (progress >= 0.08f ||
+                                            (upPx >= swipeUpTriggerDistancePx && progress > 0.02f) ||
+                                            available.y < -200f)
+                                    ) {
+                                        openDrawer()
+                                    } else {
+                                        closeDrawer()
+                                    }
+                                    return available
+                                }
+                                if (latestSwipeUpAction.action != GestureAction.OPEN_DRAWER &&
+                                    (upPx >= swipeUpTriggerDistancePx || (available.y < -200f && upPx > 8f))
+                                ) {
+                                    latestExecuteGestureAction(latestSwipeUpAction)
+                                    return available
+                                }
+                                if (downPx >= swipeDownThresholdPx || (available.y > 400f && downPx > 12f)) {
+                                    latestExecuteGestureAction(latestSwipeDownAction)
+                                    return available
+                                }
+                                return Velocity.Zero
+                            }
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(multiTouchPanThresholdPx) {
+                                awaitEachGesture {
+                                    var zoom = 1f
+                                    var panY = 0f
+                                    var multiTouchActive = false
+                                    var triggered = false
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val pressedCount = event.changes.count { it.pressed }
+                                        if (pressedCount >= 2) {
+                                            multiTouchActive = true
+                                            if (!triggered) {
+                                                zoom *= event.calculateZoom()
+                                                panY += event.calculatePan().y
+                                                when {
+                                                    zoom <= 0.80f -> {
+                                                        triggered = true
+                                                        latestExecuteGestureAction(latestPinchInAction)
+                                                    }
+                                                    zoom >= 1.24f -> {
+                                                        triggered = true
+                                                        latestExecuteGestureAction(latestPinchOutAction)
+                                                    }
+                                                    panY <= -multiTouchPanThresholdPx -> {
+                                                        triggered = true
+                                                        latestExecuteGestureAction(latestTwoFingerSwipeUpAction)
+                                                    }
+                                                    panY >= multiTouchPanThresholdPx -> {
+                                                        triggered = true
+                                                        latestExecuteGestureAction(latestTwoFingerSwipeDownAction)
+                                                    }
+                                                }
+                                            }
+                                            event.changes.forEach { it.consume() }
+                                        } else if (multiTouchActive) {
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                        if (pressedCount == 0) break
+                                    }
+                                }
+                            }
+                            .nestedScroll(homeNestedScrollConnection)
+                            .homeVerticalSwipeGesture(
+                                key1 = dragDistanceToOpenPx,
+                                key2 = swipeUpTriggerDistancePx,
+                                dragDistanceToOpenPx = dragDistanceToOpenPx,
+                                upwardSlopPx = upwardSlopPx,
+                                downwardSlopPx = downwardSlopPx,
+                                horizontalYieldSlopPx = horizontalYieldSlopPx,
+                                swipeUpTriggerDistancePx = swipeUpTriggerDistancePx,
+                                swipeDownThresholdPx = swipeDownThresholdPx,
+                                allowSwipeDown = true,
+                                isEnabled = { latestHomePageSwipeEnabled },
+                                getSwipeUpAction = { latestSwipeUpAction },
+                                getSwipeDownAction = { latestSwipeDownAction },
+                                drawerProgress = drawerProgress,
+                                onSnapDrawerProgress = ::snapDrawerProgress,
+                                onDragStateChanged = { active -> isDrawerDragInProgress = active },
+                                onOpenDrawer = ::openDrawer,
+                                onCloseDrawer = ::closeDrawer,
+                                onExecuteGestureAction = { binding -> latestExecuteGestureAction(binding) }
+                            )
+                    ) {
+                        HomeScreen(
+                            pageIndex = homePageIdx,
+                            pageSlots = pageSlots,
+                            pageWidgets = pageWidgets,
+                            preferences = preferences,
+                            appsByKey = appsByKey,
+                            externalIconMap = externalIconMap,
+                            widgetController = viewModel.widgetController,
+                            bottomClearanceDp = with(density) { bottomBarHeightPx.toDp() },
+                            onLaunchApp = { app ->
+                                launchAppWithAnimation(app)
+                            },
+                            onLongPressApp = { app, anchor ->
+                                contextMenuApp = app
+                                contextMenuAnchor = anchor
+                                contextMenuFolderId = null
+                                contextMenuOrigin = AppContextMenuOrigin.HOME_GRID
+                                contextMenuPageIndex = homePageIdx
+                                contextMenuIconBounds = null
+                            },
+                            onLongPressAppWithBounds = { app, anchor, iconBounds ->
+                                contextMenuApp = app
+                                contextMenuAnchor = anchor
+                                contextMenuFolderId = null
+                                contextMenuOrigin = AppContextMenuOrigin.HOME_GRID
+                                contextMenuPageIndex = homePageIdx
+                                contextMenuIconBounds = iconBounds
+                            },
+                            contextMenuAppKey = if (contextMenuOrigin == AppContextMenuOrigin.HOME_GRID &&
+                                contextMenuPageIndex == homePageIdx
+                            ) {
+                                contextMenuApp?.key
+                            } else {
+                                null
+                            },
+                            onRemoveContextApp = { app ->
+                                removeAppFromContextMenu(
+                                    app = app,
+                                    origin = AppContextMenuOrigin.HOME_GRID,
+                                    pageIndex = homePageIdx,
+                                    folderId = null
+                                )
+                            },
+                            onOpenHomeFolder = { folder ->
+                                activeHomeFolderId = folder.id
+                            },
+                            onLongPressHomeFolder = { folder, bounds ->
+                                customizeTarget = CustomizeTarget.HomeFolder(folder.id, bounds)
+                            },
+                            onLongPressEmptySpace = { showPageManager = true },
+                            onDoubleTapEmptySpace = { executeGestureAction(preferences.doubleTapAction) },
+                            onGoogleSearchClick = handleSearchBarClick,
+                            onCustomizeSearchBar = { bounds ->
+                                customizeTarget = CustomizeTarget.SearchBar(
+                                    position = preferences.searchBarPosition,
+                                    targetBoundsInRoot = bounds
+                                )
+                            },
+                            onUpdateQuickNote = viewModel::updateQuickNote,
+                            onUpdateWidget = { updated -> viewModel.updateWidgetItem(updated.id) { updated } },
+                            onClearQuickNote = { viewModel.updateQuickNote("") },
+                            onSetWidgetGridBounds = viewModel::setWidgetGridBounds,
+                            onToggleWidgetBackground = { widget ->
+                                viewModel.toggleWidgetBackground(widget.id)
+                            },
+                            onSyncBackgrounds = {
+                                viewModel.syncAllBackgrounds()
+                            },
+                            onOpenWidgetSettings = { widget ->
+                                builtInSettingsWidgetId = widget.id
+                            },
+                            onRemoveWidget = viewModel::removeWidget,
+                            onAnyWidgetEditingChanged = { editing ->
+                                anyWidgetEditing = editing
+                            },
+                            draggingApp = draggingApp,
+                            draggingFolder = draggingFolder,
+                            isDraggingFromDrawer = draggingFromDrawer,
+                            dragPositionInRoot = if (isDraggingAny) dragPositionInRoot else null,
+                            dockContainerBounds = dockContainerBounds,
+                            dockSlotBounds = dockSlotBoundsMap.toMap(),
+                            onStartAppDrag = { app, globalPos ->
+                                draggingFromDrawer = false
+                                draggingApp = app
+                                dragPositionInRoot = globalPos
+                            },
+                            onUpdateAppDrag = { globalPos ->
+                                dragPositionInRoot = globalPos
+                            },
+                            onEndAppDrag = { cancelled ->
+                                finishActiveDrag(cancelled)
+                            },
+                            onStartFolderDrag = { folder, globalPos ->
+                                draggingFolder = folder
+                                dragPositionInRoot = globalPos
+                            },
+                            onUpdateFolderDrag = { globalPos ->
+                                dragPositionInRoot = globalPos
+                            },
+                            onEndFolderDrag = { _ ->
+                                finishActiveDrag(false)
+                            },
+                            onHoveredDropTargetChanged = { target ->
+                                if (homePageIdx == activeHomePageIndex) {
+                                    hoveredDropTarget = target
+                                }
+                            },
+                            isActivePage = (homePageIdx == activeHomePageIndex)
+                        )
+                    }
+            }
+
+            // Stationary Dock + Page Dots + Bottom Search Bar (slides cleanly in 1:1 lockstep with Home when Google Discover opens)
+            if (homeContentAlpha > 0.02f || isDrawerDragInProgress) {
+                StationaryHomeBottomBar(
+                    activeHomePageIndex = if (hasFeedPage && feedOverlayProgress > 0.5f) -1 else activeHomePageIndex,
+                    homePageCount = homePages.size,
+                    preferences = preferences,
+                    appsByKey = appsByKey,
+                    externalIconMap = externalIconMap,
+                    draggingApp = draggingApp,
+                    hoveredDropTarget = hoveredDropTarget,
+                    onSelectHomePage = { targetHomeIdx ->
+                        coroutineScope.launch {
+                            if (targetHomeIdx == -1) {
+                                if (hasFeedPage) {
+                                    if (pagerState.currentPage != 0) {
+                                        pagerState.animateScrollToPage(0)
+                                    }
+                                    onOpenNativeFeedOverlay()
+                                }
+                            } else {
+                                if (feedOverlayProgress > 0.01f) {
+                                    closeFeedOverlay()
+                                }
+                                pagerState.animateScrollToPage(
+                                    targetHomeIdx.coerceIn(0, (totalPageCount - 1).coerceAtLeast(0))
+                                )
+                            }
+                        }
+                    },
+                    onOpenDrawerClick = ::openDrawer,
+                    onGoogleSearchClick = handleSearchBarClick,
+                    onCustomizeSearchBar = { bounds ->
+                        customizeTarget = CustomizeTarget.SearchBar(
+                            position = preferences.searchBarPosition,
+                            targetBoundsInRoot = bounds
+                        )
+                    },
+                    onCustomizeDock = { bounds ->
+                        customizeTarget = CustomizeTarget.Dock(bounds)
+                    },
+                    onLaunchApp = { app ->
+                        launchAppWithAnimation(app)
+                    },
+                    onLongPressApp = { app, anchor ->
+                        contextMenuApp = app
+                        contextMenuAnchor = anchor
+                        contextMenuFolderId = null
+                        contextMenuOrigin = AppContextMenuOrigin.DOCK
+                        contextMenuIconBounds = null
+                    },
+                    onLongPressAppWithBounds = { app, anchor, iconBounds ->
+                        contextMenuApp = app
+                        contextMenuAnchor = anchor
+                        contextMenuFolderId = null
+                        contextMenuOrigin = AppContextMenuOrigin.DOCK
+                        contextMenuIconBounds = iconBounds
+                    },
+                    contextMenuAppKey = if (contextMenuOrigin == AppContextMenuOrigin.DOCK) {
+                        contextMenuApp?.key
+                    } else {
+                        null
+                    },
+                    onRemoveContextApp = { app ->
+                        removeAppFromContextMenu(
+                            app = app,
+                            origin = AppContextMenuOrigin.DOCK,
+                            pageIndex = activeHomePageIndex,
+                            folderId = null
+                        )
+                    },
+                    onStartAppDrag = { app, globalPos ->
+                        draggingFromDrawer = false
+                        draggingApp = app
+                        dragPositionInRoot = globalPos
+                    },
+                    onUpdateAppDrag = { globalPos ->
+                        dragPositionInRoot = globalPos
+                    },
+                    onEndAppDrag = { cancelled ->
+                        finishActiveDrag(cancelled)
+                    },
+                    onDockSlotBoundsChanged = { slot, rect ->
+                        dockSlotBoundsMap[slot] = rect
+                    },
+                    onDockContainerBoundsChanged = { rect ->
+                        dockContainerBounds = rect
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .onSizeChanged { bottomBarHeightPx = it.height }
+                        .homeVerticalSwipeGesture(
+                            key1 = dragDistanceToOpenPx,
+                            key2 = swipeUpTriggerDistancePx,
+                            dragDistanceToOpenPx = dragDistanceToOpenPx,
+                            upwardSlopPx = upwardSlopPx,
+                            downwardSlopPx = downwardSlopPx,
+                            horizontalYieldSlopPx = horizontalYieldSlopPx,
+                            swipeUpTriggerDistancePx = swipeUpTriggerDistancePx,
+                            swipeDownThresholdPx = swipeDownThresholdPx,
+                            allowSwipeDown = false,
+                            isEnabled = { latestBottomBarSwipeEnabled },
+                            getSwipeUpAction = { latestSwipeUpAction },
+                            getSwipeDownAction = { latestSwipeDownAction },
+                            drawerProgress = drawerProgress,
+                            onSnapDrawerProgress = ::snapDrawerProgress,
+                            onDragStateChanged = { active -> isDrawerDragInProgress = active },
+                            onOpenDrawer = ::openDrawer,
+                            onCloseDrawer = ::closeDrawer,
+                            onExecuteGestureAction = { binding -> latestExecuteGestureAction(binding) }
+                        )
+                        .graphicsLayer {
+                            val scale = 1f - (effectiveDrawerProgress * 0.04f)
+                            scaleX = scale
+                            scaleY = scale
+                            alpha = homeContentAlpha
+                            translationX = feedOverlayProgress * containerWidthPx
+                        }
+                )
+            }
+            }
+
+            // Minimalist App Drawer overlay driven smoothly by drawerProgress (0f..1f)
+            val isDraggingAppFromDrawer = draggingApp != null && draggingFromDrawer
+            if (drawerProgress.value > 0.01f || isDraggingAppFromDrawer) {
+                val offsetY = if (isDraggingAppFromDrawer) 0 else ((1f - drawerProgress.value) * containerHeightPx).roundToInt()
+                val drawerDragDistancePx = (containerHeightPx * 0.45f).coerceAtLeast(180f)
+                AppDrawerScreen(
+                    apps = installedApps,
+                    preferences = preferences,
+                    externalIconMap = externalIconMap,
+                    listState = drawerListState,
+                    gridState = drawerGridState,
+                    folderGridState = drawerFolderGridState,
+                    savedHorizontalPage = drawerHorizontalPage,
+                    onHorizontalPageChanged = { drawerHorizontalPage = it },
+                    activeFolderId = drawerActiveFolderId,
+                    onActiveFolderIdChange = { drawerActiveFolderId = it },
+                    isDrawerBeingPulled = { !isDraggingAppFromDrawer && isDrawerDragInProgress && drawerProgress.value < 0.999f },
+                    onDragDrawerDelta = { deltaY ->
+                        if (!isDraggingAppFromDrawer) {
+                            val next = (drawerProgress.value - (deltaY / drawerDragDistancePx)).coerceIn(0f, 1f)
+                            snapDrawerProgress(next)
+                        }
+                    },
+                    onSettleDrawerAfterDrag = { velocityY ->
+                        if (!isDraggingAppFromDrawer) {
+                            isDrawerDragInProgress = false
+                            if (drawerProgress.value < 0.85f || velocityY > 180f) {
+                                closeDrawer()
+                            } else {
+                                openDrawer()
+                            }
+                        }
+                    },
+                    onLaunchApp = { app ->
+                        closeDrawer()
+                        launchAppWithAnimation(app)
+                    },
+                    onLongPressApp = { app, anchor ->
+                        contextMenuApp = app
+                        contextMenuAnchor = anchor
+                        contextMenuFolderId = null
+                        contextMenuOrigin = AppContextMenuOrigin.DRAWER
+                        contextMenuIconBounds = null
+                    },
+                    onStartAppDrag = { app, globalPos ->
+                        draggingFromDrawer = true
+                        draggingApp = app
+                        dragPositionInRoot = globalPos
+                        hoveredDropTarget = null
+                        isDrawerDragInProgress = false
+                        drawerAnimJob?.cancel()
+                        drawerAnimJob = coroutineScope.launch {
+                            drawerProgress.snapTo(0f)
+                        }
+                    },
+                    onUpdateAppDrag = { globalPos ->
+                        dragPositionInRoot = globalPos
+                    },
+                    onEndAppDrag = { cancelled ->
+                        finishActiveDrag(cancelled)
+                    },
+                    onCreateDrawerFolder = viewModel::createDrawerFolder,
+                    onUpdateDrawerFolder = viewModel::updateDrawerFolder,
+                    onRenameDrawerFolder = viewModel::renameDrawerFolder,
+                    onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
+                    onResetDrawerFolders = viewModel::resetDrawerFoldersToAuto,
+                    onCustomizeDrawerFolder = { folderId, bounds ->
+                        customizeTarget = CustomizeTarget.DrawerFolder(folderId, bounds)
+                    },
+                    onSetFolderColor = viewModel::setDrawerFolderColorHex,
+                    onSetFolderBackgroundEnabled = viewModel::setDrawerFolderBackgroundEnabled,
+                    onSetFolderBackgroundOpacity = viewModel::setDrawerFolderBackgroundOpacity,
+                    onSetFolderBackgroundBlurDp = viewModel::setDrawerFolderBackgroundBlurDp,
+                    onSetFolderSizeScale = viewModel::setDrawerFolderSizeScale,
+                    onSetFolderCornerRadiusDp = viewModel::setDrawerFolderCornerRadiusDp,
+                    onResetFolderStyle = viewModel::resetDrawerFolderStyle,
+                    onOpenSettings = {
+                        closeDrawer()
+                        onOpenSettings(SettingsTab.APP_DRAWER)
+                    },
+                    isDraggingApp = isDraggingAppFromDrawer,
+                    modifier = Modifier
+                        .offset { IntOffset(0, offsetY) }
+                        .graphicsLayer {
+                            alpha = if (isDraggingAppFromDrawer) 0f else drawerProgress.value.coerceIn(0f, 1f)
+                        }
+                )
+            }
+
+            // Subtle left/right edge page-switch pills when dragging an app or folder to the screen edge
+            AnimatedVisibility(
+                visible = isDraggingAny && isAtLeftEdge,
+                enter = fadeIn(animationSpec = tween(140)),
+                exit = fadeOut(animationSpec = tween(140)),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.testTag("drag_edge_indicator_left")
+                ) {
+                    Text(
+                        text = if (activeHomePageIndex > 0) "‹ Page ${activeHomePageIndex}" else "+ Page",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+            AnimatedVisibility(
+                visible = isDraggingAny && isAtRightEdge,
+                enter = fadeIn(animationSpec = tween(140)),
+                exit = fadeOut(animationSpec = tween(140)),
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 8.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.testTag("drag_edge_indicator_right")
+                ) {
+                    Text(
+                        text = if (activeHomePageIndex < homePages.lastIndex) "Page ${activeHomePageIndex + 2} ›" else "+ Page",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            // Floating wiggling dragged app icon overlay following user's finger across Home pages
+            draggingApp?.let { dragged ->
+                val rawKey = dragged.key.serialized()
+                val override = preferences.appOverrides[rawKey]
+                val displayLabel = override?.customLabel ?: dragged.label
+                val extDrawable = externalIconMap["ComponentInfo{${dragged.key.packageName}/${dragged.key.activityName}}"]
+                    ?: externalIconMap[dragged.key.packageName]
+                val halfIconPx = with(density) { (preferences.iconSizeDp.dp * 0.6f).toPx() }
+                val dragWiggleTransition = rememberInfiniteTransition(label = "floating_drag_wiggle")
+                val dragWiggleAngle by dragWiggleTransition.animateFloat(
+                    initialValue = -3.8f,
+                    targetValue = 3.8f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 125, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                    label = "floating_drag_angle"
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (dragPositionInRoot.x - halfIconPx).roundToInt(),
+                                y = (dragPositionInRoot.y - halfIconPx * 1.45f).roundToInt()
+                            )
+                        }
+                        .graphicsLayer {
+                            rotationZ = dragWiggleAngle
+                            scaleX = 1.12f
+                            scaleY = 1.12f
+                            shadowElevation = 18f
+                        }
+                        .testTag("dragging_app_overlay")
+                ) {
+                    ThemedAppIcon(
+                        app = dragged,
+                        iconPackStyle = preferences.iconPackStyle,
+                        size = preferences.iconSizeDp.dp,
+                        override = override,
+                        externalDrawable = extDrawable
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.inverseSurface,
+                        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                        shadowElevation = 4.dp
+                    ) {
+                        Text(
+                            text = displayLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            // Floating dragged Home Folder overlay
+            draggingFolder?.let { draggedFolder ->
+                val halfPx = with(density) { (preferences.iconSizeDp.dp * 0.6f).toPx() }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (dragPositionInRoot.x - halfPx).roundToInt(),
+                                y = (dragPositionInRoot.y - halfPx * 1.4f).roundToInt()
+                            )
+                        }
+                        .testTag("dragging_folder_overlay")
+                ) {
+                    Text(
+                        text = draggedFolder.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
+            }
+
+            // Opened Home Screen Folder overlay with smooth spring bloom animation
+            val activeHomeFolder = activeHomeFolderId?.let { preferences.homeFolders[it] }
+            if (activeHomeFolder != null) {
+                lastOpenedHomeFolder = activeHomeFolder
+            }
+            AnimatedVisibility(
+                visible = activeHomeFolder != null,
+                enter = fadeIn(animationSpec = tween(180)),
+                exit = fadeOut(animationSpec = tween(150))
+            ) {
+                val folderToShow = activeHomeFolder ?: lastOpenedHomeFolder
+                if (folderToShow != null) {
+                    val folderId = folderToShow.id
+                    val folderApps = folderToShow.appKeys.mapNotNull { appsByKey[it] }
+                    HomeFolderOverlay(
+                        folder = folderToShow,
+                        apps = folderApps,
+                        preferences = preferences,
+                        externalIconMap = externalIconMap,
+                        onDismiss = { activeHomeFolderId = null },
+                        onLaunchApp = { app ->
+                            launchAppWithAnimation(app)
+                        },
+                        onLongPressApp = { app, anchor ->
+                            contextMenuApp = app
+                            contextMenuAnchor = anchor
+                            contextMenuFolderId = folderId
+                            contextMenuOrigin = AppContextMenuOrigin.HOME_FOLDER
+                            contextMenuIconBounds = null
+                        },
+                        onLongPressAppWithBounds = { app, anchor, iconBounds ->
+                            contextMenuApp = app
+                            contextMenuAnchor = anchor
+                            contextMenuFolderId = folderId
+                            contextMenuOrigin = AppContextMenuOrigin.HOME_FOLDER
+                            contextMenuIconBounds = iconBounds
+                        },
+                        contextMenuAppKey = if (contextMenuOrigin == AppContextMenuOrigin.HOME_FOLDER &&
+                            contextMenuFolderId == folderId
+                        ) {
+                            contextMenuApp?.key
+                        } else {
+                            null
+                        },
+                        onRemoveContextApp = { app ->
+                            removeAppFromContextMenu(
+                                app = app,
+                                origin = AppContextMenuOrigin.HOME_FOLDER,
+                                pageIndex = activeHomePageIndex,
+                                folderId = folderId
+                            )
+                        },
+                        onDragAppOut = { app, _ ->
+                            activeHomeFolderId = null
+                            viewModel.removeAppFromHomeFolder(
+                                folderId = folderId,
+                                appKey = app.key,
+                                placeOnHomePageIndex = activeHomePageIndex
+                            )
+                        },
+                        isDraggingAppOut = draggingFromHomeFolderId != null,
+                        onStartDragAppOut = { app, globalPos ->
+                            draggingFromHomeFolderId = folderId
+                            draggingFromDrawer = false
+                            draggingApp = app
+                            dragPositionInRoot = globalPos
+                            hoveredDropTarget = null
+                        },
+                        onUpdateDragAppOut = { globalPos ->
+                            dragPositionInRoot = globalPos
+                        },
+                        onEndDragAppOut = { cancelled ->
+                            finishActiveDrag(cancelled)
+                        },
+                        onRenameFolder = { newName ->
+                            viewModel.renameHomeFolder(folderId, newName)
+                        },
+                        onSelectColor = { hex ->
+                            viewModel.setHomeFolderColor(folderId, hex)
+                        },
+                        onDissolveFolder = {
+                            activeHomeFolderId = null
+                            viewModel.dissolveHomeFolder(folderId)
+                        },
+                        onCustomizeFolder = {
+                            customizeTarget = CustomizeTarget.HomeFolder(folderId, null)
+                        },
+                        cardModifier = Modifier.animateEnterExit(
+                            enter = scaleIn(
+                                initialScale = 0.96f,
+                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f)
+                            ),
+                            exit = scaleOut(
+                                targetScale = 0.96f,
+                                animationSpec = tween(150)
+                            )
+                        )
+                    )
+                }
+            }
+
+            // Spotlight Quick Search Overlay
+            AnimatedVisibility(
+                visible = showQuickSearch,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                QuickSearchOverlay(
+                    apps = installedApps,
+                    preferences = preferences,
+                    externalIconMap = externalIconMap,
+                    onLaunchApp = { app ->
+                        launchAppWithAnimation(app)
+                    },
+                    onDismiss = { showQuickSearch = false }
+                )
+            }
+
+            // Built-in Google Search Popup fallback
+            AnimatedVisibility(
+                visible = showGoogleSearchPopup,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                GoogleSearchPopup(
+                    searchHistory = preferences.googleSearchHistory,
+                    onRecordSearch = viewModel::recordGoogleSearch,
+                    onRemoveHistoryItem = viewModel::removeGoogleSearchHistoryItem,
+                    onClearHistory = viewModel::clearGoogleSearchHistory,
+                    onDismiss = { showGoogleSearchPopup = false }
+                )
+            }
+
+            // Zoomed-Out Page Manager Overview (default on background long-press, with Wallpaper, Widgets, Icon Pack & Settings)
+            if (showPageManager) {
+                LaunchedEffect(Unit) {
+                    viewModel.refreshExternalIconPacks()
+                }
+                PageManagerSheet(
+                    preferences = preferences,
+                    appsByKey = appsByKey,
+                    externalIconPacks = externalIconPacks,
+                    externalIconMap = externalIconMap,
+                    homePages = homePages,
+                    widgets = preferences.widgets,
+                    activeHomePageIndex = activeHomePageIndex,
+                    defaultHomePageIndex = preferences.safeDefaultHomePageIndex,
+                    onDismiss = { showPageManager = false },
+                    onJumpToPage = { idx ->
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage(
+                                idx.coerceIn(0, (totalPageCount - 1).coerceAtLeast(0))
+                            )
+                        }
+                    },
+                    onSetDefaultPage = viewModel::setDefaultHomePage,
+                    onAddPage = {
+                        viewModel.addHomePage { newIdx ->
+                            edgeScrollSeq++
+                            edgeScrollRequest = EdgeScrollRequest(
+                                targetPage = newIdx,
+                                snapFromPage = null,
+                                seq = edgeScrollSeq
+                            )
+                        }
+                    },
+                    onDeletePage = { idx ->
+                        viewModel.removeHomePage(idx)
+                    },
+                    onMovePage = viewModel::moveHomePage,
+                    onSelectSystemIconPack = { viewModel.setIconPackStyle(IconPackStyle.SYSTEM) },
+                    onSelectExternalIconPack = viewModel::setExternalIconPack,
+                    onOpenIconPackSettings = { onOpenSettings(SettingsTab.APPEARANCE) },
+                    onOpenWallpapers = { showWallpaperStylePopup = true },
+                    onOpenWidgets = {
+                        viewModel.refreshSystemWidgets()
+                        showWidgetPicker = true
+                    },
+                    onOpenSettings = { onOpenSettings(null) }
+                )
+            }
+
+            // Simplified anchored floating popup menu next to long-pressed Home Folder
+            folderPopupTarget?.let { (folder, anchor) ->
+                HomeFolderPopupMenu(
+                    folder = folder,
+                    anchorOffset = anchor,
+                    onDismiss = { folderPopupTarget = null },
+                    onOpenAndRename = { activeHomeFolderId = folder.id },
+                    onCustomize = { customizeTarget = CustomizeTarget.HomeFolder(folder.id, null) },
+                    onDissolve = { viewModel.dissolveHomeFolder(folder.id) },
+                    onDelete = { viewModel.deleteHomeFolder(folder.id) }
+                )
+            }
+
+            // Simplified anchored floating popup menu next to long-pressed App icon
+            contextMenuApp?.let { target ->
+                val raw = target.key.serialized()
+                val extDrawable = externalIconMap["ComponentInfo{${target.key.packageName}/${target.key.activityName}}"]
+                    ?: externalIconMap[target.key.packageName]
+                val hostFolderId = contextMenuFolderId
+                AppIconPopupMenu(
+                    app = target,
+                    anchorOffset = contextMenuAnchor,
+                    isPinnedHome = preferences.isPinnedOnAnyHomePage(raw),
+                    isPinnedDock = raw in preferences.dockKeys,
+                    isHidden = raw in preferences.hiddenKeys,
+                    iconPackStyle = preferences.iconPackStyle,
+                    override = preferences.appOverrides[raw],
+                    externalDrawable = extDrawable,
+                    onRemoveFromFolder = hostFolderId?.let { fId ->
+                        {
+                            viewModel.removeAppFromHomeFolder(
+                                folderId = fId,
+                                appKey = target.key,
+                                placeOnHomePageIndex = activeHomePageIndex
+                            )
+                        }
+                    },
+                    removeTargetBoundsInRoot = if (contextMenuOrigin != AppContextMenuOrigin.DRAWER) {
+                        contextMenuIconBounds
+                    } else {
+                        null
+                    },
+                    onRemoveIconAction = if (contextMenuOrigin != AppContextMenuOrigin.DRAWER) {
+                        {
+                            removeAppFromContextMenu(
+                                app = target,
+                                origin = contextMenuOrigin,
+                                pageIndex = contextMenuPageIndex,
+                                folderId = hostFolderId
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    onDismiss = {
+                        clearContextMenu()
+                    },
+                    onTogglePinHome = { viewModel.togglePinToHome(target.key, activeHomePageIndex) },
+                    onTogglePinDock = { viewModel.togglePinToDock(target.key) },
+                    onEditIconAndLabel = {
+                        viewModel.loadActiveIconPackEntriesIfNeeded()
+                        editAppAnchor = contextMenuAnchor
+                        editAppTarget = target
+                    },
+                    onToggleHidden = { viewModel.toggleHideApp(target.key) },
+                    notificationBadgesEnabled = preferences.notificationDotsEnabled,
+                    badgeCount = if (target.isInternalSettings) 0 else preferences.badgeCountForPackage(target.key.packageName),
+                    onIncrementBadge = { viewModel.incrementAppBadge(target.key.packageName) },
+                    onDecrementBadge = { viewModel.decrementAppBadge(target.key.packageName) },
+                    onClearBadge = { viewModel.clearAppBadge(target.key.packageName) }
+                )
+            }
+
+            // Non-blocking floating App Icon & Label editor (docks away from the edited app icon)
+            editAppTarget?.let { target ->
+                val raw = target.key.serialized()
+                val activePackLabel = remember(preferences.externalIconPackPackage, externalIconPacks) {
+                    val pkg = preferences.externalIconPackPackage ?: return@remember null
+                    externalIconPacks.firstOrNull { it.packageName == pkg }?.label ?: pkg
+                }
+                LaunchedEffect(target.key, preferences.externalIconPackPackage) {
+                    viewModel.loadActiveIconPackEntriesIfNeeded()
+                }
+                EditAppIconDialog(
+                    app = target,
+                    currentOverride = preferences.appOverrides[raw],
+                    activeExternalPackLabel = activePackLabel,
+                    activePackEntries = activeIconPackEntries,
+                    anchorOffset = editAppAnchor,
+                    onDismiss = { editAppTarget = null },
+                    onSave = { override -> viewModel.updateAppOverride(target.key, override) }
+                )
+            }
+
+            // Non-blocking floating Customize panel (Widgets, Dock, Search Bar, Folders)
+            customizeTarget?.let { target ->
+                WidgetCustomizeSheet(
+                    target = target,
+                    preferences = preferences,
+                    viewModel = viewModel,
+                    onDissolveHomeFolder = { id ->
+                        if (activeHomeFolderId == id) activeHomeFolderId = null
+                        viewModel.dissolveHomeFolder(id)
+                    },
+                    onDeleteHomeFolder = { id ->
+                        if (activeHomeFolderId == id) activeHomeFolderId = null
+                        viewModel.deleteHomeFolder(id)
+                    },
+                    onDismiss = { customizeTarget = null }
+                )
+            }
+        }
+        }
+
+    // Home Empty Space Long-press Sheet (with Page Manager)
+    if (showHomeActions) {
+        HomeActionsSheet(
+            onDismiss = { showHomeActions = false },
+            onOpenWidgets = {
+                viewModel.refreshSystemWidgets()
+                showWidgetPicker = true
+            },
+            onOpenPageManager = { showPageManager = true },
+            onOpenWallpapers = { showWallpaperStylePopup = true },
+            onOpenSettings = { onOpenSettings(null) }
+        )
+    }
+
+    // Wallpaper & Style Popup Sheet
+    if (showWallpaperStylePopup) {
+        WallpaperStylePopupSheet(
+            preferences = preferences,
+            viewModel = viewModel,
+            onOpenFullSettings = { onOpenSettings(null) },
+            onDismiss = { showWallpaperStylePopup = false }
+        )
+    }
+
+    // Widget Picker Sheet -> opens Pre-Place Customization Menu before placing on Home
+    if (showWidgetPicker) {
+        WidgetPickerSheet(
+            systemWidgets = systemWidgets,
+            preferences = preferences,
+            quickNoteText = preferences.quickNoteText,
+            onDismiss = { showWidgetPicker = false },
+            onAddBuiltInWidget = { type ->
+                val defaultCols = preferences.gridColumns.coerceIn(4, 5)
+                val defaultRows = if (type == BuiltInWidgetType.CLOCK) 2 else 1
+                val synced = preferences.syncAllWidgetBackgrounds
+                val draft = HomeWidgetItem(
+                    id = "draft_${type.name.lowercase()}_${System.currentTimeMillis()}",
+                    builtInType = type,
+                    pageIndex = activeHomePageIndex,
+                    colSpan = defaultCols,
+                    rowSpan = defaultRows,
+                    backgroundEnabled = if (synced) preferences.dockBackgroundEnabled else false,
+                    backgroundColorHex = if (synced) preferences.dockBackgroundColorHex else null,
+                    backgroundOpacity = if (synced) preferences.dockBackgroundOpacity else 0.34f,
+                    backgroundBlurDp = if (synced) preferences.dockBackgroundBlurDp else 10f,
+                    cornerRadiusDp = if (synced) preferences.dockCornerRadiusDp else 22,
+                    showBorder = if (synced) preferences.dockShowBorder else false,
+                    borderColorHex = if (synced) preferences.dockBorderColorHex else null,
+                    borderWidthDp = if (synced) preferences.dockBorderWidthDp else 1f,
+                    fontPreset = null
+                )
+                pendingWidgetPlacement = PendingWidgetPlacement.BuiltIn(draft)
+            },
+            onSelectSystemWidget = { provider ->
+                val maxCols = preferences.gridColumns.coerceIn(4, 5)
+                val maxRows = preferences.gridRows.coerceIn(4, 6)
+                val estCols = ((provider.providerInfo.minWidth + 30) / 70).coerceIn(1, maxCols)
+                val estRows = ((provider.minHeightDp + 30) / 80).coerceIn(1, maxRows)
+                val synced = preferences.syncAllWidgetBackgrounds
+                val draft = HomeWidgetItem(
+                    id = "draft_sys_${System.currentTimeMillis()}",
+                    builtInType = null,
+                    providerLabel = provider.widgetLabel,
+                    pageIndex = activeHomePageIndex,
+                    colSpan = estCols,
+                    rowSpan = estRows,
+                    backgroundEnabled = if (synced) preferences.dockBackgroundEnabled else false,
+                    backgroundColorHex = if (synced) preferences.dockBackgroundColorHex else null,
+                    backgroundOpacity = if (synced) preferences.dockBackgroundOpacity else 0.34f,
+                    backgroundBlurDp = if (synced) preferences.dockBackgroundBlurDp else 10f,
+                    cornerRadiusDp = if (synced) preferences.dockCornerRadiusDp else 22,
+                    showBorder = if (synced) preferences.dockShowBorder else false,
+                    borderColorHex = if (synced) preferences.dockBorderColorHex else null,
+                    borderWidthDp = if (synced) preferences.dockBorderWidthDp else 1f
+                )
+                pendingWidgetPlacement = PendingWidgetPlacement.System(provider, draft)
+            }
+        )
+    }
+
+    // Pre-Place Widget Customization Menu (customizes style, size, & controls before placing)
+    pendingWidgetPlacement?.let { pending ->
+        PrePlaceWidgetCustomizeSheet(
+            initialDraft = pending.draft,
+            systemProvider = (pending as? PendingWidgetPlacement.System)?.provider,
+            preferences = preferences,
+            onDismiss = { pendingWidgetPlacement = null },
+            onPlaceWidget = { customized ->
+                pendingWidgetPlacement = null
+                when (pending) {
+                    is PendingWidgetPlacement.BuiltIn -> {
+                        viewModel.addCustomizedBuiltInWidget(customized)
+                    }
+                    is PendingWidgetPlacement.System -> {
+                        requestAddSystemWidget(
+                            provider = pending.provider,
+                            targetPageIndex = activeHomePageIndex,
+                            draftOverride = customized
+                        )
+                    }
+                }
+            }
+        )
+    }
+
+    // Widget Settings Dialog (opened via "Settings" in the vertical widget dropdown)
+    builtInSettingsWidgetId?.let { targetId ->
+        val widget = preferences.widgets.firstOrNull { it.id == targetId }
+        if (widget != null) {
+            BuiltInWidgetSettingsDialog(
+                widget = widget,
+                preferences = preferences,
+                quickNoteText = preferences.quickNoteText,
+                onUpdateWidget = { updated -> viewModel.updateWidgetItem(updated.id) { updated } },
+                onUpdateQuickNote = viewModel::updateQuickNote,
+                onLaunchSystemWidgetSettings = widget.appWidgetId?.let { appWidgetId ->
+                    {
+                        viewModel.widgetController.launchWidgetSettings(
+                            activity = context as? android.app.Activity,
+                            appWidgetId = appWidgetId,
+                            providerPackage = widget.providerPackage
+                        )
+                    }
+                },
+                onDismiss = { builtInSettingsWidgetId = null }
+            )
+        } else {
+            builtInSettingsWidgetId = null
+        }
+    }
+
+    // Prompt to download the official Google app when Google Search is chosen without Google installed
+    if (showInstallGoogleAppDialog) {
+        AlertDialog(
+            onDismissRequest = { showInstallGoogleAppDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
+            title = { Text("Google App Required") },
+            text = {
+                Column {
+                    Text(
+                        text = "Google Search uses the official Google app, which isn't installed on this device. Download it from Google Play, or switch the search bar to App Search + Web.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            viewModel.setSearchBarMode(SearchBarMode.APP_SEARCH)
+                            showInstallGoogleAppDialog = false
+                            showQuickSearch = true
+                        },
+                        modifier = Modifier.testTag("install_google_app_switch_app_search")
+                    ) {
+                        Text("Switch to App Search + Web")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showInstallGoogleAppDialog = false
+                        openGoogleAppPlayStore(context)
+                    },
+                    modifier = Modifier.testTag("install_google_app_download_button")
+                ) {
+                    Text("Download Google")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showInstallGoogleAppDialog = false
+                        showHideSearchBarPrompt = true
+                    },
+                    modifier = Modifier.testTag("install_google_app_dismiss_button")
+                ) {
+                    Text("Not Now")
+                }
+            },
+            modifier = Modifier.testTag("install_google_app_dialog")
+        )
+    }
+
+    // Follow-up option to hide the persistent search bar after declining to install the Google app
+    if (showHideSearchBarPrompt) {
+        AlertDialog(
+            onDismissRequest = { showHideSearchBarPrompt = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
+            title = { Text("Hide Search Bar?") },
+            text = {
+                Column {
+                    Text(
+                        text = "Since the Google app isn't installed, would you like to hide the persistent search bar from Home?",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(
+                        onClick = {
+                            viewModel.setSearchBarMode(SearchBarMode.APP_SEARCH)
+                            showHideSearchBarPrompt = false
+                            showQuickSearch = true
+                        },
+                        modifier = Modifier.testTag("hide_search_bar_switch_app_search")
+                    ) {
+                        Text("Switch to App Search + Web Instead")
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showHideSearchBarPrompt = false
+                        viewModel.setPersistentSearchBarEnabled(false)
+                    },
+                    modifier = Modifier.testTag("hide_search_bar_confirm_button")
+                ) {
+                    Text("Hide Search Bar")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showHideSearchBarPrompt = false },
+                    modifier = Modifier.testTag("hide_search_bar_keep_button")
+                ) {
+                    Text("Keep Visible")
+                }
+            },
+            modifier = Modifier.testTag("hide_search_bar_prompt_dialog")
+        )
+    }
+}
+
+@SuppressLint("WrongConstant", "PrivateApi")
+private fun expandSystemStatusBar(context: Context, quickSettings: Boolean = false) {
+    val sbService = context.applicationContext.getSystemService("statusbar")
+        ?: context.getSystemService("statusbar")
+    if (sbService == null) {
+        Log.w("StillLauncher", "StatusBar service unavailable")
+        return
+    }
+    runCatching {
+        val statusBarManager = Class.forName("android.app.StatusBarManager")
+        val expand = if (quickSettings) {
+            runCatching { statusBarManager.getMethod("expandSettingsPanel") }
+                .recoverCatching { statusBarManager.getMethod("expandNotificationsPanel") }
+                .getOrElse { statusBarManager.getMethod("expand") }
+        } else {
+            runCatching { statusBarManager.getMethod("expandNotificationsPanel") }
+                .getOrElse { statusBarManager.getMethod("expand") }
+        }
+        expand.isAccessible = true
+        expand.invoke(sbService)
+    }.onFailure { err ->
+        Log.w("StillLauncher", "Could not expand status bar panel: ${err.message}", err)
+    }
+}
+
+private const val OFFICIAL_GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
+
+private fun launchOfficialGoogleAppSearch(
+    context: Context,
+    onGoogleAppNotInstalled: () -> Unit
+) {
+    val pm = context.packageManager
+
+    val searchCandidates = buildList {
+        add(
+            Intent("com.google.android.googlequicksearchbox.GOOGLE_SEARCH").apply {
+                setPackage(OFFICIAL_GOOGLE_APP_PACKAGE)
+                putExtra(SearchManager.QUERY, "")
+                putExtra("source", "launcher-search")
+            }
+        )
+        add(
+            Intent(SearchManager.INTENT_ACTION_GLOBAL_SEARCH).apply {
+                setPackage(OFFICIAL_GOOGLE_APP_PACKAGE)
+                putExtra(SearchManager.QUERY, "")
+                putExtra("source", "launcher-search")
+            }
+        )
+        add(
+            Intent(Intent.ACTION_WEB_SEARCH).apply {
+                setPackage(OFFICIAL_GOOGLE_APP_PACKAGE)
+                putExtra(SearchManager.QUERY, "")
+            }
+        )
+        add(
+            Intent(Intent.ACTION_SEARCH).apply {
+                setPackage(OFFICIAL_GOOGLE_APP_PACKAGE)
+                putExtra(SearchManager.QUERY, "")
+            }
+        )
+        pm.getLaunchIntentForPackage(OFFICIAL_GOOGLE_APP_PACKAGE)?.let { add(it) }
+    }
+
+    for (candidate in searchCandidates) {
+        candidate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val resolved = pm.resolveActivity(candidate, 0)
+        val activityInfo = resolved?.activityInfo
+        if (activityInfo != null &&
+            activityInfo.exported &&
+            activityInfo.packageName == OFFICIAL_GOOGLE_APP_PACKAGE
+        ) {
+            val launched = runCatching {
+                context.startActivity(candidate)
+                true
+            }.getOrDefault(false)
+            if (launched) return
+        }
+    }
+
+    onGoogleAppNotInstalled()
+}
+
+private fun openGoogleAppPlayStore(context: Context) {
+    val marketIntent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("market://details?id=$OFFICIAL_GOOGLE_APP_PACKAGE")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    val webIntent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("https://play.google.com/store/apps/details?id=$OFFICIAL_GOOGLE_APP_PACKAGE")
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    val launchedMarket = if (marketIntent.resolveActivity(context.packageManager) != null) {
+        runCatching {
+            context.startActivity(marketIntent)
+            true
+        }.getOrDefault(false)
+    } else {
+        false
+    }
+    if (!launchedMarket) {
+        runCatching { context.startActivity(webIntent) }
+            .onFailure { err ->
+                Log.w("StillLauncher", "Could not open Google Play listing: ${err.message}", err)
+            }
+    }
+}
+
+private fun launchGoogleAppSearchDirect(context: Context) {
+    val googlePkg = "com.google.android.googlequicksearchbox"
+    val pm = context.packageManager
+    val candidates = buildList {
+        add(Intent("com.google.android.googlequicksearchbox.GOOGLE_SEARCH").setPackage(googlePkg))
+        add(Intent(SearchManager.INTENT_ACTION_GLOBAL_SEARCH).setPackage(googlePkg))
+        add(Intent(Intent.ACTION_WEB_SEARCH).setPackage(googlePkg))
+        pm.getLaunchIntentForPackage(googlePkg)?.let { add(it) }
+        add(Intent(SearchManager.INTENT_ACTION_GLOBAL_SEARCH))
+        add(Intent(Intent.ACTION_WEB_SEARCH))
+        add(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/")))
+    }
+    for (candidate in candidates) {
+        candidate.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (candidate.resolveActivity(pm) != null) {
+            runCatching {
+                context.startActivity(candidate)
+                return
+            }
+        }
+    }
+    runCatching {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    }.onFailure { err ->
+        Log.w("StillLauncher", "Could not launch Google App search: ${err.message}", err)
+    }
+}
+
+private fun launchVoiceSearch(context: Context) {
+    val intent = Intent(RecognizerIntent.ACTION_WEB_SEARCH).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (intent.resolveActivity(context.packageManager) != null) {
+        runCatching {
+            context.startActivity(intent)
+            return
+        }
+    }
+    launchGoogleAppSearchDirect(context)
+}
+
+private fun launchSafeIntent(context: Context, intent: Intent) {
+    runCatching {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }.onFailure { err ->
+        Log.w("StillLauncher", "Could not launch intent ${intent.action}: ${err.message}", err)
+    }
+}
+
+private fun toggleFlashlight(context: Context, currentlyOn: Boolean): Boolean {
+    return runCatching {
+        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+            ?: return currentlyOn
+        val torchCameraId = cameraManager.cameraIdList.firstOrNull { id ->
+            val chars = cameraManager.getCameraCharacteristics(id)
+            chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+        } ?: return currentlyOn
+        val next = !currentlyOn
+        cameraManager.setTorchMode(torchCameraId, next)
+        next
+    }.onFailure { err ->
+        Log.w("StillLauncher", "Could not toggle flashlight: ${err.message}", err)
+    }.getOrDefault(currentlyOn)
+}
+
+private fun showVolumeControls(context: Context) {
+    runCatching {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        audioManager.adjustVolume(AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
+    }.onFailure { err ->
+        Log.w("StillLauncher", "Could not show volume controls: ${err.message}", err)
+    }
+}
+
+private fun dispatchMediaPlayPause(context: Context) {
+    runCatching {
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        audioManager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+    }.onFailure { err ->
+        Log.w("StillLauncher", "Could not dispatch media key: ${err.message}", err)
+    }
+}
+
+private fun Modifier.homeVerticalSwipeGesture(
+    key1: Any?,
+    key2: Any?,
+    dragDistanceToOpenPx: Float,
+    upwardSlopPx: Float,
+    downwardSlopPx: Float,
+    horizontalYieldSlopPx: Float,
+    swipeUpTriggerDistancePx: Float,
+    swipeDownThresholdPx: Float,
+    allowSwipeDown: Boolean = true,
+    isEnabled: () -> Boolean,
+    getSwipeUpAction: () -> GestureBinding,
+    getSwipeDownAction: () -> GestureBinding,
+    drawerProgress: Animatable<Float, AnimationVector1D>,
+    onSnapDrawerProgress: (Float) -> Unit,
+    onDragStateChanged: (Boolean) -> Unit,
+    onOpenDrawer: () -> Unit,
+    onCloseDrawer: () -> Unit,
+    onExecuteGestureAction: (GestureBinding) -> Unit
+): Modifier = this.pointerInput(key1, key2, allowSwipeDown) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (!isEnabled()) return@awaitEachGesture
+
+        val velocityTracker = VelocityTracker()
+        velocityTracker.addPosition(down.uptimeMillis, down.position)
+        val startPos = down.position
+        var lastPos = down.position
+        var verticalLocked = false
+        var liveDrawerProgress = drawerProgress.value
+        var upwardDragPx = 0f
+        var downwardDragPx = 0f
+        var sawUpwardMove = false
+        var settled = false
+
+        try {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Main)
+                val pressedCount = event.changes.count { it.pressed }
+                if (pressedCount > 1) {
+                    if (verticalLocked && liveDrawerProgress > 0f) {
+                        settled = true
+                        onCloseDrawer()
+                    }
+                    return@awaitEachGesture
+                }
+
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                if (!change.pressed) {
+                    if (verticalLocked) {
+                        change.consume()
+                    }
+                    break
+                }
+
+                if (!isEnabled() || (!verticalLocked && change.isConsumed)) {
+                    if (verticalLocked && liveDrawerProgress > 0f) {
+                        settled = true
+                        onCloseDrawer()
+                    }
+                    return@awaitEachGesture
+                }
+
+                val totalDx = change.position.x - startPos.x
+                val totalDy = change.position.y - startPos.y
+                val dy = change.position.y - lastPos.y
+                lastPos = change.position
+
+                if (!verticalLocked) {
+                    if (abs(totalDx) > horizontalYieldSlopPx && abs(totalDx) > abs(totalDy) * 1.15f) {
+                        return@awaitEachGesture
+                    }
+
+                    val lockUp = totalDy <= -upwardSlopPx && abs(totalDy) >= abs(totalDx) * 0.8f
+                    val lockDown = allowSwipeDown && totalDy >= downwardSlopPx && abs(totalDy) >= abs(totalDx) * 1.0f
+
+                    if (lockUp || lockDown) {
+                        verticalLocked = true
+                        change.consume()
+                        if (totalDy < 0f) {
+                            sawUpwardMove = true
+                            upwardDragPx += -totalDy
+                            if (getSwipeUpAction().action == GestureAction.OPEN_DRAWER || liveDrawerProgress > 0f) {
+                                liveDrawerProgress = (liveDrawerProgress + (-totalDy / dragDistanceToOpenPx)).coerceIn(0f, 1f)
+                                onSnapDrawerProgress(liveDrawerProgress)
+                            }
+                        } else if (totalDy > 0f) {
+                            downwardDragPx += totalDy
+                        }
+                    }
+                } else {
+                    change.consume()
+                    if (dy != 0f) {
+                        if (liveDrawerProgress > 0f || (dy < 0f && downwardDragPx == 0f)) {
+                            if (dy < 0f) {
+                                sawUpwardMove = true
+                                upwardDragPx += -dy
+                            } else if (getSwipeUpAction().action != GestureAction.OPEN_DRAWER) {
+                                upwardDragPx = (upwardDragPx - dy).coerceAtLeast(0f)
+                            }
+                            if (getSwipeUpAction().action == GestureAction.OPEN_DRAWER || liveDrawerProgress > 0f) {
+                                liveDrawerProgress = (liveDrawerProgress + (-dy / dragDistanceToOpenPx)).coerceIn(0f, 1f)
+                                onSnapDrawerProgress(liveDrawerProgress)
+                            }
+                        } else if (dy < 0f && downwardDragPx > 0f) {
+                            downwardDragPx = (downwardDragPx + dy).coerceAtLeast(0f)
+                        } else if (dy > 0f) {
+                            if (upwardDragPx > 0f) {
+                                upwardDragPx = (upwardDragPx - dy).coerceAtLeast(0f)
+                            } else if (allowSwipeDown) {
+                                downwardDragPx += dy
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!verticalLocked) return@awaitEachGesture
+
+            val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+            val swipeUpAction = getSwipeUpAction()
+            val swipeDownAction = getSwipeDownAction()
+            val endedMovingDown = vy > 260f
+
+            settled = true
+            if (swipeUpAction.action == GestureAction.OPEN_DRAWER) {
+                val shouldOpen = !endedMovingDown && (
+                    liveDrawerProgress >= 0.08f ||
+                        (upwardDragPx >= swipeUpTriggerDistancePx && liveDrawerProgress > 0.02f) ||
+                        (vy < -200f && sawUpwardMove)
+                    )
+                if (shouldOpen) {
+                    onOpenDrawer()
+                } else {
+                    if (liveDrawerProgress > 0f) {
+                        onCloseDrawer()
+                    }
+                    if (allowSwipeDown && (downwardDragPx >= swipeDownThresholdPx || (vy > 400f && downwardDragPx > 12f))) {
+                        onExecuteGestureAction(swipeDownAction)
+                    }
+                }
+            } else {
+                if (liveDrawerProgress > 0f) {
+                    onCloseDrawer()
+                }
+                if (!endedMovingDown && (upwardDragPx >= swipeUpTriggerDistancePx || (vy < -200f && sawUpwardMove))) {
+                    onExecuteGestureAction(swipeUpAction)
+                } else if (allowSwipeDown && (downwardDragPx >= swipeDownThresholdPx || (vy > 400f && downwardDragPx > 12f))) {
+                    onExecuteGestureAction(swipeDownAction)
+                }
+            }
+        } finally {
+            onDragStateChanged(false)
+            if (verticalLocked && !settled && liveDrawerProgress > 0f && liveDrawerProgress < 1f) {
+                if (liveDrawerProgress >= 0.08f) {
+                    onOpenDrawer()
+                } else {
+                    onCloseDrawer()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Intercepts horizontal right-swipes on Home Page 0 in [PointerEventPass.Initial] before
+ * [HorizontalPager] can overscroll, driving Google App's native -1 WINDOW_OVERLAY 1:1 with the finger.
+ * Also acts as an anti-stuck guard: if Still Launcher receives a direct touch while no overlay
+ * animation callbacks have arrived recently, it immediately restores Home translation to 0f.
+ */
+private fun Modifier.homeFeedSwipeGesture(
+    horizontalLockSlopPx: Float,
+    verticalYieldSlopPx: Float,
+    getWidthPx: () -> Float,
+    isEnabled: () -> Boolean,
+    getIsFeedDragging: () -> Boolean,
+    getFeedOverlayProgress: () -> Float,
+    getMsSinceLastOverlayCallback: () -> Long,
+    onForceResetOverlayProgress: () -> Unit,
+    onStartFeedDrag: () -> Unit,
+    onUpdateFeedDrag: (Float) -> Unit,
+    onEndFeedDrag: (finalProgress: Float, velocityX: Float) -> Unit
+): Modifier = this.pointerInput(horizontalLockSlopPx, verticalYieldSlopPx) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        // If Still Launcher receives a direct touch after >350ms of callback silence, Google App's
+        // overlay window is not covering the screen — immediately recover Home to translationX = 0f.
+        if (!getIsFeedDragging() && getFeedOverlayProgress() > 0.05f && getMsSinceLastOverlayCallback() > 350L) {
+            onForceResetOverlayProgress()
+        }
+        if (!isEnabled()) return@awaitEachGesture
+
+        val velocityTracker = VelocityTracker()
+        velocityTracker.addPosition(down.uptimeMillis, down.position)
+        val startPos = down.position
+        var horizontalLocked = false
+        var dragOriginX = startPos.x
+        var baseProgress = 0f
+        var lastProgress = 0f
+        var ended = false
+
+        try {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pressedCount = event.changes.count { it.pressed }
+                if (pressedCount > 1) {
+                    if (horizontalLocked && !ended) {
+                        ended = true
+                        onEndFeedDrag(lastProgress, 0f)
+                    }
+                    return@awaitEachGesture
+                }
+
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                if (!change.pressed) {
+                    if (horizontalLocked) {
+                        change.consume()
+                    }
+                    break
+                }
+
+                if (!isEnabled()) {
+                    if (horizontalLocked && !ended) {
+                        ended = true
+                        onEndFeedDrag(lastProgress, 0f)
+                    }
+                    return@awaitEachGesture
+                }
+
+                val totalDx = change.position.x - startPos.x
+                val totalDy = change.position.y - startPos.y
+
+                if (!horizontalLocked) {
+                    if (change.isConsumed) return@awaitEachGesture
+                    // Swiping left on Page 0 -> yield cleanly to HorizontalPager (next Home page).
+                    if (totalDx < -horizontalLockSlopPx && abs(totalDx) > abs(totalDy)) {
+                        return@awaitEachGesture
+                    }
+                    // Swiping up or down -> yield cleanly to App Drawer / Notification gestures.
+                    if (abs(totalDy) > verticalYieldSlopPx && abs(totalDy) > abs(totalDx)) {
+                        return@awaitEachGesture
+                    }
+                    if (totalDx > horizontalLockSlopPx && totalDx > abs(totalDy) * 1.15f) {
+                        horizontalLocked = true
+                        baseProgress = getFeedOverlayProgress().coerceIn(0f, 1f)
+                        dragOriginX = startPos.x + horizontalLockSlopPx
+                        change.consume()
+                        onStartFeedDrag()
+                        val width = getWidthPx().coerceAtLeast(1f)
+                        lastProgress = (baseProgress + (change.position.x - dragOriginX) / width).coerceIn(0f, 1f)
+                        onUpdateFeedDrag(lastProgress)
+                    }
+                } else {
+                    change.consume()
+                    val width = getWidthPx().coerceAtLeast(1f)
+                    lastProgress = (baseProgress + (change.position.x - dragOriginX) / width).coerceIn(0f, 1f)
+                    onUpdateFeedDrag(lastProgress)
+                }
+            }
+
+            if (horizontalLocked && !ended) {
+                val vx = runCatching { velocityTracker.calculateVelocity().x }.getOrDefault(0f)
+                ended = true
+                onEndFeedDrag(lastProgress, vx)
+            }
+        } finally {
+            if (horizontalLocked && !ended) {
+                ended = true
+                onEndFeedDrag(lastProgress, 0f)
+            }
+        }
+    }
+}

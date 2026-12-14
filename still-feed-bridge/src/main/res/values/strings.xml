@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Still Feed Bridge</string>
+    <string name="permission_bind_bridge_label">Bind Still Feed Bridge</string>
+    <string name="permission_bind_bridge_desc">Allows Still Launcher to bind to the Still Feed Bridge overlay relay service.</string>
+    <string name="bridge_header_subtitle">Signature-Verified WINDOW_OVERLAY Relay</string>
+    <string name="bridge_status_live">Google Feed Overlay Active</string>
+    <string name="bridge_status_ready">Ready for Still Launcher</string>
+    <string name="bridge_status_no_google">Google App Not Detected</string>
+    <string name="bridge_check_debuggable">Debuggable Flag</string>
+    <string name="bridge_check_signature">Signature Permission</string>
+    <string name="bridge_check_launcher">Still Launcher</string>
+    <string name="bridge_check_google">Google App</string>
+    <string name="bridge_check_upstream">Upstream Relay</string>
+    <string name="bridge_action_test_relay">Test Relay</string>
+    <string name="bridge_action_open_launcher">Open Still</string>
+    <string name="bridge_footer_note">This bridge has no launcher icon and stays hidden from your app drawer. Swipe right on Still Launcher home to open your Google Feed.</string>
+    <string name="cd_bridge_mark">Still Feed Bridge mark</string>
+</resources>

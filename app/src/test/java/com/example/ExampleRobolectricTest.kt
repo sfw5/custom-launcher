@@ -1,0 +1,3421 @@
+package com.example
+
+import android.app.SearchManager
+import android.content.Context
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.pm.ResolveInfo
+import android.util.TypedValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.AppWidgetController
+import com.example.data.InstalledAppsRepository
+import com.example.data.PreferencesRepository
+import com.example.model.AppKey
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w411dp-h915dp-420dpi")
+class ExampleRobolectricTest {
+
+    @get:Rule
+    val composeTestRule = createAndroidComposeRule<MainActivity>()
+
+    @After
+    fun tearDown(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        PreferencesRepository(context).clearAll()
+    }
+
+    @Test
+    fun appName_isStill() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val appName = context.getString(R.string.app_name)
+        assertEquals("Still", appName)
+    }
+
+    @Test
+    fun defaultPreferences_matchRequestedFolderAndDrawerDefaults() {
+        val defaults = com.example.model.LauncherPreferences()
+        // Default folder background: white frosted 35% with 10dp blur
+        assertEquals(0xFFFFFFFFL, defaults.drawerFolderColorHex)
+        assertTrue(defaults.drawerFolderBackgroundEnabled)
+        assertEquals(0.35f, defaults.drawerFolderBackgroundOpacity, 0.001f)
+        assertEquals(10f, defaults.drawerFolderBackgroundBlurDp, 0.001f)
+        // Default app drawer background: clear frosted 15% with 10dp blur
+        assertTrue(defaults.drawerBackgroundEnabled)
+        assertNull(defaults.drawerBackgroundColorHex)
+        assertEquals(0.15f, defaults.drawerBackgroundOpacity, 0.001f)
+        assertEquals(10f, defaults.drawerBackgroundBlurDp, 0.001f)
+        // Persistent search bar background defaults to enabled
+        assertTrue(defaults.searchBarBackgroundEnabled)
+        // Navigation & page dots color defaults to Auto (null)
+        assertNull(defaults.navAndPageDotsColorHex)
+        // Folder size & roundness defaults
+        assertEquals(1.0f, defaults.drawerFolderSizeScale, 0.001f)
+        assertEquals(24, defaults.drawerFolderCornerRadiusDp)
+        // Category Folders is the default App Drawer layout & Alpine Dawn is the detailed default wallpaper
+        assertEquals(com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS, defaults.drawerLayoutMode)
+        assertEquals(com.example.model.WallpaperStyle.ALPINE_DAWN, defaults.wallpaperStyle)
+    }
+
+    @Test
+    fun manifest_andTheme_supportMultitaskingUninstallAndLiveWallpaper() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pm = context.packageManager
+        val pkgInfo = pm.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS or PackageManager.GET_ACTIVITIES
+        )
+        val permissions = pkgInfo.requestedPermissions?.toList().orEmpty()
+        assertTrue(
+            "Expected REQUEST_DELETE_PACKAGES permission for uninstall",
+            android.Manifest.permission.REQUEST_DELETE_PACKAGES in permissions
+        )
+        val mainActivityInfo = pkgInfo.activities?.firstOrNull {
+            it.name == MainActivity::class.java.name
+        }
+        assertTrue("MainActivity info should exist", mainActivityInfo != null)
+        assertFalse(
+            "clearTaskOnLaunch must be disabled so Multitasking/Recents works",
+            (mainActivityInfo!!.flags and ActivityInfo.FLAG_CLEAR_TASK_ON_LAUNCH) != 0
+        )
+
+        val typedValue = TypedValue()
+        val resolved = composeTestRule.activity.theme.resolveAttribute(
+            android.R.attr.windowShowWallpaper,
+            typedValue,
+            true
+        )
+        assertTrue("Theme.StillLauncher should set windowShowWallpaper=true", resolved && typedValue.data != 0)
+    }
+
+    @Test
+    fun appWidgetController_handlesInvalidIdsSafely() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val controller = AppWidgetController(context)
+        assertNull(controller.getProviderInfo(-1))
+        assertNull(controller.getProviderInfo(0))
+        assertNull(controller.getProviderInfo(2))
+        assertNull(controller.getProviderInfo(2))
+        controller.setPendingBindWidgetId(2)
+        controller.pruneOrphanedWidgets(emptySet())
+        controller.setPendingBindWidgetId(null)
+        controller.startListening(emptySet(), allowPrune = true)
+        controller.stopListening()
+    }
+
+    @Test
+    fun homeScreen_hasGridClockWidget_customizeSheetSyncAndReset_andPageManager() {
+        composeTestRule.onNodeWithTag("home_clock_widget").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("clock_decorative_greeting", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("clock_decorative_ornaments", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Long-press to resize or add widgets").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Swipe up for apps").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("open_drawer_pill").assertIsDisplayed()
+
+        // Long-pressing the Clock widget reveals floating action menu (Resize, Settings, Remove, Done — no Background toggle or Customize)
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_sheet").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_edit_bar", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_resize_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_background_toggle_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_settings_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_remove_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_done_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_resize_dot", useUnmergedTree = true).assertDoesNotExist()
+
+        // Tapping Resize enters corner-drag resize mode (no W/H steppers — 4 draggable corners only)
+        composeTestRule.onNodeWithTag("widget_resize_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_resize_controls", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_grid_size_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_resize_top_left", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_resize_top_right", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_resize_bottom_left", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_resize_dot", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_resize_left", useUnmergedTree = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_resize_right", useUnmergedTree = true).assertDoesNotExist()
+
+        fun readWidgetGridBadgeText(): String {
+            val badgeNode = composeTestRule
+                .onNodeWithTag("widget_grid_size_badge", useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val allNodes = listOf(badgeNode) + badgeNode.children
+            return allNodes.flatMap { node ->
+                node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }
+            }.joinToString("") { it.text }
+        }
+        val initialBadgeText = readWidgetGridBadgeText()
+        assertTrue(
+            "Expected initial clock widget badge to show 4×2, was $initialBadgeText",
+            initialBadgeText.contains("4×2")
+        )
+
+        // Dragging the bottom-right corner left by 1 grid spot moves cleanly 1 spot at a time (4×2 -> 3×2)
+        composeTestRule.onNodeWithTag("widget_resize_dot", useUnmergedTree = true).performTouchInput {
+            swipe(
+                start = center,
+                end = center + Offset(-200f, 0f)
+            )
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                val updated = readWidgetGridBadgeText()
+                updated.isNotBlank() && updated != initialBadgeText
+            }.getOrDefault(false)
+        }
+
+        // Tapping Settings opens built-in widget settings dialog with Background switch & native controls
+        composeTestRule.onNodeWithTag("widget_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("builtin_widget_settings_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_bg_switch").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_clock_24h").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_clock_seconds").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_open_source_app").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_done_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("builtin_widget_settings_dialog").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_edit_bar", useUnmergedTree = true).assertDoesNotExist()
+
+        // Re-open edit bar and verify Done button dismisses edit mode cleanly
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_done_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_edit_bar", useUnmergedTree = true).assertDoesNotExist()
+
+        // Long-press background blank space directly opens Page Manager by default (with Wallpaper, Widgets & Settings)
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.52f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("page_manager_item_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("page_manager_wallpaper_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("page_manager_icon_pack_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("page_manager_settings_button").assertIsDisplayed()
+
+        // Add a page and delete the added page inside Page Manager
+        composeTestRule.onNodeWithTag("page_manager_add_page_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("page_manager_item_1").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        // Left and right reorder arrows are removed from Page Manager
+        composeTestRule.onNodeWithTag("page_manager_move_left_0").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("page_manager_move_right_0").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("page_manager_move_left_1").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("page_manager_move_right_1").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("page_manager_delete_1").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("page_manager_item_1").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Tap Widgets from Page Manager -> verify built-in widget icons appear in Widget Picker
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_icon_clock", useUnmergedTree = true).assertIsDisplayed()
+
+        // Re-open Page Manager and tap Wallpaper -> opens Wallpaper & Style popup without Background Sync
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.52f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_wallpaper_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("wallpaper_style_popup").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("popup_wallpaper_system_live").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("popup_wallpaper_mist").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("popup_sync_backgrounds_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("popup_reset_backgrounds_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun homeScreen_opensDrawer_withoutTopBar_andSettingsTabsWork() {
+        composeTestRule.onNodeWithTag("open_drawer_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+
+        composeTestRule.waitForIdle()
+        // Top bar removed from App Drawer; Edit Categories button + Settings button appear on Drawer search bar
+        composeTestRule.onNodeWithText("All Apps").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("close_drawer_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_folder_style_edit_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_edit_categories_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_settings_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_back_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_tab_home").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_tab_gestures").assertIsDisplayed()
+
+        // Drawer settings button lands directly on the App Drawer section of Settings (Category Folders default)
+        composeTestRule.onNodeWithTag("app_drawer_settings_pinned_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_drawer_folders").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_drawer_search_top").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_layout_clean_grid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_drawer_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_scroll_horizontal").assertIsDisplayed()
+
+        // Switching to Minimal List hides Horizontal Page Direction and forces Show Labels ON & disabled in Drawer Icons
+        composeTestRule.onNodeWithTag("drawer_layout_minimal_list").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_drawer_list").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_scroll_horizontal").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_text_card"))
+        composeTestRule.onNodeWithText("Drawer Icons").assertIsDisplayed()
+        composeTestRule.onNodeWithText("App Drawer Text").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_icon_size_slider"))
+        composeTestRule.onNodeWithTag("drawer_icon_size_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("show_drawer_labels_toggle"))
+        composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("drawer_text_settings_preview").assertDoesNotExist()
+
+        // Switch back to Grid and verify Show Labels toggle is re-enabled and Category Folders preview works
+        composeTestRule.onNodeWithTag("settings_list").performScrollToIndex(0)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_layout_category_folders").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_drawer_folders").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_layout_clean_grid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_drawer_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_remember_position_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_preset_row"))
+        composeTestRule.onNodeWithTag("settings_folder_preset_frosted").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_folder_preset_solid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_folder_preset_clear").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_folder_preset_outline").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_color_row"))
+        composeTestRule.onNodeWithTag("settings_folder_color_1").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_folder_bg_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_bg_opacity_slider"))
+        composeTestRule.onNodeWithTag("settings_folder_bg_opacity_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_folder_bg_blur_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_size_slider"))
+        composeTestRule.onNodeWithTag("settings_folder_size_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_folder_roundness_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_border_toggle"))
+        composeTestRule.onNodeWithTag("settings_folder_border_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_background_card"))
+        composeTestRule.onNodeWithText("Drawer Background").assertIsDisplayed()
+        composeTestRule.onNodeWithText("App Drawer Background").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_bg_preset_frosted").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_preset_solid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_preset_clear").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_preset_outline").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_bg_border_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_bg_enabled_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("show_drawer_labels_toggle"))
+        composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsEnabled()
+
+        // Home tab: Wallpaper is in Appearance tab; Home Layout is at the top and Icons + Home Text live in Home tab
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_settings_pinned_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_clock_widget").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_home_icons_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_dock_row").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("settings_wallpaper_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_home_layout_section").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Home Layout").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("show_dock_toggle"))
+        composeTestRule.onNodeWithTag("show_dock_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_grid_size_row"))
+        composeTestRule.onNodeWithTag("dock_grid_size_6").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("show_drawer_arrow_toggle"))
+        composeTestRule.onNodeWithTag("show_drawer_arrow_toggle").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("preview_search_bar_above_dock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_mode_row"))
+        composeTestRule.onNodeWithTag("search_bar_mode_google_search").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_bar_mode_app_search").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_pos_top"))
+        composeTestRule.onNodeWithTag("search_bar_pos_top").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_search_bar_top").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Icons section & collapsible Home Text settings live in Home tab
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_icons_section"))
+        composeTestRule.onNodeWithTag("settings_icons_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_pack_chip_system").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_icon_shape_circle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("icon_size_slider"))
+        composeTestRule.onNodeWithTag("icon_size_slider").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("show_home_labels_toggle"))
+        composeTestRule.onNodeWithTag("show_home_labels_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_text_settings_preview").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("icon_text_high_contrast_toggle"))
+        composeTestRule.onNodeWithTag("icon_text_high_contrast_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_text_high_contrast_toggle").performClick()
+        composeTestRule.waitForIdle()
+        // Disabling Show Labels on Home minimizes Home Text settings
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("show_home_labels_toggle"))
+        composeTestRule.onNodeWithTag("show_home_labels_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_text_settings_section").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("show_home_labels_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_text_settings_section").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Notification Badges live at the bottom of Icons section; in-app Feed section is removed
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_notification_badges_section"))
+        composeTestRule.onNodeWithTag("settings_notification_badges_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_feed_enabled_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_google_feed_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_feed_bridge_row").assertDoesNotExist()
+
+        // Appearance tab: Preview is hidden when Theme is selected; Icons & Global Text removed
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_preview_theme").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_preview_switcher").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_icons_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_text_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_preview_text").assertDoesNotExist()
+
+        // Theme section is #1 at the very top of Appearance tab (Light, Dark, System only)
+        composeTestRule.onNodeWithTag("settings_theme_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("theme_mode_light").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("theme_mode_dark").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("theme_mode_system").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Theme & Colors").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Accent Color").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("theme_mode_dark").performClick()
+        composeTestRule.waitForIdle()
+        // Preview remains hidden when Theme is selected
+        composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertDoesNotExist()
+
+        // Wallpaper section is #2 right below Theme; Wallpaper preview has been removed
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_wallpaper_section"))
+        composeTestRule.onNodeWithTag("settings_wallpaper_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_wallpaper_system_live").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_wallpaper_zen_dunes").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_preview_wallpaper").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_appearance_preview").assertDoesNotExist()
+
+        // Accent Palette is inside Theme card; Dynamic Theme has been removed and Auto-Contrast Nav & Page Dots is restored
+        composeTestRule.onNodeWithTag("appearance_accent_palette_row").assertExists()
+        composeTestRule.onNodeWithTag("appearance_backgrounds_card").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_dock_bg_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_search_bar_bg_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_widget_bg_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_dynamic_theme_card").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_dynamic_theme_toggle").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_nav_dots_card"))
+        composeTestRule.onNodeWithTag("appearance_nav_dots_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_nav_dots_color_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_nav_dots_auto_invert_toggle"))
+        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_list")
+                    .performScrollToNode(hasTestTag("appearance_nav_dots_color_row"))
+                composeTestRule.onNodeWithTag("appearance_nav_dots_color_row").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("appearance_preview_switcher").assertDoesNotExist()
+
+        // Gestures tab
+        composeTestRule.onNodeWithTag("settings_tab_gestures").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("gesture_row_double_tap").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("gesture_picker_tab_system").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Toggle Flashlight").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithText("Toggle Flashlight").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun persistentSearchBar_launchesOfficialGoogleAppSearch_withoutInlineCustomizeBubble() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowPm = shadowOf(context.packageManager)
+        val googleSearchResolve = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = "com.google.android.googlequicksearchbox"
+                name = "com.google.android.googlequicksearchbox.SearchActivity"
+                exported = true
+            }
+            nonLocalizedLabel = "Google"
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.addResolveInfoForIntent(
+            android.content.Intent("com.google.android.googlequicksearchbox.GOOGLE_SEARCH")
+                .setPackage("com.google.android.googlequicksearchbox"),
+            googleSearchResolve
+        )
+
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").assertIsDisplayed()
+
+        // Long-pressing the Persistent Search Bar does not open an inline customize popup on Home
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
+
+        // Inline Search Bar Show Background controls are available under Home -> Persistent Search Bar
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_customize_search_bar_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_background_toggle"))
+        composeTestRule.onNodeWithTag("search_bar_background_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_background_settings"))
+        composeTestRule.onNodeWithTag("search_bar_background_settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_bar_bg_preset_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Tapping the search bar launches the official Google App search function
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("install_google_app_dialog").assertDoesNotExist()
+        val startedIntent = shadowOf(composeTestRule.activity).nextStartedActivity
+        assertEquals("com.google.android.googlequicksearchbox.GOOGLE_SEARCH", startedIntent.action)
+        assertEquals("com.google.android.googlequicksearchbox", startedIntent.`package`)
+    }
+
+    @Test
+    fun persistentSearchBar_promptsDownloadWhenGoogleMissing_andSupportsAppSearchMode() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowPm = shadowOf(context.packageManager)
+        val chromeResolve = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = "com.android.chrome"
+                name = "com.google.android.apps.chrome.Main"
+                exported = true
+            }
+            nonLocalizedLabel = "Chrome"
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.addResolveInfoForIntent(
+            android.content.Intent(SearchManager.INTENT_ACTION_GLOBAL_SEARCH),
+            chromeResolve
+        )
+
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").performClick()
+        composeTestRule.waitForIdle()
+
+        assertNull(shadowOf(composeTestRule.activity).nextStartedActivity)
+        composeTestRule.onNodeWithTag("install_google_app_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("install_google_app_download_button").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("install_google_app_dismiss_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("hide_search_bar_prompt_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("hide_search_bar_confirm_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_persistent_search_bar").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun appDrawer_supportsHorizontalPagesAndCategoryFoldersMode() {
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Settings opens directly on App Drawer tab when launched from App Drawer
+        composeTestRule.onNodeWithTag("app_drawer_settings_pinned_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_layout_category_folders").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
+    }
+
+    @Test
+    fun mainActivity_registersStandardIconPackApplyIntents() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val pm = context.packageManager
+        val actions = listOf(
+            "org.adw.launcher.SET_THEME",
+            "com.anddoes.launcher.SET_THEME",
+            "com.teslacoilsw.launcher.APPLY_ICON_THEME",
+            "app.lawnchair.APPLY_ICONS"
+        )
+        actions.forEach { action ->
+            val resolved = pm.queryIntentActivities(android.content.Intent(action), 0)
+            assertTrue(
+                "Expected MainActivity to resolve icon pack apply action $action",
+                resolved.any { it.activityInfo?.name == MainActivity::class.java.name }
+            )
+        }
+    }
+
+    @Test
+    fun homeBackground_swipeUp_opensAppDrawer_andSwipeDownClosesDrawer() {
+        composeTestRule.onNodeWithTag("home_screen_root").performTouchInput {
+            swipeUp(
+                startY = centerY,
+                endY = centerY * 0.2f
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_settings_button").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("app_drawer_root").performTouchInput {
+            swipeDown(
+                startY = top + 120f,
+                endY = bottom * 0.85f
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeBackground_swipeDown_defaultsToNotificationShadeWithoutQuickSearch() {
+        composeTestRule.onNodeWithTag("home_screen_root").performTouchInput {
+            swipeDown(
+                startY = centerY * 0.35f,
+                endY = centerY * 0.85f
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Quick search apps or web…").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeScreen_gentleSwipeUpAndBottomBarSwipeUp_openAppDrawer() {
+        // Short gentle upward swipe on Home (~45dp) easily opens the App Drawer
+        composeTestRule.onNodeWithTag("home_screen_root").performTouchInput {
+            swipe(
+                start = Offset(centerX, centerY),
+                end = Offset(centerX + 20f, centerY - 120f),
+                durationMillis = 120L
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+
+        // Close drawer
+        composeTestRule.onNodeWithTag("app_drawer_root").performTouchInput {
+            swipeDown(
+                startY = top + 120f,
+                endY = bottom * 0.85f
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
+
+        // Swiping up starting directly from the stationary bottom bar / persistent search bar also opens App Drawer
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").performTouchInput {
+            swipe(
+                start = center,
+                end = Offset(centerX, centerY - 160f),
+                durationMillis = 120L
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeScreen_removesInAppFeedPage_andPointsFeedGestureToCompanionApp() {
+        composeTestRule.onNodeWithTag("page_dot_feed").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("still_google_feed_page").assertDoesNotExist()
+        assertEquals(
+            "Still Feed Companion",
+            com.example.model.GestureAction.OPEN_FEED.displayName
+        )
+    }
+
+    @Test
+    fun discoverExternalIconPacks_autoDetectsInstalledThemePackages() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowPm = shadowOf(context.packageManager)
+        val resolveInfo = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = "com.test.minimal.iconpack"
+                name = "com.test.minimal.iconpack.MainActivity"
+            }
+            nonLocalizedLabel = "Minimal Icon Pack"
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.addResolveInfoForIntent(
+            android.content.Intent("org.adw.launcher.THEMES"),
+            resolveInfo
+        )
+
+        val repo = InstalledAppsRepository(context)
+        val detected = repo.discoverExternalIconPacks()
+        assertTrue(detected.any { it.packageName == "com.test.minimal.iconpack" })
+    }
+
+    @Test
+    fun homeApps_touchHoldWiggleDrag_vsReleaseOpensMenu_andDockCustomizeHasGridSize() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        val stillSettingsTileTag = "home_app_${AppKey.STILL_SETTINGS.packageName}"
+
+        // Place Still Settings in an open Home grid slot (slot 8 = row 2, col 0, below the 2-row Clock)
+        runBlocking {
+            val slots = MutableList(9) { "" }
+            slots[8] = stillSettingsKey
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots,
+                    dockKeys = emptyList()
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag(stillSettingsTileTag).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_slot_8", useUnmergedTree = true).assertIsDisplayed()
+
+        // 1. Holding without moving and letting go opens the simplified anchored popup window (not Home Customization)
+        composeTestRule.onNodeWithTag(stillSettingsTileTag).performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_context_menu_popup").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_actions_sheet").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("context_menu_customize_icon").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("context_menu_place_anywhere").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("context_menu_pin_dock").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_context_menu_popup").assertDoesNotExist()
+
+        runBlocking {
+            repo.update { it.copy(dockKeys = emptyList()) }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_dock_container").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 2. Holding and dragging lifts the icon with wiggle without opening the popup menu or Home Customization
+        composeTestRule.onNodeWithTag(stillSettingsTileTag).performTouchInput {
+            down(center)
+            advanceEventTime(500L)
+            moveBy(Offset(140f, 12f))
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("dragging_app_overlay").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("home_drag_drop_zone", useUnmergedTree = true).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("app_context_menu_popup").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_actions_sheet").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag(stillSettingsTileTag).performTouchInput {
+            up()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("dragging_app_overlay").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("app_context_menu_popup").assertDoesNotExist()
+
+        // 3. Edit app icon opens simplified floating panel (Label + Icon Pack picker only, no Custom Glyph or Badge Tint)
+        composeTestRule.onNodeWithTag(stillSettingsTileTag).performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("context_menu_customize_icon").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("edit_app_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(stillSettingsTileTag).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("edit_app_label_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("edit_app_icon_pack_menu").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Custom Glyph").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Badge Tint").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("edit_app_apply_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("edit_app_panel").assertDoesNotExist()
+
+        runBlocking {
+            repo.update { it.copy(dockKeys = listOf(stillSettingsKey)) }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_dock_container").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        // Long-pressing empty space in the Dock does not open the customization popup directly
+        composeTestRule.onNodeWithTag("home_dock_container").performTouchInput {
+            longClick(position = Offset(width * 0.9f, centerY))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
+
+        // Dock Background toggle + inline standard background settings live under Home -> Show Bottom Dock
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_customize_dock_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_background_toggle"))
+        composeTestRule.onNodeWithTag("dock_background_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_background_settings"))
+        composeTestRule.onNodeWithTag("dock_background_settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_bg_preset_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun appDrawer_longPressOpensContextMenu_withoutPlaceAnywhere() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        runBlocking {
+            PreferencesRepository(context).update {
+                it.copy(drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID)
+            }
+        }
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val drawerStillTileTag = "drawer_tile_${AppKey.STILL_SETTINGS.packageName}"
+        composeTestRule.onNodeWithTag(drawerStillTileTag).performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_context_menu_popup").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("context_menu_customize_icon").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("context_menu_place_anywhere").assertDoesNotExist()
+    }
+
+    @Test
+    fun appDrawer_dragAppToHomeScreen_placesInFirstFreeSpace() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        runBlocking {
+            PreferencesRepository(context).update {
+                it.copy(drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID)
+            }
+        }
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val drawerStillTileTag = "drawer_tile_${AppKey.STILL_SETTINGS.packageName}"
+        val homeStillTileTag = "home_app_${AppKey.STILL_SETTINGS.packageName}"
+
+        composeTestRule.onNodeWithTag(drawerStillTileTag).performTouchInput {
+            down(center)
+            advanceEventTime(500L)
+            moveBy(Offset(60f, 90f))
+            advanceEventTime(100L)
+            up()
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
+                composeTestRule.onNodeWithTag(homeStillTileTag).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_slot_8", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun appDrawer_dragAppToRightEdge_switchesToNextHomePageAndPlacesApp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    homePages = listOf(List(20) { "" }, List(20) { "" }),
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val drawerStillTileTag = "drawer_tile_${AppKey.STILL_SETTINGS.packageName}"
+        val homeStillTileTag = "home_app_${AppKey.STILL_SETTINGS.packageName}"
+
+        // Long-press and drag app tile to the right screen edge so Home pager switches to page 1
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            composeTestRule.onNodeWithTag(drawerStillTileTag).performTouchInput {
+                down(center)
+                advanceEventTime(500L)
+                moveBy(Offset(980f, 0f))
+            }
+            composeTestRule.mainClock.advanceTimeBy(1200L)
+            composeTestRule.onNodeWithTag("home_screen_page_1").assertIsDisplayed()
+
+            composeTestRule.onNodeWithTag(drawerStillTileTag).performTouchInput {
+                moveBy(Offset(-300f, 0f))
+                up()
+            }
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
+                composeTestRule.onNodeWithTag(homeStillTileTag).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val persistedPages = runBlocking { repo.preferencesFlow.first().effectiveHomePages }
+        assertTrue(
+            "Expected dragged app to be placed on Home page 1",
+            persistedPages.getOrNull(1).orEmpty().contains(AppKey.STILL_SETTINGS.serialized())
+        )
+    }
+
+    @Test
+    fun appDrawer_dragAppToDock_pinsAppInDock() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+
+        runBlocking {
+            repo.update {
+                it.copy(
+                    dockKeys = emptyList(),
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val drawerStillTileTag = "drawer_tile_${AppKey.STILL_SETTINGS.packageName}"
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            // Start dragging from App Drawer so the Dock drop zone becomes visible at the bottom
+            composeTestRule.onNodeWithTag(drawerStillTileTag).performTouchInput {
+                down(center)
+                advanceEventTime(500L)
+                moveBy(Offset(0f, 80f))
+            }
+            composeTestRule.mainClock.advanceTimeBy(150L)
+            composeTestRule.onNodeWithTag("home_dock_container").assertIsDisplayed()
+
+            // Drag down onto the bottom Dock container and release
+            val dockBounds = composeTestRule.onNodeWithTag("home_dock_container")
+                .fetchSemanticsNode().boundsInRoot
+            val tileBounds = composeTestRule.onNodeWithTag(drawerStillTileTag)
+                .fetchSemanticsNode().boundsInRoot
+            val currentPointerX = tileBounds.center.x
+            val currentPointerY = tileBounds.center.y + 80f
+            composeTestRule.onNodeWithTag(drawerStillTileTag).performTouchInput {
+                moveBy(Offset(dockBounds.center.x - currentPointerX, dockBounds.center.y - currentPointerY))
+                advanceEventTime(100L)
+                up()
+            }
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
+                composeTestRule.onNodeWithTag("home_dock_container").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val persistedDock = runBlocking { repo.preferencesFlow.first().dockKeys }
+        assertTrue(
+            "Expected dragged app from App Drawer to be pinned in Dock, was $persistedDock",
+            persistedDock.contains(stillSettingsKey)
+        )
+    }
+
+    @Test
+    fun stationaryDock_persistsAcrossHomePageSwitches() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+
+        runBlocking {
+            repo.update {
+                it.copy(
+                    homePages = listOf(List(20) { "" }, List(20) { "" }),
+                    dockKeys = listOf(stillSettingsKey)
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("stationary_home_bottom_bar").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("home_dock_container").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("page_dot_home_1").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Switch to Home page 2 via page dot; stationary dock remains visible in place
+        composeTestRule.onNodeWithTag("page_dot_home_1").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_screen_page_1").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("stationary_home_bottom_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_dock_container").assertIsDisplayed()
+    }
+
+    @Test
+    fun appDrawer_categoryFolders_haveNoSearchBarEditButton_andLongPressEditsFolder() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        runBlocking {
+            repo.update {
+                it.copy(drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS)
+            }
+        }
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Touch holding / long pressing a drawer folder does NOT open the Settings popup
+        composeTestRule.onNodeWithTag("drawer_folder_style_edit_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_settings_button").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
+
+        // Tapping a drawer folder opens the clean full-screen folder page without Edit button, with tap-to-rename title
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_modal").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_folder_modal_edit_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_folder_title_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_folder_name_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_folder_save_name").performClick()
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun homeScreen_rendersHomeFolders_opensFolderModal_andSupportsDissolve() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        val folderId = "test_folder_1"
+        val folderToken = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+
+        runBlocking {
+            val slots = MutableList(20) { "" }
+            slots[8] = folderToken
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots,
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Work Tools",
+                            appKeys = listOf(stillSettingsKey),
+                            colorHex = 0xFF6366F1L
+                        )
+                    )
+                )
+            }
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_$folderId").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Tap folder tile to open clean Home Folder overlay: tap-to-rename title, NO delete/ungroup button, NO color swatches
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_modal").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_title_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_dissolve_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_folder_swatch_1").assertDoesNotExist()
+
+        // Tap title to rename cleanly
+        composeTestRule.onNodeWithTag("home_folder_title_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_name_input").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_save_name").performClick()
+        composeTestRule.waitForIdle()
+
+        // Close open folder screen
+        composeTestRule.onNodeWithTag("home_folder_close_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_modal").assertDoesNotExist()
+
+        // Hold and release on home folder opens unified customize popup with Sync All & Ungroup
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("customize_folder_ungroup_button").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
+                composeTestRule.onNodeWithTag("home_folder_$folderId").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun appDrawer_categoryFolder_dragAppToHome_completesWithoutFreezing() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS)
+            }
+        }
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_modal").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val drawerStillTileTag = "drawer_tile_${AppKey.STILL_SETTINGS.packageName}"
+        val homeStillTileTag = "home_app_${AppKey.STILL_SETTINGS.packageName}"
+
+        composeTestRule.onNodeWithTag(drawerStillTileTag).performTouchInput {
+            down(center)
+            advanceEventTime(500L)
+            moveBy(Offset(70f, 100f))
+            advanceEventTime(100L)
+            up()
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("dragging_app_overlay").assertDoesNotExist()
+                composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
+                composeTestRule.onNodeWithTag(homeStillTileTag).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun appDrawer_iconSizeWorksInAllModesAndPreview_andFolderSizeIsIndependent() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Open Settings -> App Drawer tab directly via the drawer settings icon
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_settings_pinned_preview").assertIsDisplayed()
+
+        fun measureWidth(tag: String): Float {
+            return composeTestRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot.width
+        }
+
+        // 1. Verify Drawer Icon Size scales the preview icon in ALL 3 Drawer Layout modes (36dp -> 64dp)
+        val modes = listOf(
+            com.example.model.DrawerLayoutMode.CLEAN_GRID to "preview_drawer_grid",
+            com.example.model.DrawerLayoutMode.MINIMAL_LIST to "preview_drawer_list",
+            com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS to "preview_drawer_folders"
+        )
+        modes.forEach { (mode, previewTag) ->
+            runBlocking {
+                repo.update {
+                    it.copy(
+                        drawerLayoutMode = mode,
+                        drawerIconSizeDp = 36,
+                        drawerFolderSizeScale = 0.85f
+                    )
+                }
+            }
+            composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+                runCatching {
+                    composeTestRule.onNodeWithTag(previewTag).assertIsDisplayed()
+                    composeTestRule.onNodeWithTag("preview_drawer_icon_0", useUnmergedTree = true).assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            }
+            val smallIconWidth = measureWidth("preview_drawer_icon_0")
+
+            runBlocking {
+                repo.update { it.copy(drawerIconSizeDp = 64) }
+            }
+            composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+                runCatching {
+                    measureWidth("preview_drawer_icon_0") > smallIconWidth + 8f
+                }.getOrDefault(false)
+            }
+            val largeIconWidth = measureWidth("preview_drawer_icon_0")
+            assertTrue(
+                "Expected preview_drawer_icon_0 to grow from 36dp to 64dp in $mode (small=$smallIconWidth, large=$largeIconWidth)",
+                largeIconWidth > smallIconWidth + 8f
+            )
+        }
+
+        // 2. Verify Folder Size is strictly independent from Drawer Icon Size in Category Folders mode
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS,
+                    drawerIconSizeDp = 44,
+                    drawerFolderSizeScale = 0.65f
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_drawer_folder_bg_0", useUnmergedTree = true).assertIsDisplayed()
+                composeTestRule.onNodeWithTag("preview_drawer_icon_0", useUnmergedTree = true).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val compactFolderWidth = measureWidth("preview_drawer_folder_bg_0")
+        val iconWidthWithCompactFolder = measureWidth("preview_drawer_icon_0")
+
+        // Increase Folder Size only (0.65 -> 1.0): folder background grows, icon size stays identical
+        runBlocking {
+            repo.update { it.copy(drawerFolderSizeScale = 1.0f) }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                measureWidth("preview_drawer_folder_bg_0") > compactFolderWidth + 10f
+            }.getOrDefault(false)
+        }
+        val expandedFolderWidth = measureWidth("preview_drawer_folder_bg_0")
+        val iconWidthWithExpandedFolder = measureWidth("preview_drawer_icon_0")
+        assertTrue(
+            "Expected folder background to grow when Folder Size increases ($compactFolderWidth -> $expandedFolderWidth)",
+            expandedFolderWidth > compactFolderWidth + 10f
+        )
+        assertEquals(
+            "Expected mini icon width to remain unchanged when only Folder Size changes",
+            iconWidthWithCompactFolder,
+            iconWidthWithExpandedFolder,
+            1.5f
+        )
+
+        // Increase Icon Size only (44 -> 60): mini icon grows, folder background size stays identical
+        runBlocking {
+            repo.update { it.copy(drawerIconSizeDp = 60) }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                measureWidth("preview_drawer_icon_0") > iconWidthWithExpandedFolder + 4f
+            }.getOrDefault(false)
+        }
+        val folderWidthAfterIconResize = measureWidth("preview_drawer_folder_bg_0")
+        assertEquals(
+            "Expected folder background width to remain unchanged when only Drawer Icon Size changes",
+            expandedFolderWidth,
+            folderWidthAfterIconResize,
+            1.5f
+        )
+    }
+
+    @Test
+    fun appDrawer_fullScreenFolderPageWithTitle_manageAppsRemoved_andDrawerIconsAboveFolderStyle() {
+        // Default drawer layout is Category Folders without the Manage Apps bar
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_folder_management_bar").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_manage_folders_button").assertDoesNotExist()
+
+        // Clicking a folder opens a full-screen page with a visible title
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_modal").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_folder_page_title", useUnmergedTree = true).assertIsDisplayed()
+        val rootBounds = composeTestRule.onNodeWithTag("app_drawer_root").fetchSemanticsNode().boundsInRoot
+        val modalBounds = composeTestRule.onNodeWithTag("drawer_folder_modal").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected full-screen folder page height (${modalBounds.height}) to match drawer (${rootBounds.height})",
+            modalBounds.height >= rootBounds.height * 0.85f
+        )
+
+        // Close full-screen folder and open Drawer Settings to verify Drawer Icons is above Folder Style
+        composeTestRule.onNodeWithTag("drawer_folder_close_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_text_card"))
+        composeTestRule.onNodeWithTag("drawer_text_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_folder_style_card"))
+        composeTestRule.onNodeWithTag("drawer_folder_style_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun widgetPopup_backgroundToggleDefaultsOff_andSearchBarSyncAll_updatesAllBackgrounds() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val initialClock = runBlocking { repo.preferencesFlow.first().widgets.first() }
+        val clockWidgetId = initialClock.id
+        assertFalse("Widgets should default to background OFF", initialClock.backgroundEnabled)
+
+        // Long-press the default clock widget -> Background toggle is removed from dropdown; open Settings to enable Background (default 10dp blur)
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("widget_settings_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("widget_background_toggle_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_customize_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_settings_bg_switch").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.first { it.id == clockWidgetId } }
+            w.backgroundEnabled && kotlin.math.abs(w.backgroundBlurDp - 10f) < 0.5f
+        }
+        composeTestRule.onNodeWithTag("widget_settings_done_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Configure Search Bar background inline in Settings -> Home -> Show Background -> apply Solid preset + Sage border color
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_background_settings"))
+        composeTestRule.onNodeWithTag("search_bar_bg_preset_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().searchBarOpacity >= 0.99f }
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_bg_border_color_row"))
+        composeTestRule.onNodeWithTag("search_bar_bg_border_color_sage").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().searchBarBorderColorHex == 0xFF548264L }
+        }
+
+        val updated = runBlocking { repo.preferencesFlow.first() }
+        val updatedWidget = updated.widgets.first { it.id == clockWidgetId }
+        assertTrue(updatedWidget.backgroundEnabled)
+        assertTrue(updated.searchBarBackgroundEnabled)
+        assertTrue(updated.searchBarOpacity >= 0.99f)
+        assertEquals(0xFF548264L, updated.searchBarBorderColorHex)
+    }
+
+    @Test
+    fun notificationBadges_settingsAndBadgeCount_renderAndClearCleanly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val samplePkg = "com.example.badge.demo"
+        val sampleKey = AppKey(samplePkg, "MainActivity").serialized()
+
+        // Enable Number badge style and set a badge count for an app placed on Home
+        runBlocking {
+            repo.update { pref ->
+                val pages = pref.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                while (pages[0].size < 12) pages[0].add("")
+                pages[0][8] = sampleKey
+                pref.copy(
+                    homePages = pages,
+                    notificationDotsEnabled = true,
+                    notificationBadgeStyle = com.example.model.NotificationBadgeStyle.NUMBER,
+                    notificationBadgeColorHex = 0xFFD94B3DL,
+                    appBadgeCounts = mapOf(samplePkg to 5)
+                )
+            }
+        }
+
+        // Open Settings -> Home and verify Notification Badges customization controls & Clear All
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("notification_dots_toggle"))
+        composeTestRule.onNodeWithTag("notification_dots_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("badge_style_dot").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("badge_style_number").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("clear_all_badges_button"))
+        composeTestRule.onNodeWithTag("clear_all_badges_button").assertIsDisplayed()
+
+        // Tap Clear All and verify persisted badge counts are cleared
+        composeTestRule.onNodeWithTag("clear_all_badges_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().appBadgeCounts.isEmpty() }
+        }
+        assertTrue(runBlocking { repo.preferencesFlow.first().appBadgeCounts.isEmpty() })
+    }
+
+    @Test
+    fun detailedWallpapers_andIncreasedMaxIconSize84dp_workInSettingsAndPreview() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Persist maximum 84dp icon size for both Home and App Drawer
+        runBlocking {
+            repo.update {
+                it.copy(
+                    iconSizeDp = 84,
+                    drawerIconSizeDp = 84,
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID
+                )
+            }
+        }
+        val persisted = runBlocking { repo.preferencesFlow.first() }
+        assertEquals(84, persisted.iconSizeDp)
+        assertEquals(84, persisted.drawerIconSizeDp)
+
+        // Open Drawer Settings and verify 84dp icon grows beyond 64dp in preview
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        runBlocking { repo.update { it.copy(drawerIconSizeDp = 64) } }
+        composeTestRule.waitForIdle()
+        val widthAt64 = composeTestRule.onNodeWithTag("preview_drawer_icon_0", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.width
+
+        runBlocking { repo.update { it.copy(drawerIconSizeDp = 84) } }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_drawer_icon_0", useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot.width > widthAt64 + 10f
+            }.getOrDefault(false)
+        }
+
+        // Verify detailed wallpapers appear in Appearance tab (below Icons & Text and Theme)
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_wallpaper_section"))
+        composeTestRule.onNodeWithTag("settings_wallpaper_alpine_dawn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_wallpaper_zen_dunes").assertIsDisplayed()
+    }
+
+    @Test
+    fun borderWidthControls_andRenamedCustomBackgroundLabels_workInDrawerSettingsAndWidgetPopup() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val clockWidgetId = runBlocking { repo.preferencesFlow.first().widgets.first().id }
+
+        // Open Settings -> App Drawer and verify renamed labels + border width sliders
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_border_toggle"))
+        composeTestRule.onNodeWithTag("settings_folder_bg_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Custom Folder Background").assertDoesNotExist()
+
+        // Enable folder border and verify Folder Border Width slider appears
+        runBlocking { repo.update { it.copy(drawerFolderShowBorder = true, drawerBackgroundShowBorder = true) } }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_border_width_slider"))
+        composeTestRule.onNodeWithTag("settings_folder_border_width_slider").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_background_card"))
+        composeTestRule.onNodeWithTag("drawer_bg_enabled_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Custom Drawer Background").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Show Drawer Background").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_bg_border_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_bg_border_width_slider").assertDoesNotExist()
+
+        // Verify inline Search Bar border width slider in Home settings
+        runBlocking {
+            repo.update { pref ->
+                pref.copy(
+                    searchBarMatchDock = false,
+                    searchBarBackgroundEnabled = true,
+                    searchBarShowBorder = true,
+                    searchBarBorderWidthDp = 3.5f
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_bg_border_width_slider"))
+        composeTestRule.onNodeWithTag("search_bar_bg_border_width_slider").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeFolder_customizeButton_supportsImmersiveFullScreenAndWindowPopupModes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        val folderId = "test_folder_modes"
+        val folderToken = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+
+        runBlocking {
+            val slots = MutableList(20) { "" }
+            slots[8] = folderToken
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots,
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Focus Apps",
+                            appKeys = listOf(stillSettingsKey)
+                        )
+                    )
+                )
+            }
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_$folderId").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Open Home folder -> starts in Immersive Full Screen with Customize button
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_modal").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_immersive_view").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_customize_button").assertIsDisplayed()
+
+        // Tap Customize button inside the open folder -> opens customization controls with Immersive / Window Popup
+        composeTestRule.onNodeWithTag("home_folder_customize_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_folder_open_style_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_folder_open_window").performClick()
+
+        // Live open folder switches immediately to Window Popup mode and persists the choice
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_window_popup").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val persistedWindow = runBlocking {
+            repo.preferencesFlow.first().homeFolders[folderId]?.openStyle
+        }
+        assertEquals(com.example.model.HomeFolderOpenStyle.WINDOW_POPUP, persistedWindow)
+
+        // Switch back to Immersive Full Screen
+        composeTestRule.onNodeWithTag("customize_folder_open_immersive").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_immersive_view").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val persistedImmersive = runBlocking {
+            repo.preferencesFlow.first().homeFolders[folderId]?.openStyle
+        }
+        assertEquals(com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN, persistedImmersive)
+    }
+
+    @Test
+    fun feedPage_enabledByDefault_swipingRightOpensCompanionFeed_andToggleOffDisablesIt() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Default launch starts on Home Page 0 with -1 Discover feed indicator active
+        composeTestRule.onNodeWithTag("home_clock_widget").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("page_dot_feed_plugin").assertIsDisplayed()
+
+        // Swiping right from Home Page 0 drives the native -1 overlay without adding a blank pager page;
+        // when no remote overlay responds (Robolectric), Home smoothly settles back and never gets stuck.
+        composeTestRule.onNodeWithTag("home_screen_root").performTouchInput {
+            swipeRight(startX = width * 0.1f, endX = width * 0.92f)
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_clock_widget").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("still_feed_plugin_page").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Disabling Still Feed Plug-in removes the -1 indicator and keeps Home Page 0 intact
+        runBlocking {
+            repo.update { it.copy(feedPluginEnabled = false) }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("page_dot_feed_plugin").assertDoesNotExist()
+                composeTestRule.onNodeWithTag("home_clock_widget").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun presetSelection_disablesCustomToggle_inFolderStylesAndDrawerBackground_andFixesOutlineClear() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerFolderCornerRadiusDp = 36,
+                    drawerFolderCustomBackground = true,
+                    drawerCustomBackground = true
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Selecting Outline preset in Folder Style disables Custom Folder Background & keeps border + roundness
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_preset_outline"))
+        composeTestRule.onNodeWithTag("settings_folder_preset_outline").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.drawerFolderCustomBackground &&
+                !prefs.drawerFolderBackgroundEnabled &&
+                prefs.drawerFolderShowBorder &&
+                prefs.drawerFolderCornerRadiusDp == 36
+        }
+
+        // Clear preset is removed from Folder Style; Frosted applies 10dp blur default and exposes Opacity + Blur
+        composeTestRule.onNodeWithTag("settings_folder_preset_clear").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_folder_preset_frosted").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.drawerFolderCustomBackground &&
+                prefs.drawerFolderBackgroundEnabled &&
+                kotlin.math.abs(prefs.drawerFolderBackgroundBlurDp - 10f) < 0.5f
+        }
+
+        // Selecting Solid preset in Drawer Background defaults to Alabaster, shows Color + Opacity, hides Blur
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_bg_preset_solid"))
+        composeTestRule.onNodeWithTag("drawer_bg_preset_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.drawerCustomBackground &&
+                prefs.drawerBackgroundEnabled &&
+                prefs.drawerBackgroundColorHex == 0xFFF4F1EAL &&
+                prefs.drawerBackgroundOpacity >= 0.99f &&
+                prefs.drawerBackgroundBlurDp <= 0.5f
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_bg_color_row"))
+        composeTestRule.onNodeWithTag("drawer_bg_color_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_opacity_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_blur_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_bg_preset_outline").assertDoesNotExist()
+
+        // Frosted preset in Drawer Background shows Color + Opacity + Blur (default 10dp)
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_bg_preset_frosted"))
+        composeTestRule.onNodeWithTag("drawer_bg_preset_frosted").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.drawerBackgroundEnabled && kotlin.math.abs(prefs.drawerBackgroundBlurDp - 10f) < 0.5f
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_bg_blur_slider"))
+        composeTestRule.onNodeWithTag("drawer_bg_color_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_opacity_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_blur_slider").assertIsDisplayed()
+
+        // Clear preset in Drawer Background hides Color, Opacity, and Blur
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_bg_preset_clear"))
+        composeTestRule.onNodeWithTag("drawer_bg_preset_clear").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().drawerBackgroundEnabled }
+        }
+        composeTestRule.onNodeWithTag("drawer_bg_color_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_bg_opacity_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_bg_blur_slider").assertDoesNotExist()
+    }
+
+    @Test
+    fun homeFolder_tappingAppInImmersiveAndWindowPopup_launchesAppAndDismissesFolder() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        val folderId = "launch_test_folder"
+        val folderToken = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+
+        runBlocking {
+            val slots = MutableList(20) { "" }
+            slots[8] = folderToken
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots,
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Quick Tools",
+                            appKeys = listOf(stillSettingsKey),
+                            openStyle = com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN
+                        )
+                    )
+                )
+            }
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_$folderId").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 1. Tap app inside Immersive Full Screen folder -> launches Still Settings & closes folder
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_immersive_view").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_app_${AppKey.STILL_SETTINGS.packageName}")
+            .performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_back_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Return Home and switch folder to Window Popup + Clear style
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        runBlocking {
+            repo.update { prefs ->
+                prefs.copy(
+                    drawerFolderBackgroundEnabled = false,
+                    drawerFolderShowBorder = false,
+                    homeFolders = prefs.homeFolders.mapValues { (id, f) ->
+                        if (id == folderId) f.copy(openStyle = com.example.model.HomeFolderOpenStyle.WINDOW_POPUP) else f
+                    }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 2. Tap app inside Window Popup folder -> launches Still Settings & closes popup
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_window_popup").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_app_${AppKey.STILL_SETTINGS.packageName}")
+            .performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_back_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun widgetResize_holdAndDragCornerButton_showsLivePreviewAndCommitsSnappedBounds() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("widget_resize_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("widget_resize_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_resize_dot", useUnmergedTree = true).assertIsDisplayed()
+
+        // Hold and drag bottom-right corner left by 1 grid cell and verify live snap frame appears before release
+        composeTestRule.onNodeWithTag("widget_resize_dot", useUnmergedTree = true).performTouchInput {
+            down(center)
+            advanceEventTime(200L)
+            moveBy(Offset(-180f, 0f))
+            advanceEventTime(100L)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_live_resize_frame").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("widget_resize_dot", useUnmergedTree = true).performTouchInput {
+            up()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val clock = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull() }
+            clock != null && clock.colSpan < 4
+        }
+    }
+
+    @Test
+    fun appearanceTab_placesThemeAndWallpaperAtTop_andIconsMovedToHomeTab() {
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        val themeTop = composeTestRule.onNodeWithTag("settings_theme_section")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot.top
+        val wallpaperTop = composeTestRule.onNodeWithTag("settings_wallpaper_section")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "Expected Theme ($themeTop) to appear above Wallpaper ($wallpaperTop)",
+            themeTop < wallpaperTop
+        )
+
+        // Icons moved to Home tab and Global Text section was removed from Appearance
+        composeTestRule.onNodeWithTag("settings_icons_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_text_section").assertDoesNotExist()
+
+        // Home tab holds Icons section + collapsible Home Text settings (with no separate text preview)
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_icons_section"))
+        composeTestRule.onNodeWithTag("settings_icons_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_text_settings_preview").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("home_text_settings_section"))
+        composeTestRule.onNodeWithTag("home_text_settings_section").assertIsDisplayed()
+    }
+
+    @Test
+    fun appDrawer_longUpwardSwipeFromBottomSearchBar_opensCompletelyToTop() {
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").performTouchInput {
+            swipeUp(
+                startY = centerY,
+                endY = centerY - 900f,
+                durationMillis = 350L
+            )
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                val bounds = composeTestRule.onNodeWithTag("app_drawer_root")
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode().boundsInRoot
+                bounds.top <= 2f
+            }.getOrDefault(false)
+        }
+        val finalTop = composeTestRule.onNodeWithTag("app_drawer_root")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Expected App Drawer to open all the way (top <= 2f), was $finalTop", finalTop <= 2f)
+    }
+
+    @Test
+    fun settingsAppDrawer_useHomeTextStyle_andBorderAfterRoundness_work() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Seed distinct Home Text styling first
+        runBlocking {
+            repo.update {
+                it.copy(
+                    iconLabelFontPreset = com.example.model.TypographyPreset.EDITORIAL_SERIF,
+                    iconLabelSizeSp = 15,
+                    iconLabelBold = true,
+                    iconLabelShadowEnabled = false,
+                    iconLabelHighContrast = true,
+                    iconLabelColorHex = 0xFF548264L,
+                    drawerLabelFontPreset = com.example.model.TypographyPreset.GEOMETRIC_SANS,
+                    drawerLabelSizeSp = 11,
+                    drawerLabelBold = false,
+                    drawerUseHomeTextStyle = false
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 1. Toggle 'Use Home Text Style' ON -> copies Home's Text style & minimizes Drawer Text controls
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_use_home_text_style_toggle"))
+        composeTestRule.onNodeWithTag("drawer_text_font_row").assertExists()
+        composeTestRule.onNodeWithTag("drawer_use_home_text_style_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.drawerUseHomeTextStyle &&
+                p.drawerLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
+                p.drawerLabelSizeSp == 15 &&
+                p.drawerLabelBold &&
+                !p.drawerLabelShadowEnabled &&
+                p.drawerLabelHighContrast &&
+                p.drawerLabelColorHex == 0xFF548264L
+        }
+        composeTestRule.onNodeWithTag("drawer_text_font_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_text_size_slider").assertDoesNotExist()
+
+        // Toggling it back OFF expands Drawer Text controls again
+        composeTestRule.onNodeWithTag("drawer_use_home_text_style_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_text_font_row").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 2. Border, Border Color, and Border Width appear AFTER Roundness in Category & Popup Style
+        runBlocking { repo.update { it.copy(drawerFolderShowBorder = true) } }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_roundness_slider"))
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_folder_border_width_slider"))
+        val roundnessBottom = composeTestRule.onNodeWithTag("settings_folder_roundness_slider")
+            .fetchSemanticsNode().boundsInRoot.bottom
+        val borderTop = composeTestRule.onNodeWithTag("settings_folder_border_toggle")
+            .fetchSemanticsNode().boundsInRoot.top
+        val borderColorTop = composeTestRule.onNodeWithTag("settings_folder_border_color_row")
+            .fetchSemanticsNode().boundsInRoot.top
+        val borderWidthTop = composeTestRule.onNodeWithTag("settings_folder_border_width_slider")
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue("Expected Border ($borderTop) below Roundness ($roundnessBottom)", borderTop >= roundnessBottom - 2f)
+        assertTrue("Expected Border Color ($borderColorTop) below Border ($borderTop)", borderColorTop > borderTop)
+        assertTrue("Expected Border Width ($borderWidthTop) below Border Color ($borderColorTop)", borderWidthTop > borderColorTop)
+    }
+
+    @Test
+    fun fullscreenFolder_renamedToFullscreen_hidesBorderControls_andSupports100PercentSolidAlabaster() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        val folderId = "fullscreen_design_folder"
+        val folderToken = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+
+        runBlocking {
+            val slots = MutableList(20) { "" }
+            slots[8] = folderToken
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots,
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Work",
+                            appKeys = listOf(stillSettingsKey),
+                            openStyle = com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN
+                        )
+                    )
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_$folderId").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_customize_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Renamed to "Fullscreen" and exposes standard presets + Wallpaper preset and Border/Corner controls
+        composeTestRule.onNodeWithText("Fullscreen").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Immersive Full Screen").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("customize_widget_preset_outline").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_clear").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_wallpaper").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_bg_enabled_toggle").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_border_toggle").performScrollTo().assertIsDisplayed()
+
+        // Solid preset sets 100% opacity + Alabaster on fullscreen folder preferences
+        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.fullscreenFolderBackgroundEnabled &&
+                !prefs.fullscreenFolderUseWallpaper &&
+                prefs.fullscreenFolderBackgroundOpacity >= 0.99f &&
+                prefs.fullscreenFolderColorHex == 0xFFF4F1EAL
+        }
+
+        // Wallpaper preset covers background apps with wallpaper backdrop
+        composeTestRule.onNodeWithTag("customize_widget_preset_wallpaper").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.fullscreenFolderUseWallpaper && prefs.fullscreenFolderBackgroundEnabled
+        }
+        composeTestRule.onNodeWithTag("home_folder_wallpaper_backdrop", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun widgetPicker_showsPreviews_opensPrePlaceCustomize_andBuiltInControlsAndAnySizeResizeWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Open Page Manager -> Widgets
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.52f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Widget picker displays live previews
+        composeTestRule.onNodeWithTag("widget_picker_preview_clock", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_at_a_glance").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        // Pre-place customization menu opens before placing (no Widget Size or Background toggle; uses Presets + Controls)
+        composeTestRule.onNodeWithTag("pre_place_widget_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pre_place_widget_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pre_place_width_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("pre_place_height_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("pre_place_bg_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("pre_place_widget_controls_heading").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("pre_place_preset_solid").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").performClick()
+
+        // Verify customized At a Glance widget was placed with its default grid size and Alabaster solid style
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val glance = runBlocking {
+                repo.preferencesFlow.first().widgets.firstOrNull {
+                    it.builtInType == com.example.model.BuiltInWidgetType.AT_A_GLANCE
+                }
+            }
+            glance != null && glance.colSpan == 4 && glance.rowSpan == 1 && glance.backgroundColorHex == 0xFFF4F1EAL
+        }
+
+        val placedGlance = runBlocking {
+            repo.preferencesFlow.first().widgets.first {
+                it.builtInType == com.example.model.BuiltInWidgetType.AT_A_GLANCE
+            }
+        }
+
+        // Tap built-in Focus Mode control directly inside the widget
+        composeTestRule.onNodeWithTag("widget_ctrl_glance_mode_${placedGlance.id}", useUnmergedTree = true)
+            .performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val updated = runBlocking {
+                repo.preferencesFlow.first().widgets.firstOrNull { it.id == placedGlance.id }
+            }
+            updated?.atAGlanceFocusMode == "Focus"
+        }
+
+        // Resize the placed 4x1 widget via bottom-right corner handle (shrink horizontally / grow vertically)
+        composeTestRule.onNodeWithTag("home_widget_${placedGlance.id}").performTouchInput { longClick() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("widget_resize_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("widget_resize_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_resize_dot", useUnmergedTree = true).performTouchInput {
+            down(center)
+            advanceEventTime(150L)
+            moveBy(Offset(-200f, 160f))
+            advanceEventTime(100L)
+            up()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val resized = runBlocking {
+                repo.preferencesFlow.first().widgets.firstOrNull { it.id == placedGlance.id }
+            }
+            resized != null && (resized.colSpan < 4 || resized.rowSpan > 1)
+        }
+    }
+
+    @Test
+    fun folderDropdown_presetsExposeExpectedControls_andOutlineColorChangesBorder() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        val folderId = "folder_custom_bg_test"
+        val folderToken = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+
+        runBlocking {
+            val slots = MutableList(20) { "" }
+            slots[8] = folderToken
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots,
+                    drawerFolderCustomBackground = false,
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Studio",
+                            appKeys = listOf(stillSettingsKey),
+                            openStyle = com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN
+                        )
+                    )
+                )
+            }
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_$folderId").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_customize_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Fullscreen now exposes Clear, Wallpaper, Corner Radius, and Show Background toggle
+        composeTestRule.onNodeWithTag("customize_widget_preset_clear").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_wallpaper").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_bg_enabled_toggle").performScrollTo().assertIsDisplayed()
+
+        // Frosted preset exposes Color, Opacity, and Blur
+        composeTestRule.onNodeWithTag("customize_widget_preset_frosted").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("customize_color_row").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_opacity_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_blur_slider").performScrollTo().assertIsDisplayed()
+
+        // Solid preset exposes Opacity, hides Blur, and exposes Background Color
+        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().fullscreenFolderBackgroundOpacity >= 0.99f }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("customize_opacity_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_blur_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("customize_color_row").performScrollTo().assertIsDisplayed()
+
+        // Switching to Window Popup restores popup controls; Solid Alabaster disables Alabaster border swatch
+        composeTestRule.onNodeWithTag("customize_folder_open_window").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().homeFolders[folderId]?.openStyle ==
+                    com.example.model.HomeFolderOpenStyle.WINDOW_POPUP
+            }
+        }
+        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                val p = repo.preferencesFlow.first()
+                p.drawerFolderBackgroundOpacity >= 0.99f && p.drawerFolderColorHex == 0xFFF4F1EAL
+            }
+        }
+        // In Solid Window Popup, Folder Color is Alabaster (0xFFF4F1EAL) -> Alabaster border swatch is disabled
+        composeTestRule.onNodeWithTag("customize_border_color_row").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_border_color_alabaster").assertIsNotEnabled()
+
+        // Outline hides Folder Border toggle, Opacity, and Blur; shows Border Width; Folder Color changes border color
+        composeTestRule.onNodeWithTag("customize_widget_preset_outline").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderShowBorder
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("customize_widget_border_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("customize_opacity_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("customize_blur_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("customize_widget_border_width_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_color_row").performScrollTo()
+        composeTestRule.onNodeWithTag("customize_color_alabaster").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().drawerFolderBorderColorHex == 0xFFF4F1EAL }
+        }
+        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun widgets_neverOverlapOnPlacementOrGridResize() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Add multiple widgets (filling page 0 and spilling cleanly onto a new page without overlapping)
+        runBlocking {
+            val initial = repo.preferencesFlow.first()
+            assertEquals(1, initial.widgets.size)
+        }
+
+        // Add 4 widgets through Page Manager -> Widget Picker -> Pre-Place
+        val builtInTags = listOf(
+            "widget_picker_builtin_at_a_glance",
+            "widget_picker_builtin_quick_note",
+            "widget_picker_builtin_device_vitals"
+        )
+        builtInTags.forEach { tag ->
+            composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+                longClick(position = Offset(centerX, height * 0.85f))
+            }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag(tag).performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").performClick()
+            composeTestRule.waitForIdle()
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().widgets.size == 4 }
+        }
+
+        val prefs = runBlocking { repo.preferencesFlow.first() }
+        val cols = prefs.gridColumns
+        val rows = prefs.gridRows
+        val widgets = prefs.widgets
+
+        // Assert zero pairwise overlap across every single placed widget
+        for (i in widgets.indices) {
+            for (j in (i + 1) until widgets.size) {
+                assertFalse(
+                    "Widgets ${widgets[i].id} and ${widgets[j].id} must not overlap!",
+                    widgets[i].overlaps(widgets[j], cols, rows)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun searchBarGoogleLogo_verticalWidgetDropdown_solidOutlineWidgetSettings_groupedPicker_andNoAutoIcon() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val clockWidgetId = runBlocking { repo.preferencesFlow.first().widgets.first().id }
+
+        // 1. Official Google logo appears on left side of Search Bar in Google Search mode
+        composeTestRule.onNodeWithTag("search_bar_google_logo", useUnmergedTree = true).assertIsDisplayed()
+        runBlocking { repo.update { it.copy(searchBarMode = com.example.model.SearchBarMode.APP_SEARCH) } }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("search_bar_google_logo", useUnmergedTree = true).assertDoesNotExist()
+        runBlocking { repo.update { it.copy(searchBarMode = com.example.model.SearchBarMode.GOOGLE_SEARCH) } }
+        composeTestRule.waitForIdle()
+
+        // 2. Long-press widget opens vertical dropdown; Background toggle collapses/expands Solid & Outline presets
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_edit_vertical_dropdown", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("builtin_widget_settings_dialog").assertIsDisplayed()
+        // Minimized while Background is OFF
+        composeTestRule.onNodeWithTag("widget_settings_style_row").assertDoesNotExist()
+        // Toggle Background ON to expand presets
+        composeTestRule.onNodeWithTag("widget_settings_bg_switch").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_settings_style_frosted").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_style_solid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_style_outline").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_style_outline").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.id == clockWidgetId } }
+            w != null && !w.backgroundEnabled && w.showBorder
+        }
+        // Outline hides Color/Opacity/Blur and keeps Border Color & Border Width
+        composeTestRule.onNodeWithTag("widget_settings_color_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_settings_opacity_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_settings_blur_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_settings_border_color_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_border_width_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_style_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.id == clockWidgetId } }
+            w != null && w.backgroundEnabled && w.backgroundOpacity >= 0.99f
+        }
+        // Solid shows Color/Opacity/Border Color/Border Width and hides Blur
+        composeTestRule.onNodeWithTag("widget_settings_blur_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_settings_done_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 3. Widget picker groups built-in widgets under Still group header
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.85f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertIsDisplayed()
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitForIdle()
+
+        // 4. App Icon customization removes "Auto" option
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Still Settings").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("context_menu_customize_icon").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("edit_app_panel").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("edit_app_pack_auto").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Auto").assertDoesNotExist()
+    }
+
+    @Test
+    fun drawerArrowAbovePageDots_widgetBgDialogControls_settingsMemory_textPreviewAndResetAllIcons() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // 1. App drawer arrow is placed ABOVE the page dots row on Home
+        runBlocking {
+            repo.update {
+                it.copy(
+                    homePages = listOf(List(20) { "" }, List(20) { "" }),
+                    showDrawerArrow = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        val arrowBounds = composeTestRule.onNodeWithTag("open_drawer_pill").fetchSemanticsNode().boundsInRoot
+        val dotsBounds = composeTestRule.onNodeWithTag("home_page_indicators").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected app drawer arrow (${arrowBounds.bottom}) to be above page dots (${dotsBounds.top})",
+            arrowBounds.center.y < dotsBounds.center.y
+        )
+
+        // 2. Widget Settings dialog renders live Preview + Background Opacity changes state
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_settings_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_bg_customization").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_settings_bg_switch").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_settings_color_row").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_opacity_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_opacity_slider").performTouchInput { swipeRight() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull() }
+            w != null && w.backgroundEnabled && w.backgroundOpacity > 0.5f
+        }
+        composeTestRule.onNodeWithTag("widget_settings_blur_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_border_toggle").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_done_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 3. Still Settings can customize its own icon (built-in glyph grid when no icon pack is active)
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Still Settings").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("context_menu_customize_icon").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("edit_app_glyph_grid")
+            .assertIsDisplayed()
+            .performScrollToNode(hasTestTag("edit_app_glyph_tune"))
+        composeTestRule.onNodeWithTag("edit_app_glyph_tune").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().appOverrides[AppKey.STILL_SETTINGS.serialized()]?.customGlyphName == "tune"
+            }
+        }
+        composeTestRule.onNodeWithTag("edit_app_apply_button").performClick()
+        composeTestRule.waitForIdle()
+        // Close folder modal
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitForIdle()
+
+        // 4. Open Settings -> Home: verify Reset All custom icons, "Font" label (no preview), Badge manager, & font stays scoped
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        // Reset All custom icons button resets Still Settings' custom icon override
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("reset_all_custom_icons_button"))
+        composeTestRule.onNodeWithTag("reset_all_custom_icons_button").assertIsEnabled().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("confirm_reset_all_custom_icons_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().appOverrides[AppKey.STILL_SETTINGS.serialized()]?.customGlyphName == null
+            }
+        }
+
+        // Home Text settings use "Font" (not "Global Font"), omit separate preview, and keep Settings font scoped
+        composeTestRule.onNodeWithTag("home_text_settings_preview").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("icon_text_font_row"))
+        composeTestRule.onNodeWithText("Global Font").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("icon_text_font_technical_mono").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.iconLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO &&
+                prefs.typographyPreset == com.example.model.TypographyPreset.GEOMETRIC_SANS
+        }
+
+        // Notification Badges section sits at bottom of Icons section with Manage Badges dialog
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("notification_dots_toggle"))
+        composeTestRule.onNodeWithTag("notification_dots_toggle").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("manage_app_badges_button"))
+        composeTestRule.onNodeWithTag("manage_app_badges_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("manage_app_badges_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("manage_badges_done_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 5. Settings remembers last tab (Appearance) after closing and reopening Still Settings
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        // Close drawer if open and reopen Still Settings via Page Manager -> Settings
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.85f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        // Should reopen directly on Appearance tab where we left off!
+        composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsSelected()
+    }
+
+    @Test
+    fun searchBarIconEditing_rememberCategoryPosition_andCategoryEditor_work() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // 1. SearchBarMode.APP_SEARCH is "App Search + Web"; Google mode uses Google logo (with inline Monochrome toggle), App Search + Web uses Search glyph (with color swatches)
+        assertEquals("App Search + Web", com.example.model.SearchBarMode.APP_SEARCH.displayName)
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_google_mono_toggle"))
+        composeTestRule.onNodeWithTag("search_bar_google_mono_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().searchBarGoogleIconMonochrome }
+        }
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("search_bar_google_logo", useUnmergedTree = true).assertIsDisplayed()
+
+        // Switch to App Search + Web in Home Settings and select a Search icon color swatch
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_mode_app_search"))
+        composeTestRule.onNodeWithTag("search_bar_mode_app_search").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_app_color_row"))
+        composeTestRule.onNodeWithTag("search_bar_app_color_sage").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                val p = repo.preferencesFlow.first()
+                p.searchBarMode == com.example.model.SearchBarMode.APP_SEARCH &&
+                    p.searchBarAppIconColorHex == 0xFF2E4D3AL
+            }
+        }
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("search_bar_app_search_icon", useUnmergedTree = true).assertIsDisplayed()
+
+        // 2. Drawer Remember Position remembers open category when launching an app & returning to drawer
+        runBlocking { repo.update { it.copy(drawerRememberPosition = true) } }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_folder_modal").assertIsDisplayed()
+
+        // Launch Still Settings inside the open folder -> drawer closes, but Remember Position keeps folder active!
+        composeTestRule.onNodeWithText("Still Settings").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_back_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_modal").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        // Tapping background scrim closes open folder cleanly
+        composeTestRule.onNodeWithTag("drawer_folder_background_dismiss").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_folder_modal").assertDoesNotExist()
+
+        // 3. Edit Categories button in Drawer Search Bar opens Category Manager & adds new category
+        composeTestRule.onNodeWithTag("drawer_edit_categories_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_categories_editor_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_add_category_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_folder_edit_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_folder_name_input").performTextInput("Reading")
+        composeTestRule.onNodeWithTag("drawer_folder_save_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().drawerFolders.any { it.name == "Reading" }
+            }
+        }
+        composeTestRule.onNodeWithTag("drawer_category_folders_grid")
+            .performScrollToNode(hasTestTag("drawer_folder_reading"))
+        composeTestRule.onNodeWithTag("drawer_folder_reading").assertIsDisplayed()
+    }
+
+    @Test
+    fun widgetPlacement_displacesOccupiedApps_andFolderCustomizeHasBorderColorAndDarkContrast() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Seed 2 apps into row 0 cols 0 and 1, with NO initial widget blocking row 0
+        val appA = AppKey("com.android.settings", "Settings").serialized()
+        val appB = AppKey.STILL_SETTINGS.serialized()
+        runBlocking {
+            repo.update { pref ->
+                val page0 = MutableList(pref.gridColumns * pref.gridRows) { "" }
+                page0[0] = appA
+                page0[1] = appB
+                pref.copy(
+                    homePages = listOf(page0),
+                    widgets = emptyList()
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Add Clock widget at page 0 row 0 (spanning over appA & appB) -> apps must be displaced to free slots
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.85f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().widgets.isNotEmpty() }
+        }
+
+        val updatedPrefs = runBlocking { repo.preferencesFlow.first() }
+        val widget = updatedPrefs.widgets.first()
+        val displacedPageSlots = updatedPrefs.effectiveHomePages[widget.pageIndex]
+        // Verify neither appA nor appB vanished AND neither sits inside widget's occupied cells
+        val allHomeEntries = updatedPrefs.effectiveHomePages.flatten()
+        assertTrue("Expected displaced appA to remain on Home", appA in allHomeEntries)
+        assertTrue("Expected displaced appB to remain on Home", appB in allHomeEntries)
+        for (r in widget.cellRow until (widget.cellRow + widget.rowSpan)) {
+            for (c in widget.cellCol until (widget.cellCol + widget.colSpan)) {
+                val idx = r * updatedPrefs.gridColumns + c
+                assertTrue(
+                    "Widget cell ($r,$c) must not still hold an app icon",
+                    displacedPageSlots.getOrNull(idx).isNullOrEmpty()
+                )
+            }
+        }
+
+        // Verify Home folder customization removes "Folder" word & exposes Border Color for Frosted & Solid
+        val folder = com.example.model.HomeFolderItem(
+            id = "f1",
+            name = "Work",
+            appKeys = listOf(appA, appB)
+        )
+        runBlocking {
+            repo.update { pref ->
+                val pages = pref.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                while (pages.isEmpty()) pages.add(mutableListOf())
+                while (pages[0].size <= 14) pages[0].add("")
+                pages[0][14] = com.example.model.HomeFolderItem.folderSlotToken(folder.id)
+                pref.copy(
+                    homePages = pages,
+                    homeFolders = mapOf(folder.id to folder),
+                    homeFolderOpenStyle = com.example.model.HomeFolderOpenStyle.WINDOW_POPUP,
+                    drawerFolderColorHex = 0xFF1F2220L,
+                    drawerFolderBackgroundEnabled = true,
+                    drawerFolderBackgroundOpacity = 0.95f
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_f1").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_folder_f1").performTouchInput { longClick() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithText("Folder Style").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Folder Border").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Custom Background").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("customize_border_color_row").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("customize_border_color_row").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Tap folder to open popup (dark/scrimmed), verify title is visible, and tap background scrim to close folder
+        composeTestRule.onNodeWithTag("home_folder_f1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_background_dismiss").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_page_title", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_folder_background_dismiss").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_modal").assertDoesNotExist()
+    }
+
+    @Test
+    fun recentlyInstalledUpdatedCategory_automaticallyTracksRecentApps() {
+        val now = 1_765_500_000_000L
+        val olderUserApp = com.example.model.LauncherAppInfo(
+            key = AppKey("com.example.oldnotes", "MainActivity"),
+            label = "Old Notes",
+            firstInstallTimeMs = now - (30L * 24L * 60L * 60L * 1000L),
+            lastUpdateTimeMs = now - (30L * 24L * 60L * 60L * 1000L)
+        )
+        val newlyInstalledApp = com.example.model.LauncherAppInfo(
+            key = AppKey("com.spotify.music", "MainActivity"),
+            label = "Spotify",
+            firstInstallTimeMs = now - 3_600_000L,
+            lastUpdateTimeMs = now - 3_600_000L
+        )
+        val recentlyUpdatedSystemApp = com.example.model.LauncherAppInfo(
+            key = AppKey("com.android.chrome", "Main"),
+            label = "Chrome",
+            firstInstallTimeMs = now - (90L * 24L * 60L * 60L * 1000L),
+            lastUpdateTimeMs = now - 60_000L,
+            isSystemApp = true,
+            isUpdatedSystemApp = true
+        )
+        val unmodifiedStockSystemApp = com.example.model.LauncherAppInfo(
+            key = AppKey("com.android.settings", "Settings"),
+            label = "Settings",
+            firstInstallTimeMs = now - 60_000L,
+            lastUpdateTimeMs = now - 60_000L,
+            isSystemApp = true,
+            isUpdatedSystemApp = false
+        )
+        val stillSettings = com.example.model.LauncherAppInfo(
+            key = AppKey.STILL_SETTINGS,
+            label = "Still Settings",
+            isInternalSettings = true,
+            firstInstallTimeMs = now,
+            lastUpdateTimeMs = now
+        )
+
+        val allApps = listOf(
+            olderUserApp,
+            newlyInstalledApp,
+            recentlyUpdatedSystemApp,
+            unmodifiedStockSystemApp,
+            stillSettings
+        )
+
+        // 1. Default auto-categorization places Recent & Updated first, ordered newest-first
+        val autoFolders = com.example.ui.screens.categorizeDrawerApps(allApps, nowMs = now)
+        val recentFolder = autoFolders.firstOrNull {
+            it.id == com.example.ui.screens.RECENTLY_UPDATED_FOLDER_ID
+        }
+        assertTrue("Expected Recent & Updated category to be created", recentFolder != null)
+        assertEquals(com.example.ui.screens.RECENTLY_UPDATED_FOLDER_NAME, recentFolder?.name)
+        assertEquals(
+            listOf(recentlyUpdatedSystemApp.key, newlyInstalledApp.key),
+            recentFolder?.apps?.map { it.key }
+        )
+        // Verify recent apps also remain in their regular topic categories
+        assertTrue(
+            "Updated Chrome must also remain in Google & Web",
+            autoFolders.first { it.name == "Google & Web" }.apps.any { it.key == recentlyUpdatedSystemApp.key }
+        )
+
+        // 2. Customized categories still automatically include newly added/updated apps
+        val customizedPrefs = com.example.model.LauncherPreferences(
+            drawerFoldersCustomized = true,
+            drawerFolders = listOf(
+                com.example.model.DrawerFolderItem(
+                    id = "custom_reading",
+                    name = "Reading",
+                    appKeys = listOf(olderUserApp.key.serialized())
+                )
+            )
+        )
+        val (customizedResolved, _) = com.example.ui.screens.resolveEffectiveDrawerFolders(
+            apps = allApps,
+            preferences = customizedPrefs,
+            nowMs = now
+        )
+        val customRecent = customizedResolved.firstOrNull {
+            it.id == com.example.ui.screens.RECENTLY_UPDATED_FOLDER_ID
+        }
+        assertTrue("Recent & Updated should still appear alongside customized folders", customRecent != null)
+        assertEquals(
+            listOf(recentlyUpdatedSystemApp.key, newlyInstalledApp.key),
+            customRecent?.apps?.map { it.key }
+        )
+
+        // 3. Hiding Recent & Updated suppresses it cleanly
+        val hiddenPrefs = customizedPrefs.copy(drawerRecentCategoryHidden = true)
+        val (hiddenResolved, _) = com.example.ui.screens.resolveEffectiveDrawerFolders(
+            apps = allApps,
+            preferences = hiddenPrefs,
+            nowMs = now
+        )
+        assertTrue(hiddenResolved.none { it.id == com.example.ui.screens.RECENTLY_UPDATED_FOLDER_ID })
+
+        // 4. Repository reads real PackageInfo timestamps and App Drawer renders Recent & Updated card
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val shadowPm = shadowOf(context.packageManager)
+        val recentPkg = android.content.pm.PackageInfo().apply {
+            packageName = "com.example.newpod"
+            firstInstallTime = System.currentTimeMillis() - 5_000L
+            lastUpdateTime = firstInstallTime
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "com.example.newpod"
+                flags = 0
+                nonLocalizedLabel = "Pocket Casts"
+            }
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.installPackage(recentPkg)
+        val resolvePod = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = "com.example.newpod"
+                name = "com.example.newpod.MainActivity"
+                exported = true
+                applicationInfo = recentPkg.applicationInfo
+            }
+            nonLocalizedLabel = "Pocket Casts"
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.addResolveInfoForIntent(
+            android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_LAUNCHER),
+            resolvePod
+        )
+
+        val appsRepo = InstalledAppsRepository(context)
+        val loadedApps = runBlocking { appsRepo.loadInstalledApps() }
+        val loadedPod = loadedApps.firstOrNull { it.key.packageName == "com.example.newpod" }
+        assertTrue("Expected InstalledAppsRepository to load Pocket Casts", loadedPod != null)
+        assertTrue("Expected install timestamp to be populated", (loadedPod?.firstInstallTimeMs ?: 0L) > 0L)
+
+        // Broadcast package added to refresh ViewModel's installedApps flow & verify category renders in Drawer
+        context.sendBroadcast(
+            android.content.Intent(android.content.Intent.ACTION_PACKAGE_ADDED).apply {
+                data = android.net.Uri.parse("package:com.example.newpod")
+            }
+        )
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_recent_&_updated").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_folder_recent_&_updated").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_folder_modal").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Pocket Casts").assertIsDisplayed()
+    }
+
+    @Test
+    fun appIconRemoveButtons_removeAppsDirectlyFromHomeDockAndFolder() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        val folderId = "folder_remove_test"
+        val folderToken = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+
+        // 1. Home Grid icon remove button (slot 8 = row 2, col 0, below 2-row Clock)
+        runBlocking {
+            val slots = MutableList(20) { "" }
+            slots[8] = stillSettingsKey
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots,
+                    dockKeys = emptyList(),
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Tools",
+                            appKeys = listOf(stillSettingsKey, "pkg.extra/Act")
+                        )
+                    )
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val homeTileTag = "home_app_${AppKey.STILL_SETTINGS.packageName}"
+        composeTestRule.onNodeWithTag(homeTileTag).performTouchInput { longClick() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("app_context_menu_popup").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onAllNodesWithTag("app_icon_remove_button", useUnmergedTree = true)
+            .onFirst()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("context_menu_icon_remove_hit_target").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val pages = runBlocking { repo.preferencesFlow.first().effectiveHomePages }
+            stillSettingsKey !in pages.first()
+        }
+
+        // 2. Dock icon remove button
+        runBlocking {
+            repo.update { it.copy(dockKeys = listOf(stillSettingsKey)) }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag(homeTileTag).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag(homeTileTag).performTouchInput { longClick() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("context_menu_icon_remove_hit_target").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onAllNodesWithTag("app_icon_remove_button", useUnmergedTree = true)
+            .onFirst()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("context_menu_icon_remove_hit_target").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val dock = runBlocking { repo.preferencesFlow.first().dockKeys }
+            stillSettingsKey !in dock
+        }
+
+        // 3. Folder icon remove button (slot 9 = row 2, col 1, below 2-row Clock)
+        runBlocking {
+            val slots = MutableList(20) { "" }
+            slots[9] = folderToken
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_$folderId").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_modal").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_folder_app_${AppKey.STILL_SETTINGS.packageName}").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("context_menu_icon_remove_hit_target").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("context_menu_icon_remove_hit_target").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            val folder = prefs.homeFolders[folderId]
+            folder == null || stillSettingsKey !in folder.appKeys
+        }
+    }
+
+    @Test
+    fun appearanceAutoContrastNavAndDots_andCustomStillFeedPage_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Appearance tab: Dynamic Theme removed; Auto-Contrast Navigation & Dots + Custom Tint Swatches work
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_appearance_preview").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_dynamic_theme_toggle").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_nav_dots_auto_invert_toggle"))
+        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertIsDisplayed()
+        assertTrue(runBlocking { repo.preferencesFlow.first().navAndPageDotsAutoInvert })
+
+        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { !repo.preferencesFlow.first().navAndPageDotsAutoInvert }
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("nav_dots_color_sage"))
+        composeTestRule.onNodeWithTag("nav_dots_color_sage").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().navAndPageDotsColorHex == 0xFF3E684EL }
+        }
+
+        // Home tab: Verify Google Discover Feed starts enabled, toggles cleanly with fallback settings, and opens -1 page
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(runBlocking { repo.preferencesFlow.first().feedPluginEnabled })
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_still_feed_plugin_toggle"))
+        composeTestRule.onNodeWithTag("settings_feed_fallback_controls").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_still_feed_plugin_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { !repo.preferencesFlow.first().feedPluginEnabled }
+        }
+        composeTestRule.onNodeWithTag("settings_feed_fallback_controls").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_still_feed_plugin_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().feedPluginEnabled }
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("feed_connection_mode_companion_bridge"))
+        composeTestRule.onNodeWithTag("feed_connection_mode_companion_bridge").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().feedConnectionMode == com.example.model.FeedConnectionMode.COMPANION_BRIDGE
+            }
+        }
+        composeTestRule.onNodeWithTag("feed_connection_mode_auto").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().feedConnectionMode == com.example.model.FeedConnectionMode.AUTO
+            }
+        }
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("page_dot_feed_plugin").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_clock_widget").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("still_feed_plugin_page").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("google_now_overlay_sheet").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("feed_bridge_status_card").assertDoesNotExist()
+    }
+
+    @Test
+    fun settings_inlineDockAndSearchBarBackgroundToggles_singleDockIconSize_andThemeReadability() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Ensure Home tab opens with Dark theme first, then Light theme
+        runBlocking {
+            repo.update {
+                it.copy(
+                    themeMode = com.example.model.ThemeMode.DARK,
+                    showDock = true,
+                    dockBackgroundEnabled = true,
+                    persistentSearchBarEnabled = true,
+                    searchBarMatchDock = false,
+                    searchBarBackgroundEnabled = true
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        // 1. Old popup customize buttons are gone; Dock Background & Search Bar Show Background toggles expand/collapse inline settings
+        composeTestRule.onNodeWithTag("settings_customize_dock_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_customize_search_bar_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("dock_icon_size_slider_icons_tab").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_icon_size_slider"))
+        composeTestRule.onNodeWithTag("dock_icon_size_slider").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_background_toggle"))
+        composeTestRule.onNodeWithTag("dock_background_settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_background_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { !repo.preferencesFlow.first().dockBackgroundEnabled }
+        }
+        composeTestRule.onNodeWithTag("dock_background_settings").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("dock_background_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockBackgroundEnabled }
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_background_settings"))
+        composeTestRule.onNodeWithTag("dock_background_settings").assertIsDisplayed()
+
+        // 2. Search Bar Show Background toggle expands & collapses inline standard background settings
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_background_settings"))
+        composeTestRule.onNodeWithTag("search_bar_background_settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_bar_background_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { !repo.preferencesFlow.first().searchBarBackgroundEnabled }
+        }
+        composeTestRule.onNodeWithTag("search_bar_background_settings").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("search_bar_background_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().searchBarBackgroundEnabled }
+        }
+
+        // 3. Icons section only has icon_size_slider (second dock_icon_size_slider_icons_tab removed)
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("icon_size_slider"))
+        composeTestRule.onNodeWithTag("icon_size_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_icon_size_slider_icons_tab").assertDoesNotExist()
+
+        // 4. Switch to Light theme and verify Home Settings + popups render cleanly
+        runBlocking {
+            repo.update { it.copy(themeMode = com.example.model.ThemeMode.LIGHT) }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("widget_settings_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("widget_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Clock Widget Settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_done_button").performClick()
+        composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun settings_categoryFolderBackground_andDockSearchOutlinePresets_workCleanly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        runBlocking {
+            repo.update {
+                it.copy(
+                    showDock = true,
+                    dockBackgroundEnabled = true,
+                    persistentSearchBarEnabled = true,
+                    searchBarMatchDock = false,
+                    searchBarBackgroundEnabled = true
+                )
+            }
+        }
+
+        // Open Settings -> App Drawer tab -> Category Folder Background
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_category_bg_preset_row"))
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_wallpaper").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.drawerCategoryBgUseWallpaper && prefs.drawerCategoryBgEnabled
+        }
+
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_clear").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.drawerCategoryBgUseWallpaper && !prefs.drawerCategoryBgEnabled
+        }
+
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.drawerCategoryBgEnabled && !prefs.drawerCategoryBgUseWallpaper && prefs.drawerCategoryBgBlurDp <= 0.5f
+        }
+
+        // Switch to Home tab -> Dock Outline & Search Bar Outline presets
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_bg_preset_outline"))
+        composeTestRule.onNodeWithTag("dock_bg_preset_outline").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.dockBackgroundEnabled &&
+                prefs.dockBackgroundOpacity <= 0.01f &&
+                prefs.dockBackgroundBlurDp <= 0.5f &&
+                prefs.dockShowBorder
+        }
+        composeTestRule.onNodeWithTag("dock_bg_opacity_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_bg_border_color_row"))
+        composeTestRule.onNodeWithTag("dock_bg_border_color_row").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_bg_preset_outline"))
+        composeTestRule.onNodeWithTag("search_bar_bg_preset_outline").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.searchBarBackgroundEnabled &&
+                prefs.searchBarOpacity <= 0.01f &&
+                prefs.searchBarBlurDp <= 0.5f &&
+                prefs.searchBarShowBorder
+        }
+        composeTestRule.onNodeWithTag("search_bar_bg_opacity_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_bg_border_color_row"))
+        composeTestRule.onNodeWithTag("search_bar_bg_border_color_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun stillFeedBridge_freshBridgePageAndAidlClient_workCleanly() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val status = runBlocking {
+            com.example.data.StillFeedBridgeClient.queryBridgeStatus(
+                context = ctx,
+                isBridgeBound = false,
+                isDirectGoogleOverlayBound = false,
+                isOverlayActive = false,
+                negotiatedDescriptor = null
+            )
+        }
+        assertFalse(status.isBridgeBound)
+        assertFalse(status.isOverlayActive)
+
+        composeTestRule.onNodeWithTag("page_dot_feed_plugin").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_clock_widget").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("still_feed_plugin_page").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("google_now_overlay_sheet").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("feed_bridge_status_card").assertDoesNotExist()
+
+        // Verify windowAttached2 Bundle preserves LayoutParams & live IBinder token
+        val liveToken = android.os.Binder()
+        val lp = android.view.WindowManager.LayoutParams().apply { token = liveToken }
+        val bundle = com.example.data.StillFeedBridgeClient.buildWindowAttachBundle(
+            layoutParams = lp,
+            configuration = ctx.resources.configuration,
+            isDarkTheme = true,
+            clientOptions = 1
+        )
+        @Suppress("DEPRECATION")
+        val extractedLp = bundle.getParcelable<android.view.WindowManager.LayoutParams>("layout_params")
+        assertNotNull(extractedLp)
+        assertEquals(liveToken, extractedLp!!.token)
+        assertEquals(1, bundle.getInt("client_options"))
+        assertTrue(bundle.getBoolean("is_background_dark"))
+
+        // Verify BridgeConnection prefers Activity IApplicationToken (window.attributes.token)
+        val conn = com.example.data.StillFeedBridgeClient.BridgeConnection()
+        val appToken = android.os.Binder()
+        composeTestRule.activity.window.attributes.token = appToken
+        assertEquals(appToken, conn.resolveApplicationWindowToken(composeTestRule.activity))
+
+        // Verify BridgeConnection status handling, in-place client_options toggle, generation guard, and clean unbind
+        val genBefore = conn.sessionGeneration
+        conn.handleOverlayStatus(1)
+        assertTrue(conn.isOverlayAvailable)
+        conn.setFeedEnabled(enabled = false, activity = composeTestRule.activity)
+        assertEquals(0, conn.desiredClientOptions)
+        assertFalse(conn.isOverlayAvailable)
+        assertEquals(genBefore, conn.sessionGeneration)
+        conn.setFeedEnabled(enabled = true, activity = composeTestRule.activity)
+        assertEquals(
+            com.example.data.StillFeedBridgeClient.CLIENT_OPTIONS_FULL_DISCOVER,
+            conn.desiredClientOptions
+        )
+        conn.handleOverlayStatus(1)
+        assertTrue(conn.isOverlayAvailable)
+
+        conn.unbind(ctx)
+        assertFalse(conn.isOverlayAvailable)
+        assertTrue(conn.sessionGeneration > genBefore)
+        // Stale status callback from an older generation must be ignored
+        conn.handleOverlayStatus(1, generation = genBefore)
+        assertFalse(conn.isOverlayAvailable)
+    }
+}

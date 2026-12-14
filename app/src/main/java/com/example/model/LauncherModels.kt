@@ -1,0 +1,487 @@
+package com.example.model
+
+import android.graphics.drawable.Drawable
+
+enum class ThemeMode(val displayName: String) {
+    LIGHT("Light"),
+    DARK("Dark"),
+    SYSTEM("System Default")
+}
+
+enum class AccentPalette(val displayName: String, val swatchHex: Long) {
+    SAGE("Sage", 0xFF548264),
+    TERRACOTTA("Terracotta", 0xFFB55D45),
+    SLATE("Slate", 0xFF4A6F94),
+    SAND("Sand", 0xFF93733F),
+    LAVENDER("Lavender", 0xFF72649E),
+    MONOCHROME("Ink", 0xFF3A3C38)
+}
+
+enum class TypographyPreset(val displayName: String, val subtitle: String) {
+    GEOMETRIC_SANS("Geometric", "Plus Jakarta Sans"),
+    EDITORIAL_SERIF("Editorial", "Playfair Display"),
+    TECHNICAL_MONO("Focus Mono", "JetBrains Mono")
+}
+
+enum class WallpaperStyle(val displayName: String) {
+    SYSTEM_LIVE("System Wallpaper"),
+    ALPINE_DAWN("Alpine Dawn"),
+    ZEN_DUNES("Zen Dunes"),
+    BOTANICAL_GLASS("Dew Conservatory"),
+    COSMIC_SILK("Obsidian Silk"),
+    MIST("Warm Mist"),
+    DUSK("Obsidian Dusk"),
+    SAGE("Botanical Shade"),
+    SOLID_MATTE("Matte Theme"),
+    GRADIENT_DUSK("Twilight Gradient"),
+    CUSTOM_PHOTO("Custom Photo")
+}
+
+enum class IconPackStyle(val displayName: String, val description: String) {
+    SYSTEM("System Icons", "Original app icons")
+}
+
+enum class DrawerLayoutMode(val displayName: String) {
+    MINIMAL_LIST("Minimal List"),
+    CLEAN_GRID("Clean Grid"),
+    CATEGORY_FOLDERS("Category Folders")
+}
+
+enum class DrawerScrollDirection(val displayName: String) {
+    VERTICAL("Vertical"),
+    HORIZONTAL("Horizontal Pages")
+}
+
+enum class SearchBarPosition(val displayName: String) {
+    TOP("Top of Screen"),
+    ABOVE_DOCK("Above Dock"),
+    UNDER_DOCK("Under Dock")
+}
+
+enum class SearchBarMode(val displayName: String) {
+    GOOGLE_SEARCH("Google Search"),
+    APP_SEARCH("App Search + Web")
+}
+
+enum class FeedConnectionMode(val displayName: String) {
+    AUTO("Auto"),
+    DIRECT_GOOGLE("Direct"),
+    COMPANION_BRIDGE("Bridge")
+}
+
+enum class GestureActionCategory(val displayName: String) {
+    SHORTCUTS("Android Shortcuts"),
+    SYSTEM_CONTROLS("System Controls")
+}
+
+enum class GestureAction(
+    val displayName: String,
+    val category: GestureActionCategory?
+) {
+    NONE("None", null),
+
+    // Android & Launcher Shortcuts
+    OPEN_DRAWER("Open App Drawer", GestureActionCategory.SHORTCUTS),
+    OPEN_FEED("Still Feed Companion", GestureActionCategory.SHORTCUTS),
+    GOOGLE_SEARCH("Google Search", GestureActionCategory.SHORTCUTS),
+    VOICE_SEARCH("Voice Search", GestureActionCategory.SHORTCUTS),
+    QUICK_SEARCH("Quick App Search", GestureActionCategory.SHORTCUTS),
+    OPEN_SETTINGS("Still Settings", GestureActionCategory.SHORTCUTS),
+    OPEN_CAMERA("Camera", GestureActionCategory.SHORTCUTS),
+    OPEN_DIALER("Phone Dialer", GestureActionCategory.SHORTCUTS),
+    OPEN_MESSAGES("Messages", GestureActionCategory.SHORTCUTS),
+    OPEN_CALENDAR("Calendar", GestureActionCategory.SHORTCUTS),
+    OPEN_CLOCK("Alarms & Clock", GestureActionCategory.SHORTCUTS),
+    OPEN_CALCULATOR("Calculator", GestureActionCategory.SHORTCUTS),
+
+    // System Controls
+    EXPAND_NOTIFICATIONS("Expand Notifications", GestureActionCategory.SYSTEM_CONTROLS),
+    EXPAND_QUICK_SETTINGS("Expand Quick Settings", GestureActionCategory.SYSTEM_CONTROLS),
+    TOGGLE_FLASHLIGHT("Toggle Flashlight", GestureActionCategory.SYSTEM_CONTROLS),
+    VOLUME_PANEL("Volume Controls", GestureActionCategory.SYSTEM_CONTROLS),
+    MEDIA_PLAY_PAUSE("Play / Pause Media", GestureActionCategory.SYSTEM_CONTROLS),
+    WIFI_PANEL("Internet & Wi-Fi", GestureActionCategory.SYSTEM_CONTROLS),
+    BLUETOOTH_SETTINGS("Bluetooth Settings", GestureActionCategory.SYSTEM_CONTROLS),
+    DISPLAY_SETTINGS("Display & Brightness", GestureActionCategory.SYSTEM_CONTROLS),
+    SYSTEM_SETTINGS("Android Settings", GestureActionCategory.SYSTEM_CONTROLS),
+
+    // Launch Installed App
+    LAUNCH_APP("Launch App", null)
+}
+
+data class GestureBinding(
+    val action: GestureAction = GestureAction.NONE,
+    val appKey: String? = null
+) {
+    fun serialize(): String = if (action == GestureAction.LAUNCH_APP && !appKey.isNullOrBlank()) {
+        "APP:$appKey"
+    } else {
+        action.name
+    }
+
+    companion object {
+        fun app(appKey: AppKey): GestureBinding = GestureBinding(
+            action = GestureAction.LAUNCH_APP,
+            appKey = appKey.serialized()
+        )
+
+        fun parse(raw: String?, default: GestureBinding): GestureBinding {
+            if (raw.isNullOrBlank()) return default
+            if (raw.startsWith("APP:")) {
+                val key = raw.removePrefix("APP:")
+                if (key.isNotBlank()) return GestureBinding(GestureAction.LAUNCH_APP, key)
+            }
+            val parsed = runCatching { GestureAction.valueOf(raw) }.getOrNull()
+            return if (parsed != null) GestureBinding(parsed) else default
+        }
+    }
+}
+
+enum class NotificationBadgeStyle(val displayName: String) {
+    DOT("Dot"),
+    NUMBER("Number")
+}
+
+enum class BuiltInWidgetType(val title: String, val description: String) {
+    CLOCK("Clock", "Clean time and date widget"),
+    AT_A_GLANCE("At a Glance", "Day, date, and quiet status summary"),
+    QUICK_NOTE("Quick Note", "Single ephemeral scratchpad on home"),
+    DEVICE_VITALS("Device Vitals", "Battery and network calm readout")
+}
+
+data class HomeWidgetItem(
+    val id: String,
+    val builtInType: BuiltInWidgetType? = null,
+    val appWidgetId: Int? = null,
+    val providerPackage: String? = null,
+    val providerLabel: String? = null,
+    val pageIndex: Int = 0,
+    val cellCol: Int = 0,
+    val cellRow: Int = 0,
+    val colSpan: Int = 4,
+    val rowSpan: Int = 2,
+    val heightDp: Int = 148,
+    val widthFraction: Float = 1f,
+    val backgroundEnabled: Boolean = false,
+    val backgroundColorHex: Long? = null,
+    val backgroundOpacity: Float = 0.34f,
+    val backgroundBlurDp: Float = 10f,
+    val cornerRadiusDp: Int = 22,
+    val showBorder: Boolean = false,
+    val borderColorHex: Long? = null,
+    val borderWidthDp: Float = 1.5f,
+    val fontPreset: TypographyPreset? = null,
+    val textColorHex: Long? = null,
+    val textSizeScale: Float = 1.0f,
+    val textBold: Boolean = false,
+    val textShadowEnabled: Boolean = false,
+    val textHighContrast: Boolean = false,
+    val clockUse24Hour: Boolean = true,
+    val clockShowSeconds: Boolean = false,
+    val quickNoteCompleted: Boolean = false,
+    val atAGlanceFocusMode: String = "Calm",
+    val vitalsExpanded: Boolean = false
+) {
+    fun occupiesCell(col: Int, row: Int, gridCols: Int, gridRows: Int): Boolean {
+        val safeCol = cellCol.coerceIn(0, (gridCols - 1).coerceAtLeast(0))
+        val safeRow = cellRow.coerceIn(0, (gridRows - 1).coerceAtLeast(0))
+        val safeColSpan = colSpan.coerceIn(1, (gridCols - safeCol).coerceAtLeast(1))
+        val safeRowSpan = rowSpan.coerceIn(1, (gridRows - safeRow).coerceAtLeast(1))
+        return col in safeCol until (safeCol + safeColSpan) &&
+            row in safeRow until (safeRow + safeRowSpan)
+    }
+
+    fun overlapsRect(
+        col: Int,
+        row: Int,
+        spanCols: Int,
+        spanRows: Int,
+        gridCols: Int,
+        gridRows: Int
+    ): Boolean {
+        val aLeft = cellCol.coerceIn(0, (gridCols - 1).coerceAtLeast(0))
+        val aTop = cellRow.coerceIn(0, (gridRows - 1).coerceAtLeast(0))
+        val aRight = aLeft + colSpan.coerceIn(1, (gridCols - aLeft).coerceAtLeast(1))
+        val aBottom = aTop + rowSpan.coerceIn(1, (gridRows - aTop).coerceAtLeast(1))
+
+        val bLeft = col.coerceIn(0, (gridCols - 1).coerceAtLeast(0))
+        val bTop = row.coerceIn(0, (gridRows - 1).coerceAtLeast(0))
+        val bRight = bLeft + spanCols.coerceIn(1, (gridCols - bLeft).coerceAtLeast(1))
+        val bBottom = bTop + spanRows.coerceIn(1, (gridRows - bTop).coerceAtLeast(1))
+
+        return aLeft < bRight && aRight > bLeft && aTop < bBottom && aBottom > bTop
+    }
+
+    fun overlaps(other: HomeWidgetItem, gridCols: Int, gridRows: Int): Boolean {
+        if (pageIndex != other.pageIndex) return false
+        return overlapsRect(other.cellCol, other.cellRow, other.colSpan, other.rowSpan, gridCols, gridRows)
+    }
+}
+
+fun defaultClockWidgetItem(pageIndex: Int = 0): HomeWidgetItem = HomeWidgetItem(
+    id = "builtin_clock_default",
+    builtInType = BuiltInWidgetType.CLOCK,
+    pageIndex = pageIndex,
+    cellCol = 0,
+    cellRow = 0,
+    colSpan = 4,
+    rowSpan = 2,
+    heightDp = 152,
+    widthFraction = 1f,
+    backgroundEnabled = false,
+    backgroundColorHex = null,
+    backgroundOpacity = 0.34f,
+    backgroundBlurDp = 10f,
+    cornerRadiusDp = 22,
+    showBorder = false,
+    borderColorHex = null,
+    borderWidthDp = 1.5f,
+    fontPreset = null,
+    textColorHex = null,
+    textSizeScale = 1.0f,
+    textBold = false,
+    textShadowEnabled = false,
+    textHighContrast = false
+)
+
+data class AppKey(
+    val packageName: String,
+    val activityName: String
+) {
+    fun serialized(): String = "$packageName/$activityName"
+
+    companion object {
+        const val INTERNAL_SETTINGS_PACKAGE = "com.example.internal.still_settings"
+        const val INTERNAL_SETTINGS_ACTIVITY = "StillSettings"
+        val STILL_SETTINGS = AppKey(INTERNAL_SETTINGS_PACKAGE, INTERNAL_SETTINGS_ACTIVITY)
+
+        fun parse(raw: String): AppKey? {
+            val idx = raw.indexOf('/')
+            if (idx <= 0 || idx >= raw.length - 1) return null
+            return AppKey(raw.substring(0, idx), raw.substring(idx + 1))
+        }
+    }
+}
+
+data class LauncherAppInfo(
+    val key: AppKey,
+    val label: String,
+    val icon: Drawable? = null,
+    val isInternalSettings: Boolean = false,
+    val firstInstallTimeMs: Long = 0L,
+    val lastUpdateTimeMs: Long = 0L,
+    val isSystemApp: Boolean = false,
+    val isUpdatedSystemApp: Boolean = false
+)
+
+data class AppOverride(
+    val customLabel: String? = null,
+    val customGlyphName: String? = null,
+    val customTintHex: Long? = null,
+    val customPackDrawableName: String? = null
+)
+
+data class ExternalIconPackInfo(
+    val packageName: String,
+    val label: String,
+    val icon: Drawable? = null
+)
+
+data class IconPackDrawableEntry(
+    val drawableName: String,
+    val displayName: String,
+    val drawable: Drawable? = null,
+    val packPackage: String? = null,
+    val drawableResId: Int = 0
+)
+
+enum class HomeFolderOpenStyle(val displayName: String) {
+    IMMERSIVE_FULL_SCREEN("Fullscreen"),
+    WINDOW_POPUP("Window Popup")
+}
+
+data class HomeFolderItem(
+    val id: String,
+    val name: String,
+    val appKeys: List<String>,
+    val colorHex: Long? = null,
+    val openStyle: HomeFolderOpenStyle? = null
+) {
+    companion object {
+        const val FOLDER_SLOT_PREFIX = "folder:"
+
+        fun isFolderSlot(raw: String?): Boolean =
+            !raw.isNullOrBlank() && raw.startsWith(FOLDER_SLOT_PREFIX)
+
+        fun folderIdFromSlot(raw: String?): String? =
+            if (isFolderSlot(raw)) raw!!.removePrefix(FOLDER_SLOT_PREFIX).takeIf { it.isNotBlank() } else null
+
+        fun folderSlotToken(folderId: String): String = "$FOLDER_SLOT_PREFIX$folderId"
+    }
+}
+
+data class DrawerFolderItem(
+    val id: String,
+    val name: String,
+    val appKeys: List<String>,
+    val colorHex: Long? = null
+)
+
+data class LauncherPreferences(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val accentPalette: AccentPalette = AccentPalette.SAGE,
+    val typographyPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
+    val wallpaperStyle: WallpaperStyle = WallpaperStyle.ALPINE_DAWN,
+    val customWallpaperUri: String? = null,
+    val iconPackStyle: IconPackStyle = IconPackStyle.SYSTEM,
+    val externalIconPackPackage: String? = null,
+    val iconSizeDp: Int = 52,
+    val showAppLabelsHome: Boolean = true,
+    val iconLabelFontPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
+    val iconLabelSizeSp: Int = 12,
+    val iconLabelBold: Boolean = false,
+    val iconLabelShadowEnabled: Boolean = true,
+    val iconLabelColorHex: Long? = null,
+    val iconLabelHighContrast: Boolean = false,
+    val showAppLabelsDrawer: Boolean = true,
+    val gridColumns: Int = 4,
+    val gridRows: Int = 5,
+    val notificationDotsEnabled: Boolean = false,
+    val notificationBadgeStyle: NotificationBadgeStyle = NotificationBadgeStyle.DOT,
+    val notificationBadgeColorHex: Long? = null,
+    val notificationBadgeAutoClear: Boolean = true,
+    val appBadgeCounts: Map<String, Int> = emptyMap(),
+    val persistentSearchBarEnabled: Boolean = true,
+    val searchBarMode: SearchBarMode = SearchBarMode.GOOGLE_SEARCH,
+    val searchBarGoogleIconMonochrome: Boolean = false,
+    val searchBarAppIconColorHex: Long? = null,
+    val searchBarPosition: SearchBarPosition = SearchBarPosition.ABOVE_DOCK,
+    val searchBarBackgroundEnabled: Boolean = true,
+    val searchBarMatchDock: Boolean = false,
+    val searchBarColorHex: Long? = null,
+    val searchBarOpacity: Float = 0.88f,
+    val searchBarBlurDp: Float = 10f,
+    val searchBarCornerRadiusDp: Int = 28,
+    val searchBarShowBorder: Boolean = true,
+    val searchBarBorderColorHex: Long? = null,
+    val searchBarBorderWidthDp: Float = 1.5f,
+    val showDrawerArrow: Boolean = true,
+    val showDock: Boolean = true,
+    val dockColumns: Int = 5,
+    val dockIconSizeDp: Int = 52,
+    val dockBackgroundEnabled: Boolean = true,
+    val dockBackgroundColorHex: Long? = null,
+    val dockBackgroundOpacity: Float = 0.78f,
+    val dockBackgroundBlurDp: Float = 10f,
+    val dockCornerRadiusDp: Int = 28,
+    val dockShowBorder: Boolean = true,
+    val dockBorderColorHex: Long? = null,
+    val dockBorderWidthDp: Float = 1.5f,
+    val clockBackgroundEnabled: Boolean = false,
+    val clockBackgroundColorHex: Long? = null,
+    val clockBackgroundOpacity: Float = 0.34f,
+    val clockBackgroundBlurDp: Float = 10f,
+    val syncAllWidgetBackgrounds: Boolean = false,
+    val drawerLayoutMode: DrawerLayoutMode = DrawerLayoutMode.CATEGORY_FOLDERS,
+    val drawerScrollDirection: DrawerScrollDirection = DrawerScrollDirection.VERTICAL,
+    val drawerGridColumns: Int = 4,
+    val drawerIconSizeDp: Int = 48,
+    val drawerSearchAtBottom: Boolean = false,
+    val drawerSearchBarBackgroundEnabled: Boolean = true,
+    val drawerSearchBarColorHex: Long? = null,
+    val drawerSearchBarOpacity: Float = 0.88f,
+    val drawerSearchBarBlurDp: Float = 10f,
+    val drawerSearchBarCornerRadiusDp: Int = 24,
+    val drawerSearchBarShowBorder: Boolean = true,
+    val drawerSearchBarBorderColorHex: Long? = null,
+    val drawerSearchBarBorderWidthDp: Float = 1.5f,
+    val drawerRememberPosition: Boolean = false,
+    val drawerBackgroundEnabled: Boolean = true,
+    val drawerCustomBackground: Boolean = false,
+    val drawerBackgroundColorHex: Long? = null,
+    val drawerBackgroundOpacity: Float = 0.15f,
+    val drawerBackgroundBlurDp: Float = 10f,
+    val drawerBackgroundShowBorder: Boolean = false,
+    val drawerBackgroundBorderWidthDp: Float = 1.5f,
+    val drawerUseHomeTextStyle: Boolean = false,
+    val drawerLabelFontPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
+    val drawerLabelSizeSp: Int = 12,
+    val drawerLabelBold: Boolean = false,
+    val drawerLabelShadowEnabled: Boolean = false,
+    val drawerLabelColorHex: Long? = null,
+    val drawerLabelHighContrast: Boolean = false,
+    val drawerFolderColorHex: Long? = 0xFFFFFFFFL,
+    val drawerFolderSizeScale: Float = 1.0f,
+    val drawerFolderPaddingDp: Int = 14,
+    val drawerFolderCornerRadiusDp: Int = 24,
+    val drawerFolderBackgroundEnabled: Boolean = true,
+    val drawerFolderCustomBackground: Boolean = false,
+    val drawerFolderBackgroundOpacity: Float = 0.35f,
+    val drawerFolderBackgroundBlurDp: Float = 10f,
+    val drawerFolderShowBorder: Boolean = true,
+    val drawerFolderBorderColorHex: Long? = null,
+    val drawerFolderBorderWidthDp: Float = 1.5f,
+    val drawerCategoryBgEnabled: Boolean = true,
+    val drawerCategoryBgUseWallpaper: Boolean = false,
+    val drawerCategoryBgColorHex: Long? = null,
+    val drawerCategoryBgOpacity: Float = 0.85f,
+    val drawerCategoryBgBlurDp: Float = 12f,
+    val fullscreenFolderBackgroundEnabled: Boolean = true,
+    val fullscreenFolderUseWallpaper: Boolean = false,
+    val fullscreenFolderColorHex: Long? = null,
+    val fullscreenFolderBackgroundOpacity: Float = 0.35f,
+    val fullscreenFolderBackgroundBlurDp: Float = 10f,
+    val fullscreenFolderCornerRadiusDp: Int = 0,
+    val fullscreenFolderShowBorder: Boolean = false,
+    val fullscreenFolderBorderColorHex: Long? = null,
+    val fullscreenFolderBorderWidthDp: Float = 1.5f,
+    val homeFolderOpenStyle: HomeFolderOpenStyle = HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN,
+    val navAndPageDotsAutoInvert: Boolean = true,
+    val navAndPageDotsColorHex: Long? = null,
+    val googleSearchHistory: List<String> = emptyList(),
+    val swipeUpAction: GestureBinding = GestureBinding(GestureAction.OPEN_DRAWER),
+    val swipeDownAction: GestureBinding = GestureBinding(GestureAction.EXPAND_NOTIFICATIONS),
+    val doubleTapAction: GestureBinding = GestureBinding(GestureAction.NONE),
+    val twoFingerSwipeUpAction: GestureBinding = GestureBinding(GestureAction.NONE),
+    val twoFingerSwipeDownAction: GestureBinding = GestureBinding(GestureAction.NONE),
+    val pinchInAction: GestureBinding = GestureBinding(GestureAction.NONE),
+    val pinchOutAction: GestureBinding = GestureBinding(GestureAction.NONE),
+    val quickNoteText: String = "",
+    val pinnedHomeKeys: List<String> = emptyList(),
+    val homePages: List<List<String>> = listOf(emptyList()),
+    val homeFolders: Map<String, HomeFolderItem> = emptyMap(),
+    val drawerFolders: List<DrawerFolderItem> = emptyList(),
+    val drawerFoldersCustomized: Boolean = false,
+    val drawerRecentCategoryHidden: Boolean = false,
+    val feedPluginEnabled: Boolean = true,
+    val feedConnectionMode: FeedConnectionMode = FeedConnectionMode.COMPANION_BRIDGE,
+    val defaultHomePageIndex: Int = 0,
+    val dockKeys: List<String> = emptyList(),
+    val hiddenKeys: Set<String> = emptySet(),
+    val widgets: List<HomeWidgetItem> = listOf(defaultClockWidgetItem()),
+    val appOverrides: Map<String, AppOverride> = emptyMap(),
+    val initializedDefaults: Boolean = false,
+    val clockWidgetSeeded: Boolean = false
+) {
+    val effectiveHomePages: List<List<String>>
+        get() = if (homePages.isNotEmpty()) homePages else listOf(pinnedHomeKeys)
+
+    val safeDefaultHomePageIndex: Int
+        get() = defaultHomePageIndex.coerceIn(0, (effectiveHomePages.size - 1).coerceAtLeast(0))
+
+    fun isPinnedOnAnyHomePage(rawKey: String): Boolean {
+        val directPin = effectiveHomePages.any { page -> page.any { it == rawKey } }
+        if (directPin) return true
+        return effectiveHomePages.any { page ->
+            page.any { slot ->
+                val folderId = HomeFolderItem.folderIdFromSlot(slot)
+                folderId != null && homeFolders[folderId]?.appKeys?.contains(rawKey) == true
+            }
+        }
+    }
+
+    fun badgeCountForPackage(packageName: String): Int {
+        if (!notificationDotsEnabled) return 0
+        return (appBadgeCounts[packageName] ?: 0).coerceAtLeast(0)
+    }
+}

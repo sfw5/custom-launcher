@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Normal permission: allows Still Launcher to bind to StillFeedBridgeService across separate APK builds. -->
+    <permission
+        android:name="com.stilllauncher.feedbridge.permission.BIND_FEED_BRIDGE"
+        android:description="@string/permission_bind_bridge_desc"
+        android:label="@string/permission_bind_bridge_label"
+        android:protectionLevel="normal" />
+
+    <queries>
+        <package android:name="com.google.android.googlequicksearchbox" />
+        <package android:name="com.aistudio.stilllauncher.qvrkpm" />
+        <intent>
+            <action android:name="com.android.launcher3.WINDOW_OVERLAY" />
+            <data android:scheme="app" />
+        </intent>
+    </queries>
+
+    <!-- android:debuggable="true" is explicitly required by the Google App
+         (com.google.android.googlequicksearchbox) to accept WINDOW_OVERLAY binds
+         from non-system bridge apps. -->
+    <application
+        android:allowBackup="false"
+        android:debuggable="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.StillFeedBridge"
+        tools:ignore="HardcodedDebugMode">
+
+        <!-- Exported AIDL relay service protected by runtime Still Launcher package verification
+             in StillFeedBridgeService so both debug and release builds of Still Launcher can bind. -->
+        <service
+            android:name=".StillFeedBridgeService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.launcher3.WINDOW_OVERLAY" />
+                <data android:scheme="app" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.stilllauncher.feedbridge.ACTION_BIND_BRIDGE" />
+            </intent-filter>
+            <meta-data
+                android:name="service.api.version"
+                android:value="14" />
+        </service>
+
+        <!-- Lightweight status/diagnostics activity with NO launcher icon
+             (intentionally omits CATEGORY_LAUNCHER so it does not clutter the app drawer). -->
+        <activity
+            android:name=".StillFeedBridgeActivity"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.StillFeedBridge">
+            <intent-filter>
+                <action android:name="com.stilllauncher.feedbridge.ACTION_STATUS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+    </application>
+
+</manifest>

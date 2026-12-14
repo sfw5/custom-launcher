@@ -1,0 +1,3504 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.content.Intent
+import android.graphics.drawable.Drawable
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.AppWidgetController
+import com.example.data.InstalledAppsRepository
+import com.example.data.PreferencesRepository
+import com.example.data.SystemWidgetProviderItem
+import com.example.model.AccentPalette
+import com.example.model.AppKey
+import com.example.model.AppOverride
+import com.example.model.BuiltInWidgetType
+import com.example.model.DrawerFolderItem
+import com.example.model.DrawerLayoutMode
+import com.example.model.DrawerScrollDirection
+import com.example.model.FeedConnectionMode
+import com.example.model.ExternalIconPackInfo
+import com.example.model.GestureBinding
+import com.example.model.HomeFolderItem
+import com.example.model.HomeFolderOpenStyle
+import com.example.model.HomeWidgetItem
+import com.example.model.IconPackDrawableEntry
+import com.example.model.IconPackStyle
+import com.example.model.LauncherAppInfo
+import com.example.model.LauncherPreferences
+import com.example.model.NotificationBadgeStyle
+import com.example.model.SearchBarMode
+import com.example.model.SearchBarPosition
+import com.example.model.ThemeMode
+import com.example.model.TypographyPreset
+import com.example.model.WallpaperStyle
+import com.example.model.defaultClockWidgetItem
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val preferencesRepository = PreferencesRepository(application)
+    private val appsRepository = InstalledAppsRepository(application)
+    val widgetController = AppWidgetController(application)
+
+    val preferences: StateFlow<LauncherPreferences> = preferencesRepository.preferencesFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = LauncherPreferences()
+        )
+
+    val installedApps: StateFlow<List<LauncherAppInfo>> = appsRepository.observeInstalledApps()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
+
+    private val _externalIconPacks = MutableStateFlow<List<ExternalIconPackInfo>>(emptyList())
+    val externalIconPacks: StateFlow<List<ExternalIconPackInfo>> = _externalIconPacks.asStateFlow()
+
+    private val _externalIconMap = MutableStateFlow<Map<String, Drawable>>(emptyMap())
+    val externalIconMap: StateFlow<Map<String, Drawable>> = _externalIconMap.asStateFlow()
+
+    private val _activeIconPackEntries = MutableStateFlow<List<IconPackDrawableEntry>>(emptyList())
+    val activeIconPackEntries: StateFlow<List<IconPackDrawableEntry>> = _activeIconPackEntries.asStateFlow()
+
+    private var loadedIconPackEntriesPackage: String? = null
+
+    private val _availableSystemWidgets = MutableStateFlow<List<SystemWidgetProviderItem>>(emptyList())
+    val availableSystemWidgets: StateFlow<List<SystemWidgetProviderItem>> = _availableSystemWidgets.asStateFlow()
+
+    private val _homePressedEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val homePressedEvent: SharedFlow<Unit> = _homePressedEvent.asSharedFlow()
+
+    private val _feedReconnectEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val feedReconnectEvent: SharedFlow<Unit> = _feedReconnectEvent.asSharedFlow()
+
+    fun requestFeedReconnect() {
+        _feedReconnectEvent.tryEmit(Unit)
+    }
+
+    private val _preferencesLoaded = MutableStateFlow(false)
+    val preferencesLoaded: StateFlow<Boolean> = _preferencesLoaded.asStateFlow()
+
+    @Volatile
+    private var hasLoadedPersistedPreferences = false
+
+    @Volatile
+    private var isHostStarted = false
+
+    @Volatile
+    private var wasHostStopped = false
+
+    @Volatile
+    var lastSettingsTabName: String = "HOME"
+        private set
+
+    private val settingsScrollPositions = mutableMapOf<String, Pair<Int, Int>>()
+
+    fun saveSettingsPosition(tabName: String, firstVisibleIndex: Int, scrollOffset: Int) {
+        lastSettingsTabName = tabName
+        settingsScrollPositions[tabName] = firstVisibleIndex.coerceAtLeast(0) to scrollOffset.coerceAtLeast(0)
+    }
+
+    fun getSettingsScrollPosition(tabName: String): Pair<Int, Int> {
+        return settingsScrollPositions[tabName] ?: (0 to 0)
+    }
+
+    fun resetAllCustomAppIcons() = updatePref { prefs ->
+        val updatedOverrides = buildMap {
+            prefs.appOverrides.forEach { (key, ov) ->
+                val cleaned = ov.copy(
+                    customPackDrawableName = null,
+                    customGlyphName = null,
+                    customTintHex = null
+                )
+                if (!cleaned.customLabel.isNullOrBlank()) {
+                    put(key, cleaned)
+                }
+            }
+        }
+        prefs.copy(appOverrides = updatedOverrides)
+    }
+
+    init {
+        // Seed initial default home & dock apps and default Clock widget once
+        viewModelScope.launch {
+            combine(installedApps, preferences) { apps, prefs -> apps to prefs }
+                .collect { (apps, prefs) ->
+                    val needsAppsSeed = !prefs.initializedDefaults && apps.size > 1
+                    val needsClockSeed = !prefs.clockWidgetSeeded
+                    if (needsAppsSeed || needsClockSeed) {
+                        val defaultDock = if (needsAppsSeed) appsRepository.pickDefaultDockKeys(apps) else prefs.dockKeys
+                        val defaultHome = if (needsAppsSeed) {
+                            appsRepository.pickDefaultHomeKeys(apps, defaultDock, prefs.gridColumns)
+                        } else {
+                            prefs.pinnedHomeKeys
+                        }
+                        preferencesRepository.update { current ->
+                            val hasClock = current.widgets.any { it.builtInType == BuiltInWidgetType.CLOCK }
+                            val rawWidgets = if (!current.clockWidgetSeeded && !hasClock) {
+                                listOf(defaultClockWidgetItem(pageIndex = 0)) + current.widgets
+                            } else {
+                                current.widgets
+                            }
+                            val currentPages = current.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                            if (currentPages[0].isEmpty() && needsAppsSeed) {
+                                currentPages[0] = defaultHome.toMutableList()
+                            }
+                            val cols = current.gridColumns.coerceIn(4, 5)
+                            val rows = current.gridRows.coerceIn(4, 6)
+                            val resolvedWidgets = resolveWidgetOverlaps(rawWidgets, currentPages, cols, rows)
+                            val trimmedPages = currentPages.map { trimTrailingBlankSlots(it) }
+                            current.copy(
+                                dockKeys = if (current.dockKeys.isEmpty() && needsAppsSeed) defaultDock else current.dockKeys,
+                                pinnedHomeKeys = trimmedPages[0],
+                                homePages = trimmedPages,
+                                widgets = resolvedWidgets,
+                                initializedDefaults = current.initializedDefaults || needsAppsSeed,
+                                clockWidgetSeeded = true
+                            )
+                        }
+                    }
+                }
+        }
+
+        // Keep AppWidgetHost clean only AFTER real persisted preferences load from DataStore
+        viewModelScope.launch {
+            preferencesRepository.preferencesFlow
+                .map { it.widgets }
+                .distinctUntilChanged()
+                .collect { widgets ->
+                    hasLoadedPersistedPreferences = true
+                    _preferencesLoaded.value = true
+                    val savedSystemIds = widgets.mapNotNull { it.appWidgetId }.toSet()
+                    widgetController.pruneOrphanedWidgets(savedSystemIds)
+                    val invalidSavedIds = savedSystemIds.filter { widgetController.getProviderInfo(it) == null }.toSet()
+                    if (invalidSavedIds.isNotEmpty()) {
+                        invalidSavedIds.forEach { widgetController.deleteWidgetId(it) }
+                        preferencesRepository.update { current ->
+                            current.copy(
+                                widgets = current.widgets.filterNot { it.appWidgetId in invalidSavedIds }
+                            )
+                        }
+                    } else if (isHostStarted) {
+                        widgetController.startListening(savedSystemIds, allowPrune = true)
+                    }
+                }
+        }
+
+        // Automatically detect installed icon packs in real time
+        viewModelScope.launch {
+            appsRepository.observeExternalIconPacks().collect { packs ->
+                _externalIconPacks.value = packs
+                val activePkg = preferences.value.externalIconPackPackage
+                if (!activePkg.isNullOrBlank() && packs.none { it.packageName == activePkg }) {
+                    preferencesRepository.update { it.copy(externalIconPackPackage = null) }
+                }
+            }
+        }
+
+        // Load system widget providers
+        viewModelScope.launch {
+            _availableSystemWidgets.value = widgetController.getAvailableSystemWidgets()
+        }
+
+        // Reload icon map whenever externalIconPackPackage, installedApps, or appOverrides changes
+        viewModelScope.launch {
+            combine(
+                preferences.map { it.externalIconPackPackage to it.appOverrides }.distinctUntilChanged(),
+                installedApps
+            ) { (packPkg, overrides), appsList -> Triple(packPkg, overrides, appsList) }
+                .collect { (packPkg, overrides, appsList) ->
+                    if (!packPkg.isNullOrBlank()) {
+                        _externalIconMap.value = appsRepository.loadExternalIconPackMap(packPkg, appsList, overrides)
+                        if (loadedIconPackEntriesPackage != packPkg) {
+                            loadedIconPackEntriesPackage = null
+                            _activeIconPackEntries.value = emptyList()
+                        }
+                    } else {
+                        val systemOverrides = buildMap<String, Drawable> {
+                            overrides.forEach { (serializedKey, ov) ->
+                                val chosen = ov.customPackDrawableName ?: return@forEach
+                                if (chosen.startsWith("system_app:")) {
+                                    val srcKey = chosen.removePrefix("system_app:")
+                                    val srcIcon = appsList.firstOrNull { it.key.serialized() == srcKey }?.icon
+                                    val parsedKey = AppKey.parse(serializedKey)
+                                    if (srcIcon != null && parsedKey != null) {
+                                        put("ComponentInfo{${parsedKey.packageName}/${parsedKey.activityName}}", srcIcon)
+                                        put(serializedKey, srcIcon)
+                                    }
+                                }
+                            }
+                        }
+                        _externalIconMap.value = systemOverrides
+                        if (loadedIconPackEntriesPackage != "__SYSTEM__") {
+                            loadedIconPackEntriesPackage = null
+                            _activeIconPackEntries.value = emptyList()
+                        }
+                    }
+                }
+        }
+    }
+
+    fun notifyHomeButtonPressed() {
+        _homePressedEvent.tryEmit(Unit)
+    }
+
+    fun onSystemWallpaperChanged() {
+        updatePref { prefs ->
+            prefs.copy(wallpaperStyle = WallpaperStyle.SYSTEM_LIVE)
+        }
+    }
+
+    fun loadActiveIconPackEntriesIfNeeded() {
+        val packPkg = preferences.value.externalIconPackPackage
+        if (packPkg.isNullOrBlank()) {
+            val appsEntries = installedApps.value
+                .filter { !it.isInternalSettings }
+                .sortedBy { it.label.lowercase() }
+                .map { app ->
+                    IconPackDrawableEntry(
+                        drawableName = "system_app:${app.key.serialized()}",
+                        displayName = app.label,
+                        drawable = app.icon
+                    )
+                }
+            loadedIconPackEntriesPackage = "__SYSTEM__"
+            _activeIconPackEntries.value = appsEntries
+            return
+        }
+        if (loadedIconPackEntriesPackage == packPkg && _activeIconPackEntries.value.isNotEmpty()) {
+            return
+        }
+        viewModelScope.launch {
+            val entries = appsRepository.loadExternalIconPackEntries(packPkg)
+            loadedIconPackEntriesPackage = packPkg
+            _activeIconPackEntries.value = entries
+        }
+    }
+
+    fun refreshExternalIconPacks() {
+        viewModelScope.launch {
+            val packs = appsRepository.discoverExternalIconPacks()
+            _externalIconPacks.value = packs
+            val activePkg = preferences.value.externalIconPackPackage
+            if (!activePkg.isNullOrBlank() && packs.none { it.packageName == activePkg }) {
+                preferencesRepository.update { it.copy(externalIconPackPackage = null) }
+            }
+        }
+    }
+
+    fun refreshSystemWidgets() {
+        viewModelScope.launch {
+            _availableSystemWidgets.value = widgetController.getAvailableSystemWidgets()
+            _externalIconPacks.value = appsRepository.discoverExternalIconPacks()
+        }
+    }
+
+    fun launchApp(
+        app: LauncherAppInfo,
+        sourceView: android.view.View? = null,
+        sourceBounds: android.graphics.Rect? = null,
+        onOpenSettings: () -> Unit
+    ) {
+        if (app.isInternalSettings || app.key == AppKey.STILL_SETTINGS) {
+            onOpenSettings()
+        } else {
+            val prefs = preferences.value
+            if (prefs.notificationBadgeAutoClear && (prefs.appBadgeCounts[app.key.packageName] ?: 0) > 0) {
+                clearAppBadge(app.key.packageName)
+            }
+            appsRepository.launchApp(app.key, sourceView, sourceBounds)
+        }
+    }
+
+    // --- Home Pages & Page Manager ---
+    private fun trimTrailingBlankSlots(slots: MutableList<String>): List<String> {
+        while (slots.isNotEmpty() && slots.last().isBlank()) {
+            slots.removeAt(slots.lastIndex)
+        }
+        return slots
+    }
+
+    private fun isCellBlockedByWidget(
+        pageIndex: Int,
+        slotIndex: Int,
+        cols: Int,
+        rows: Int,
+        widgets: List<HomeWidgetItem>
+    ): Boolean {
+        val col = slotIndex % cols
+        val row = slotIndex / cols
+        return widgets.any { w ->
+            w.pageIndex == pageIndex && w.occupiesCell(col, row, cols, rows)
+        }
+    }
+
+    private fun findFirstFreeAppSlotOrNull(
+        pageIndex: Int,
+        slots: List<String>,
+        cols: Int,
+        rows: Int,
+        widgets: List<HomeWidgetItem>
+    ): Int? {
+        val capacity = cols * rows
+        for (idx in 0 until capacity) {
+            val occupied = slots.getOrNull(idx)?.isNotBlank() == true
+            if (!occupied && !isCellBlockedByWidget(pageIndex, idx, cols, rows, widgets)) {
+                return idx
+            }
+        }
+        return null
+    }
+
+    private fun findFirstFreeAppSlot(
+        pageIndex: Int,
+        slots: List<String>,
+        cols: Int,
+        rows: Int,
+        widgets: List<HomeWidgetItem>
+    ): Int {
+        val capacity = cols * rows
+        return findFirstFreeAppSlotOrNull(pageIndex, slots, cols, rows, widgets)
+            ?: (capacity - 1).coerceAtLeast(0)
+    }
+
+    fun addHomePage(insertAt: Int? = null, onAdded: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            var createdIndex = 0
+            preferencesRepository.update { prefs ->
+                val pages = prefs.effectiveHomePages.toMutableList()
+                if (pages.size >= 9) {
+                    createdIndex = pages.lastIndex
+                    return@update prefs
+                }
+                val idx = (insertAt ?: pages.size).coerceIn(0, pages.size)
+                pages.add(idx, emptyList())
+                createdIndex = idx
+                val shiftedWidgets = prefs.widgets.map { w ->
+                    if (w.pageIndex >= idx) w.copy(pageIndex = w.pageIndex + 1) else w
+                }
+                val nextDefault = if (prefs.safeDefaultHomePageIndex >= idx && insertAt != null) {
+                    (prefs.safeDefaultHomePageIndex + 1).coerceIn(0, pages.lastIndex)
+                } else {
+                    prefs.safeDefaultHomePageIndex.coerceIn(0, pages.lastIndex)
+                }
+                prefs.copy(
+                    homePages = pages,
+                    pinnedHomeKeys = pages.first(),
+                    defaultHomePageIndex = nextDefault,
+                    widgets = shiftedWidgets
+                )
+            }
+            onAdded(createdIndex)
+        }
+    }
+
+    fun removeHomePage(pageIndex: Int) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val pages = prefs.effectiveHomePages.toMutableList()
+                if (pages.size <= 1 || pageIndex !in pages.indices) return@update prefs
+                val removedPage = pages.removeAt(pageIndex)
+                val removedFolderIds = removedPage.mapNotNull { HomeFolderItem.folderIdFromSlot(it) }.toSet()
+                val remainingFolders = prefs.homeFolders.filterKeys { it !in removedFolderIds }
+                // Clean up system widget IDs on removed page & shift remaining widget page indices
+                val widgetsToRemove = prefs.widgets.filter { it.pageIndex == pageIndex }
+                widgetsToRemove.forEach { w -> w.appWidgetId?.let { widgetController.deleteWidgetId(it) } }
+                val updatedWidgets = prefs.widgets
+                    .filterNot { it.pageIndex == pageIndex }
+                    .map { w -> if (w.pageIndex > pageIndex) w.copy(pageIndex = w.pageIndex - 1) else w }
+                val nextDefault = when {
+                    prefs.safeDefaultHomePageIndex == pageIndex -> (pageIndex - 1).coerceAtLeast(0)
+                    prefs.safeDefaultHomePageIndex > pageIndex -> prefs.safeDefaultHomePageIndex - 1
+                    else -> prefs.safeDefaultHomePageIndex
+                }.coerceIn(0, pages.lastIndex)
+                prefs.copy(
+                    homePages = pages,
+                    pinnedHomeKeys = pages.first(),
+                    homeFolders = remainingFolders,
+                    defaultHomePageIndex = nextDefault,
+                    widgets = updatedWidgets
+                )
+            }
+        }
+    }
+
+    fun moveHomePage(fromIndex: Int, toIndex: Int) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val pages = prefs.effectiveHomePages.toMutableList()
+                if (fromIndex !in pages.indices || toIndex !in pages.indices || fromIndex == toIndex) {
+                    return@update prefs
+                }
+                val movedPage = pages.removeAt(fromIndex)
+                pages.add(toIndex, movedPage)
+
+                fun remapIndex(idx: Int): Int = when {
+                    idx == fromIndex -> toIndex
+                    fromIndex < toIndex && idx in (fromIndex + 1)..toIndex -> idx - 1
+                    toIndex < fromIndex && idx in toIndex until fromIndex -> idx + 1
+                    else -> idx
+                }
+
+                val remappedWidgets = prefs.widgets.map { w -> w.copy(pageIndex = remapIndex(w.pageIndex)) }
+                val remappedDefault = remapIndex(prefs.safeDefaultHomePageIndex).coerceIn(0, pages.lastIndex)
+                prefs.copy(
+                    homePages = pages,
+                    pinnedHomeKeys = pages.first(),
+                    defaultHomePageIndex = remappedDefault,
+                    widgets = remappedWidgets
+                )
+            }
+        }
+    }
+
+    fun setDefaultHomePage(pageIndex: Int) {
+        updatePref { prefs ->
+            val clamped = pageIndex.coerceIn(0, (prefs.effectiveHomePages.size - 1).coerceAtLeast(0))
+            prefs.copy(defaultHomePageIndex = clamped)
+        }
+    }
+
+    fun togglePinToHome(appKey: AppKey, activePageIndex: Int = 0) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val folders = prefs.homeFolders.toMutableMap()
+
+                // Check direct home slot
+                val existingPageIdx = pages.indexOfFirst { page -> raw in page }
+                if (existingPageIdx >= 0) {
+                    val slotIdx = pages[existingPageIdx].indexOf(raw)
+                    if (slotIdx >= 0) {
+                        pages[existingPageIdx][slotIdx] = ""
+                        pages[existingPageIdx] = trimTrailingBlankSlots(pages[existingPageIdx]).toMutableList()
+                    }
+                    return@update prefs.copy(
+                        homePages = pages,
+                        pinnedHomeKeys = pages.first(),
+                        homeFolders = folders
+                    )
+                }
+
+                // Check inside any Home folder
+                val folderEntry = folders.entries.firstOrNull { raw in it.value.appKeys }
+                if (folderEntry != null) {
+                    val updatedApps = folderEntry.value.appKeys.filterNot { it == raw }
+                    val token = HomeFolderItem.folderSlotToken(folderEntry.key)
+                    if (updatedApps.size <= 1) {
+                        val replacement = updatedApps.firstOrNull().orEmpty()
+                        folders.remove(folderEntry.key)
+                        for (pIdx in pages.indices) {
+                            val sIdx = pages[pIdx].indexOf(token)
+                            if (sIdx >= 0) {
+                                pages[pIdx][sIdx] = replacement
+                                pages[pIdx] = trimTrailingBlankSlots(pages[pIdx]).toMutableList()
+                            }
+                        }
+                    } else {
+                        folders[folderEntry.key] = folderEntry.value.copy(appKeys = updatedApps)
+                    }
+                    return@update prefs.copy(
+                        homePages = pages,
+                        pinnedHomeKeys = pages.first(),
+                        homeFolders = folders
+                    )
+                }
+
+                // Otherwise pin to first free slot on active page
+                val targetPage = activePageIndex.coerceIn(0, pages.lastIndex)
+                val freeSlot = findFirstFreeAppSlot(targetPage, pages[targetPage], cols, rows, prefs.widgets)
+                while (pages[targetPage].size <= freeSlot) {
+                    pages[targetPage].add("")
+                }
+                pages[targetPage][freeSlot] = raw
+                pages[targetPage] = trimTrailingBlankSlots(pages[targetPage]).toMutableList()
+                prefs.copy(
+                    homePages = pages,
+                    pinnedHomeKeys = pages.first(),
+                    homeFolders = folders
+                )
+            }
+        }
+    }
+
+    fun removeAppFromHomePage(appKey: AppKey, pageIndex: Int) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val safePage = pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+                val page = pages.getOrNull(safePage) ?: return@update prefs
+                var changed = false
+                for (i in page.indices) {
+                    if (page[i] == raw) {
+                        page[i] = ""
+                        changed = true
+                    }
+                }
+                if (!changed) return@update prefs
+                pages[safePage] = trimTrailingBlankSlots(page).toMutableList()
+                prefs.copy(
+                    homePages = pages,
+                    pinnedHomeKeys = pages.first()
+                )
+            }
+        }
+    }
+
+    fun pinAppToHomeAt(appKey: AppKey, targetIndex: Int? = null, pageIndex: Int = 0) {
+        moveAppToHomePageSlot(
+            appKey = appKey,
+            pageIndex = pageIndex,
+            targetSlot = targetIndex,
+            removeFromDock = false,
+            allowFolderMerge = true
+        )
+    }
+
+    /**
+     * Places an app dragged from the App Drawer onto the Home Screen.
+     * - If dropped onto a free cell at [targetIndex], places it there.
+     * - If dropped directly onto an existing app/folder when [allowMergeAtTarget] is true, merges into a folder.
+     * - Otherwise (or if the target is blocked by a widget / null / page full), places it in the
+     *   first free space available on [pageIndex], falling back to another page or creating a new page.
+     */
+    fun pinAppFromDrawerToHome(
+        appKey: AppKey,
+        pageIndex: Int = 0,
+        targetIndex: Int? = null,
+        allowMergeAtTarget: Boolean = false
+    ) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val capacity = cols * rows
+                val pages = prefs.effectiveHomePages.map { p ->
+                    MutableList(capacity) { idx -> p.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: "" }
+                }.toMutableList()
+                val folders = prefs.homeFolders.toMutableMap()
+
+                val safePageIdx = pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+
+                // If app already sits on a Home page, remove from old slot when moving to a new free slot
+                var fromPageIdx = -1
+                var fromSlotIdx = -1
+                for (pIdx in pages.indices) {
+                    val sIdx = pages[pIdx].indexOf(raw)
+                    if (sIdx >= 0) {
+                        fromPageIdx = pIdx
+                        fromSlotIdx = sIdx
+                        break
+                    }
+                }
+
+                // Check if user dropped directly onto a specific valid slot on safePageIdx
+                val explicitSlot = targetIndex?.coerceIn(0, capacity - 1)
+                if (explicitSlot != null && !isCellBlockedByWidget(safePageIdx, explicitSlot, cols, rows, prefs.widgets)) {
+                    val occupant = pages[safePageIdx][explicitSlot]
+                    if (occupant.isBlank()) {
+                        if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                            pages[fromPageIdx][fromSlotIdx] = ""
+                        }
+                        pages[safePageIdx][explicitSlot] = raw
+                        val trimmed = pages.map { trimTrailingBlankSlots(it) }
+                        return@update prefs.copy(
+                            homePages = trimmed,
+                            pinnedHomeKeys = trimmed.first(),
+                            homeFolders = folders,
+                            hiddenKeys = prefs.hiddenKeys - raw
+                        )
+                    } else if (allowMergeAtTarget && occupant != raw) {
+                        val occupantFolderId = HomeFolderItem.folderIdFromSlot(occupant)
+                        if (occupantFolderId != null) {
+                            val targetFolder = folders[occupantFolderId]
+                            if (targetFolder != null) {
+                                if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                                    pages[fromPageIdx][fromSlotIdx] = ""
+                                }
+                                if (raw !in targetFolder.appKeys) {
+                                    folders[occupantFolderId] = targetFolder.copy(appKeys = targetFolder.appKeys + raw)
+                                }
+                                val trimmed = pages.map { trimTrailingBlankSlots(it) }
+                                return@update prefs.copy(
+                                    homePages = trimmed,
+                                    pinnedHomeKeys = trimmed.first(),
+                                    homeFolders = folders,
+                                    hiddenKeys = prefs.hiddenKeys - raw
+                                )
+                            }
+                        } else {
+                            if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                                pages[fromPageIdx][fromSlotIdx] = ""
+                            }
+                            val newFolderId = "hf_${System.currentTimeMillis()}"
+                            folders[newFolderId] = HomeFolderItem(
+                                id = newFolderId,
+                                name = "Folder",
+                                appKeys = listOf(occupant, raw)
+                            )
+                            pages[safePageIdx][explicitSlot] = HomeFolderItem.folderSlotToken(newFolderId)
+                            val trimmed = pages.map { trimTrailingBlankSlots(it) }
+                            return@update prefs.copy(
+                                homePages = trimmed,
+                                pinnedHomeKeys = trimmed.first(),
+                                homeFolders = folders,
+                                hiddenKeys = prefs.hiddenKeys - raw
+                            )
+                        }
+                    }
+                }
+
+                // Otherwise find the very first free space available starting on safePageIdx,
+                // then remaining pages, or create a fresh page if all pages are full.
+                var destPage = safePageIdx
+                var destSlot = findFirstFreeAppSlotOrNull(safePageIdx, pages[safePageIdx], cols, rows, prefs.widgets)
+                if (destSlot == null) {
+                    for (pIdx in pages.indices) {
+                        if (pIdx == safePageIdx) continue
+                        val candidate = findFirstFreeAppSlotOrNull(pIdx, pages[pIdx], cols, rows, prefs.widgets)
+                        if (candidate != null) {
+                            destPage = pIdx
+                            destSlot = candidate
+                            break
+                        }
+                    }
+                }
+                if (destSlot == null && pages.size < 9) {
+                    pages.add(MutableList(capacity) { "" })
+                    destPage = pages.lastIndex
+                    destSlot = 0
+                }
+
+                val finalSlot = destSlot ?: (capacity - 1).coerceAtLeast(0)
+                if (fromPageIdx >= 0 && fromSlotIdx >= 0 && (fromPageIdx != destPage || fromSlotIdx != finalSlot)) {
+                    pages[fromPageIdx][fromSlotIdx] = ""
+                }
+                pages[destPage][finalSlot] = raw
+                val trimmed = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    homePages = trimmed,
+                    pinnedHomeKeys = trimmed.first(),
+                    homeFolders = folders,
+                    hiddenKeys = prefs.hiddenKeys - raw
+                )
+            }
+        }
+    }
+
+    fun moveAppToHomeSlot(
+        appKey: AppKey,
+        targetSlot: Int? = null,
+        removeFromDock: Boolean = true,
+        pageIndex: Int = 0
+    ) {
+        moveAppToHomePageSlot(
+            appKey = appKey,
+            pageIndex = pageIndex,
+            targetSlot = targetSlot,
+            removeFromDock = removeFromDock,
+            allowFolderMerge = true
+        )
+    }
+
+    fun moveAppToHomePageSlot(
+        appKey: AppKey,
+        pageIndex: Int,
+        targetSlot: Int? = null,
+        removeFromDock: Boolean = true,
+        allowFolderMerge: Boolean = true
+    ) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val capacity = cols * rows
+                val pages = prefs.effectiveHomePages.map { p ->
+                    MutableList(capacity) { idx -> p.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: "" }
+                }.toMutableList()
+                val folders = prefs.homeFolders.toMutableMap()
+
+                val safePageIdx = pageIndex.coerceIn(0, 8)
+                while (pages.size <= safePageIdx) {
+                    pages.add(MutableList(capacity) { "" })
+                }
+
+                // Locate existing copy of this app on any Home page or inside a Home folder
+                var fromPageIdx = -1
+                var fromSlotIdx = -1
+                for (pIdx in pages.indices) {
+                    val sIdx = pages[pIdx].indexOf(raw)
+                    if (sIdx >= 0) {
+                        fromPageIdx = pIdx
+                        fromSlotIdx = sIdx
+                        break
+                    }
+                }
+                val sourceFolderEntry = folders.entries.firstOrNull { raw in it.value.appKeys }
+
+                val targetSlots = pages[safePageIdx]
+                val desiredSlot = when {
+                    targetSlot != null -> targetSlot.coerceIn(0, capacity - 1)
+                    fromPageIdx == safePageIdx && fromSlotIdx >= 0 -> fromSlotIdx
+                    else -> findFirstFreeAppSlot(safePageIdx, targetSlots, cols, rows, prefs.widgets)
+                }
+
+                val destIdx = if (isCellBlockedByWidget(safePageIdx, desiredSlot, cols, rows, prefs.widgets)) {
+                    findFirstFreeAppSlot(safePageIdx, targetSlots, cols, rows, prefs.widgets)
+                } else {
+                    desiredSlot
+                }
+
+                if (fromPageIdx == safePageIdx && fromSlotIdx == destIdx) {
+                    val updatedDock = if (removeFromDock) prefs.dockKeys.filterNot { it == raw } else prefs.dockKeys
+                    val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                    return@update prefs.copy(
+                        homePages = trimmedPages,
+                        pinnedHomeKeys = trimmedPages.first(),
+                        homeFolders = folders,
+                        dockKeys = updatedDock,
+                        hiddenKeys = prefs.hiddenKeys - raw
+                    )
+                }
+
+                // Helper to remove raw from its source Home folder (dissolving if <= 1 app remains)
+                fun detachFromSourceFolder() {
+                    if (sourceFolderEntry == null) return
+                    val currentFolder = folders[sourceFolderEntry.key] ?: return
+                    val remaining = currentFolder.appKeys.filterNot { it == raw }
+                    val token = HomeFolderItem.folderSlotToken(currentFolder.id)
+                    if (remaining.size <= 1) {
+                        val replacement = remaining.firstOrNull().orEmpty()
+                        folders.remove(currentFolder.id)
+                        for (pIdx in pages.indices) {
+                            val sIdx = pages[pIdx].indexOf(token)
+                            if (sIdx >= 0) {
+                                pages[pIdx][sIdx] = replacement
+                            }
+                        }
+                    } else {
+                        folders[currentFolder.id] = currentFolder.copy(appKeys = remaining)
+                    }
+                }
+
+                val occupant = targetSlots[destIdx]
+                val occupantFolderId = HomeFolderItem.folderIdFromSlot(occupant)
+
+                if (allowFolderMerge && targetSlot != null && occupantFolderId != null) {
+                    // Drop onto an existing Home Folder -> add app into that folder
+                    val targetFolder = folders[occupantFolderId]
+                    if (targetFolder != null) {
+                        if (sourceFolderEntry?.key != occupantFolderId) {
+                            detachFromSourceFolder()
+                        }
+                        if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                            pages[fromPageIdx][fromSlotIdx] = ""
+                        }
+                        if (raw !in targetFolder.appKeys) {
+                            folders[occupantFolderId] = targetFolder.copy(appKeys = targetFolder.appKeys + raw)
+                        }
+                    }
+                } else if (allowFolderMerge && targetSlot != null && occupant.isNotBlank() && occupant != raw) {
+                    // Drop onto another Home App -> create a new Home Folder combining both apps!
+                    detachFromSourceFolder()
+                    if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                        pages[fromPageIdx][fromSlotIdx] = ""
+                    }
+                    val newFolderId = "hf_${System.currentTimeMillis()}"
+                    folders[newFolderId] = HomeFolderItem(
+                        id = newFolderId,
+                        name = "Folder",
+                        appKeys = listOf(occupant, raw)
+                    )
+                    targetSlots[destIdx] = HomeFolderItem.folderSlotToken(newFolderId)
+                } else {
+                    // Empty slot or non-merge placement
+                    detachFromSourceFolder()
+                    if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                        pages[fromPageIdx][fromSlotIdx] = occupant
+                        targetSlots[destIdx] = raw
+                    } else {
+                        if (occupant.isNotBlank()) {
+                            val freeIdx = findFirstFreeAppSlot(safePageIdx, targetSlots, cols, rows, prefs.widgets)
+                            if (freeIdx != destIdx && targetSlots[freeIdx].isBlank()) {
+                                targetSlots[freeIdx] = occupant
+                            }
+                        }
+                        targetSlots[destIdx] = raw
+                    }
+                }
+
+                val updatedDock = if (removeFromDock) {
+                    prefs.dockKeys.filterNot { it == raw }
+                } else {
+                    prefs.dockKeys
+                }
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first(),
+                    homeFolders = folders,
+                    dockKeys = updatedDock,
+                    hiddenKeys = prefs.hiddenKeys - raw
+                )
+            }
+        }
+    }
+
+    fun moveHomeFolderToSlot(folderId: String, pageIndex: Int, targetSlot: Int? = null) {
+        val token = HomeFolderItem.folderSlotToken(folderId)
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                if (!prefs.homeFolders.containsKey(folderId)) return@update prefs
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val capacity = cols * rows
+                val pages = prefs.effectiveHomePages.map { p ->
+                    MutableList(capacity) { idx -> p.getOrNull(idx)?.takeIf { it.isNotBlank() } ?: "" }
+                }.toMutableList()
+                val safePageIdx = pageIndex.coerceIn(0, 8)
+                while (pages.size <= safePageIdx) {
+                    pages.add(MutableList(capacity) { "" })
+                }
+
+                var fromPageIdx = -1
+                var fromSlotIdx = -1
+                for (pIdx in pages.indices) {
+                    val sIdx = pages[pIdx].indexOf(token)
+                    if (sIdx >= 0) {
+                        fromPageIdx = pIdx
+                        fromSlotIdx = sIdx
+                        break
+                    }
+                }
+                if (fromPageIdx < 0 || fromSlotIdx < 0) return@update prefs
+
+                val desired = when {
+                    targetSlot != null -> targetSlot.coerceIn(0, capacity - 1)
+                    fromPageIdx == safePageIdx -> fromSlotIdx
+                    else -> findFirstFreeAppSlot(safePageIdx, pages[safePageIdx], cols, rows, prefs.widgets)
+                }
+                val destIdx = if (isCellBlockedByWidget(safePageIdx, desired, cols, rows, prefs.widgets)) {
+                    findFirstFreeAppSlot(safePageIdx, pages[safePageIdx], cols, rows, prefs.widgets)
+                } else {
+                    desired
+                }
+
+                if (fromPageIdx == safePageIdx && fromSlotIdx == destIdx) return@update prefs
+                val occupant = pages[safePageIdx][destIdx]
+                pages[fromPageIdx][fromSlotIdx] = occupant
+                pages[safePageIdx][destIdx] = token
+
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first()
+                )
+            }
+        }
+    }
+
+    fun renameHomeFolder(folderId: String, newName: String) {
+        val clean = newName.trim().ifBlank { "Folder" }
+        updatePref { prefs ->
+            val folder = prefs.homeFolders[folderId] ?: return@updatePref prefs
+            prefs.copy(homeFolders = prefs.homeFolders + (folderId to folder.copy(name = clean)))
+        }
+    }
+
+    fun setHomeFolderColor(folderId: String, colorHex: Long?) {
+        updatePref { prefs ->
+            val folder = prefs.homeFolders[folderId] ?: return@updatePref prefs
+            prefs.copy(homeFolders = prefs.homeFolders + (folderId to folder.copy(colorHex = colorHex)))
+        }
+    }
+
+    fun setHomeFolderOpenStyle(folderId: String, openStyle: HomeFolderOpenStyle) {
+        updatePref { prefs ->
+            val folder = prefs.homeFolders[folderId]
+            val nextFolders = if (folder != null) {
+                prefs.homeFolders + (folderId to folder.copy(openStyle = openStyle))
+            } else {
+                prefs.homeFolders
+            }
+            prefs.copy(
+                homeFolderOpenStyle = openStyle,
+                homeFolders = nextFolders
+            )
+        }
+    }
+
+    fun removeAppFromHomeFolder(folderId: String, appKey: AppKey, placeOnHomePageIndex: Int? = null) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val folder = prefs.homeFolders[folderId] ?: return@update prefs
+                val updatedApps = folder.appKeys.filterNot { it == raw }
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val folders = prefs.homeFolders.toMutableMap()
+                val token = HomeFolderItem.folderSlotToken(folderId)
+
+                if (updatedApps.size <= 1) {
+                    val replacement = updatedApps.firstOrNull().orEmpty()
+                    folders.remove(folderId)
+                    for (pIdx in pages.indices) {
+                        val sIdx = pages[pIdx].indexOf(token)
+                        if (sIdx >= 0) {
+                            pages[pIdx][sIdx] = replacement
+                        }
+                    }
+                } else {
+                    folders[folderId] = folder.copy(appKeys = updatedApps)
+                }
+
+                if (placeOnHomePageIndex != null) {
+                    val targetPage = placeOnHomePageIndex.coerceIn(0, pages.lastIndex)
+                    val freeSlot = findFirstFreeAppSlot(targetPage, pages[targetPage], cols, rows, prefs.widgets)
+                    while (pages[targetPage].size <= freeSlot) {
+                        pages[targetPage].add("")
+                    }
+                    pages[targetPage][freeSlot] = raw
+                }
+
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first(),
+                    homeFolders = folders
+                )
+            }
+        }
+    }
+
+    fun moveAppFromHomeFolderToHomeSlot(
+        folderId: String,
+        appKey: AppKey,
+        pageIndex: Int,
+        slotIndex: Int
+    ) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val folder = prefs.homeFolders[folderId] ?: return@update prefs
+                val updatedApps = folder.appKeys.filterNot { it == raw }
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val maxSlots = cols * rows
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val folders = prefs.homeFolders.toMutableMap()
+                val token = HomeFolderItem.folderSlotToken(folderId)
+
+                if (updatedApps.size <= 1) {
+                    val replacement = updatedApps.firstOrNull().orEmpty()
+                    folders.remove(folderId)
+                    for (pIdx in pages.indices) {
+                        val sIdx = pages[pIdx].indexOf(token)
+                        if (sIdx >= 0) {
+                            pages[pIdx][sIdx] = replacement
+                        }
+                    }
+                } else {
+                    folders[folderId] = folder.copy(appKeys = updatedApps)
+                }
+
+                val targetPage = pageIndex.coerceIn(0, pages.lastIndex)
+                val clampedSlot = slotIndex.coerceIn(0, maxSlots - 1)
+                val targetCol = clampedSlot % cols
+                val targetRow = clampedSlot / cols
+                val hitsWidget = prefs.widgets.any { w ->
+                    w.pageIndex == targetPage && w.occupiesCell(targetCol, targetRow, cols, rows)
+                }
+                val finalSlot = if (hitsWidget) {
+                    findFirstFreeAppSlot(targetPage, pages[targetPage], cols, rows, prefs.widgets)
+                } else {
+                    clampedSlot
+                }
+
+                while (pages[targetPage].size <= finalSlot) {
+                    pages[targetPage].add("")
+                }
+                val existing = pages[targetPage][finalSlot]
+                pages[targetPage][finalSlot] = raw
+                if (existing.isNotBlank() && existing != raw) {
+                    val displacedSlot = findFirstFreeAppSlot(targetPage, pages[targetPage], cols, rows, prefs.widgets)
+                    while (pages[targetPage].size <= displacedSlot) {
+                        pages[targetPage].add("")
+                    }
+                    if (pages[targetPage][displacedSlot].isBlank()) {
+                        pages[targetPage][displacedSlot] = existing
+                    }
+                }
+
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first(),
+                    homeFolders = folders
+                )
+            }
+        }
+    }
+
+    fun moveAppFromHomeFolderToDockSlot(
+        folderId: String,
+        appKey: AppKey,
+        dockIndex: Int
+    ) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val folder = prefs.homeFolders[folderId] ?: return@update prefs
+                val updatedApps = folder.appKeys.filterNot { it == raw }
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val folders = prefs.homeFolders.toMutableMap()
+                val token = HomeFolderItem.folderSlotToken(folderId)
+
+                if (updatedApps.size <= 1) {
+                    val replacement = updatedApps.firstOrNull().orEmpty()
+                    folders.remove(folderId)
+                    for (pIdx in pages.indices) {
+                        val sIdx = pages[pIdx].indexOf(token)
+                        if (sIdx >= 0) {
+                            pages[pIdx][sIdx] = replacement
+                        }
+                    }
+                } else {
+                    folders[folderId] = folder.copy(appKeys = updatedApps)
+                }
+
+                val dockCap = prefs.dockColumns.coerceIn(3, 7)
+                val nextDock = prefs.dockKeys.toMutableList()
+                val safeDockIdx = dockIndex.coerceIn(0, dockCap - 1)
+                while (nextDock.size <= safeDockIdx) {
+                    nextDock.add("")
+                }
+                nextDock[safeDockIdx] = raw
+
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first(),
+                    dockKeys = nextDock.take(dockCap),
+                    homeFolders = folders
+                )
+            }
+        }
+    }
+
+    fun dissolveHomeFolder(folderId: String) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val folder = prefs.homeFolders[folderId] ?: return@update prefs
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val token = HomeFolderItem.folderSlotToken(folderId)
+                var hostPageIdx = 0
+                var hostSlotIdx = -1
+                for (pIdx in pages.indices) {
+                    val sIdx = pages[pIdx].indexOf(token)
+                    if (sIdx >= 0) {
+                        hostPageIdx = pIdx
+                        hostSlotIdx = sIdx
+                        break
+                    }
+                }
+                if (hostSlotIdx >= 0) {
+                    pages[hostPageIdx][hostSlotIdx] = folder.appKeys.firstOrNull().orEmpty()
+                    folder.appKeys.drop(1).forEach { appRaw ->
+                        val freeSlot = findFirstFreeAppSlot(hostPageIdx, pages[hostPageIdx], cols, rows, prefs.widgets)
+                        while (pages[hostPageIdx].size <= freeSlot) {
+                            pages[hostPageIdx].add("")
+                        }
+                        if (pages[hostPageIdx][freeSlot].isBlank()) {
+                            pages[hostPageIdx][freeSlot] = appRaw
+                        }
+                    }
+                }
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first(),
+                    homeFolders = prefs.homeFolders - folderId
+                )
+            }
+        }
+    }
+
+    fun deleteHomeFolder(folderId: String) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val token = HomeFolderItem.folderSlotToken(folderId)
+                val pages = prefs.effectiveHomePages.map { page ->
+                    val mutable = page.map { if (it == token) "" else it }.toMutableList()
+                    trimTrailingBlankSlots(mutable)
+                }
+                prefs.copy(
+                    homePages = pages,
+                    pinnedHomeKeys = pages.first(),
+                    homeFolders = prefs.homeFolders - folderId
+                )
+            }
+        }
+    }
+
+    // --- Customizable App Drawer Folders ---
+    fun saveDrawerFolders(folders: List<DrawerFolderItem>) {
+        updatePref { prefs ->
+            prefs.copy(
+                drawerFolders = folders,
+                drawerFoldersCustomized = true
+            )
+        }
+    }
+
+    fun createDrawerFolder(
+        name: String,
+        appKeys: List<String>,
+        colorHex: Long?,
+        seedIfUncustomized: List<DrawerFolderItem>
+    ) {
+        val cleanName = name.trim().ifBlank { "New Folder" }
+        updatePref { prefs ->
+            val base = if (prefs.drawerFoldersCustomized) prefs.drawerFolders else seedIfUncustomized
+            val newFolder = DrawerFolderItem(
+                id = "df_${System.currentTimeMillis()}",
+                name = cleanName,
+                appKeys = appKeys.distinct(),
+                colorHex = colorHex
+            )
+            prefs.copy(
+                drawerFolders = base + newFolder,
+                drawerFoldersCustomized = true
+            )
+        }
+    }
+
+    fun updateDrawerFolder(
+        folderId: String,
+        name: String,
+        appKeys: List<String>,
+        colorHex: Long?,
+        seedIfUncustomized: List<DrawerFolderItem>
+    ) {
+        val cleanName = name.trim().ifBlank { "Folder" }
+        updatePref { prefs ->
+            val base = if (prefs.drawerFoldersCustomized) prefs.drawerFolders else seedIfUncustomized
+            val persistedKeys = if (folderId == com.example.ui.screens.RECENTLY_UPDATED_FOLDER_ID) {
+                emptyList()
+            } else {
+                appKeys.distinct()
+            }
+            val updated = if (base.any { it.id == folderId }) {
+                base.map { folder ->
+                    if (folder.id == folderId) {
+                        folder.copy(name = cleanName, appKeys = persistedKeys, colorHex = colorHex)
+                    } else {
+                        folder
+                    }
+                }
+            } else {
+                val created = DrawerFolderItem(
+                    id = folderId,
+                    name = cleanName,
+                    appKeys = persistedKeys,
+                    colorHex = colorHex
+                )
+                if (folderId == com.example.ui.screens.RECENTLY_UPDATED_FOLDER_ID) {
+                    listOf(created) + base
+                } else {
+                    base + created
+                }
+            }
+            prefs.copy(
+                drawerFolders = updated,
+                drawerFoldersCustomized = true
+            )
+        }
+    }
+
+    fun deleteDrawerFolder(folderId: String, seedIfUncustomized: List<DrawerFolderItem>) {
+        updatePref { prefs ->
+            val base = if (prefs.drawerFoldersCustomized) prefs.drawerFolders else seedIfUncustomized
+            val isRecentAuto = folderId == com.example.ui.screens.RECENTLY_UPDATED_FOLDER_ID
+            prefs.copy(
+                drawerFolders = base.filterNot { it.id == folderId },
+                drawerFoldersCustomized = true,
+                drawerRecentCategoryHidden = prefs.drawerRecentCategoryHidden || isRecentAuto
+            )
+        }
+    }
+
+    fun resetDrawerFoldersToAuto() {
+        updatePref { prefs ->
+            prefs.copy(
+                drawerFolders = emptyList(),
+                drawerFoldersCustomized = false,
+                drawerRecentCategoryHidden = false
+            )
+        }
+    }
+
+    fun renameDrawerFolder(
+        folderId: String,
+        newName: String,
+        seedIfUncustomized: List<DrawerFolderItem>
+    ) {
+        val cleanName = newName.trim().ifBlank { "Folder" }
+        updatePref { prefs ->
+            val base = if (prefs.drawerFoldersCustomized) prefs.drawerFolders else seedIfUncustomized
+            val updated = if (base.any { it.id == folderId }) {
+                base.map { folder ->
+                    if (folder.id == folderId) folder.copy(name = cleanName) else folder
+                }
+            } else {
+                val created = DrawerFolderItem(
+                    id = folderId,
+                    name = cleanName,
+                    appKeys = emptyList(),
+                    colorHex = null
+                )
+                if (folderId == com.example.ui.screens.RECENTLY_UPDATED_FOLDER_ID) {
+                    listOf(created) + base
+                } else {
+                    base + created
+                }
+            }
+            prefs.copy(
+                drawerFolders = updated,
+                drawerFoldersCustomized = true
+            )
+        }
+    }
+
+    fun moveAppToDockSlot(appKey: AppKey, targetIndex: Int? = null) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val maxDock = prefs.dockColumns.coerceIn(3, 7)
+                val dockList = prefs.dockKeys.filter { it.isNotBlank() }.toMutableList()
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+
+                var fromPageIdx = -1
+                var fromSlotIdx = -1
+                for (pIdx in pages.indices) {
+                    val sIdx = pages[pIdx].indexOf(raw)
+                    if (sIdx >= 0) {
+                        fromPageIdx = pIdx
+                        fromSlotIdx = sIdx
+                        break
+                    }
+                }
+                val fromDockIdx = dockList.indexOf(raw)
+
+                if (fromDockIdx >= 0) {
+                    dockList.removeAt(fromDockIdx)
+                    val insertAt = (targetIndex ?: dockList.size).coerceIn(0, dockList.size)
+                    dockList.add(insertAt, raw)
+                } else {
+                    val destIdx = targetIndex?.coerceIn(0, maxDock - 1)
+                    if (destIdx != null && destIdx < dockList.size && dockList.size >= maxDock) {
+                        val displaced = dockList[destIdx]
+                        dockList[destIdx] = raw
+                        if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                            pages[fromPageIdx][fromSlotIdx] = displaced
+                        }
+                    } else {
+                        if (dockList.size >= maxDock) {
+                            val displaced = dockList.removeAt(dockList.lastIndex)
+                            if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                                pages[fromPageIdx][fromSlotIdx] = displaced
+                            }
+                        } else if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                            pages[fromPageIdx][fromSlotIdx] = ""
+                        }
+                        val insertAt = (destIdx ?: dockList.size).coerceIn(0, dockList.size)
+                        dockList.add(insertAt, raw)
+                    }
+                }
+
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first(),
+                    dockKeys = dockList.take(maxDock),
+                    hiddenKeys = prefs.hiddenKeys - raw
+                )
+            }
+        }
+    }
+
+    fun applyExternalIconPackFromIntent(packageName: String) {
+        val clean = packageName.trim()
+        if (clean.isEmpty() || clean == getApplication<Application>().packageName) return
+        viewModelScope.launch {
+            val packs = appsRepository.discoverExternalIconPacks()
+            _externalIconPacks.value = packs
+            preferencesRepository.update { it.copy(externalIconPackPackage = clean) }
+        }
+    }
+
+    fun togglePinToDock(appKey: AppKey) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val maxDock = prefs.dockColumns.coerceIn(3, 7)
+                val list = prefs.dockKeys.toMutableList()
+                if (raw in list) {
+                    list.remove(raw)
+                } else {
+                    while (list.size >= maxDock) list.removeAt(0)
+                    list.add(raw)
+                }
+                prefs.copy(dockKeys = list)
+            }
+        }
+    }
+
+    fun toggleHideApp(appKey: AppKey) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val hidden = prefs.hiddenKeys.toMutableSet()
+                if (raw in hidden) {
+                    hidden.remove(raw)
+                } else {
+                    hidden.add(raw)
+                }
+                val cleanedPages = prefs.effectiveHomePages.map { page ->
+                    val mutable = page.map { if (it in hidden) "" else it }.toMutableList()
+                    trimTrailingBlankSlots(mutable)
+                }
+                prefs.copy(
+                    hiddenKeys = hidden,
+                    homePages = cleanedPages,
+                    pinnedHomeKeys = cleanedPages.first(),
+                    dockKeys = prefs.dockKeys.filterNot { it in hidden }
+                )
+            }
+        }
+    }
+
+    fun updateAppOverride(appKey: AppKey, override: AppOverride?) {
+        val raw = appKey.serialized()
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val map = prefs.appOverrides.toMutableMap()
+                if (override == null ||
+                    (override.customLabel.isNullOrBlank() &&
+                        override.customGlyphName.isNullOrBlank() &&
+                        override.customTintHex == null &&
+                        override.customPackDrawableName.isNullOrBlank())
+                ) {
+                    map.remove(raw)
+                } else {
+                    map[raw] = override
+                }
+                prefs.copy(appOverrides = map)
+            }
+        }
+    }
+
+    // --- Grid-based Widgets (Strictly Non-Overlapping) ---
+    private fun findFreeCellOnPage(
+        pageIndex: Int,
+        colSpan: Int,
+        rowSpan: Int,
+        cols: Int,
+        rows: Int,
+        widgets: List<HomeWidgetItem>,
+        pageSlots: List<String>
+    ): Pair<Int, Int>? {
+        val clampedColSpan = colSpan.coerceIn(1, cols)
+        val clampedRowSpan = rowSpan.coerceIn(1, rows)
+
+        fun isRectFree(c: Int, r: Int, ignoreApps: Boolean): Boolean {
+            val hitsWidget = widgets.any { w ->
+                w.pageIndex == pageIndex && w.overlapsRect(c, r, clampedColSpan, clampedRowSpan, cols, rows)
+            }
+            if (hitsWidget) return false
+            if (!ignoreApps) {
+                for (rr in r until (r + clampedRowSpan)) {
+                    for (cc in c until (c + clampedColSpan)) {
+                        val slotIdx = rr * cols + cc
+                        if (pageSlots.getOrNull(slotIdx)?.isNotBlank() == true) return false
+                    }
+                }
+            }
+            return true
+        }
+
+        // First try to find a completely empty area (no widgets and no apps)
+        for (r in 0..(rows - clampedRowSpan)) {
+            for (c in 0..(cols - clampedColSpan)) {
+                if (isRectFree(c, r, ignoreApps = false)) return c to r
+            }
+        }
+        // Next try any area that does not overlap existing widgets (apps will be cleanly relocated)
+        for (r in 0..(rows - clampedRowSpan)) {
+            for (c in 0..(cols - clampedColSpan)) {
+                if (isRectFree(c, r, ignoreApps = true)) return c to r
+            }
+        }
+        return null
+    }
+
+    /**
+     * Finds a guaranteed non-overlapping `(pageIndex, cellCol, cellRow)` placement for a widget.
+     * Checks the requested page first, then subsequent/other existing pages, and automatically
+     * appends a new Home page (up to 9 pages) if all existing pages are full.
+     */
+    private fun findFreeWidgetPlacement(
+        preferredPage: Int,
+        colSpan: Int,
+        rowSpan: Int,
+        cols: Int,
+        rows: Int,
+        widgets: List<HomeWidgetItem>,
+        pages: MutableList<MutableList<String>>
+    ): Triple<Int, Int, Int> {
+        if (pages.isEmpty()) pages.add(mutableListOf())
+        val safePreferred = preferredPage.coerceIn(0, pages.lastIndex)
+        val candidateOrder = buildList {
+            add(safePreferred)
+            for (p in (safePreferred + 1) until pages.size) add(p)
+            for (p in 0 until safePreferred) add(p)
+        }
+        for (pIdx in candidateOrder) {
+            val cell = findFreeCellOnPage(pIdx, colSpan, rowSpan, cols, rows, widgets, pages[pIdx])
+            if (cell != null) {
+                return Triple(pIdx, cell.first, cell.second)
+            }
+        }
+        // No existing page had non-overlapping space -> create a fresh Home page so widgets never overlap
+        if (pages.size < 9) {
+            val newPageIdx = pages.size
+            pages.add(mutableListOf())
+            return Triple(newPageIdx, 0, 0)
+        }
+        // Even if max pages reached, try shrinking span to 1x1 on any page before giving up
+        for (pIdx in candidateOrder) {
+            val cell = findFreeCellOnPage(pIdx, 1, 1, cols, rows, widgets, pages[pIdx])
+            if (cell != null) {
+                return Triple(pIdx, cell.first, cell.second)
+            }
+        }
+        return Triple(safePreferred, 0, 0)
+    }
+
+    private fun findNearestFreeAppSlotOrNull(
+        pageIndex: Int,
+        originCol: Int,
+        originRow: Int,
+        slots: List<String>,
+        cols: Int,
+        rows: Int,
+        widgets: List<HomeWidgetItem>
+    ): Int? {
+        val capacity = cols * rows
+        var bestSlot: Int? = null
+        var bestDist = Int.MAX_VALUE
+        for (idx in 0 until capacity) {
+            val occupied = slots.getOrNull(idx)?.isNotBlank() == true
+            if (!occupied && !isCellBlockedByWidget(pageIndex, idx, cols, rows, widgets)) {
+                val c = idx % cols
+                val r = idx / cols
+                val dist = kotlin.math.abs(c - originCol) + kotlin.math.abs(r - originRow)
+                if (dist < bestDist) {
+                    bestDist = dist
+                    bestSlot = idx
+                }
+            }
+        }
+        return bestSlot
+    }
+
+    private fun displaceAppsUnderWidget(
+        pageIndex: Int,
+        cellCol: Int,
+        cellRow: Int,
+        colSpan: Int,
+        rowSpan: Int,
+        cols: Int,
+        rows: Int,
+        pages: MutableList<MutableList<String>>,
+        allWidgets: List<HomeWidgetItem>
+    ) {
+        if (pageIndex !in pages.indices) return
+        val pageSlots = pages[pageIndex]
+        val displaced = mutableListOf<Triple<String, Int, Int>>()
+        for (r in cellRow until (cellRow + rowSpan).coerceAtMost(rows)) {
+            for (c in cellCol until (cellCol + colSpan).coerceAtMost(cols)) {
+                val sIdx = r * cols + c
+                if (sIdx < pageSlots.size && pageSlots[sIdx].isNotBlank()) {
+                    displaced.add(Triple(pageSlots[sIdx], c, r))
+                    pageSlots[sIdx] = ""
+                }
+            }
+        }
+        displaced.forEach { (itemRaw, origC, origR) ->
+            // 1. Prefer the nearest free slot on the same page
+            val localFree = findNearestFreeAppSlotOrNull(pageIndex, origC, origR, pageSlots, cols, rows, allWidgets)
+            if (localFree != null) {
+                while (pageSlots.size <= localFree) pageSlots.add("")
+                pageSlots[localFree] = itemRaw
+                return@forEach
+            }
+            // 2. Otherwise find the first free slot on any other existing page
+            var placedElsewhere = false
+            for (otherIdx in pages.indices) {
+                if (otherIdx == pageIndex) continue
+                val otherFree = findFirstFreeAppSlotOrNull(otherIdx, pages[otherIdx], cols, rows, allWidgets)
+                if (otherFree != null) {
+                    while (pages[otherIdx].size <= otherFree) pages[otherIdx].add("")
+                    pages[otherIdx][otherFree] = itemRaw
+                    placedElsewhere = true
+                    break
+                }
+            }
+            // 3. Otherwise create a new Home page (up to 9) so displaced icons are never lost
+            if (!placedElsewhere && pages.size < 9) {
+                pages.add(mutableListOf(itemRaw))
+            }
+        }
+    }
+
+    private fun resolveWidgetOverlaps(
+        widgets: List<HomeWidgetItem>,
+        pages: MutableList<MutableList<String>>,
+        cols: Int,
+        rows: Int
+    ): List<HomeWidgetItem> {
+        if (pages.isEmpty()) pages.add(mutableListOf())
+        val placed = mutableListOf<HomeWidgetItem>()
+        for (w in widgets) {
+            val desiredPage = w.pageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
+            val safeCol = w.cellCol.coerceIn(0, cols - 1)
+            val safeRow = w.cellRow.coerceIn(0, rows - 1)
+            val safeColSpan = w.colSpan.coerceIn(1, cols - safeCol)
+            val safeRowSpan = w.rowSpan.coerceIn(1, rows - safeRow)
+            val overlapsExisting = placed.any { existing ->
+                existing.pageIndex == desiredPage &&
+                    existing.overlapsRect(safeCol, safeRow, safeColSpan, safeRowSpan, cols, rows)
+            }
+            val resolved = if (!overlapsExisting) {
+                w.copy(
+                    pageIndex = desiredPage,
+                    cellCol = safeCol,
+                    cellRow = safeRow,
+                    colSpan = safeColSpan,
+                    rowSpan = safeRowSpan,
+                    widthFraction = (safeColSpan.toFloat() / cols.toFloat()).coerceIn(0.20f, 1f),
+                    heightDp = (safeRowSpan * 84).coerceIn(72, 460)
+                )
+            } else {
+                val targetColSpan = w.colSpan.coerceIn(1, cols)
+                val targetRowSpan = w.rowSpan.coerceIn(1, rows)
+                val (newPage, newCol, newRow) = findFreeWidgetPlacement(
+                    preferredPage = desiredPage,
+                    colSpan = targetColSpan,
+                    rowSpan = targetRowSpan,
+                    cols = cols,
+                    rows = rows,
+                    widgets = placed,
+                    pages = pages
+                )
+                val finalColSpan = targetColSpan.coerceIn(1, cols - newCol)
+                val finalRowSpan = targetRowSpan.coerceIn(1, rows - newRow)
+                w.copy(
+                    pageIndex = newPage,
+                    cellCol = newCol,
+                    cellRow = newRow,
+                    colSpan = finalColSpan,
+                    rowSpan = finalRowSpan,
+                    widthFraction = (finalColSpan.toFloat() / cols.toFloat()).coerceIn(0.20f, 1f),
+                    heightDp = (finalRowSpan * 84).coerceIn(72, 460)
+                )
+            }
+            placed.add(resolved)
+        }
+        return placed
+    }
+
+    fun addBuiltInWidget(type: BuiltInWidgetType, pageIndex: Int = 0) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val defaultColSpan = cols
+                val defaultRowSpan = if (type == BuiltInWidgetType.CLOCK) 2 else 1
+                val (targetPage, cellCol, cellRow) = findFreeWidgetPlacement(
+                    preferredPage = pageIndex,
+                    colSpan = defaultColSpan,
+                    rowSpan = defaultRowSpan,
+                    cols = cols,
+                    rows = rows,
+                    widgets = prefs.widgets,
+                    pages = pages
+                )
+                val finalColSpan = defaultColSpan.coerceIn(1, cols - cellCol)
+                val finalRowSpan = defaultRowSpan.coerceIn(1, rows - cellRow)
+                val defaultHeight = when (type) {
+                    BuiltInWidgetType.CLOCK -> 152
+                    BuiltInWidgetType.AT_A_GLANCE -> 96
+                    BuiltInWidgetType.QUICK_NOTE -> 126
+                    BuiltInWidgetType.DEVICE_VITALS -> 108
+                }
+                val synced = prefs.syncAllWidgetBackgrounds
+                val item = HomeWidgetItem(
+                    id = "builtin_${type.name}_${System.currentTimeMillis()}",
+                    builtInType = type,
+                    pageIndex = targetPage,
+                    cellCol = cellCol,
+                    cellRow = cellRow,
+                    colSpan = finalColSpan,
+                    rowSpan = finalRowSpan,
+                    widthFraction = (finalColSpan.toFloat() / cols.toFloat()).coerceIn(0.20f, 1f),
+                    heightDp = defaultHeight,
+                    backgroundEnabled = if (synced) prefs.dockBackgroundEnabled else false,
+                    backgroundColorHex = if (synced) prefs.dockBackgroundColorHex else null,
+                    backgroundOpacity = if (synced) prefs.dockBackgroundOpacity else 0.34f,
+                    backgroundBlurDp = if (synced) prefs.dockBackgroundBlurDp else 10f,
+                    showBorder = if (synced) prefs.dockShowBorder else false
+                )
+                val nextWidgets = prefs.widgets + item
+                displaceAppsUnderWidget(targetPage, cellCol, cellRow, finalColSpan, finalRowSpan, cols, rows, pages, nextWidgets)
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    widgets = nextWidgets,
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first(),
+                    clockWidgetSeeded = true
+                )
+            }
+        }
+    }
+
+    fun addCustomizedBuiltInWidget(draft: HomeWidgetItem) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val requestedColSpan = draft.colSpan.coerceIn(1, cols)
+                val requestedRowSpan = draft.rowSpan.coerceIn(1, rows)
+                val (targetPage, cellCol, cellRow) = findFreeWidgetPlacement(
+                    preferredPage = draft.pageIndex,
+                    colSpan = requestedColSpan,
+                    rowSpan = requestedRowSpan,
+                    cols = cols,
+                    rows = rows,
+                    widgets = prefs.widgets,
+                    pages = pages
+                )
+                val safeColSpan = requestedColSpan.coerceIn(1, cols - cellCol)
+                val safeRowSpan = requestedRowSpan.coerceIn(1, rows - cellRow)
+                val item = draft.copy(
+                    id = "builtin_${draft.builtInType?.name ?: "widget"}_${System.currentTimeMillis()}",
+                    pageIndex = targetPage,
+                    cellCol = cellCol,
+                    cellRow = cellRow,
+                    colSpan = safeColSpan,
+                    rowSpan = safeRowSpan,
+                    widthFraction = (safeColSpan.toFloat() / cols.toFloat()).coerceIn(0.20f, 1f),
+                    heightDp = (safeRowSpan * 84).coerceIn(72, 460)
+                )
+                val nextWidgets = prefs.widgets + item
+                displaceAppsUnderWidget(targetPage, cellCol, cellRow, safeColSpan, safeRowSpan, cols, rows, pages, nextWidgets)
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    widgets = nextWidgets,
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first(),
+                    clockWidgetSeeded = true
+                )
+            }
+        }
+    }
+
+    fun updateWidgetItem(widgetId: String, transform: (HomeWidgetItem) -> HomeWidgetItem) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                prefs.copy(
+                    widgets = prefs.widgets.map { w ->
+                        if (w.id == widgetId) transform(w) else w
+                    }
+                )
+            }
+        }
+    }
+
+    fun toggleWidgetBackground(widgetId: String) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                prefs.copy(
+                    widgets = prefs.widgets.map { w ->
+                        if (w.id == widgetId) {
+                            val nextEnabled = !w.backgroundEnabled
+                            if (nextEnabled) {
+                                val nextOpacity = if (w.backgroundOpacity <= 0.01f && w.backgroundBlurDp <= 0.5f) {
+                                    0.34f
+                                } else {
+                                    w.backgroundOpacity
+                                }
+                                val nextBlur = if (w.backgroundOpacity <= 0.01f && w.backgroundBlurDp <= 0.5f) {
+                                    10f
+                                } else {
+                                    w.backgroundBlurDp
+                                }
+                                w.copy(
+                                    backgroundEnabled = true,
+                                    backgroundOpacity = nextOpacity,
+                                    backgroundBlurDp = nextBlur
+                                )
+                            } else {
+                                w.copy(backgroundEnabled = false, showBorder = false)
+                            }
+                        } else {
+                            w
+                        }
+                    }
+                )
+            }
+        }
+    }
+
+    fun onHostStart() {
+        isHostStarted = true
+        if (wasHostStopped) {
+            wasHostStopped = false
+            appsRepository.refreshInstalledApps()
+        }
+        if (!hasLoadedPersistedPreferences) return
+        val activeIds = preferences.value.widgets
+            .mapNotNull { it.appWidgetId }
+            .toSet()
+        widgetController.startListening(activeIds, allowPrune = true)
+    }
+
+    fun onHostStop() {
+        wasHostStopped = true
+        isHostStarted = false
+        widgetController.stopListening()
+    }
+
+    fun addSystemWidget(
+        appWidgetId: Int,
+        provider: SystemWidgetProviderItem,
+        pageIndex: Int = 0,
+        draftOverride: HomeWidgetItem? = null
+    ) {
+        if (widgetController.getProviderInfo(appWidgetId) == null) {
+            widgetController.deleteWidgetId(appWidgetId)
+            return
+        }
+        viewModelScope.launch {
+            var nextIds: Set<Int> = emptySet()
+            preferencesRepository.update { prefs ->
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                val estCols = (draftOverride?.colSpan ?: ((provider.providerInfo.minWidth + 30) / 70)).coerceIn(1, cols)
+                val estRows = (draftOverride?.rowSpan ?: ((provider.minHeightDp + 30) / 80)).coerceIn(1, rows)
+                val (targetPage, cellCol, cellRow) = findFreeWidgetPlacement(
+                    preferredPage = draftOverride?.pageIndex ?: pageIndex,
+                    colSpan = estCols,
+                    rowSpan = estRows,
+                    cols = cols,
+                    rows = rows,
+                    widgets = prefs.widgets,
+                    pages = pages
+                )
+                val finalCols = estCols.coerceIn(1, cols - cellCol)
+                val finalRows = estRows.coerceIn(1, rows - cellRow)
+                val synced = prefs.syncAllWidgetBackgrounds
+                val item = (draftOverride ?: HomeWidgetItem(
+                    id = "sys_$appWidgetId",
+                    backgroundEnabled = if (synced) prefs.dockBackgroundEnabled else false,
+                    backgroundColorHex = if (synced) prefs.dockBackgroundColorHex else null,
+                    backgroundOpacity = if (synced) prefs.dockBackgroundOpacity else 0.34f,
+                    backgroundBlurDp = if (synced) prefs.dockBackgroundBlurDp else 10f,
+                    showBorder = if (synced) prefs.dockShowBorder else false
+                )).copy(
+                    id = "sys_$appWidgetId",
+                    builtInType = null,
+                    appWidgetId = appWidgetId,
+                    providerPackage = provider.providerInfo.provider.packageName,
+                    providerLabel = provider.widgetLabel,
+                    pageIndex = targetPage,
+                    cellCol = cellCol,
+                    cellRow = cellRow,
+                    colSpan = finalCols,
+                    rowSpan = finalRows,
+                    widthFraction = (finalCols.toFloat() / cols.toFloat()).coerceIn(0.20f, 1f),
+                    heightDp = (finalRows * 84).coerceIn(72, 460)
+                )
+                val nextWidgets = prefs.widgets + item
+                nextIds = nextWidgets.mapNotNull { it.appWidgetId }.toSet()
+                displaceAppsUnderWidget(targetPage, cellCol, cellRow, finalCols, finalRows, cols, rows, pages, nextWidgets)
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    widgets = nextWidgets,
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first()
+                )
+            }
+            widgetController.setPendingBindWidgetId(null)
+            if (isHostStarted) {
+                widgetController.startListening(nextIds, allowPrune = true)
+            }
+        }
+    }
+
+    fun removeWidget(widget: HomeWidgetItem) {
+        widget.appWidgetId?.let { widgetController.deleteWidgetId(it) }
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                prefs.copy(
+                    widgets = prefs.widgets.filterNot { it.id == widget.id },
+                    clockWidgetSeeded = true
+                )
+            }
+        }
+    }
+
+    fun setWidgetGridBounds(
+        widgetId: String,
+        pageIndex: Int,
+        cellCol: Int,
+        cellRow: Int,
+        colSpan: Int,
+        rowSpan: Int
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val safePage = pageIndex.coerceIn(0, prefs.effectiveHomePages.lastIndex)
+                val safeCol = cellCol.coerceIn(0, cols - 1)
+                val safeRow = cellRow.coerceIn(0, rows - 1)
+                val safeColSpan = colSpan.coerceIn(1, cols - safeCol)
+                val safeRowSpan = rowSpan.coerceIn(1, rows - safeRow)
+
+                // Strictly reject moves/resizes that would overlap any other widget on this page
+                val collidesWithAnotherWidget = prefs.widgets.any { other ->
+                    other.id != widgetId &&
+                        other.pageIndex == safePage &&
+                        other.overlapsRect(safeCol, safeRow, safeColSpan, safeRowSpan, cols, rows)
+                }
+                if (collidesWithAnotherWidget) {
+                    return@update prefs
+                }
+
+                val updatedWidgets = prefs.widgets.map { w ->
+                    if (w.id == widgetId) {
+                        w.copy(
+                            pageIndex = safePage,
+                            cellCol = safeCol,
+                            cellRow = safeRow,
+                            colSpan = safeColSpan,
+                            rowSpan = safeRowSpan,
+                            widthFraction = (safeColSpan.toFloat() / cols.toFloat()).coerceIn(0.20f, 1f),
+                            heightDp = (safeRowSpan * 84).coerceIn(72, 460)
+                        )
+                    } else w
+                }
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                displaceAppsUnderWidget(safePage, safeCol, safeRow, safeColSpan, safeRowSpan, cols, rows, pages, updatedWidgets)
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    widgets = updatedWidgets,
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first()
+                )
+            }
+        }
+    }
+
+    fun setWidgetSize(widgetId: String, heightDp: Int, widthFraction: Float) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val target = prefs.widgets.firstOrNull { it.id == widgetId } ?: return@update prefs
+                val safeCol = target.cellCol.coerceIn(0, cols - 1)
+                val safeRow = target.cellRow.coerceIn(0, rows - 1)
+                val newColSpan = (widthFraction * cols).toInt().coerceIn(1, cols - safeCol)
+                val newRowSpan = ((heightDp + 32) / 84).coerceIn(1, rows - safeRow)
+                val collides = prefs.widgets.any { other ->
+                    other.id != widgetId &&
+                        other.pageIndex == target.pageIndex &&
+                        other.overlapsRect(safeCol, safeRow, newColSpan, newRowSpan, cols, rows)
+                }
+                if (collides) return@update prefs
+                val updatedWidgets = prefs.widgets.map { w ->
+                    if (w.id == widgetId) {
+                        w.copy(
+                            colSpan = newColSpan,
+                            rowSpan = newRowSpan,
+                            heightDp = heightDp.coerceIn(72, 340),
+                            widthFraction = widthFraction.coerceIn(0.25f, 1f)
+                        )
+                    } else w
+                }
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                displaceAppsUnderWidget(target.pageIndex, safeCol, safeRow, newColSpan, newRowSpan, cols, rows, pages, updatedWidgets)
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    widgets = updatedWidgets,
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first()
+                )
+            }
+        }
+    }
+
+    // --- Sync Backgrounds (Widgets, Dock, Persistent Search Bar, Drawer Search Bar, Home & Drawer Folders) ---
+    private fun applyBackgroundToAllElements(
+        prefs: LauncherPreferences,
+        backgroundEnabled: Boolean,
+        backgroundColorHex: Long?,
+        backgroundOpacity: Float,
+        backgroundBlurDp: Float,
+        syncEnabled: Boolean = prefs.syncAllWidgetBackgrounds,
+        cornerRadiusDp: Int? = null,
+        showBorder: Boolean? = null,
+        borderColorHex: Long? = null,
+        updateBorderColor: Boolean = false,
+        borderWidthDp: Float? = null
+    ): LauncherPreferences {
+        val clampedOpacity = backgroundOpacity.coerceIn(0f, 1f)
+        val clampedBlur = backgroundBlurDp.coerceIn(0f, 24f)
+        val clampedRadius = cornerRadiusDp?.coerceIn(0, 36)
+        val clampedBorderWidth = borderWidthDp?.coerceIn(0.5f, 5f)
+        val folderRadiusPct = clampedRadius?.let { ((it / 36f) * 44f + 6f).toInt().coerceIn(6, 50) }
+        return prefs.copy(
+            syncAllWidgetBackgrounds = syncEnabled,
+            widgets = prefs.widgets.map { w ->
+                w.copy(
+                    backgroundEnabled = backgroundEnabled,
+                    backgroundColorHex = backgroundColorHex,
+                    backgroundOpacity = clampedOpacity,
+                    backgroundBlurDp = clampedBlur,
+                    cornerRadiusDp = clampedRadius ?: w.cornerRadiusDp,
+                    showBorder = showBorder ?: w.showBorder,
+                    borderColorHex = if (updateBorderColor) borderColorHex else w.borderColorHex,
+                    borderWidthDp = clampedBorderWidth ?: w.borderWidthDp
+                )
+            },
+            clockBackgroundEnabled = backgroundEnabled,
+            clockBackgroundColorHex = backgroundColorHex,
+            clockBackgroundOpacity = clampedOpacity,
+            clockBackgroundBlurDp = clampedBlur,
+            dockBackgroundEnabled = backgroundEnabled,
+            dockBackgroundColorHex = backgroundColorHex,
+            dockBackgroundOpacity = clampedOpacity,
+            dockBackgroundBlurDp = clampedBlur,
+            dockCornerRadiusDp = clampedRadius ?: prefs.dockCornerRadiusDp,
+            dockShowBorder = showBorder ?: prefs.dockShowBorder,
+            dockBorderColorHex = if (updateBorderColor) borderColorHex else prefs.dockBorderColorHex,
+            dockBorderWidthDp = clampedBorderWidth ?: prefs.dockBorderWidthDp,
+            searchBarBackgroundEnabled = backgroundEnabled,
+            searchBarMatchDock = false,
+            searchBarColorHex = backgroundColorHex,
+            searchBarOpacity = clampedOpacity,
+            searchBarBlurDp = clampedBlur,
+            searchBarCornerRadiusDp = clampedRadius ?: prefs.searchBarCornerRadiusDp,
+            searchBarShowBorder = showBorder ?: prefs.searchBarShowBorder,
+            searchBarBorderColorHex = if (updateBorderColor) borderColorHex else prefs.searchBarBorderColorHex,
+            searchBarBorderWidthDp = clampedBorderWidth ?: prefs.searchBarBorderWidthDp,
+            drawerSearchBarBackgroundEnabled = backgroundEnabled,
+            drawerSearchBarColorHex = backgroundColorHex,
+            drawerSearchBarOpacity = clampedOpacity,
+            drawerSearchBarBlurDp = clampedBlur,
+            drawerSearchBarCornerRadiusDp = clampedRadius ?: prefs.drawerSearchBarCornerRadiusDp,
+            drawerSearchBarShowBorder = showBorder ?: prefs.drawerSearchBarShowBorder,
+            drawerSearchBarBorderColorHex = if (updateBorderColor) borderColorHex else prefs.drawerSearchBarBorderColorHex,
+            drawerSearchBarBorderWidthDp = clampedBorderWidth ?: prefs.drawerSearchBarBorderWidthDp,
+            drawerFolderBackgroundEnabled = backgroundEnabled,
+            drawerFolderColorHex = backgroundColorHex,
+            drawerFolderBackgroundOpacity = clampedOpacity,
+            drawerFolderBackgroundBlurDp = clampedBlur,
+            drawerFolderCornerRadiusDp = folderRadiusPct ?: prefs.drawerFolderCornerRadiusDp,
+            drawerFolderShowBorder = showBorder ?: prefs.drawerFolderShowBorder,
+            drawerFolderBorderColorHex = if (updateBorderColor) borderColorHex else prefs.drawerFolderBorderColorHex,
+            drawerFolderBorderWidthDp = clampedBorderWidth ?: prefs.drawerFolderBorderWidthDp,
+            fullscreenFolderBackgroundEnabled = backgroundEnabled,
+            fullscreenFolderUseWallpaper = false,
+            fullscreenFolderColorHex = backgroundColorHex,
+            fullscreenFolderBackgroundOpacity = clampedOpacity,
+            fullscreenFolderBackgroundBlurDp = clampedBlur,
+            fullscreenFolderShowBorder = showBorder ?: prefs.fullscreenFolderShowBorder,
+            fullscreenFolderBorderColorHex = if (updateBorderColor) borderColorHex else prefs.fullscreenFolderBorderColorHex,
+            fullscreenFolderBorderWidthDp = clampedBorderWidth ?: prefs.fullscreenFolderBorderWidthDp,
+            homeFolders = prefs.homeFolders.mapValues { (_, folder) -> folder.copy(colorHex = null) },
+            drawerFolders = prefs.drawerFolders.map { folder -> folder.copy(colorHex = null) }
+        )
+    }
+
+    fun syncAllFromDesign(
+        backgroundEnabled: Boolean,
+        backgroundColorHex: Long?,
+        backgroundOpacity: Float,
+        backgroundBlurDp: Float,
+        cornerRadiusDp: Int,
+        showBorder: Boolean,
+        borderColorHex: Long?,
+        borderWidthDp: Float = 1.5f
+    ) {
+        updatePref { prefs ->
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = backgroundEnabled,
+                backgroundColorHex = backgroundColorHex,
+                backgroundOpacity = backgroundOpacity,
+                backgroundBlurDp = backgroundBlurDp,
+                syncEnabled = true,
+                cornerRadiusDp = cornerRadiusDp,
+                showBorder = showBorder,
+                borderColorHex = borderColorHex,
+                updateBorderColor = true,
+                borderWidthDp = borderWidthDp
+            )
+        }
+    }
+
+    fun setSyncAllWidgetBackgrounds(enabled: Boolean) {
+        updatePref { prefs ->
+            if (enabled) {
+                applyBackgroundToAllElements(
+                    prefs = prefs,
+                    backgroundEnabled = true,
+                    backgroundColorHex = prefs.dockBackgroundColorHex,
+                    backgroundOpacity = prefs.dockBackgroundOpacity,
+                    backgroundBlurDp = prefs.dockBackgroundBlurDp,
+                    syncEnabled = true,
+                    cornerRadiusDp = prefs.dockCornerRadiusDp,
+                    showBorder = prefs.dockShowBorder,
+                    borderColorHex = prefs.dockBorderColorHex,
+                    updateBorderColor = true,
+                    borderWidthDp = prefs.dockBorderWidthDp
+                )
+            } else {
+                prefs.copy(syncAllWidgetBackgrounds = false)
+            }
+        }
+    }
+
+    fun applyBackgroundToAllAndSync(
+        backgroundEnabled: Boolean,
+        backgroundColorHex: Long?,
+        backgroundOpacity: Float,
+        backgroundBlurDp: Float,
+        syncEnabled: Boolean = true
+    ) {
+        updatePref { prefs ->
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = backgroundEnabled,
+                backgroundColorHex = backgroundColorHex,
+                backgroundOpacity = backgroundOpacity,
+                backgroundBlurDp = backgroundBlurDp,
+                syncEnabled = syncEnabled
+            )
+        }
+    }
+
+    fun setAllBackgroundsEnabled(enabled: Boolean) = updatePref { prefs ->
+        applyBackgroundToAllElements(
+            prefs = prefs,
+            backgroundEnabled = enabled,
+            backgroundColorHex = prefs.dockBackgroundColorHex,
+            backgroundOpacity = prefs.dockBackgroundOpacity,
+            backgroundBlurDp = prefs.dockBackgroundBlurDp,
+            syncEnabled = true
+        )
+    }
+
+    fun setAllBackgroundsColorHex(hex: Long?) = updatePref { prefs ->
+        applyBackgroundToAllElements(
+            prefs = prefs,
+            backgroundEnabled = true,
+            backgroundColorHex = hex,
+            backgroundOpacity = prefs.dockBackgroundOpacity,
+            backgroundBlurDp = prefs.dockBackgroundBlurDp,
+            syncEnabled = true
+        )
+    }
+
+    fun setAllBackgroundsOpacity(opacity: Float) = updatePref { prefs ->
+        applyBackgroundToAllElements(
+            prefs = prefs,
+            backgroundEnabled = true,
+            backgroundColorHex = prefs.dockBackgroundColorHex,
+            backgroundOpacity = opacity,
+            backgroundBlurDp = prefs.dockBackgroundBlurDp,
+            syncEnabled = true
+        )
+    }
+
+    fun setAllBackgroundsBlurDp(blur: Float) = updatePref { prefs ->
+        applyBackgroundToAllElements(
+            prefs = prefs,
+            backgroundEnabled = true,
+            backgroundColorHex = prefs.dockBackgroundColorHex,
+            backgroundOpacity = prefs.dockBackgroundOpacity,
+            backgroundBlurDp = blur,
+            syncEnabled = true
+        )
+    }
+
+    fun resetAllBackgrounds() {
+        updatePref { prefs ->
+            val defaults = LauncherPreferences()
+            prefs.copy(
+                syncAllWidgetBackgrounds = false,
+                dockBackgroundEnabled = defaults.dockBackgroundEnabled,
+                dockBackgroundColorHex = defaults.dockBackgroundColorHex,
+                dockBackgroundOpacity = defaults.dockBackgroundOpacity,
+                dockBackgroundBlurDp = defaults.dockBackgroundBlurDp,
+                dockCornerRadiusDp = defaults.dockCornerRadiusDp,
+                dockShowBorder = defaults.dockShowBorder,
+                dockBorderColorHex = defaults.dockBorderColorHex,
+                dockBorderWidthDp = defaults.dockBorderWidthDp,
+                drawerCustomBackground = defaults.drawerCustomBackground,
+                drawerBackgroundEnabled = defaults.drawerBackgroundEnabled,
+                drawerBackgroundColorHex = defaults.drawerBackgroundColorHex,
+                drawerBackgroundOpacity = defaults.drawerBackgroundOpacity,
+                drawerBackgroundBlurDp = defaults.drawerBackgroundBlurDp,
+                drawerBackgroundShowBorder = defaults.drawerBackgroundShowBorder,
+                drawerBackgroundBorderWidthDp = defaults.drawerBackgroundBorderWidthDp,
+                searchBarBackgroundEnabled = defaults.searchBarBackgroundEnabled,
+                searchBarMatchDock = defaults.searchBarMatchDock,
+                searchBarColorHex = defaults.searchBarColorHex,
+                searchBarOpacity = defaults.searchBarOpacity,
+                searchBarBlurDp = defaults.searchBarBlurDp,
+                searchBarCornerRadiusDp = defaults.searchBarCornerRadiusDp,
+                searchBarShowBorder = defaults.searchBarShowBorder,
+                searchBarBorderColorHex = defaults.searchBarBorderColorHex,
+                searchBarBorderWidthDp = defaults.searchBarBorderWidthDp,
+                drawerSearchBarBackgroundEnabled = defaults.drawerSearchBarBackgroundEnabled,
+                drawerSearchBarColorHex = defaults.drawerSearchBarColorHex,
+                drawerSearchBarOpacity = defaults.drawerSearchBarOpacity,
+                drawerSearchBarBlurDp = defaults.drawerSearchBarBlurDp,
+                drawerSearchBarCornerRadiusDp = defaults.drawerSearchBarCornerRadiusDp,
+                drawerSearchBarShowBorder = defaults.drawerSearchBarShowBorder,
+                drawerSearchBarBorderColorHex = defaults.drawerSearchBarBorderColorHex,
+                drawerSearchBarBorderWidthDp = defaults.drawerSearchBarBorderWidthDp,
+                drawerFolderCustomBackground = defaults.drawerFolderCustomBackground,
+                drawerFolderBackgroundEnabled = defaults.drawerFolderBackgroundEnabled,
+                drawerFolderColorHex = defaults.drawerFolderColorHex,
+                drawerFolderBackgroundOpacity = defaults.drawerFolderBackgroundOpacity,
+                drawerFolderBackgroundBlurDp = defaults.drawerFolderBackgroundBlurDp,
+                drawerFolderCornerRadiusDp = defaults.drawerFolderCornerRadiusDp,
+                drawerFolderShowBorder = defaults.drawerFolderShowBorder,
+                drawerFolderBorderColorHex = defaults.drawerFolderBorderColorHex,
+                drawerFolderBorderWidthDp = defaults.drawerFolderBorderWidthDp,
+                drawerCategoryBgEnabled = defaults.drawerCategoryBgEnabled,
+                drawerCategoryBgUseWallpaper = defaults.drawerCategoryBgUseWallpaper,
+                drawerCategoryBgColorHex = defaults.drawerCategoryBgColorHex,
+                drawerCategoryBgOpacity = defaults.drawerCategoryBgOpacity,
+                drawerCategoryBgBlurDp = defaults.drawerCategoryBgBlurDp,
+                fullscreenFolderBackgroundEnabled = defaults.fullscreenFolderBackgroundEnabled,
+                fullscreenFolderUseWallpaper = defaults.fullscreenFolderUseWallpaper,
+                fullscreenFolderColorHex = defaults.fullscreenFolderColorHex,
+                fullscreenFolderBackgroundOpacity = defaults.fullscreenFolderBackgroundOpacity,
+                fullscreenFolderBackgroundBlurDp = defaults.fullscreenFolderBackgroundBlurDp,
+                fullscreenFolderCornerRadiusDp = defaults.fullscreenFolderCornerRadiusDp,
+                fullscreenFolderShowBorder = defaults.fullscreenFolderShowBorder,
+                fullscreenFolderBorderColorHex = defaults.fullscreenFolderBorderColorHex,
+                fullscreenFolderBorderWidthDp = defaults.fullscreenFolderBorderWidthDp,
+                clockBackgroundEnabled = defaults.clockBackgroundEnabled,
+                clockBackgroundColorHex = defaults.clockBackgroundColorHex,
+                clockBackgroundOpacity = defaults.clockBackgroundOpacity,
+                clockBackgroundBlurDp = defaults.clockBackgroundBlurDp,
+                widgets = prefs.widgets.map { w ->
+                    val isClock = w.builtInType == BuiltInWidgetType.CLOCK
+                    w.copy(
+                        backgroundEnabled = true,
+                        backgroundColorHex = null,
+                        backgroundOpacity = if (isClock) 0.48f else 0.72f,
+                        backgroundBlurDp = if (isClock) 10f else 8f,
+                        cornerRadiusDp = 22,
+                        showBorder = true,
+                        borderColorHex = null,
+                        borderWidthDp = 1.5f
+                    )
+                }
+            )
+        }
+    }
+
+    private fun mutateWidgetAtomically(
+        widgetId: String,
+        syncClockPrefs: Boolean = false,
+        transform: (HomeWidgetItem) -> HomeWidgetItem
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                var updatedClockWidget: HomeWidgetItem? = null
+                val nextWidgets = prefs.widgets.map { w ->
+                    if (w.id == widgetId) {
+                        val updated = transform(w)
+                        if (updated.builtInType == BuiltInWidgetType.CLOCK) {
+                            updatedClockWidget = updated
+                        }
+                        updated
+                    } else {
+                        w
+                    }
+                }
+                val clock = if (syncClockPrefs) updatedClockWidget else null
+                if (clock != null) {
+                    prefs.copy(
+                        widgets = nextWidgets,
+                        clockBackgroundEnabled = clock.backgroundEnabled,
+                        clockBackgroundColorHex = clock.backgroundColorHex,
+                        clockBackgroundOpacity = clock.backgroundOpacity,
+                        clockBackgroundBlurDp = clock.backgroundBlurDp
+                    )
+                } else {
+                    prefs.copy(widgets = nextWidgets)
+                }
+            }
+        }
+    }
+
+    fun setWidgetItemBackgroundEnabled(widgetId: String, enabled: Boolean) {
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+            w.copy(backgroundEnabled = enabled)
+        }
+    }
+
+    fun setWidgetItemBackgroundColorHex(widgetId: String, hex: Long?) {
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+            w.copy(backgroundColorHex = hex)
+        }
+    }
+
+    fun setWidgetItemBackgroundOpacity(widgetId: String, opacity: Float) {
+        val clamped = opacity.coerceIn(0f, 1f)
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+            w.copy(backgroundOpacity = clamped)
+        }
+    }
+
+    fun setWidgetItemBackgroundBlurDp(widgetId: String, blurDp: Float) {
+        val clamped = blurDp.coerceIn(0f, 24f)
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+            w.copy(backgroundBlurDp = clamped)
+        }
+    }
+
+    fun setWidgetItemCornerRadiusDp(widgetId: String, cornerRadiusDp: Int) {
+        val clamped = cornerRadiusDp.coerceIn(0, 36)
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(cornerRadiusDp = clamped)
+        }
+    }
+
+    fun setWidgetItemShowBorder(widgetId: String, showBorder: Boolean) {
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(showBorder = showBorder)
+        }
+    }
+
+    fun setWidgetItemBorderColorHex(widgetId: String, hex: Long?) {
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(borderColorHex = hex)
+        }
+    }
+
+    fun setWidgetItemBorderWidthDp(widgetId: String, widthDp: Float) {
+        val clamped = widthDp.coerceIn(0.5f, 5f)
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(borderWidthDp = clamped)
+        }
+    }
+
+    fun applyWidgetDesignPreset(
+        widgetId: String,
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        cornerRadiusDp: Int,
+        showBorder: Boolean
+    ) {
+        val clampedOpacity = opacity.coerceIn(0f, 1f)
+        val clampedBlur = blurDp.coerceIn(0f, 24f)
+        val clampedRadius = cornerRadiusDp.coerceIn(0, 36)
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+            w.copy(
+                backgroundEnabled = backgroundEnabled,
+                backgroundOpacity = clampedOpacity,
+                backgroundBlurDp = clampedBlur,
+                cornerRadiusDp = clampedRadius,
+                showBorder = showBorder
+            )
+        }
+    }
+
+    fun syncAllFromWidget(widgetId: String) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val source = prefs.widgets.firstOrNull { it.id == widgetId } ?: return@update prefs
+                val synced = applyBackgroundToAllElements(
+                    prefs = prefs,
+                    backgroundEnabled = source.backgroundEnabled,
+                    backgroundColorHex = source.backgroundColorHex,
+                    backgroundOpacity = source.backgroundOpacity,
+                    backgroundBlurDp = source.backgroundBlurDp,
+                    syncEnabled = true,
+                    cornerRadiusDp = source.cornerRadiusDp,
+                    showBorder = source.showBorder,
+                    borderColorHex = source.borderColorHex,
+                    updateBorderColor = true,
+                    borderWidthDp = source.borderWidthDp
+                )
+                synced.copy(
+                    widgets = synced.widgets.map { w ->
+                        w.copy(
+                            textColorHex = if (source.builtInType != null && w.builtInType != null) source.textColorHex else w.textColorHex,
+                            textSizeScale = if (source.builtInType != null && w.builtInType != null) source.textSizeScale else w.textSizeScale,
+                            textBold = if (source.builtInType != null && w.builtInType != null) source.textBold else w.textBold,
+                            textShadowEnabled = if (source.builtInType != null && w.builtInType != null) source.textShadowEnabled else w.textShadowEnabled,
+                            textHighContrast = if (source.builtInType != null && w.builtInType != null) source.textHighContrast else w.textHighContrast
+                        )
+                    }
+                )
+            }
+        }
+    }
+
+    fun setWidgetItemFontPreset(widgetId: String, fontPreset: TypographyPreset?) {
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(fontPreset = fontPreset)
+        }
+    }
+
+    fun setWidgetItemTextColorHex(widgetId: String, hex: Long?) {
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(textColorHex = hex)
+        }
+    }
+
+    fun setWidgetItemTextSizeScale(widgetId: String, scale: Float) {
+        val clamped = scale.coerceIn(0.8f, 1.4f)
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(textSizeScale = clamped)
+        }
+    }
+
+    fun setWidgetItemTextBold(widgetId: String, bold: Boolean) {
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(textBold = bold)
+        }
+    }
+
+    fun setWidgetItemTextShadowEnabled(widgetId: String, shadowEnabled: Boolean) {
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(textShadowEnabled = shadowEnabled)
+        }
+    }
+
+    fun setWidgetItemTextHighContrast(widgetId: String, highContrast: Boolean) {
+        mutateWidgetAtomically(widgetId) { w ->
+            w.copy(textHighContrast = highContrast)
+        }
+    }
+
+    fun resetWidgetStyle(widgetId: String) {
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+            val isClock = w.builtInType == BuiltInWidgetType.CLOCK
+            w.copy(
+                backgroundEnabled = true,
+                backgroundColorHex = null,
+                backgroundOpacity = if (isClock) 0.48f else 0.72f,
+                backgroundBlurDp = if (isClock) 10f else 8f,
+                cornerRadiusDp = 22,
+                showBorder = true,
+                borderColorHex = null,
+                borderWidthDp = 1.5f,
+                fontPreset = if (isClock) TypographyPreset.EDITORIAL_SERIF else null,
+                textColorHex = null,
+                textSizeScale = 1f,
+                textBold = false,
+                textShadowEnabled = false,
+                textHighContrast = false
+            )
+        }
+    }
+
+    fun updateWidgetAppearance(
+        widgetId: String,
+        backgroundEnabled: Boolean,
+        backgroundColorHex: Long?,
+        backgroundOpacity: Float,
+        backgroundBlurDp: Float
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                if (prefs.syncAllWidgetBackgrounds) {
+                    return@update applyBackgroundToAllElements(
+                        prefs = prefs,
+                        backgroundEnabled = backgroundEnabled,
+                        backgroundColorHex = backgroundColorHex,
+                        backgroundOpacity = backgroundOpacity,
+                        backgroundBlurDp = backgroundBlurDp,
+                        syncEnabled = true
+                    )
+                }
+                var updatedClock = false
+                val nextWidgets = prefs.widgets.map { w ->
+                    if (w.id == widgetId) {
+                        if (w.builtInType == BuiltInWidgetType.CLOCK) {
+                            updatedClock = true
+                        }
+                        w.copy(
+                            backgroundEnabled = backgroundEnabled,
+                            backgroundColorHex = backgroundColorHex,
+                            backgroundOpacity = backgroundOpacity.coerceIn(0f, 1f),
+                            backgroundBlurDp = backgroundBlurDp.coerceIn(0f, 24f)
+                        )
+                    } else {
+                        w
+                    }
+                }
+                if (updatedClock) {
+                    prefs.copy(
+                        widgets = nextWidgets,
+                        clockBackgroundEnabled = backgroundEnabled,
+                        clockBackgroundColorHex = backgroundColorHex,
+                        clockBackgroundOpacity = backgroundOpacity.coerceIn(0f, 1f),
+                        clockBackgroundBlurDp = backgroundBlurDp.coerceIn(0f, 24f)
+                    )
+                } else {
+                    prefs.copy(widgets = nextWidgets)
+                }
+            }
+        }
+    }
+
+    fun updateWidgetTextStyle(
+        widgetId: String,
+        fontPreset: TypographyPreset?,
+        textColorHex: Long?,
+        textSizeScale: Float,
+        textBold: Boolean,
+        textShadowEnabled: Boolean,
+        textHighContrast: Boolean
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val nextWidgets = prefs.widgets.map { w ->
+                    if (w.id == widgetId) {
+                        w.copy(
+                            fontPreset = fontPreset,
+                            textColorHex = textColorHex,
+                            textSizeScale = textSizeScale.coerceIn(0.8f, 1.4f),
+                            textBold = textBold,
+                            textShadowEnabled = textShadowEnabled,
+                            textHighContrast = textHighContrast
+                        )
+                    } else {
+                        w
+                    }
+                }
+                prefs.copy(widgets = nextWidgets)
+            }
+        }
+    }
+
+    fun updateQuickNote(text: String) {
+        viewModelScope.launch {
+            preferencesRepository.update { it.copy(quickNoteText = text) }
+        }
+    }
+
+    // --- Settings mutations ---
+    fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
+    fun setAccentPalette(palette: AccentPalette) = updatePref { it.copy(accentPalette = palette) }
+    fun setWallpaperStyle(style: WallpaperStyle) = updatePref { it.copy(wallpaperStyle = style) }
+    fun setCustomWallpaperUri(uri: String?) = updatePref {
+        it.copy(
+            wallpaperStyle = if (uri != null) WallpaperStyle.CUSTOM_PHOTO else WallpaperStyle.MIST,
+            customWallpaperUri = uri
+        )
+    }
+    fun setIconPackStyle(style: IconPackStyle) = updatePref {
+        it.copy(iconPackStyle = style, externalIconPackPackage = null)
+    }
+    fun setExternalIconPack(packageName: String?) = updatePref {
+        it.copy(externalIconPackPackage = packageName)
+    }
+
+    fun setIconSizeDp(size: Int) = updatePref { it.copy(iconSizeDp = size.coerceIn(40, 84)) }
+    fun setDockIconSizeDp(size: Int) = updatePref { it.copy(dockIconSizeDp = size.coerceIn(36, 84)) }
+    fun setFeedPluginEnabled(enabled: Boolean) = updatePref { it.copy(feedPluginEnabled = enabled) }
+    fun setFeedConnectionMode(mode: FeedConnectionMode) = updatePref { it.copy(feedConnectionMode = mode) }
+    fun setShowAppLabelsHome(show: Boolean) = updatePref { it.copy(showAppLabelsHome = show) }
+    fun setIconLabelFontPreset(preset: TypographyPreset) = updatePref {
+        it.copy(
+            iconLabelFontPreset = preset,
+            drawerLabelFontPreset = if (it.drawerUseHomeTextStyle) preset else it.drawerLabelFontPreset
+        )
+    }
+    fun setIconLabelSizeSp(sizeSp: Int) = updatePref {
+        val clamped = sizeSp.coerceIn(9, 16)
+        it.copy(
+            iconLabelSizeSp = clamped,
+            drawerLabelSizeSp = if (it.drawerUseHomeTextStyle) clamped else it.drawerLabelSizeSp
+        )
+    }
+    fun setIconLabelBold(bold: Boolean) = updatePref {
+        it.copy(
+            iconLabelBold = bold,
+            drawerLabelBold = if (it.drawerUseHomeTextStyle) bold else it.drawerLabelBold
+        )
+    }
+    fun setIconLabelShadowEnabled(enabled: Boolean) = updatePref {
+        it.copy(
+            iconLabelShadowEnabled = enabled,
+            drawerLabelShadowEnabled = if (it.drawerUseHomeTextStyle) enabled else it.drawerLabelShadowEnabled
+        )
+    }
+    fun setIconLabelColorHex(hex: Long?) = updatePref {
+        it.copy(
+            iconLabelColorHex = hex,
+            drawerLabelColorHex = if (it.drawerUseHomeTextStyle) hex else it.drawerLabelColorHex
+        )
+    }
+    fun setIconLabelHighContrast(enabled: Boolean) = updatePref {
+        it.copy(
+            iconLabelHighContrast = enabled,
+            drawerLabelHighContrast = if (it.drawerUseHomeTextStyle) enabled else it.drawerLabelHighContrast
+        )
+    }
+    fun setShowAppLabelsDrawer(show: Boolean) = updatePref { prefs ->
+        if (prefs.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST) {
+            prefs.copy(showAppLabelsDrawer = true)
+        } else {
+            prefs.copy(showAppLabelsDrawer = show)
+        }
+    }
+    fun setGridSize(cols: Int, rows: Int) = updatePref { prefs ->
+        val safeCols = cols.coerceIn(4, 5)
+        val safeRows = rows.coerceIn(4, 6)
+        val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+        val resolvedWidgets = resolveWidgetOverlaps(prefs.widgets, pages, safeCols, safeRows)
+        resolvedWidgets.forEach { w ->
+            displaceAppsUnderWidget(w.pageIndex, w.cellCol, w.cellRow, w.colSpan, w.rowSpan, safeCols, safeRows, pages, resolvedWidgets)
+        }
+        val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+        prefs.copy(
+            gridColumns = safeCols,
+            gridRows = safeRows,
+            widgets = resolvedWidgets,
+            homePages = trimmedPages,
+            pinnedHomeKeys = trimmedPages.first()
+        )
+    }
+    fun setNotificationDotsEnabled(enabled: Boolean) = updatePref { it.copy(notificationDotsEnabled = enabled) }
+    fun setNotificationBadgeStyle(style: NotificationBadgeStyle) = updatePref { it.copy(notificationBadgeStyle = style) }
+    fun setNotificationBadgeColorHex(hex: Long?) = updatePref { it.copy(notificationBadgeColorHex = hex) }
+    fun setNotificationBadgeAutoClear(autoClear: Boolean) = updatePref { it.copy(notificationBadgeAutoClear = autoClear) }
+    fun incrementAppBadge(packageName: String) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        updatePref { prefs ->
+            val current = (prefs.appBadgeCounts[pkg] ?: 0).coerceAtLeast(0)
+            val next = (current + 1).coerceAtMost(999)
+            prefs.copy(
+                notificationDotsEnabled = true,
+                appBadgeCounts = prefs.appBadgeCounts + (pkg to next)
+            )
+        }
+    }
+    fun decrementAppBadge(packageName: String) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        updatePref { prefs ->
+            val current = (prefs.appBadgeCounts[pkg] ?: 0).coerceAtLeast(0)
+            if (current <= 1) {
+                prefs.copy(appBadgeCounts = prefs.appBadgeCounts - pkg)
+            } else {
+                prefs.copy(appBadgeCounts = prefs.appBadgeCounts + (pkg to (current - 1)))
+            }
+        }
+    }
+    fun setAppBadgeCount(packageName: String, count: Int) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        val safeCount = count.coerceIn(0, 999)
+        updatePref { prefs ->
+            if (safeCount <= 0) {
+                prefs.copy(appBadgeCounts = prefs.appBadgeCounts - pkg)
+            } else {
+                prefs.copy(
+                    notificationDotsEnabled = true,
+                    appBadgeCounts = prefs.appBadgeCounts + (pkg to safeCount)
+                )
+            }
+        }
+    }
+    fun clearAppBadge(packageName: String) {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return
+        updatePref { prefs ->
+            if (pkg !in prefs.appBadgeCounts) prefs
+            else prefs.copy(appBadgeCounts = prefs.appBadgeCounts - pkg)
+        }
+    }
+    fun clearAllAppBadges() = updatePref { prefs ->
+        if (prefs.appBadgeCounts.isEmpty()) prefs else prefs.copy(appBadgeCounts = emptyMap())
+    }
+    fun setPersistentSearchBarEnabled(enabled: Boolean) = updatePref { it.copy(persistentSearchBarEnabled = enabled) }
+    fun setSearchBarMode(mode: SearchBarMode) = updatePref { it.copy(searchBarMode = mode) }
+    fun setSearchBarGoogleIconMonochrome(monochrome: Boolean) =
+        updatePref { it.copy(searchBarGoogleIconMonochrome = monochrome) }
+    fun setSearchBarAppIconColorHex(hex: Long?) =
+        updatePref { it.copy(searchBarAppIconColorHex = hex) }
+    fun setSearchBarPosition(position: SearchBarPosition) = updatePref { it.copy(searchBarPosition = position) }
+    fun setSearchBarBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = enabled,
+                backgroundColorHex = prefs.searchBarColorHex,
+                backgroundOpacity = prefs.searchBarOpacity,
+                backgroundBlurDp = prefs.searchBarBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(searchBarBackgroundEnabled = enabled, searchBarMatchDock = false)
+        }
+    }
+    fun setSearchBarMatchDock(match: Boolean) = updatePref { it.copy(searchBarMatchDock = match) }
+    fun setSearchBarColorHex(hex: Long?) = updatePref { prefs ->
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = true,
+                backgroundColorHex = hex,
+                backgroundOpacity = prefs.searchBarOpacity,
+                backgroundBlurDp = prefs.searchBarBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(searchBarMatchDock = false, searchBarColorHex = hex)
+        }
+    }
+    fun setSearchBarOpacity(opacity: Float) = updatePref { prefs ->
+        val clamped = opacity.coerceIn(0f, 1f)
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = true,
+                backgroundColorHex = prefs.searchBarColorHex,
+                backgroundOpacity = clamped,
+                backgroundBlurDp = prefs.searchBarBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(searchBarMatchDock = false, searchBarOpacity = clamped)
+        }
+    }
+    fun setSearchBarBlurDp(blur: Float) = updatePref { prefs ->
+        val clamped = blur.coerceIn(0f, 24f)
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = true,
+                backgroundColorHex = prefs.searchBarColorHex,
+                backgroundOpacity = prefs.searchBarOpacity,
+                backgroundBlurDp = clamped,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(searchBarMatchDock = false, searchBarBlurDp = clamped)
+        }
+    }
+    fun setSearchBarCornerRadiusDp(radiusDp: Int) = updatePref {
+        it.copy(searchBarMatchDock = false, searchBarCornerRadiusDp = radiusDp.coerceIn(0, 36))
+    }
+    fun setSearchBarShowBorder(showBorder: Boolean) = updatePref {
+        it.copy(searchBarMatchDock = false, searchBarShowBorder = showBorder)
+    }
+    fun setSearchBarBorderColorHex(hex: Long?) = updatePref {
+        it.copy(searchBarMatchDock = false, searchBarBorderColorHex = hex)
+    }
+    fun setSearchBarBorderWidthDp(widthDp: Float) = updatePref {
+        it.copy(searchBarMatchDock = false, searchBarBorderWidthDp = widthDp.coerceIn(0.5f, 5f))
+    }
+    fun applySearchBarDesignPreset(
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        cornerRadiusDp: Int,
+        showBorder: Boolean
+    ) = updatePref {
+        it.copy(
+            searchBarMatchDock = false,
+            searchBarBackgroundEnabled = backgroundEnabled,
+            searchBarOpacity = opacity.coerceIn(0f, 1f),
+            searchBarBlurDp = blurDp.coerceIn(0f, 24f),
+            searchBarCornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+            searchBarShowBorder = showBorder
+        )
+    }
+    fun resetSearchBarStyle() = updatePref { prefs ->
+        val d = LauncherPreferences()
+        prefs.copy(
+            searchBarBackgroundEnabled = d.searchBarBackgroundEnabled,
+            searchBarMatchDock = d.searchBarMatchDock,
+            searchBarColorHex = d.searchBarColorHex,
+            searchBarOpacity = d.searchBarOpacity,
+            searchBarBlurDp = d.searchBarBlurDp,
+            searchBarCornerRadiusDp = d.searchBarCornerRadiusDp,
+            searchBarShowBorder = d.searchBarShowBorder,
+            searchBarBorderColorHex = d.searchBarBorderColorHex,
+            searchBarBorderWidthDp = d.searchBarBorderWidthDp
+        )
+    }
+    fun setShowDrawerArrow(show: Boolean) = updatePref { it.copy(showDrawerArrow = show) }
+    fun setShowDock(show: Boolean) = updatePref { it.copy(showDock = show) }
+    fun setDockColumns(cols: Int) = updatePref { prefs ->
+        val clamped = cols.coerceIn(3, 7)
+        prefs.copy(dockColumns = clamped)
+    }
+    fun setDockBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = enabled,
+                backgroundColorHex = prefs.dockBackgroundColorHex,
+                backgroundOpacity = prefs.dockBackgroundOpacity,
+                backgroundBlurDp = prefs.dockBackgroundBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(dockBackgroundEnabled = enabled)
+        }
+    }
+    fun setDockBackgroundColorHex(hex: Long?) = updatePref { prefs ->
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = prefs.dockBackgroundEnabled,
+                backgroundColorHex = hex,
+                backgroundOpacity = prefs.dockBackgroundOpacity,
+                backgroundBlurDp = prefs.dockBackgroundBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(dockBackgroundColorHex = hex)
+        }
+    }
+    fun setDockBackgroundOpacity(opacity: Float) = updatePref { prefs ->
+        val clamped = opacity.coerceIn(0f, 1f)
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = prefs.dockBackgroundEnabled,
+                backgroundColorHex = prefs.dockBackgroundColorHex,
+                backgroundOpacity = clamped,
+                backgroundBlurDp = prefs.dockBackgroundBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(dockBackgroundOpacity = clamped)
+        }
+    }
+    fun setDockBackgroundBlurDp(blur: Float) = updatePref { prefs ->
+        val clamped = blur.coerceIn(0f, 24f)
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = prefs.dockBackgroundEnabled,
+                backgroundColorHex = prefs.dockBackgroundColorHex,
+                backgroundOpacity = prefs.dockBackgroundOpacity,
+                backgroundBlurDp = clamped,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(dockBackgroundBlurDp = clamped)
+        }
+    }
+    fun setDockCornerRadiusDp(radiusDp: Int) = updatePref {
+        it.copy(dockCornerRadiusDp = radiusDp.coerceIn(0, 36))
+    }
+    fun setDockShowBorder(showBorder: Boolean) = updatePref {
+        it.copy(dockShowBorder = showBorder)
+    }
+    fun setDockBorderColorHex(hex: Long?) = updatePref {
+        it.copy(dockBorderColorHex = hex)
+    }
+    fun setDockBorderWidthDp(widthDp: Float) = updatePref {
+        it.copy(dockBorderWidthDp = widthDp.coerceIn(0.5f, 5f))
+    }
+    fun applyDockDesignPreset(
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        cornerRadiusDp: Int,
+        showBorder: Boolean
+    ) = updatePref {
+        it.copy(
+            dockBackgroundEnabled = backgroundEnabled,
+            dockBackgroundOpacity = opacity.coerceIn(0f, 1f),
+            dockBackgroundBlurDp = blurDp.coerceIn(0f, 24f),
+            dockCornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+            dockShowBorder = showBorder
+        )
+    }
+    fun resetDockStyle() = updatePref { prefs ->
+        val d = LauncherPreferences()
+        prefs.copy(
+            dockBackgroundEnabled = d.dockBackgroundEnabled,
+            dockBackgroundColorHex = d.dockBackgroundColorHex,
+            dockBackgroundOpacity = d.dockBackgroundOpacity,
+            dockBackgroundBlurDp = d.dockBackgroundBlurDp,
+            dockCornerRadiusDp = d.dockCornerRadiusDp,
+            dockShowBorder = d.dockShowBorder,
+            dockBorderColorHex = d.dockBorderColorHex,
+            dockBorderWidthDp = d.dockBorderWidthDp
+        )
+    }
+
+    // Global Widget Background settings (Appearance tab)
+    fun setWidgetBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = enabled,
+                backgroundColorHex = prefs.clockBackgroundColorHex,
+                backgroundOpacity = prefs.clockBackgroundOpacity,
+                backgroundBlurDp = prefs.clockBackgroundBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(
+                clockBackgroundEnabled = enabled,
+                widgets = prefs.widgets.map { it.copy(backgroundEnabled = enabled) }
+            )
+        }
+    }
+
+    fun setWidgetBackgroundColorHex(hex: Long?) = updatePref { prefs ->
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = prefs.clockBackgroundEnabled,
+                backgroundColorHex = hex,
+                backgroundOpacity = prefs.clockBackgroundOpacity,
+                backgroundBlurDp = prefs.clockBackgroundBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(
+                clockBackgroundColorHex = hex,
+                widgets = prefs.widgets.map { it.copy(backgroundColorHex = hex) }
+            )
+        }
+    }
+
+    fun setWidgetBackgroundOpacity(opacity: Float) = updatePref { prefs ->
+        val clamped = opacity.coerceIn(0f, 1f)
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = prefs.clockBackgroundEnabled,
+                backgroundColorHex = prefs.clockBackgroundColorHex,
+                backgroundOpacity = clamped,
+                backgroundBlurDp = prefs.clockBackgroundBlurDp,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(
+                clockBackgroundOpacity = clamped,
+                widgets = prefs.widgets.map { it.copy(backgroundOpacity = clamped) }
+            )
+        }
+    }
+
+    fun setWidgetBackgroundBlurDp(blur: Float) = updatePref { prefs ->
+        val clamped = blur.coerceIn(0f, 24f)
+        if (prefs.syncAllWidgetBackgrounds) {
+            applyBackgroundToAllElements(
+                prefs = prefs,
+                backgroundEnabled = prefs.clockBackgroundEnabled,
+                backgroundColorHex = prefs.clockBackgroundColorHex,
+                backgroundOpacity = prefs.clockBackgroundOpacity,
+                backgroundBlurDp = clamped,
+                syncEnabled = true
+            )
+        } else {
+            prefs.copy(
+                clockBackgroundBlurDp = clamped,
+                widgets = prefs.widgets.map { it.copy(backgroundBlurDp = clamped) }
+            )
+        }
+    }
+
+    // App Drawer Background & Text settings (independent from Home Sync Backgrounds)
+    fun setDrawerBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
+        prefs.copy(drawerBackgroundEnabled = enabled)
+    }
+    fun setDrawerCustomBackground(enabled: Boolean) = updatePref { prefs ->
+        if (enabled) {
+            prefs.copy(
+                drawerCustomBackground = true,
+                drawerBackgroundEnabled = true,
+                drawerBackgroundOpacity = if (prefs.drawerBackgroundOpacity < 0.05f) 0.25f else prefs.drawerBackgroundOpacity
+            )
+        } else {
+            prefs.copy(
+                drawerCustomBackground = false,
+                drawerBackgroundEnabled = true,
+                drawerBackgroundColorHex = null,
+                drawerBackgroundOpacity = 0.25f,
+                drawerBackgroundBlurDp = 10f,
+                drawerBackgroundShowBorder = false
+            )
+        }
+    }
+    fun setDrawerBackgroundColorHex(hex: Long?, enableCustom: Boolean = false) = updatePref { prefs ->
+        prefs.copy(
+            drawerBackgroundColorHex = hex,
+            drawerCustomBackground = enableCustom,
+            drawerBackgroundEnabled = true
+        )
+    }
+    fun setDrawerBackgroundOpacity(opacity: Float, activateCustom: Boolean = false) = updatePref { prefs ->
+        prefs.copy(
+            drawerBackgroundOpacity = opacity.coerceIn(0f, 1f),
+            drawerCustomBackground = if (activateCustom) true else false,
+            drawerBackgroundEnabled = true
+        )
+    }
+    fun setDrawerBackgroundBlurDp(blur: Float, activateCustom: Boolean = false) = updatePref { prefs ->
+        prefs.copy(
+            drawerBackgroundBlurDp = blur.coerceIn(0f, 24f),
+            drawerCustomBackground = if (activateCustom) true else false,
+            drawerBackgroundEnabled = true
+        )
+    }
+    fun setDrawerBackgroundShowBorder(showBorder: Boolean) = updatePref { prefs ->
+        prefs.copy(drawerBackgroundShowBorder = false)
+    }
+    fun setDrawerBackgroundBorderWidthDp(widthDp: Float) = updatePref { prefs ->
+        prefs.copy(drawerBackgroundBorderWidthDp = widthDp.coerceIn(0.5f, 5f))
+    }
+    fun applyDrawerBackgroundPreset(
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        showBorder: Boolean = false,
+        colorHex: Long? = null,
+        updateColor: Boolean = false
+    ) = updatePref { prefs ->
+        prefs.copy(
+            drawerCustomBackground = false,
+            drawerBackgroundEnabled = backgroundEnabled,
+            drawerBackgroundColorHex = if (updateColor) colorHex else prefs.drawerBackgroundColorHex,
+            drawerBackgroundOpacity = opacity.coerceIn(0f, 1f),
+            drawerBackgroundBlurDp = blurDp.coerceIn(0f, 24f),
+            drawerBackgroundShowBorder = false
+        )
+    }
+    fun setDrawerUseHomeTextStyle(enabled: Boolean) = updatePref { prefs ->
+        if (enabled) {
+            prefs.copy(
+                drawerUseHomeTextStyle = true,
+                drawerLabelFontPreset = prefs.iconLabelFontPreset,
+                drawerLabelSizeSp = prefs.iconLabelSizeSp,
+                drawerLabelBold = prefs.iconLabelBold,
+                drawerLabelShadowEnabled = prefs.iconLabelShadowEnabled,
+                drawerLabelColorHex = prefs.iconLabelColorHex,
+                drawerLabelHighContrast = prefs.iconLabelHighContrast
+            )
+        } else {
+            prefs.copy(drawerUseHomeTextStyle = false)
+        }
+    }
+    fun setDrawerLabelFontPreset(preset: TypographyPreset) = updatePref {
+        it.copy(drawerUseHomeTextStyle = false, drawerLabelFontPreset = preset)
+    }
+    fun setDrawerLabelSizeSp(sizeSp: Int) = updatePref {
+        it.copy(drawerUseHomeTextStyle = false, drawerLabelSizeSp = sizeSp.coerceIn(9, 16))
+    }
+    fun setDrawerLabelBold(bold: Boolean) = updatePref {
+        it.copy(drawerUseHomeTextStyle = false, drawerLabelBold = bold)
+    }
+    fun setDrawerLabelShadowEnabled(enabled: Boolean) = updatePref {
+        it.copy(drawerUseHomeTextStyle = false, drawerLabelShadowEnabled = enabled)
+    }
+    fun setDrawerLabelColorHex(hex: Long?) = updatePref {
+        it.copy(drawerUseHomeTextStyle = false, drawerLabelColorHex = hex)
+    }
+    fun setDrawerLabelHighContrast(enabled: Boolean) = updatePref {
+        it.copy(drawerUseHomeTextStyle = false, drawerLabelHighContrast = enabled)
+    }
+    fun setDrawerRememberPosition(enabled: Boolean) = updatePref { it.copy(drawerRememberPosition = enabled) }
+    private fun pickContrastingFolderBorderHex(folderHex: Long?): Long {
+        return when (folderHex) {
+            0xFFF4F1EAL, 0xFFFFFFFFL -> 0xFF1F2220L
+            else -> 0xFFFFFFFFL
+        }
+    }
+
+    fun setDrawerFolderColorHex(hex: Long?) = updatePref { prefs ->
+        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundBlurDp <= 0.5f
+        val nextBorderHex = if (isSolid && prefs.drawerFolderShowBorder && hex != null && prefs.drawerFolderBorderColorHex == hex) {
+            pickContrastingFolderBorderHex(hex)
+        } else {
+            prefs.drawerFolderBorderColorHex
+        }
+        prefs.copy(
+            drawerFolderColorHex = hex,
+            drawerFolderBorderColorHex = nextBorderHex
+        )
+    }
+    fun setDrawerFolderSizeScale(scale: Float) = updatePref { it.copy(drawerFolderSizeScale = scale.coerceIn(0.65f, 1.10f)) }
+    fun setDrawerFolderPaddingDp(paddingDp: Int) = updatePref { it.copy(drawerFolderPaddingDp = paddingDp.coerceIn(6, 24)) }
+    fun setDrawerFolderCornerRadiusDp(radiusDp: Int) = updatePref { it.copy(drawerFolderCornerRadiusDp = radiusDp.coerceIn(6, 50)) }
+    fun setDrawerFolderBackgroundEnabled(enabled: Boolean) = updatePref { it.copy(drawerFolderBackgroundEnabled = enabled) }
+    fun setDrawerFolderCustomBackground(enabled: Boolean) = updatePref { prefs ->
+        if (enabled) {
+            prefs.copy(
+                drawerFolderCustomBackground = true,
+                drawerFolderBackgroundEnabled = true,
+                drawerFolderBackgroundOpacity = if (prefs.drawerFolderBackgroundOpacity < 0.05f) 0.35f else prefs.drawerFolderBackgroundOpacity
+            )
+        } else {
+            prefs.copy(
+                drawerFolderCustomBackground = false,
+                drawerFolderBackgroundEnabled = true,
+                drawerFolderBackgroundOpacity = 0.35f,
+                drawerFolderBackgroundBlurDp = 10f,
+                drawerFolderShowBorder = true
+            )
+        }
+    }
+    fun setDrawerFolderBackgroundOpacity(opacity: Float, activateCustom: Boolean = false) = updatePref {
+        it.copy(
+            drawerFolderBackgroundOpacity = opacity.coerceIn(0f, 1f),
+            drawerFolderCustomBackground = if (activateCustom) true else false,
+            drawerFolderBackgroundEnabled = true
+        )
+    }
+    fun setDrawerFolderBackgroundBlurDp(blur: Float, activateCustom: Boolean = false) = updatePref {
+        it.copy(
+            drawerFolderBackgroundBlurDp = blur.coerceIn(0f, 24f),
+            drawerFolderCustomBackground = if (activateCustom) true else false,
+            drawerFolderBackgroundEnabled = true
+        )
+    }
+    fun setDrawerFolderShowBorder(showBorder: Boolean) = updatePref { prefs ->
+        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundBlurDp <= 0.5f
+        val nextBorderHex = if (showBorder && isSolid) {
+            val currentBorder = prefs.drawerFolderBorderColorHex
+            if (currentBorder == null || currentBorder == prefs.drawerFolderColorHex) {
+                pickContrastingFolderBorderHex(prefs.drawerFolderColorHex)
+            } else {
+                currentBorder
+            }
+        } else {
+            prefs.drawerFolderBorderColorHex
+        }
+        prefs.copy(
+            drawerFolderShowBorder = showBorder,
+            drawerFolderBorderColorHex = nextBorderHex
+        )
+    }
+    fun setDrawerFolderBorderColorHex(hex: Long?) = updatePref { prefs ->
+        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundBlurDp <= 0.5f
+        if (isSolid && hex != null && hex == prefs.drawerFolderColorHex) {
+            prefs
+        } else {
+            prefs.copy(drawerFolderBorderColorHex = hex)
+        }
+    }
+    fun setDrawerFolderBorderWidthDp(widthDp: Float) = updatePref { it.copy(drawerFolderBorderWidthDp = widthDp.coerceIn(0.5f, 5f)) }
+    fun applyDrawerFolderStylePreset(
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        showBorder: Boolean,
+        colorHex: Long? = null,
+        updateColor: Boolean = false
+    ) = updatePref { prefs ->
+        val nextColorHex = if (updateColor) colorHex else prefs.drawerFolderColorHex
+        val isSolid = backgroundEnabled && blurDp <= 0.5f
+        val nextBorderHex = if (isSolid && showBorder) {
+            val currentBorder = prefs.drawerFolderBorderColorHex
+            if (currentBorder == null || currentBorder == nextColorHex) {
+                pickContrastingFolderBorderHex(nextColorHex)
+            } else {
+                currentBorder
+            }
+        } else {
+            prefs.drawerFolderBorderColorHex
+        }
+        prefs.copy(
+            drawerFolderCustomBackground = false,
+            drawerFolderBackgroundEnabled = backgroundEnabled,
+            drawerFolderColorHex = nextColorHex,
+            drawerFolderBackgroundOpacity = opacity.coerceIn(0f, 1f),
+            drawerFolderBackgroundBlurDp = blurDp.coerceIn(0f, 24f),
+            drawerFolderShowBorder = showBorder,
+            drawerFolderBorderColorHex = nextBorderHex
+        )
+    }
+    fun applyFolderDesignPreset(
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        cornerRadiusPct: Int? = null,
+        showBorder: Boolean,
+        colorHex: Long? = null,
+        updateColor: Boolean = false
+    ) = updatePref { prefs ->
+        val nextColorHex = if (updateColor) colorHex else prefs.drawerFolderColorHex
+        val isSolid = backgroundEnabled && blurDp <= 0.5f
+        val nextBorderHex = if (isSolid && showBorder) {
+            val currentBorder = prefs.drawerFolderBorderColorHex
+            if (currentBorder == null || currentBorder == nextColorHex) {
+                pickContrastingFolderBorderHex(nextColorHex)
+            } else {
+                currentBorder
+            }
+        } else {
+            prefs.drawerFolderBorderColorHex
+        }
+        prefs.copy(
+            drawerFolderCustomBackground = false,
+            drawerFolderBackgroundEnabled = backgroundEnabled,
+            drawerFolderColorHex = nextColorHex,
+            drawerFolderBackgroundOpacity = opacity.coerceIn(0f, 1f),
+            drawerFolderBackgroundBlurDp = blurDp.coerceIn(0f, 24f),
+            drawerFolderCornerRadiusDp = cornerRadiusPct?.coerceIn(6, 50) ?: prefs.drawerFolderCornerRadiusDp,
+            drawerFolderShowBorder = showBorder,
+            drawerFolderBorderColorHex = nextBorderHex
+        )
+    }
+    fun setNavAndPageDotsAutoInvert(enabled: Boolean) = updatePref {
+        it.copy(
+            navAndPageDotsAutoInvert = enabled,
+            navAndPageDotsColorHex = if (!enabled && it.navAndPageDotsColorHex == null) 0xFFFFFFFFL else it.navAndPageDotsColorHex
+        )
+    }
+    fun setNavAndPageDotsColorHex(hex: Long?) = updatePref {
+        it.copy(
+            navAndPageDotsAutoInvert = if (hex != null) false else it.navAndPageDotsAutoInvert,
+            navAndPageDotsColorHex = hex
+        )
+    }
+    fun resetDrawerFolderStyle() = updatePref {
+        it.copy(
+            drawerFolderColorHex = 0xFFFFFFFFL,
+            drawerFolderSizeScale = 1.0f,
+            drawerFolderPaddingDp = 14,
+            drawerFolderCornerRadiusDp = 24,
+            drawerFolderCustomBackground = false,
+            drawerFolderBackgroundEnabled = true,
+            drawerFolderBackgroundOpacity = 0.35f,
+            drawerFolderBackgroundBlurDp = 10f,
+            drawerFolderShowBorder = true,
+            drawerFolderBorderColorHex = null,
+            drawerFolderBorderWidthDp = 1.5f,
+            homeFolders = it.homeFolders.mapValues { (_, f) -> f.copy(colorHex = null) },
+            drawerFolders = it.drawerFolders.map { f -> f.copy(colorHex = null) }
+        )
+    }
+
+    // Selected Category Folder Modal Background settings
+    fun setDrawerCategoryBgEnabled(enabled: Boolean) = updatePref {
+        it.copy(drawerCategoryBgEnabled = enabled, drawerCategoryBgUseWallpaper = false)
+    }
+    fun setDrawerCategoryBgUseWallpaper(useWallpaper: Boolean) = updatePref {
+        it.copy(
+            drawerCategoryBgUseWallpaper = useWallpaper,
+            drawerCategoryBgEnabled = true
+        )
+    }
+    fun setDrawerCategoryBgColorHex(hex: Long?) = updatePref {
+        it.copy(drawerCategoryBgColorHex = hex, drawerCategoryBgEnabled = true)
+    }
+    fun setDrawerCategoryBgOpacity(opacity: Float) = updatePref {
+        it.copy(drawerCategoryBgOpacity = opacity.coerceIn(0f, 1f), drawerCategoryBgEnabled = true)
+    }
+    fun setDrawerCategoryBgBlurDp(blurDp: Float) = updatePref {
+        it.copy(drawerCategoryBgBlurDp = blurDp.coerceIn(0f, 24f), drawerCategoryBgEnabled = true)
+    }
+    fun applyDrawerCategoryBgPreset(
+        backgroundEnabled: Boolean,
+        useWallpaper: Boolean,
+        opacity: Float,
+        blurDp: Float
+    ) = updatePref {
+        it.copy(
+            drawerCategoryBgEnabled = backgroundEnabled,
+            drawerCategoryBgUseWallpaper = useWallpaper,
+            drawerCategoryBgOpacity = opacity.coerceIn(0f, 1f),
+            drawerCategoryBgBlurDp = blurDp.coerceIn(0f, 24f)
+        )
+    }
+    fun resetDrawerCategoryBgStyle() = updatePref {
+        val d = LauncherPreferences()
+        it.copy(
+            drawerCategoryBgEnabled = d.drawerCategoryBgEnabled,
+            drawerCategoryBgUseWallpaper = d.drawerCategoryBgUseWallpaper,
+            drawerCategoryBgColorHex = d.drawerCategoryBgColorHex,
+            drawerCategoryBgOpacity = d.drawerCategoryBgOpacity,
+            drawerCategoryBgBlurDp = d.drawerCategoryBgBlurDp
+        )
+    }
+
+    // Fullscreen Home Folder Background & Preset settings
+    fun setFullscreenFolderBackgroundEnabled(enabled: Boolean) = updatePref {
+        it.copy(
+            fullscreenFolderBackgroundEnabled = enabled,
+            fullscreenFolderUseWallpaper = if (!enabled) false else it.fullscreenFolderUseWallpaper
+        )
+    }
+    fun setFullscreenFolderUseWallpaper(useWallpaper: Boolean) = updatePref {
+        it.copy(
+            fullscreenFolderUseWallpaper = useWallpaper,
+            fullscreenFolderBackgroundEnabled = true
+        )
+    }
+    fun setFullscreenFolderColorHex(hex: Long?) = updatePref {
+        it.copy(fullscreenFolderColorHex = hex)
+    }
+    fun setFullscreenFolderBackgroundOpacity(opacity: Float) = updatePref {
+        it.copy(fullscreenFolderBackgroundOpacity = opacity.coerceIn(0f, 1f), fullscreenFolderBackgroundEnabled = true)
+    }
+    fun setFullscreenFolderBackgroundBlurDp(blurDp: Float) = updatePref {
+        it.copy(fullscreenFolderBackgroundBlurDp = blurDp.coerceIn(0f, 24f), fullscreenFolderBackgroundEnabled = true)
+    }
+    fun setFullscreenFolderCornerRadiusDp(radiusDp: Int) = updatePref {
+        it.copy(fullscreenFolderCornerRadiusDp = radiusDp.coerceIn(0, 36))
+    }
+    fun setFullscreenFolderShowBorder(showBorder: Boolean) = updatePref { prefs ->
+        val isSolid = prefs.fullscreenFolderBackgroundEnabled &&
+            !prefs.fullscreenFolderUseWallpaper &&
+            prefs.fullscreenFolderBackgroundBlurDp <= 0.5f &&
+            prefs.fullscreenFolderBackgroundOpacity > 0.01f
+        val nextBorderHex = if (showBorder && isSolid) {
+            val currentBorder = prefs.fullscreenFolderBorderColorHex
+            if (currentBorder == null || currentBorder == prefs.fullscreenFolderColorHex) {
+                pickContrastingFolderBorderHex(prefs.fullscreenFolderColorHex)
+            } else {
+                currentBorder
+            }
+        } else {
+            prefs.fullscreenFolderBorderColorHex
+        }
+        prefs.copy(
+            fullscreenFolderShowBorder = showBorder,
+            fullscreenFolderBorderColorHex = nextBorderHex
+        )
+    }
+    fun setFullscreenFolderBorderColorHex(hex: Long?) = updatePref { prefs ->
+        val isSolid = prefs.fullscreenFolderBackgroundEnabled &&
+            !prefs.fullscreenFolderUseWallpaper &&
+            prefs.fullscreenFolderBackgroundBlurDp <= 0.5f &&
+            prefs.fullscreenFolderBackgroundOpacity > 0.01f
+        if (isSolid && hex != null && hex == prefs.fullscreenFolderColorHex) {
+            prefs
+        } else {
+            prefs.copy(fullscreenFolderBorderColorHex = hex)
+        }
+    }
+    fun setFullscreenFolderBorderWidthDp(widthDp: Float) = updatePref {
+        it.copy(fullscreenFolderBorderWidthDp = widthDp.coerceIn(0.5f, 5f))
+    }
+    fun applyFullscreenFolderDesignPreset(
+        backgroundEnabled: Boolean,
+        useWallpaper: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        cornerRadiusDp: Int,
+        showBorder: Boolean
+    ) = updatePref { prefs ->
+        val isSolid = backgroundEnabled && !useWallpaper && blurDp <= 0.5f && opacity > 0.01f
+        val nextBorderHex = if (isSolid && showBorder) {
+            val currentBorder = prefs.fullscreenFolderBorderColorHex
+            if (currentBorder == null || currentBorder == prefs.fullscreenFolderColorHex) {
+                pickContrastingFolderBorderHex(prefs.fullscreenFolderColorHex)
+            } else {
+                currentBorder
+            }
+        } else {
+            prefs.fullscreenFolderBorderColorHex
+        }
+        prefs.copy(
+            fullscreenFolderBackgroundEnabled = backgroundEnabled,
+            fullscreenFolderUseWallpaper = useWallpaper,
+            fullscreenFolderBackgroundOpacity = opacity.coerceIn(0f, 1f),
+            fullscreenFolderBackgroundBlurDp = blurDp.coerceIn(0f, 24f),
+            fullscreenFolderCornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+            fullscreenFolderShowBorder = showBorder,
+            fullscreenFolderBorderColorHex = nextBorderHex
+        )
+    }
+    fun resetFullscreenFolderStyle() = updatePref {
+        val d = LauncherPreferences()
+        it.copy(
+            fullscreenFolderBackgroundEnabled = d.fullscreenFolderBackgroundEnabled,
+            fullscreenFolderUseWallpaper = d.fullscreenFolderUseWallpaper,
+            fullscreenFolderColorHex = d.fullscreenFolderColorHex,
+            fullscreenFolderBackgroundOpacity = d.fullscreenFolderBackgroundOpacity,
+            fullscreenFolderBackgroundBlurDp = d.fullscreenFolderBackgroundBlurDp,
+            fullscreenFolderCornerRadiusDp = d.fullscreenFolderCornerRadiusDp,
+            fullscreenFolderShowBorder = d.fullscreenFolderShowBorder,
+            fullscreenFolderBorderColorHex = d.fullscreenFolderBorderColorHex,
+            fullscreenFolderBorderWidthDp = d.fullscreenFolderBorderWidthDp
+        )
+    }
+
+    fun setDrawerLayoutMode(mode: DrawerLayoutMode) = updatePref { prefs ->
+        if (mode == DrawerLayoutMode.MINIMAL_LIST) {
+            prefs.copy(
+                drawerLayoutMode = mode,
+                drawerScrollDirection = DrawerScrollDirection.VERTICAL,
+                showAppLabelsDrawer = true
+            )
+        } else {
+            prefs.copy(drawerLayoutMode = mode)
+        }
+    }
+    fun setDrawerScrollDirection(direction: DrawerScrollDirection) = updatePref { prefs ->
+        val safeDirection = if (prefs.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST) {
+            DrawerScrollDirection.VERTICAL
+        } else {
+            direction
+        }
+        prefs.copy(drawerScrollDirection = safeDirection)
+    }
+    fun setDrawerGridColumns(cols: Int) = updatePref { it.copy(drawerGridColumns = cols.coerceIn(3, 6)) }
+    fun setDrawerIconSizeDp(size: Int) = updatePref { it.copy(drawerIconSizeDp = size.coerceIn(36, 84)) }
+    fun setDrawerSearchAtBottom(bottom: Boolean) = updatePref { it.copy(drawerSearchAtBottom = bottom) }
+    fun setSwipeUpAction(binding: GestureBinding) = updatePref { it.copy(swipeUpAction = binding) }
+    fun setSwipeDownAction(binding: GestureBinding) = updatePref { it.copy(swipeDownAction = binding) }
+    fun setDoubleTapAction(binding: GestureBinding) = updatePref { it.copy(doubleTapAction = binding) }
+    fun setTwoFingerSwipeUpAction(binding: GestureBinding) = updatePref { it.copy(twoFingerSwipeUpAction = binding) }
+    fun setTwoFingerSwipeDownAction(binding: GestureBinding) = updatePref { it.copy(twoFingerSwipeDownAction = binding) }
+    fun setPinchInAction(binding: GestureBinding) = updatePref { it.copy(pinchInAction = binding) }
+    fun setPinchOutAction(binding: GestureBinding) = updatePref { it.copy(pinchOutAction = binding) }
+
+    fun recordGoogleSearch(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        updatePref { prefs ->
+            val updated = buildList {
+                add(clean)
+                prefs.googleSearchHistory
+                    .filterNot { it.equals(clean, ignoreCase = true) }
+                    .take(14)
+                    .forEach { add(it) }
+            }
+            prefs.copy(googleSearchHistory = updated)
+        }
+    }
+
+    fun removeGoogleSearchHistoryItem(query: String) {
+        updatePref { prefs ->
+            prefs.copy(
+                googleSearchHistory = prefs.googleSearchHistory.filterNot {
+                    it.equals(query, ignoreCase = true)
+                }
+            )
+        }
+    }
+
+    fun clearGoogleSearchHistory() {
+        updatePref { it.copy(googleSearchHistory = emptyList()) }
+    }
+
+    fun resetAppearanceDefaults() {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                LauncherPreferences(
+                    pinnedHomeKeys = prefs.pinnedHomeKeys,
+                    homePages = prefs.effectiveHomePages,
+                    homeFolders = prefs.homeFolders,
+                    drawerFolders = prefs.drawerFolders,
+                    drawerFoldersCustomized = prefs.drawerFoldersCustomized,
+                    drawerRecentCategoryHidden = prefs.drawerRecentCategoryHidden,
+                    feedPluginEnabled = prefs.feedPluginEnabled,
+                    defaultHomePageIndex = prefs.safeDefaultHomePageIndex,
+                    dockKeys = prefs.dockKeys,
+                    hiddenKeys = prefs.hiddenKeys,
+                    widgets = prefs.widgets,
+                    quickNoteText = prefs.quickNoteText,
+                    googleSearchHistory = prefs.googleSearchHistory,
+                    initializedDefaults = prefs.initializedDefaults,
+                    clockWidgetSeeded = prefs.clockWidgetSeeded
+                )
+            }
+        }
+    }
+
+    fun syncAllBackgrounds() = updatePref { prefs ->
+        prefs.copy(
+            syncAllWidgetBackgrounds = true,
+            widgets = prefs.widgets.map { w ->
+                w.copy(
+                    backgroundEnabled = prefs.dockBackgroundEnabled,
+                    backgroundColorHex = prefs.dockBackgroundColorHex,
+                    backgroundOpacity = prefs.dockBackgroundOpacity,
+                    backgroundBlurDp = prefs.dockBackgroundBlurDp,
+                    showBorder = prefs.dockShowBorder
+                )
+            }
+        )
+    }
+
+    fun moveWidgetToPage(widgetId: String, targetPage: Int) = updatePref { prefs ->
+        val safePage = targetPage.coerceIn(0, prefs.effectiveHomePages.lastIndex)
+        val cols = prefs.gridColumns.coerceIn(4, 5)
+        val rows = prefs.gridRows.coerceIn(4, 6)
+        prefs.copy(
+            widgets = prefs.widgets.map { w ->
+                if (w.id == widgetId) {
+                    val safeCol = w.cellCol.coerceIn(0, (cols - w.colSpan).coerceAtLeast(0))
+                    val safeRow = w.cellRow.coerceIn(0, (rows - w.rowSpan).coerceAtLeast(0))
+                    w.copy(pageIndex = safePage, cellCol = safeCol, cellRow = safeRow)
+                } else {
+                    w
+                }
+            }
+        )
+    }
+
+    private fun updatePref(transform: (LauncherPreferences) -> LauncherPreferences) {
+        viewModelScope.launch {
+            preferencesRepository.update(transform)
+        }
+    }
+}

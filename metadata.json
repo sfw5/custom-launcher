@@ -1,0 +1,6 @@
+{
+  "name": "Still",
+  "description": "A clean, distraction-free Android launcher with customizable icon packs, widget support, minimalist app drawer, gesture navigation, and a left-page Google News feed.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

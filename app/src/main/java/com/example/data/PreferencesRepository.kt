@@ -1,0 +1,889 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AccentPalette
+import com.example.model.AppOverride
+import com.example.model.BuiltInWidgetType
+import com.example.model.DrawerFolderItem
+import com.example.model.DrawerLayoutMode
+import com.example.model.DrawerScrollDirection
+import com.example.model.FeedConnectionMode
+import com.example.model.GestureAction
+import com.example.model.GestureBinding
+import com.example.model.HomeFolderItem
+import com.example.model.HomeFolderOpenStyle
+import com.example.model.HomeWidgetItem
+import com.example.model.IconPackStyle
+import com.example.model.LauncherPreferences
+import com.example.model.NotificationBadgeStyle
+import com.example.model.SearchBarMode
+import com.example.model.SearchBarPosition
+import com.example.model.ThemeMode
+import com.example.model.TypographyPreset
+import com.example.model.WallpaperStyle
+import com.example.model.defaultClockWidgetItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(name = "still_launcher_prefs")
+
+class PreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val TYPOGRAPHY_PRESET = stringPreferencesKey("typography_preset")
+        val WALLPAPER_STYLE = stringPreferencesKey("wallpaper_style")
+        val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
+        val ICON_PACK_STYLE = stringPreferencesKey("icon_pack_style")
+        val EXTERNAL_ICON_PACK = stringPreferencesKey("external_icon_pack")
+        val ICON_SIZE_DP = intPreferencesKey("icon_size_dp")
+        val SHOW_LABELS_HOME = booleanPreferencesKey("show_labels_home")
+        val ICON_LABEL_FONT_PRESET = stringPreferencesKey("icon_label_font_preset")
+        val ICON_LABEL_SIZE_SP = intPreferencesKey("icon_label_size_sp")
+        val ICON_LABEL_BOLD = booleanPreferencesKey("icon_label_bold")
+        val ICON_LABEL_SHADOW = booleanPreferencesKey("icon_label_shadow")
+        val ICON_LABEL_COLOR_HEX = stringPreferencesKey("icon_label_color_hex")
+        val ICON_LABEL_HIGH_CONTRAST = booleanPreferencesKey("icon_label_high_contrast")
+        val SHOW_LABELS_DRAWER = booleanPreferencesKey("show_labels_drawer")
+        val GRID_COLUMNS = intPreferencesKey("grid_columns")
+        val GRID_ROWS = intPreferencesKey("grid_rows")
+        val NOTIFICATION_DOTS = booleanPreferencesKey("notification_dots")
+        val NOTIFICATION_BADGE_STYLE = stringPreferencesKey("notification_badge_style")
+        val NOTIFICATION_BADGE_COLOR_HEX = stringPreferencesKey("notification_badge_color_hex")
+        val NOTIFICATION_BADGE_AUTO_CLEAR = booleanPreferencesKey("notification_badge_auto_clear")
+        val APP_BADGE_COUNTS_JSON = stringPreferencesKey("app_badge_counts_json")
+        val PERSISTENT_SEARCH_BAR = booleanPreferencesKey("persistent_search_bar")
+        val SEARCH_BAR_MODE = stringPreferencesKey("search_bar_mode")
+        val SEARCH_BAR_GOOGLE_ICON_MONOCHROME = booleanPreferencesKey("search_bar_google_icon_monochrome")
+        val SEARCH_BAR_APP_ICON_COLOR_HEX = stringPreferencesKey("search_bar_app_icon_color_hex")
+        val SEARCH_BAR_POSITION = stringPreferencesKey("search_bar_position")
+        val SEARCH_BAR_BG_ENABLED = booleanPreferencesKey("search_bar_bg_enabled")
+        val SEARCH_BAR_MATCH_DOCK = booleanPreferencesKey("search_bar_match_dock")
+        val SEARCH_BAR_COLOR_HEX = stringPreferencesKey("search_bar_color_hex")
+        val SEARCH_BAR_OPACITY = floatPreferencesKey("search_bar_opacity")
+        val SEARCH_BAR_BLUR_DP = floatPreferencesKey("search_bar_blur_dp")
+        val SEARCH_BAR_CORNER_RADIUS_DP = intPreferencesKey("search_bar_corner_radius_dp")
+        val SEARCH_BAR_SHOW_BORDER = booleanPreferencesKey("search_bar_show_border")
+        val SEARCH_BAR_BORDER_COLOR_HEX = stringPreferencesKey("search_bar_border_color_hex")
+        val SEARCH_BAR_BORDER_WIDTH_DP = floatPreferencesKey("search_bar_border_width_dp")
+        val SHOW_DRAWER_ARROW = booleanPreferencesKey("show_drawer_arrow")
+        val SHOW_DOCK = booleanPreferencesKey("show_dock")
+        val DOCK_COLUMNS = intPreferencesKey("dock_columns")
+        val DOCK_ICON_SIZE_DP = intPreferencesKey("dock_icon_size_dp")
+        val DOCK_BG_ENABLED = booleanPreferencesKey("dock_bg_enabled")
+        val DOCK_BG_COLOR_HEX = stringPreferencesKey("dock_bg_color_hex")
+        val DOCK_BG_OPACITY = floatPreferencesKey("dock_bg_opacity")
+        val DOCK_BG_BLUR_DP = floatPreferencesKey("dock_bg_blur_dp")
+        val DOCK_CORNER_RADIUS_DP = intPreferencesKey("dock_corner_radius_dp")
+        val DOCK_SHOW_BORDER = booleanPreferencesKey("dock_show_border")
+        val DOCK_BORDER_COLOR_HEX = stringPreferencesKey("dock_border_color_hex")
+        val DOCK_BORDER_WIDTH_DP = floatPreferencesKey("dock_border_width_dp")
+        val CLOCK_BG_ENABLED = booleanPreferencesKey("clock_bg_enabled")
+        val CLOCK_BG_COLOR_HEX = stringPreferencesKey("clock_bg_color_hex")
+        val CLOCK_BG_OPACITY = floatPreferencesKey("clock_bg_opacity")
+        val CLOCK_BG_BLUR_DP = floatPreferencesKey("clock_bg_blur_dp")
+        val SYNC_ALL_WIDGET_BACKGROUNDS = booleanPreferencesKey("sync_all_widget_backgrounds")
+        val DRAWER_LAYOUT_MODE = stringPreferencesKey("drawer_layout_mode")
+        val DRAWER_SCROLL_DIRECTION = stringPreferencesKey("drawer_scroll_direction")
+        val DRAWER_GRID_COLUMNS = intPreferencesKey("drawer_grid_columns")
+        val DRAWER_ICON_SIZE_DP = intPreferencesKey("drawer_icon_size_dp")
+        val DRAWER_SEARCH_BOTTOM = booleanPreferencesKey("drawer_search_bottom")
+        val DRAWER_SEARCH_BAR_BG_ENABLED = booleanPreferencesKey("drawer_search_bar_bg_enabled")
+        val DRAWER_SEARCH_BAR_COLOR_HEX = stringPreferencesKey("drawer_search_bar_color_hex")
+        val DRAWER_SEARCH_BAR_OPACITY = floatPreferencesKey("drawer_search_bar_opacity")
+        val DRAWER_SEARCH_BAR_BLUR_DP = floatPreferencesKey("drawer_search_bar_blur_dp")
+        val DRAWER_SEARCH_BAR_CORNER_RADIUS_DP = intPreferencesKey("drawer_search_bar_corner_radius_dp")
+        val DRAWER_SEARCH_BAR_SHOW_BORDER = booleanPreferencesKey("drawer_search_bar_show_border")
+        val DRAWER_SEARCH_BAR_BORDER_COLOR_HEX = stringPreferencesKey("drawer_search_bar_border_color_hex")
+        val DRAWER_SEARCH_BAR_BORDER_WIDTH_DP = floatPreferencesKey("drawer_search_bar_border_width_dp")
+        val DRAWER_REMEMBER_POSITION = booleanPreferencesKey("drawer_remember_position")
+        val DRAWER_BG_ENABLED = booleanPreferencesKey("drawer_bg_enabled")
+        val DRAWER_CUSTOM_BG = booleanPreferencesKey("drawer_custom_bg")
+        val DRAWER_BG_COLOR_HEX = stringPreferencesKey("drawer_bg_color_hex")
+        val DRAWER_BG_OPACITY = floatPreferencesKey("drawer_bg_opacity")
+        val DRAWER_BG_BLUR_DP = floatPreferencesKey("drawer_bg_blur_dp")
+        val DRAWER_BG_SHOW_BORDER = booleanPreferencesKey("drawer_bg_show_border")
+        val DRAWER_BG_BORDER_WIDTH_DP = floatPreferencesKey("drawer_bg_border_width_dp")
+        val DRAWER_USE_HOME_TEXT_STYLE = booleanPreferencesKey("drawer_use_home_text_style")
+        val DRAWER_LABEL_FONT_PRESET = stringPreferencesKey("drawer_label_font_preset")
+        val DRAWER_LABEL_SIZE_SP = intPreferencesKey("drawer_label_size_sp")
+        val DRAWER_LABEL_BOLD = booleanPreferencesKey("drawer_label_bold")
+        val DRAWER_LABEL_SHADOW = booleanPreferencesKey("drawer_label_shadow")
+        val DRAWER_LABEL_COLOR_HEX = stringPreferencesKey("drawer_label_color_hex")
+        val DRAWER_LABEL_HIGH_CONTRAST = booleanPreferencesKey("drawer_label_high_contrast")
+        val DRAWER_FOLDER_COLOR_HEX = stringPreferencesKey("drawer_folder_color_hex")
+        val DRAWER_FOLDER_SIZE_SCALE = floatPreferencesKey("drawer_folder_size_scale")
+        val DRAWER_FOLDER_PADDING_DP = intPreferencesKey("drawer_folder_padding_dp")
+        val DRAWER_FOLDER_CORNER_RADIUS_DP = intPreferencesKey("drawer_folder_corner_radius_dp")
+        val DRAWER_FOLDER_BG_ENABLED = booleanPreferencesKey("drawer_folder_bg_enabled")
+        val DRAWER_FOLDER_CUSTOM_BG = booleanPreferencesKey("drawer_folder_custom_bg")
+        val DRAWER_FOLDER_BG_OPACITY = floatPreferencesKey("drawer_folder_bg_opacity")
+        val DRAWER_FOLDER_BG_BLUR_DP = floatPreferencesKey("drawer_folder_bg_blur_dp")
+        val DRAWER_FOLDER_SHOW_BORDER = booleanPreferencesKey("drawer_folder_show_border")
+        val DRAWER_FOLDER_BORDER_COLOR_HEX = stringPreferencesKey("drawer_folder_border_color_hex")
+        val DRAWER_FOLDER_BORDER_WIDTH_DP = floatPreferencesKey("drawer_folder_border_width_dp")
+        val DRAWER_CATEGORY_BG_ENABLED = booleanPreferencesKey("drawer_category_bg_enabled")
+        val DRAWER_CATEGORY_BG_USE_WALLPAPER = booleanPreferencesKey("drawer_category_bg_use_wallpaper")
+        val DRAWER_CATEGORY_BG_COLOR_HEX = stringPreferencesKey("drawer_category_bg_color_hex")
+        val DRAWER_CATEGORY_BG_OPACITY = floatPreferencesKey("drawer_category_bg_opacity")
+        val DRAWER_CATEGORY_BG_BLUR_DP = floatPreferencesKey("drawer_category_bg_blur_dp")
+        val FULLSCREEN_FOLDER_BG_ENABLED = booleanPreferencesKey("fullscreen_folder_bg_enabled")
+        val FULLSCREEN_FOLDER_USE_WALLPAPER = booleanPreferencesKey("fullscreen_folder_use_wallpaper")
+        val FULLSCREEN_FOLDER_COLOR_HEX = stringPreferencesKey("fullscreen_folder_color_hex")
+        val FULLSCREEN_FOLDER_BG_OPACITY = floatPreferencesKey("fullscreen_folder_bg_opacity")
+        val FULLSCREEN_FOLDER_BG_BLUR_DP = floatPreferencesKey("fullscreen_folder_bg_blur_dp")
+        val FULLSCREEN_FOLDER_CORNER_RADIUS_DP = intPreferencesKey("fullscreen_folder_corner_radius_dp")
+        val FULLSCREEN_FOLDER_SHOW_BORDER = booleanPreferencesKey("fullscreen_folder_show_border")
+        val FULLSCREEN_FOLDER_BORDER_COLOR_HEX = stringPreferencesKey("fullscreen_folder_border_color_hex")
+        val FULLSCREEN_FOLDER_BORDER_WIDTH_DP = floatPreferencesKey("fullscreen_folder_border_width_dp")
+        val HOME_FOLDER_OPEN_STYLE = stringPreferencesKey("home_folder_open_style")
+        val NAV_AND_PAGE_DOTS_AUTO_INVERT = booleanPreferencesKey("nav_and_page_dots_auto_invert")
+        val NAV_AND_PAGE_DOTS_COLOR_HEX = stringPreferencesKey("nav_and_page_dots_color_hex")
+        val GOOGLE_SEARCH_HISTORY = stringPreferencesKey("google_search_history")
+        val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
+        val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
+        val DOUBLE_TAP_ACTION = stringPreferencesKey("double_tap_action")
+        val TWO_FINGER_SWIPE_UP_ACTION = stringPreferencesKey("two_finger_swipe_up_action")
+        val TWO_FINGER_SWIPE_DOWN_ACTION = stringPreferencesKey("two_finger_swipe_down_action")
+        val PINCH_IN_ACTION = stringPreferencesKey("pinch_in_action")
+        val PINCH_OUT_ACTION = stringPreferencesKey("pinch_out_action")
+        val QUICK_NOTE_TEXT = stringPreferencesKey("quick_note_text")
+        val PINNED_HOME_KEYS = stringPreferencesKey("pinned_home_keys")
+        val HOME_PAGES_JSON = stringPreferencesKey("home_pages_json")
+        val HOME_FOLDERS_JSON = stringPreferencesKey("home_folders_json")
+        val DRAWER_FOLDERS_JSON = stringPreferencesKey("drawer_folders_json")
+        val DRAWER_FOLDERS_CUSTOMIZED = booleanPreferencesKey("drawer_folders_customized")
+        val DRAWER_RECENT_CATEGORY_HIDDEN = booleanPreferencesKey("drawer_recent_category_hidden")
+        val FEED_PLUGIN_ENABLED = booleanPreferencesKey("feed_plugin_enabled")
+        val FEED_CONNECTION_MODE = stringPreferencesKey("feed_connection_mode")
+        val DEFAULT_HOME_PAGE_INDEX = intPreferencesKey("default_home_page_index")
+        val DOCK_KEYS = stringPreferencesKey("dock_keys")
+        val HIDDEN_KEYS = stringPreferencesKey("hidden_keys")
+        val WIDGETS_JSON = stringPreferencesKey("widgets_json")
+        val APP_OVERRIDES_JSON = stringPreferencesKey("app_overrides_json")
+        val INITIALIZED_DEFAULTS = booleanPreferencesKey("initialized_defaults")
+        val CLOCK_WIDGET_SEEDED = booleanPreferencesKey("clock_widget_seeded")
+    }
+
+    val preferencesFlow: Flow<LauncherPreferences> = context.launcherDataStore.data.map { prefs ->
+        buildPreferences(prefs)
+    }
+
+    suspend fun update(transform: (LauncherPreferences) -> LauncherPreferences) = withContext(Dispatchers.IO) {
+        context.launcherDataStore.edit { prefs ->
+            val current = buildPreferences(prefs)
+            val next = transform(current)
+            val normalizedPages = next.effectiveHomePages
+            val pageZero = normalizedPages.firstOrNull().orEmpty()
+            prefs[Keys.THEME_MODE] = next.themeMode.name
+            prefs[Keys.ACCENT_PALETTE] = next.accentPalette.name
+            prefs[Keys.TYPOGRAPHY_PRESET] = next.typographyPreset.name
+            prefs[Keys.WALLPAPER_STYLE] = next.wallpaperStyle.name
+            if (next.customWallpaperUri != null) {
+                prefs[Keys.CUSTOM_WALLPAPER_URI] = next.customWallpaperUri
+            } else {
+                prefs.remove(Keys.CUSTOM_WALLPAPER_URI)
+            }
+            prefs[Keys.ICON_PACK_STYLE] = next.iconPackStyle.name
+            if (next.externalIconPackPackage != null) {
+                prefs[Keys.EXTERNAL_ICON_PACK] = next.externalIconPackPackage
+            } else {
+                prefs.remove(Keys.EXTERNAL_ICON_PACK)
+            }
+            prefs[Keys.ICON_SIZE_DP] = next.iconSizeDp
+            prefs[Keys.SHOW_LABELS_HOME] = next.showAppLabelsHome
+            prefs[Keys.ICON_LABEL_FONT_PRESET] = next.iconLabelFontPreset.name
+            prefs[Keys.ICON_LABEL_SIZE_SP] = next.iconLabelSizeSp
+            prefs[Keys.ICON_LABEL_BOLD] = next.iconLabelBold
+            prefs[Keys.ICON_LABEL_SHADOW] = next.iconLabelShadowEnabled
+            if (next.iconLabelColorHex != null) {
+                prefs[Keys.ICON_LABEL_COLOR_HEX] = next.iconLabelColorHex.toString()
+            } else {
+                prefs.remove(Keys.ICON_LABEL_COLOR_HEX)
+            }
+            prefs[Keys.ICON_LABEL_HIGH_CONTRAST] = next.iconLabelHighContrast
+            prefs[Keys.SHOW_LABELS_DRAWER] = next.showAppLabelsDrawer
+            prefs[Keys.GRID_COLUMNS] = next.gridColumns
+            prefs[Keys.GRID_ROWS] = next.gridRows
+            prefs[Keys.NOTIFICATION_DOTS] = next.notificationDotsEnabled
+            prefs[Keys.NOTIFICATION_BADGE_STYLE] = next.notificationBadgeStyle.name
+            if (next.notificationBadgeColorHex != null) {
+                prefs[Keys.NOTIFICATION_BADGE_COLOR_HEX] = next.notificationBadgeColorHex.toString()
+            } else {
+                prefs.remove(Keys.NOTIFICATION_BADGE_COLOR_HEX)
+            }
+            prefs[Keys.NOTIFICATION_BADGE_AUTO_CLEAR] = next.notificationBadgeAutoClear
+            prefs[Keys.APP_BADGE_COUNTS_JSON] = encodeAppBadgeCounts(next.appBadgeCounts)
+            prefs[Keys.PERSISTENT_SEARCH_BAR] = next.persistentSearchBarEnabled
+            prefs[Keys.SEARCH_BAR_MODE] = next.searchBarMode.name
+            prefs[Keys.SEARCH_BAR_GOOGLE_ICON_MONOCHROME] = next.searchBarGoogleIconMonochrome
+            if (next.searchBarAppIconColorHex != null) {
+                prefs[Keys.SEARCH_BAR_APP_ICON_COLOR_HEX] = next.searchBarAppIconColorHex.toString()
+            } else {
+                prefs.remove(Keys.SEARCH_BAR_APP_ICON_COLOR_HEX)
+            }
+            prefs[Keys.SEARCH_BAR_POSITION] = next.searchBarPosition.name
+            prefs[Keys.SEARCH_BAR_BG_ENABLED] = next.searchBarBackgroundEnabled
+            prefs[Keys.SEARCH_BAR_MATCH_DOCK] = next.searchBarMatchDock
+            if (next.searchBarColorHex != null) {
+                prefs[Keys.SEARCH_BAR_COLOR_HEX] = next.searchBarColorHex.toString()
+            } else {
+                prefs.remove(Keys.SEARCH_BAR_COLOR_HEX)
+            }
+            prefs[Keys.SEARCH_BAR_OPACITY] = next.searchBarOpacity
+            prefs[Keys.SEARCH_BAR_BLUR_DP] = next.searchBarBlurDp
+            prefs[Keys.SEARCH_BAR_CORNER_RADIUS_DP] = next.searchBarCornerRadiusDp.coerceIn(0, 36)
+            prefs[Keys.SEARCH_BAR_SHOW_BORDER] = next.searchBarShowBorder
+            if (next.searchBarBorderColorHex != null) {
+                prefs[Keys.SEARCH_BAR_BORDER_COLOR_HEX] = next.searchBarBorderColorHex.toString()
+            } else {
+                prefs.remove(Keys.SEARCH_BAR_BORDER_COLOR_HEX)
+            }
+            prefs[Keys.SEARCH_BAR_BORDER_WIDTH_DP] = next.searchBarBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.SHOW_DRAWER_ARROW] = next.showDrawerArrow
+            prefs[Keys.SHOW_DOCK] = next.showDock
+            prefs[Keys.DOCK_COLUMNS] = next.dockColumns.coerceIn(3, 7)
+            prefs[Keys.DOCK_ICON_SIZE_DP] = next.dockIconSizeDp.coerceIn(36, 84)
+            prefs[Keys.DOCK_BG_ENABLED] = next.dockBackgroundEnabled
+            if (next.dockBackgroundColorHex != null) {
+                prefs[Keys.DOCK_BG_COLOR_HEX] = next.dockBackgroundColorHex.toString()
+            } else {
+                prefs.remove(Keys.DOCK_BG_COLOR_HEX)
+            }
+            prefs[Keys.DOCK_BG_OPACITY] = next.dockBackgroundOpacity
+            prefs[Keys.DOCK_BG_BLUR_DP] = next.dockBackgroundBlurDp
+            prefs[Keys.DOCK_CORNER_RADIUS_DP] = next.dockCornerRadiusDp.coerceIn(0, 36)
+            prefs[Keys.DOCK_SHOW_BORDER] = next.dockShowBorder
+            if (next.dockBorderColorHex != null) {
+                prefs[Keys.DOCK_BORDER_COLOR_HEX] = next.dockBorderColorHex.toString()
+            } else {
+                prefs.remove(Keys.DOCK_BORDER_COLOR_HEX)
+            }
+            prefs[Keys.DOCK_BORDER_WIDTH_DP] = next.dockBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.CLOCK_BG_ENABLED] = next.clockBackgroundEnabled
+            if (next.clockBackgroundColorHex != null) {
+                prefs[Keys.CLOCK_BG_COLOR_HEX] = next.clockBackgroundColorHex.toString()
+            } else {
+                prefs.remove(Keys.CLOCK_BG_COLOR_HEX)
+            }
+            prefs[Keys.CLOCK_BG_OPACITY] = next.clockBackgroundOpacity
+            prefs[Keys.CLOCK_BG_BLUR_DP] = next.clockBackgroundBlurDp
+            prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] = next.syncAllWidgetBackgrounds
+            prefs[Keys.DRAWER_LAYOUT_MODE] = next.drawerLayoutMode.name
+            prefs[Keys.DRAWER_SCROLL_DIRECTION] = next.drawerScrollDirection.name
+            prefs[Keys.DRAWER_GRID_COLUMNS] = next.drawerGridColumns
+            prefs[Keys.DRAWER_ICON_SIZE_DP] = next.drawerIconSizeDp
+            prefs[Keys.DRAWER_SEARCH_BOTTOM] = next.drawerSearchAtBottom
+            prefs[Keys.DRAWER_SEARCH_BAR_BG_ENABLED] = next.drawerSearchBarBackgroundEnabled
+            if (next.drawerSearchBarColorHex != null) {
+                prefs[Keys.DRAWER_SEARCH_BAR_COLOR_HEX] = next.drawerSearchBarColorHex.toString()
+            } else {
+                prefs.remove(Keys.DRAWER_SEARCH_BAR_COLOR_HEX)
+            }
+            prefs[Keys.DRAWER_SEARCH_BAR_OPACITY] = next.drawerSearchBarOpacity
+            prefs[Keys.DRAWER_SEARCH_BAR_BLUR_DP] = next.drawerSearchBarBlurDp
+            prefs[Keys.DRAWER_SEARCH_BAR_CORNER_RADIUS_DP] = next.drawerSearchBarCornerRadiusDp.coerceIn(0, 36)
+            prefs[Keys.DRAWER_SEARCH_BAR_SHOW_BORDER] = next.drawerSearchBarShowBorder
+            if (next.drawerSearchBarBorderColorHex != null) {
+                prefs[Keys.DRAWER_SEARCH_BAR_BORDER_COLOR_HEX] = next.drawerSearchBarBorderColorHex.toString()
+            } else {
+                prefs.remove(Keys.DRAWER_SEARCH_BAR_BORDER_COLOR_HEX)
+            }
+            prefs[Keys.DRAWER_SEARCH_BAR_BORDER_WIDTH_DP] = next.drawerSearchBarBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.DRAWER_REMEMBER_POSITION] = next.drawerRememberPosition
+            prefs[Keys.DRAWER_BG_ENABLED] = next.drawerBackgroundEnabled
+            prefs[Keys.DRAWER_CUSTOM_BG] = next.drawerCustomBackground
+            if (next.drawerBackgroundColorHex != null) {
+                prefs[Keys.DRAWER_BG_COLOR_HEX] = next.drawerBackgroundColorHex.toString()
+            } else {
+                prefs.remove(Keys.DRAWER_BG_COLOR_HEX)
+            }
+            prefs[Keys.DRAWER_BG_OPACITY] = next.drawerBackgroundOpacity
+            prefs[Keys.DRAWER_BG_BLUR_DP] = next.drawerBackgroundBlurDp
+            prefs[Keys.DRAWER_BG_SHOW_BORDER] = next.drawerBackgroundShowBorder
+            prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] = next.drawerBackgroundBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.DRAWER_USE_HOME_TEXT_STYLE] = next.drawerUseHomeTextStyle
+            prefs[Keys.DRAWER_LABEL_FONT_PRESET] = next.drawerLabelFontPreset.name
+            prefs[Keys.DRAWER_LABEL_SIZE_SP] = next.drawerLabelSizeSp
+            prefs[Keys.DRAWER_LABEL_BOLD] = next.drawerLabelBold
+            prefs[Keys.DRAWER_LABEL_SHADOW] = next.drawerLabelShadowEnabled
+            if (next.drawerLabelColorHex != null) {
+                prefs[Keys.DRAWER_LABEL_COLOR_HEX] = next.drawerLabelColorHex.toString()
+            } else {
+                prefs.remove(Keys.DRAWER_LABEL_COLOR_HEX)
+            }
+            prefs[Keys.DRAWER_LABEL_HIGH_CONTRAST] = next.drawerLabelHighContrast
+            if (next.drawerFolderColorHex != null) {
+                prefs[Keys.DRAWER_FOLDER_COLOR_HEX] = next.drawerFolderColorHex.toString()
+            } else {
+                prefs[Keys.DRAWER_FOLDER_COLOR_HEX] = "THEME"
+            }
+            prefs[Keys.DRAWER_FOLDER_SIZE_SCALE] = next.drawerFolderSizeScale
+            prefs[Keys.DRAWER_FOLDER_PADDING_DP] = next.drawerFolderPaddingDp
+            prefs[Keys.DRAWER_FOLDER_CORNER_RADIUS_DP] = next.drawerFolderCornerRadiusDp
+            prefs[Keys.DRAWER_FOLDER_BG_ENABLED] = next.drawerFolderBackgroundEnabled
+            prefs[Keys.DRAWER_FOLDER_CUSTOM_BG] = next.drawerFolderCustomBackground
+            prefs[Keys.DRAWER_FOLDER_BG_OPACITY] = next.drawerFolderBackgroundOpacity
+            prefs[Keys.DRAWER_FOLDER_BG_BLUR_DP] = next.drawerFolderBackgroundBlurDp
+            prefs[Keys.DRAWER_FOLDER_SHOW_BORDER] = next.drawerFolderShowBorder
+            if (next.drawerFolderBorderColorHex != null) {
+                prefs[Keys.DRAWER_FOLDER_BORDER_COLOR_HEX] = next.drawerFolderBorderColorHex.toString()
+            } else {
+                prefs.remove(Keys.DRAWER_FOLDER_BORDER_COLOR_HEX)
+            }
+            prefs[Keys.DRAWER_FOLDER_BORDER_WIDTH_DP] = next.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.DRAWER_CATEGORY_BG_ENABLED] = next.drawerCategoryBgEnabled
+            prefs[Keys.DRAWER_CATEGORY_BG_USE_WALLPAPER] = next.drawerCategoryBgUseWallpaper
+            if (next.drawerCategoryBgColorHex != null) {
+                prefs[Keys.DRAWER_CATEGORY_BG_COLOR_HEX] = next.drawerCategoryBgColorHex.toString()
+            } else {
+                prefs.remove(Keys.DRAWER_CATEGORY_BG_COLOR_HEX)
+            }
+            prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] = next.drawerCategoryBgOpacity.coerceIn(0f, 1f)
+            prefs[Keys.DRAWER_CATEGORY_BG_BLUR_DP] = next.drawerCategoryBgBlurDp.coerceIn(0f, 24f)
+            prefs[Keys.FULLSCREEN_FOLDER_BG_ENABLED] = next.fullscreenFolderBackgroundEnabled
+            prefs[Keys.FULLSCREEN_FOLDER_USE_WALLPAPER] = next.fullscreenFolderUseWallpaper
+            if (next.fullscreenFolderColorHex != null) {
+                prefs[Keys.FULLSCREEN_FOLDER_COLOR_HEX] = next.fullscreenFolderColorHex.toString()
+            } else {
+                prefs.remove(Keys.FULLSCREEN_FOLDER_COLOR_HEX)
+            }
+            prefs[Keys.FULLSCREEN_FOLDER_BG_OPACITY] = next.fullscreenFolderBackgroundOpacity.coerceIn(0f, 1f)
+            prefs[Keys.FULLSCREEN_FOLDER_BG_BLUR_DP] = next.fullscreenFolderBackgroundBlurDp.coerceIn(0f, 24f)
+            prefs[Keys.FULLSCREEN_FOLDER_CORNER_RADIUS_DP] = next.fullscreenFolderCornerRadiusDp.coerceIn(0, 36)
+            prefs[Keys.FULLSCREEN_FOLDER_SHOW_BORDER] = next.fullscreenFolderShowBorder
+            if (next.fullscreenFolderBorderColorHex != null) {
+                prefs[Keys.FULLSCREEN_FOLDER_BORDER_COLOR_HEX] = next.fullscreenFolderBorderColorHex.toString()
+            } else {
+                prefs.remove(Keys.FULLSCREEN_FOLDER_BORDER_COLOR_HEX)
+            }
+            prefs[Keys.FULLSCREEN_FOLDER_BORDER_WIDTH_DP] = next.fullscreenFolderBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.HOME_FOLDER_OPEN_STYLE] = next.homeFolderOpenStyle.name
+            prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT] = next.navAndPageDotsAutoInvert
+            if (next.navAndPageDotsColorHex != null) {
+                prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] = next.navAndPageDotsColorHex.toString()
+            } else {
+                prefs.remove(Keys.NAV_AND_PAGE_DOTS_COLOR_HEX)
+            }
+            prefs[Keys.GOOGLE_SEARCH_HISTORY] = encodeStringList(next.googleSearchHistory)
+            prefs[Keys.SWIPE_UP_ACTION] = next.swipeUpAction.serialize()
+            prefs[Keys.SWIPE_DOWN_ACTION] = next.swipeDownAction.serialize()
+            prefs[Keys.DOUBLE_TAP_ACTION] = next.doubleTapAction.serialize()
+            prefs[Keys.TWO_FINGER_SWIPE_UP_ACTION] = next.twoFingerSwipeUpAction.serialize()
+            prefs[Keys.TWO_FINGER_SWIPE_DOWN_ACTION] = next.twoFingerSwipeDownAction.serialize()
+            prefs[Keys.PINCH_IN_ACTION] = next.pinchInAction.serialize()
+            prefs[Keys.PINCH_OUT_ACTION] = next.pinchOutAction.serialize()
+            prefs[Keys.QUICK_NOTE_TEXT] = next.quickNoteText
+            prefs[Keys.PINNED_HOME_KEYS] = encodeStringList(pageZero)
+            prefs[Keys.HOME_PAGES_JSON] = encodeHomePages(normalizedPages)
+            prefs[Keys.HOME_FOLDERS_JSON] = encodeHomeFolders(next.homeFolders)
+            prefs[Keys.DRAWER_FOLDERS_JSON] = encodeDrawerFolders(next.drawerFolders)
+            prefs[Keys.DRAWER_FOLDERS_CUSTOMIZED] = next.drawerFoldersCustomized
+            prefs[Keys.DRAWER_RECENT_CATEGORY_HIDDEN] = next.drawerRecentCategoryHidden
+            prefs[Keys.FEED_PLUGIN_ENABLED] = next.feedPluginEnabled
+            prefs[Keys.FEED_CONNECTION_MODE] = next.feedConnectionMode.name
+            prefs[Keys.DEFAULT_HOME_PAGE_INDEX] = next.safeDefaultHomePageIndex
+            prefs[Keys.DOCK_KEYS] = encodeStringList(next.dockKeys)
+            prefs[Keys.HIDDEN_KEYS] = encodeStringList(next.hiddenKeys.toList())
+            prefs[Keys.WIDGETS_JSON] = encodeWidgets(next.widgets)
+            prefs[Keys.APP_OVERRIDES_JSON] = encodeOverrides(next.appOverrides)
+            prefs[Keys.INITIALIZED_DEFAULTS] = next.initializedDefaults
+            prefs[Keys.CLOCK_WIDGET_SEEDED] = next.clockWidgetSeeded
+        }
+        Unit
+    }
+
+    suspend fun clearAll() = withContext(Dispatchers.IO) {
+        context.launcherDataStore.edit { it.clear() }
+        Unit
+    }
+
+    private fun buildPreferences(prefs: Preferences): LauncherPreferences {
+        val legacyPageZero = parseHomeSlotList(prefs[Keys.PINNED_HOME_KEYS])
+        val parsedPages = parseHomePages(prefs[Keys.HOME_PAGES_JSON])
+            ?: listOf(legacyPageZero)
+        val safePages = parsedPages.ifEmpty { listOf(emptyList()) }
+        val defaultPageIdx = (prefs[Keys.DEFAULT_HOME_PAGE_INDEX] ?: 0).coerceIn(0, safePages.lastIndex)
+
+        return LauncherPreferences(
+            themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
+            accentPalette = enumOrDefault(prefs[Keys.ACCENT_PALETTE], AccentPalette.SAGE),
+            typographyPreset = enumOrDefault(prefs[Keys.TYPOGRAPHY_PRESET], TypographyPreset.GEOMETRIC_SANS),
+            wallpaperStyle = enumOrDefault(prefs[Keys.WALLPAPER_STYLE], WallpaperStyle.ALPINE_DAWN),
+            customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
+            iconPackStyle = enumOrDefault(prefs[Keys.ICON_PACK_STYLE], IconPackStyle.SYSTEM),
+            externalIconPackPackage = prefs[Keys.EXTERNAL_ICON_PACK],
+            iconSizeDp = (prefs[Keys.ICON_SIZE_DP] ?: 52).coerceIn(40, 84),
+            showAppLabelsHome = prefs[Keys.SHOW_LABELS_HOME] ?: true,
+            iconLabelFontPreset = enumOrDefault(prefs[Keys.ICON_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
+            iconLabelSizeSp = (prefs[Keys.ICON_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
+            iconLabelBold = prefs[Keys.ICON_LABEL_BOLD] ?: false,
+            iconLabelShadowEnabled = prefs[Keys.ICON_LABEL_SHADOW] ?: true,
+            iconLabelColorHex = prefs[Keys.ICON_LABEL_COLOR_HEX]?.toLongOrNull(),
+            iconLabelHighContrast = prefs[Keys.ICON_LABEL_HIGH_CONTRAST] ?: false,
+            showAppLabelsDrawer = prefs[Keys.SHOW_LABELS_DRAWER] ?: true,
+            gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 4).coerceIn(4, 5),
+            gridRows = (prefs[Keys.GRID_ROWS] ?: 5).coerceIn(4, 6),
+            notificationDotsEnabled = prefs[Keys.NOTIFICATION_DOTS] ?: false,
+            notificationBadgeStyle = enumOrDefault(prefs[Keys.NOTIFICATION_BADGE_STYLE], NotificationBadgeStyle.DOT),
+            notificationBadgeColorHex = prefs[Keys.NOTIFICATION_BADGE_COLOR_HEX]?.toLongOrNull(),
+            notificationBadgeAutoClear = prefs[Keys.NOTIFICATION_BADGE_AUTO_CLEAR] ?: true,
+            appBadgeCounts = parseAppBadgeCounts(prefs[Keys.APP_BADGE_COUNTS_JSON]),
+            persistentSearchBarEnabled = prefs[Keys.PERSISTENT_SEARCH_BAR] ?: true,
+            searchBarMode = enumOrDefault(prefs[Keys.SEARCH_BAR_MODE], SearchBarMode.GOOGLE_SEARCH),
+            searchBarGoogleIconMonochrome = prefs[Keys.SEARCH_BAR_GOOGLE_ICON_MONOCHROME] ?: false,
+            searchBarAppIconColorHex = prefs[Keys.SEARCH_BAR_APP_ICON_COLOR_HEX]?.toLongOrNull(),
+            searchBarPosition = enumOrDefault(prefs[Keys.SEARCH_BAR_POSITION], SearchBarPosition.ABOVE_DOCK),
+            searchBarBackgroundEnabled = prefs[Keys.SEARCH_BAR_BG_ENABLED] ?: true,
+            searchBarMatchDock = prefs[Keys.SEARCH_BAR_MATCH_DOCK] ?: false,
+            searchBarColorHex = prefs[Keys.SEARCH_BAR_COLOR_HEX]?.toLongOrNull(),
+            searchBarOpacity = prefs[Keys.SEARCH_BAR_OPACITY] ?: 0.88f,
+            searchBarBlurDp = prefs[Keys.SEARCH_BAR_BLUR_DP] ?: 10f,
+            searchBarCornerRadiusDp = (prefs[Keys.SEARCH_BAR_CORNER_RADIUS_DP] ?: 28).coerceIn(0, 36),
+            searchBarShowBorder = prefs[Keys.SEARCH_BAR_SHOW_BORDER] ?: true,
+            searchBarBorderColorHex = prefs[Keys.SEARCH_BAR_BORDER_COLOR_HEX]?.toLongOrNull(),
+            searchBarBorderWidthDp = (prefs[Keys.SEARCH_BAR_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            showDrawerArrow = prefs[Keys.SHOW_DRAWER_ARROW] ?: true,
+            showDock = prefs[Keys.SHOW_DOCK] ?: true,
+            dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 7),
+            dockIconSizeDp = (prefs[Keys.DOCK_ICON_SIZE_DP] ?: (prefs[Keys.ICON_SIZE_DP] ?: 52)).coerceIn(36, 84),
+            dockBackgroundEnabled = prefs[Keys.DOCK_BG_ENABLED] ?: true,
+            dockBackgroundColorHex = prefs[Keys.DOCK_BG_COLOR_HEX]?.toLongOrNull(),
+            dockBackgroundOpacity = prefs[Keys.DOCK_BG_OPACITY] ?: 0.78f,
+            dockBackgroundBlurDp = prefs[Keys.DOCK_BG_BLUR_DP] ?: 10f,
+            dockCornerRadiusDp = (prefs[Keys.DOCK_CORNER_RADIUS_DP] ?: 28).coerceIn(0, 36),
+            dockShowBorder = prefs[Keys.DOCK_SHOW_BORDER] ?: true,
+            dockBorderColorHex = prefs[Keys.DOCK_BORDER_COLOR_HEX]?.toLongOrNull(),
+            dockBorderWidthDp = (prefs[Keys.DOCK_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            clockBackgroundEnabled = prefs[Keys.CLOCK_BG_ENABLED] ?: false,
+            clockBackgroundColorHex = prefs[Keys.CLOCK_BG_COLOR_HEX]?.toLongOrNull(),
+            clockBackgroundOpacity = prefs[Keys.CLOCK_BG_OPACITY] ?: 0.34f,
+            clockBackgroundBlurDp = prefs[Keys.CLOCK_BG_BLUR_DP] ?: 10f,
+            syncAllWidgetBackgrounds = prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] ?: false,
+            drawerLayoutMode = enumOrDefault(prefs[Keys.DRAWER_LAYOUT_MODE], DrawerLayoutMode.CATEGORY_FOLDERS),
+            drawerScrollDirection = enumOrDefault(prefs[Keys.DRAWER_SCROLL_DIRECTION], DrawerScrollDirection.VERTICAL),
+            drawerGridColumns = (prefs[Keys.DRAWER_GRID_COLUMNS] ?: 4).coerceIn(3, 6),
+            drawerIconSizeDp = (prefs[Keys.DRAWER_ICON_SIZE_DP] ?: 48).coerceIn(36, 84),
+            drawerSearchAtBottom = prefs[Keys.DRAWER_SEARCH_BOTTOM] ?: false,
+            drawerSearchBarBackgroundEnabled = prefs[Keys.DRAWER_SEARCH_BAR_BG_ENABLED] ?: true,
+            drawerSearchBarColorHex = prefs[Keys.DRAWER_SEARCH_BAR_COLOR_HEX]?.toLongOrNull(),
+            drawerSearchBarOpacity = (prefs[Keys.DRAWER_SEARCH_BAR_OPACITY] ?: 0.88f).coerceIn(0f, 1f),
+            drawerSearchBarBlurDp = (prefs[Keys.DRAWER_SEARCH_BAR_BLUR_DP] ?: 10f).coerceIn(0f, 24f),
+            drawerSearchBarCornerRadiusDp = (prefs[Keys.DRAWER_SEARCH_BAR_CORNER_RADIUS_DP] ?: 24).coerceIn(0, 36),
+            drawerSearchBarShowBorder = prefs[Keys.DRAWER_SEARCH_BAR_SHOW_BORDER] ?: true,
+            drawerSearchBarBorderColorHex = prefs[Keys.DRAWER_SEARCH_BAR_BORDER_COLOR_HEX]?.toLongOrNull(),
+            drawerSearchBarBorderWidthDp = (prefs[Keys.DRAWER_SEARCH_BAR_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            drawerRememberPosition = prefs[Keys.DRAWER_REMEMBER_POSITION] ?: false,
+            drawerBackgroundEnabled = prefs[Keys.DRAWER_BG_ENABLED] ?: true,
+            drawerCustomBackground = prefs[Keys.DRAWER_CUSTOM_BG] ?: false,
+            drawerBackgroundColorHex = prefs[Keys.DRAWER_BG_COLOR_HEX]?.toLongOrNull(),
+            drawerBackgroundOpacity = prefs[Keys.DRAWER_BG_OPACITY] ?: 0.15f,
+            drawerBackgroundBlurDp = prefs[Keys.DRAWER_BG_BLUR_DP] ?: 10f,
+            drawerBackgroundShowBorder = prefs[Keys.DRAWER_BG_SHOW_BORDER] ?: false,
+            drawerBackgroundBorderWidthDp = (prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            drawerUseHomeTextStyle = prefs[Keys.DRAWER_USE_HOME_TEXT_STYLE] ?: false,
+            drawerLabelFontPreset = enumOrDefault(prefs[Keys.DRAWER_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
+            drawerLabelSizeSp = (prefs[Keys.DRAWER_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
+            drawerLabelBold = prefs[Keys.DRAWER_LABEL_BOLD] ?: false,
+            drawerLabelShadowEnabled = prefs[Keys.DRAWER_LABEL_SHADOW] ?: false,
+            drawerLabelColorHex = prefs[Keys.DRAWER_LABEL_COLOR_HEX]?.toLongOrNull(),
+            drawerLabelHighContrast = prefs[Keys.DRAWER_LABEL_HIGH_CONTRAST] ?: false,
+            drawerFolderColorHex = when (val rawFolderColor = prefs[Keys.DRAWER_FOLDER_COLOR_HEX]) {
+                null -> 0xFFFFFFFFL
+                "THEME" -> null
+                else -> rawFolderColor.toLongOrNull()
+            },
+            drawerFolderSizeScale = (prefs[Keys.DRAWER_FOLDER_SIZE_SCALE] ?: 1.0f).coerceIn(0.65f, 1.10f),
+            drawerFolderPaddingDp = (prefs[Keys.DRAWER_FOLDER_PADDING_DP] ?: 14).coerceIn(6, 24),
+            drawerFolderCornerRadiusDp = (prefs[Keys.DRAWER_FOLDER_CORNER_RADIUS_DP] ?: 24).coerceIn(6, 50),
+            drawerFolderBackgroundEnabled = prefs[Keys.DRAWER_FOLDER_BG_ENABLED] ?: true,
+            drawerFolderCustomBackground = prefs[Keys.DRAWER_FOLDER_CUSTOM_BG] ?: false,
+            drawerFolderBackgroundOpacity = (prefs[Keys.DRAWER_FOLDER_BG_OPACITY] ?: 0.35f).coerceIn(0f, 1f),
+            drawerFolderBackgroundBlurDp = (prefs[Keys.DRAWER_FOLDER_BG_BLUR_DP] ?: 10f).coerceIn(0f, 24f),
+            drawerFolderShowBorder = prefs[Keys.DRAWER_FOLDER_SHOW_BORDER] ?: true,
+            drawerFolderBorderColorHex = prefs[Keys.DRAWER_FOLDER_BORDER_COLOR_HEX]?.toLongOrNull(),
+            drawerFolderBorderWidthDp = (prefs[Keys.DRAWER_FOLDER_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            drawerCategoryBgEnabled = prefs[Keys.DRAWER_CATEGORY_BG_ENABLED] ?: true,
+            drawerCategoryBgUseWallpaper = prefs[Keys.DRAWER_CATEGORY_BG_USE_WALLPAPER] ?: false,
+            drawerCategoryBgColorHex = prefs[Keys.DRAWER_CATEGORY_BG_COLOR_HEX]?.toLongOrNull(),
+            drawerCategoryBgOpacity = (prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] ?: 0.85f).coerceIn(0f, 1f),
+            drawerCategoryBgBlurDp = (prefs[Keys.DRAWER_CATEGORY_BG_BLUR_DP] ?: 12f).coerceIn(0f, 24f),
+            fullscreenFolderBackgroundEnabled = prefs[Keys.FULLSCREEN_FOLDER_BG_ENABLED] ?: true,
+            fullscreenFolderUseWallpaper = prefs[Keys.FULLSCREEN_FOLDER_USE_WALLPAPER] ?: false,
+            fullscreenFolderColorHex = prefs[Keys.FULLSCREEN_FOLDER_COLOR_HEX]?.toLongOrNull(),
+            fullscreenFolderBackgroundOpacity = (prefs[Keys.FULLSCREEN_FOLDER_BG_OPACITY] ?: 0.35f).coerceIn(0f, 1f),
+            fullscreenFolderBackgroundBlurDp = (prefs[Keys.FULLSCREEN_FOLDER_BG_BLUR_DP] ?: 10f).coerceIn(0f, 24f),
+            fullscreenFolderCornerRadiusDp = (prefs[Keys.FULLSCREEN_FOLDER_CORNER_RADIUS_DP] ?: 0).coerceIn(0, 36),
+            fullscreenFolderShowBorder = prefs[Keys.FULLSCREEN_FOLDER_SHOW_BORDER] ?: false,
+            fullscreenFolderBorderColorHex = prefs[Keys.FULLSCREEN_FOLDER_BORDER_COLOR_HEX]?.toLongOrNull(),
+            fullscreenFolderBorderWidthDp = (prefs[Keys.FULLSCREEN_FOLDER_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            homeFolderOpenStyle = enumOrDefault(prefs[Keys.HOME_FOLDER_OPEN_STYLE], HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN),
+            navAndPageDotsAutoInvert = prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT]
+                ?: (prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] == null),
+            navAndPageDotsColorHex = prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX]?.toLongOrNull(),
+            googleSearchHistory = parseStringList(prefs[Keys.GOOGLE_SEARCH_HISTORY]),
+            swipeUpAction = GestureBinding.parse(prefs[Keys.SWIPE_UP_ACTION], GestureBinding(GestureAction.OPEN_DRAWER)),
+            swipeDownAction = GestureBinding.parse(prefs[Keys.SWIPE_DOWN_ACTION], GestureBinding(GestureAction.EXPAND_NOTIFICATIONS)),
+            doubleTapAction = GestureBinding.parse(prefs[Keys.DOUBLE_TAP_ACTION], GestureBinding(GestureAction.NONE)),
+            twoFingerSwipeUpAction = GestureBinding.parse(prefs[Keys.TWO_FINGER_SWIPE_UP_ACTION], GestureBinding(GestureAction.NONE)),
+            twoFingerSwipeDownAction = GestureBinding.parse(prefs[Keys.TWO_FINGER_SWIPE_DOWN_ACTION], GestureBinding(GestureAction.NONE)),
+            pinchInAction = GestureBinding.parse(prefs[Keys.PINCH_IN_ACTION], GestureBinding(GestureAction.NONE)),
+            pinchOutAction = GestureBinding.parse(prefs[Keys.PINCH_OUT_ACTION], GestureBinding(GestureAction.NONE)),
+            quickNoteText = prefs[Keys.QUICK_NOTE_TEXT] ?: "",
+            pinnedHomeKeys = safePages.first(),
+            homePages = safePages,
+            homeFolders = parseHomeFolders(prefs[Keys.HOME_FOLDERS_JSON]),
+            drawerFolders = parseDrawerFolders(prefs[Keys.DRAWER_FOLDERS_JSON]),
+            drawerFoldersCustomized = prefs[Keys.DRAWER_FOLDERS_CUSTOMIZED] ?: false,
+            drawerRecentCategoryHidden = prefs[Keys.DRAWER_RECENT_CATEGORY_HIDDEN] ?: false,
+            feedPluginEnabled = prefs[Keys.FEED_PLUGIN_ENABLED] ?: true,
+            feedConnectionMode = enumOrDefault(prefs[Keys.FEED_CONNECTION_MODE], FeedConnectionMode.COMPANION_BRIDGE),
+            defaultHomePageIndex = defaultPageIdx,
+            dockKeys = parseStringList(prefs[Keys.DOCK_KEYS]),
+            hiddenKeys = parseStringList(prefs[Keys.HIDDEN_KEYS]).toSet(),
+            widgets = run {
+                val seeded = prefs[Keys.CLOCK_WIDGET_SEEDED] ?: false
+                val rawWidgets = prefs[Keys.WIDGETS_JSON]
+                if (rawWidgets == null && !seeded) {
+                    listOf(defaultClockWidgetItem())
+                } else {
+                    parseWidgets(rawWidgets)
+                }
+            },
+            appOverrides = parseOverrides(prefs[Keys.APP_OVERRIDES_JSON]),
+            initializedDefaults = prefs[Keys.INITIALIZED_DEFAULTS] ?: false,
+            clockWidgetSeeded = prefs[Keys.CLOCK_WIDGET_SEEDED] ?: false
+        )
+    }
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T {
+        if (raw == null) return default
+        return runCatching { enumValueOf<T>(raw) }.getOrDefault(default)
+    }
+
+    private fun parseStringList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            List(array.length()) { index -> array.optString(index) }.filter { it.isNotBlank() }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun parseHomeSlotList(raw: String?): List<String> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            val slots = MutableList(array.length()) { index -> array.optString(index) }
+            while (slots.isNotEmpty() && slots.last().isBlank()) {
+                slots.removeAt(slots.lastIndex)
+            }
+            slots
+        }.getOrDefault(emptyList())
+    }
+
+    private fun parseHomePages(raw: String?): List<List<String>>? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val outer = JSONArray(raw)
+            List(outer.length()) { pIdx ->
+                val pageArr = outer.optJSONArray(pIdx) ?: JSONArray()
+                val slots = MutableList(pageArr.length()) { idx -> pageArr.optString(idx) }
+                while (slots.isNotEmpty() && slots.last().isBlank()) {
+                    slots.removeAt(slots.lastIndex)
+                }
+                slots
+            }
+        }.getOrNull()
+    }
+
+    private fun encodeHomePages(pages: List<List<String>>): String {
+        val outer = JSONArray()
+        pages.forEach { page ->
+            val arr = JSONArray()
+            page.forEach { arr.put(it) }
+            outer.put(arr)
+        }
+        return outer.toString()
+    }
+
+    private fun encodeStringList(list: List<String>): String {
+        val array = JSONArray()
+        list.forEach { array.put(it) }
+        return array.toString()
+    }
+
+    private fun parseWidgets(raw: String?): List<HomeWidgetItem> {
+        if (raw == null) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.getJSONObject(i)
+                    val builtInName = obj.optString("builtInType", "").takeIf { it.isNotBlank() }
+                    val builtIn = builtInName?.let { runCatching { BuiltInWidgetType.valueOf(it) }.getOrNull() }
+                    val appWidgetId = if (obj.has("appWidgetId")) obj.optInt("appWidgetId") else null
+                    val defaultOpacity = if (builtIn == BuiltInWidgetType.CLOCK) 0.48 else 0.72
+                    val bgColorHex = if (obj.has("backgroundColorHex") && !obj.isNull("backgroundColorHex")) {
+                        obj.optLong("backgroundColorHex")
+                    } else {
+                        null
+                    }
+                    val fontPresetName = obj.optString("fontPreset", "").takeIf { it.isNotBlank() }
+                    val parsedFontPreset = fontPresetName?.let {
+                        runCatching { TypographyPreset.valueOf(it) }.getOrNull()
+                    }
+                    val textColorHex = if (obj.has("textColorHex") && !obj.isNull("textColorHex")) {
+                        obj.optLong("textColorHex")
+                    } else {
+                        null
+                    }
+                    val borderColorHex = if (obj.has("borderColorHex") && !obj.isNull("borderColorHex")) {
+                        obj.optLong("borderColorHex")
+                    } else {
+                        null
+                    }
+                    val defaultRowSpan = if (builtIn == BuiltInWidgetType.CLOCK) 2 else 1
+                    add(
+                        HomeWidgetItem(
+                            id = obj.optString("id", "w_$i"),
+                            builtInType = builtIn,
+                            appWidgetId = appWidgetId,
+                            providerPackage = obj.optString("providerPackage", "").takeIf { it.isNotBlank() },
+                            providerLabel = obj.optString("providerLabel", "").takeIf { it.isNotBlank() },
+                            pageIndex = obj.optInt("pageIndex", 0).coerceAtLeast(0),
+                            cellCol = obj.optInt("cellCol", 0).coerceIn(0, 4),
+                            cellRow = obj.optInt("cellRow", (i * 2).coerceAtMost(4)).coerceIn(0, 5),
+                            colSpan = obj.optInt("colSpan", 4).coerceIn(1, 5),
+                            rowSpan = obj.optInt("rowSpan", defaultRowSpan).coerceIn(1, 6),
+                            heightDp = obj.optInt("heightDp", if (builtIn == BuiltInWidgetType.CLOCK) 152 else 148),
+                            widthFraction = obj.optDouble("widthFraction", 1.0).toFloat().coerceIn(0.20f, 1f),
+                            backgroundEnabled = obj.optBoolean("backgroundEnabled", false),
+                            backgroundColorHex = bgColorHex,
+                            backgroundOpacity = obj.optDouble("backgroundOpacity", 0.34).toFloat().coerceIn(0f, 1f),
+                            backgroundBlurDp = obj.optDouble("backgroundBlurDp", 18.0).toFloat().coerceIn(0f, 24f),
+                            cornerRadiusDp = obj.optInt("cornerRadiusDp", 22).coerceIn(0, 36),
+                            showBorder = obj.optBoolean("showBorder", false),
+                            borderColorHex = borderColorHex,
+                            borderWidthDp = obj.optDouble("borderWidthDp", 1.5).toFloat().coerceIn(0.5f, 5f),
+                            fontPreset = parsedFontPreset,
+                            textColorHex = textColorHex,
+                            textSizeScale = obj.optDouble("textSizeScale", 1.0).toFloat().coerceIn(0.8f, 1.4f),
+                            textBold = obj.optBoolean("textBold", false),
+                            textShadowEnabled = obj.optBoolean("textShadowEnabled", false),
+                            textHighContrast = obj.optBoolean("textHighContrast", false),
+                            clockUse24Hour = obj.optBoolean("clockUse24Hour", true),
+                            clockShowSeconds = obj.optBoolean("clockShowSeconds", false),
+                            quickNoteCompleted = obj.optBoolean("quickNoteCompleted", false),
+                            atAGlanceFocusMode = obj.optString("atAGlanceFocusMode", "Calm").ifBlank { "Calm" },
+                            vitalsExpanded = obj.optBoolean("vitalsExpanded", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeWidgets(widgets: List<HomeWidgetItem>): String {
+        val array = JSONArray()
+        widgets.forEach { widget ->
+            val obj = JSONObject()
+            obj.put("id", widget.id)
+            widget.builtInType?.let { obj.put("builtInType", it.name) }
+            widget.appWidgetId?.let { obj.put("appWidgetId", it) }
+            widget.providerPackage?.let { obj.put("providerPackage", it) }
+            widget.providerLabel?.let { obj.put("providerLabel", it) }
+            obj.put("pageIndex", widget.pageIndex)
+            obj.put("cellCol", widget.cellCol)
+            obj.put("cellRow", widget.cellRow)
+            obj.put("colSpan", widget.colSpan)
+            obj.put("rowSpan", widget.rowSpan)
+            obj.put("heightDp", widget.heightDp)
+            obj.put("widthFraction", widget.widthFraction.toDouble())
+            obj.put("backgroundEnabled", widget.backgroundEnabled)
+            widget.backgroundColorHex?.let { obj.put("backgroundColorHex", it) }
+            obj.put("backgroundOpacity", widget.backgroundOpacity.toDouble())
+            obj.put("backgroundBlurDp", widget.backgroundBlurDp.toDouble())
+            obj.put("cornerRadiusDp", widget.cornerRadiusDp)
+            obj.put("showBorder", widget.showBorder)
+            widget.borderColorHex?.let { obj.put("borderColorHex", it) }
+            obj.put("borderWidthDp", widget.borderWidthDp.toDouble())
+            obj.put("fontPreset", widget.fontPreset?.name ?: "")
+            widget.textColorHex?.let { obj.put("textColorHex", it) }
+            obj.put("textSizeScale", widget.textSizeScale.toDouble())
+            obj.put("textBold", widget.textBold)
+            obj.put("textShadowEnabled", widget.textShadowEnabled)
+            obj.put("textHighContrast", widget.textHighContrast)
+            obj.put("clockUse24Hour", widget.clockUse24Hour)
+            obj.put("clockShowSeconds", widget.clockShowSeconds)
+            obj.put("quickNoteCompleted", widget.quickNoteCompleted)
+            obj.put("atAGlanceFocusMode", widget.atAGlanceFocusMode)
+            obj.put("vitalsExpanded", widget.vitalsExpanded)
+            array.put(obj)
+        }
+        return array.toString()
+    }
+
+    private fun parseOverrides(raw: String?): Map<String, AppOverride> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val item = obj.getJSONObject(key)
+                    put(
+                        key,
+                        AppOverride(
+                            customLabel = item.optString("label", "").takeIf { it.isNotBlank() },
+                            customGlyphName = item.optString("glyph", "").takeIf { it.isNotBlank() },
+                            customTintHex = if (item.has("tint")) item.optLong("tint") else null,
+                            customPackDrawableName = item.optString("packDrawable", "").takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeOverrides(overrides: Map<String, AppOverride>): String {
+        val root = JSONObject()
+        overrides.forEach { (key, value) ->
+            val item = JSONObject()
+            value.customLabel?.let { item.put("label", it) }
+            value.customGlyphName?.let { item.put("glyph", it) }
+            value.customTintHex?.let { item.put("tint", it) }
+            value.customPackDrawableName?.let { item.put("packDrawable", it) }
+            root.put(key, item)
+        }
+        return root.toString()
+    }
+
+    private fun parseAppBadgeCounts(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val pkg = keys.next()
+                    val count = obj.optInt(pkg, 0)
+                    if (pkg.isNotBlank() && count > 0) {
+                        put(pkg, count.coerceAtMost(999))
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeAppBadgeCounts(counts: Map<String, Int>): String {
+        val obj = JSONObject()
+        counts.forEach { (pkg, count) ->
+            if (pkg.isNotBlank() && count > 0) {
+                obj.put(pkg, count.coerceAtMost(999))
+            }
+        }
+        return obj.toString()
+    }
+
+    private fun parseHomeFolders(raw: String?): Map<String, HomeFolderItem> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val root = JSONObject(raw)
+            buildMap {
+                val keys = root.keys()
+                while (keys.hasNext()) {
+                    val id = keys.next()
+                    val obj = root.optJSONObject(id) ?: continue
+                    val name = obj.optString("name", "Folder").ifBlank { "Folder" }
+                    val appsArr = obj.optJSONArray("appKeys") ?: JSONArray()
+                    val apps = List(appsArr.length()) { appsArr.optString(it) }.filter { it.isNotBlank() }
+                    val colorHex = if (obj.has("colorHex") && !obj.isNull("colorHex")) obj.optLong("colorHex") else null
+                    val openStyleRaw = obj.optString("openStyle", "").takeIf { it.isNotBlank() }
+                    val openStyle = openStyleRaw?.let { runCatching { HomeFolderOpenStyle.valueOf(it) }.getOrNull() }
+                    if (apps.isNotEmpty()) {
+                        put(
+                            id,
+                            HomeFolderItem(
+                                id = id,
+                                name = name,
+                                appKeys = apps,
+                                colorHex = colorHex,
+                                openStyle = openStyle
+                            )
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
+    }
+
+    private fun encodeHomeFolders(folders: Map<String, HomeFolderItem>): String {
+        val root = JSONObject()
+        folders.forEach { (id, folder) ->
+            val obj = JSONObject()
+            obj.put("name", folder.name)
+            obj.put("appKeys", JSONArray(folder.appKeys))
+            folder.colorHex?.let { obj.put("colorHex", it) }
+            folder.openStyle?.let { obj.put("openStyle", it.name) }
+            root.put(id, obj)
+        }
+        return root.toString()
+    }
+
+    private fun parseDrawerFolders(raw: String?): List<DrawerFolderItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "df_$i").ifBlank { "df_$i" }
+                    val name = obj.optString("name", "Folder").ifBlank { "Folder" }
+                    val appsArr = obj.optJSONArray("appKeys") ?: JSONArray()
+                    val apps = List(appsArr.length()) { appsArr.optString(it) }.filter { it.isNotBlank() }
+                    val colorHex = if (obj.has("colorHex") && !obj.isNull("colorHex")) obj.optLong("colorHex") else null
+                    add(DrawerFolderItem(id = id, name = name, appKeys = apps, colorHex = colorHex))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun encodeDrawerFolders(folders: List<DrawerFolderItem>): String {
+        val array = JSONArray()
+        folders.forEach { folder ->
+            val obj = JSONObject()
+            obj.put("id", folder.id)
+            obj.put("name", folder.name)
+            obj.put("appKeys", JSONArray(folder.appKeys))
+            folder.colorHex?.let { obj.put("colorHex", it) }
+            array.put(obj)
+        }
+        return array.toString()
+    }
+
+    suspend fun updateDockIconSize(sizeDp: Int) {
+        update { it.copy(dockIconSizeDp = sizeDp.coerceIn(36, 84)) }
+    }
+
+    suspend fun updateFeedPluginEnabled(enabled: Boolean) {
+        update { it.copy(feedPluginEnabled = enabled) }
+    }
+
+    suspend fun updateFeedConnectionMode(mode: FeedConnectionMode) {
+        update { it.copy(feedConnectionMode = mode) }
+    }
+}
