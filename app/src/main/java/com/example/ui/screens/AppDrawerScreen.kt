@@ -622,7 +622,7 @@ fun AppDrawerScreen(
                             val cols = preferences.drawerGridColumns.coerceIn(3, 6)
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
-                                val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.drawerLabelSizeSp * 2 + 6) else 8
+                                val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
                                 val minCellHeight = (iconDp + labelExtra + 14).dp
                                 val rowsPerPage = (maxHeight / minCellHeight).toInt().coerceIn(2, 8)
                                 val cellHeight = (maxHeight / rowsPerPage).coerceAtLeast(minCellHeight)
@@ -787,7 +787,7 @@ private fun HorizontalPagedDrawerContent(
         val availableHeightDp = (maxHeight - 24.dp).coerceAtLeast(180.dp)
         val cols = preferences.drawerGridColumns.coerceIn(3, 6)
         val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
-        val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.drawerLabelSizeSp * 2 + 6) else 8
+        val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
         val minCellHeight = (iconDp + labelExtra + 12).dp
         val rowsPerPage = (availableHeightDp / minCellHeight).toInt().coerceIn(2, 8)
         val itemsPerPage = cols * rowsPerPage

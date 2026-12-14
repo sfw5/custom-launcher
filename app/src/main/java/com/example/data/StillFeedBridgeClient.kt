@@ -1068,11 +1068,13 @@ object StillFeedBridgeClient {
                     val isReleaseDirect = activeTargetPackage == GOOGLE_APP_PACKAGE &&
                         !isPackageDebuggable(activity.applicationContext, activity.packageName)
 
-                    if (!isReleaseDirect) {
+                    if (isReady && !isReleaseDirect) {
                         isOverlayAvailable = true
                         isConnecting = false
                         cancelScheduledFailover()
                         diagnosticNote = "Google App overlay active ($telemetry)"
+                    } else if (!isReleaseDirect) {
+                        diagnosticNote = "Window attached to $activeTargetPackage ($telemetry); awaiting overlay status"
                     } else {
                         diagnosticNote = "Release build cannot bind Google App directly — install/update still-feed-bridge.apk ($telemetry)"
                     }
@@ -1110,7 +1112,7 @@ object StillFeedBridgeClient {
                                     handleOverlayStatus(1, genAtAttach)
                                 } else {
                                     runCatching {
-                                        overlayProxy?.windowAttached(lp, 1)
+                                        overlayProxy?.windowAttached(lp, desiredClientOptions.takeIf { it != 0 } ?: 1)
                                         overlayProxy?.setActivityState(
                                             ACTIVITY_STATE_STARTED or ACTIVITY_STATE_RESUMED
                                         )

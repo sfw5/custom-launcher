@@ -462,7 +462,7 @@ data class LauncherPreferences(
     val drawerFoldersCustomized: Boolean = false,
     val drawerRecentCategoryHidden: Boolean = false,
     val feedPluginEnabled: Boolean = true,
-    val feedConnectionMode: FeedConnectionMode = FeedConnectionMode.COMPANION_BRIDGE,
+    val feedConnectionMode: FeedConnectionMode = FeedConnectionMode.AUTO,
     val defaultHomePageIndex: Int = 0,
     val dockKeys: List<String> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),

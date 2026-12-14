@@ -144,6 +144,7 @@ internal fun AppearanceLivePreviewCard(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(end = 122.dp)
                         .testTag("appearance_preview_theme_bar")
                 ) {
                     Row(
@@ -496,20 +497,31 @@ internal fun LiveStylePreviewCard(
                                 modifier = Modifier.size(13.dp)
                             )
                         }
+                        val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
+                        val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
+                        val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
+                            Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
+                        } else null
+                        val searchPromptColor = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+
                         Text(
                             text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
                                 "Search Google"
                             } else {
                                 "Search apps & web"
                             },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentTint
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = searchPromptFamily,
+                                fontWeight = searchPromptWeight,
+                                shadow = searchPromptShadow
+                            ),
+                            color = searchPromptColor
                         )
                     }
                     Icon(
                         imageVector = Icons.Outlined.Search,
                         contentDescription = null,
-                        tint = contentTint,
+                        tint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint,
                         modifier = Modifier.size(15.dp)
                     )
                 }

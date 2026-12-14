@@ -158,10 +158,11 @@ internal fun resolveWidgetTypography(
         wallpaperStyle = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri
     )
-    val effectiveColorHex = widget.textColorHex ?: preferences.effectiveHomeLabelColorHex
-    val effectiveHighContrast = widget.textHighContrast || preferences.effectiveHomeLabelHighContrast
-    val effectiveBold = widget.textBold || preferences.effectiveHomeLabelBold
-    val effectiveShadowEnabled = widget.textShadowEnabled || preferences.effectiveHomeLabelShadowEnabled
+    val followTheme = widget.fontPreset == null
+    val effectiveColorHex = if (followTheme) preferences.themeTextColorHex else widget.textColorHex
+    val effectiveHighContrast = if (followTheme) preferences.themeTextHighContrast else widget.textHighContrast
+    val effectiveBold = if (followTheme) preferences.themeTextBold else widget.textBold
+    val effectiveShadowEnabled = if (followTheme) preferences.themeTextShadowEnabled else widget.textShadowEnabled
 
     val rawTextColor = effectiveColorHex?.let { Color(it) } ?: contentTint
     val effectiveTextColor = if (effectiveHighContrast && effectiveColorHex == null) {
@@ -169,9 +170,12 @@ internal fun resolveWidgetTypography(
     } else {
         rawTextColor
     }
-    val effectiveFontFamily = widgetFontFamily(widget.fontPreset ?: preferences.effectiveHomeLabelFontPreset)
-    val globalScale = (preferences.effectiveHomeLabelSizeSp.coerceIn(9, 18) / 12f).coerceIn(0.75f, 1.45f)
-    val effectiveTextScale = (widget.textSizeScale.coerceIn(0.8f, 1.4f) * globalScale).coerceIn(0.75f, 1.55f)
+    val effectiveFontFamily = widgetFontFamily(widget.fontPreset ?: preferences.typographyPreset)
+    val effectiveTextScale = if (followTheme) {
+        (preferences.themeTextSizeSp.coerceIn(9, 16) / 12f).coerceIn(0.75f, 1.45f)
+    } else {
+        widget.textSizeScale.coerceIn(0.8f, 1.4f)
+    }
     val effectiveShadow = when {
         effectiveHighContrast -> Shadow(
             color = if (effectiveTextColor.luminance() >= 0.45f) {
@@ -445,13 +449,11 @@ fun HomeWidgetCard(
 
                 try {
                     while (true) {
-                        val event = awaitPointerEvent()
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
                             releasedCleanly = true
-                            if (dragging) {
-                                change.consume()
-                            } else if (!change.isConsumed && (change.position - down.position).getDistance() <= touchSlop) {
+                            if (dragging || !change.isConsumed) {
                                 change.consume()
                             }
                             break
@@ -567,7 +569,7 @@ fun HomeWidgetCard(
 
             try {
                 while (true) {
-                    val event = awaitPointerEvent()
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
                         releasedCleanly = true
@@ -917,20 +919,6 @@ fun WidgetEditActionBar(
                 style = WidgetActionStyle.TONAL,
                 onClick = onOpenBackgroundSettings,
                 modifier = Modifier.testTag("widget_background_button")
-            )
-            WidgetDropdownMenuRow(
-                label = "Remove Background",
-                icon = Icons.Outlined.LayersClear,
-                style = WidgetActionStyle.TONAL,
-                onClick = onRemoveBackground,
-                modifier = Modifier.testTag("widget_remove_background_button")
-            )
-            WidgetDropdownMenuRow(
-                label = "Sync Backgrounds",
-                icon = Icons.Outlined.Sync,
-                style = WidgetActionStyle.TONAL,
-                onClick = onSyncBackgrounds,
-                modifier = Modifier.testTag("widget_sync_backgrounds_button")
             )
             WidgetDropdownMenuRow(
                 label = "Settings",

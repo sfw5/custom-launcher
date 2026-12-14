@@ -152,7 +152,14 @@ import kotlin.math.roundToInt
 
 private const val ROUTE_LAUNCHER = "launcher"
 private const val ROUTE_SETTINGS_BASE = "settings"
-private const val ROUTE_SETTINGS_PATTERN = "settings?tab={tab}"
+private const val ROUTE_SETTINGS_PATTERN = "settings?tab={tab}&scrollToTheme={scrollToTheme}"
+
+private fun com.example.model.FeedConnectionMode.effectiveConnectionPreference(): FeedConnectionPreference =
+    when (this) {
+        com.example.model.FeedConnectionMode.DIRECT_GOOGLE -> FeedConnectionPreference.DIRECT_GOOGLE
+        com.example.model.FeedConnectionMode.AUTO,
+        com.example.model.FeedConnectionMode.COMPANION_BRIDGE -> FeedConnectionPreference.AUTO
+    }
 
 private data class EdgeScrollRequest(
     val targetPage: Int,
@@ -244,7 +251,7 @@ fun LauncherRoot(
     }
 
     fun bindFeedBridge(
-        preference: FeedConnectionPreference = preferences.feedConnectionMode.toConnectionPreference()
+        preference: FeedConnectionPreference = preferences.feedConnectionMode.effectiveConnectionPreference()
     ) {
         activeBoundPreference = preference
         hasInitializedFeedBind = true
@@ -271,7 +278,7 @@ fun LauncherRoot(
         if (!preferencesLoaded) {
             return@DisposableEffect onDispose {}
         }
-        val desiredPref = preferences.feedConnectionMode.toConnectionPreference()
+        val desiredPref = preferences.feedConnectionMode.effectiveConnectionPreference()
         if (preferences.feedPluginEnabled) {
             if (feedBridge.isServiceConnected && activeBoundPreference == desiredPref) {
                 feedBridge.setFeedEnabled(enabled = true, activity = hostActivity)
@@ -299,7 +306,7 @@ fun LauncherRoot(
     LaunchedEffect(viewModel) {
         viewModel.feedReconnectEvent.collect {
             if (preferences.feedPluginEnabled) {
-                bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+                bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
             }
         }
     }
@@ -312,7 +319,7 @@ fun LauncherRoot(
         }
     }
 
-    var lastAttachedWindowSignal by remember { mutableIntStateOf(-1) }
+    var lastAttachedWindowSignal by remember { mutableIntStateOf(windowAttachedSignal) }
 
     // Push 100% opaque theme color hints to Google Discover overlay whenever theme changes or connects
     val systemDarkTheme = isSystemInDarkTheme()
@@ -365,7 +372,7 @@ fun LauncherRoot(
                 feedBridge.onResume()
                 syncFeedOverlayState()
             } else if (hasInitializedFeedBind && !feedBridge.isConnecting) {
-                bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+                bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
             }
         }
         wasOnSettings = isOnSettings
@@ -382,13 +389,13 @@ fun LauncherRoot(
         viewModel.refreshExternalIconPacks()
         if (preferences.feedPluginEnabled) {
             if (feedBridge.isServiceConnected) {
-                if (!feedBridge.isWindowAttached || !feedBridge.isOverlayAvailable) {
+                if (!feedBridge.isWindowAttached || (!feedBridge.isOverlayAvailable && !feedBridge.isConnecting)) {
                     hostActivity?.let { feedBridge.attachWindow(it, forceReattach = true) }
                 }
                 feedBridge.onResume()
                 syncFeedOverlayState()
             } else if (hasInitializedFeedBind && !feedBridge.isConnecting) {
-                bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+                bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
             }
         }
     }
@@ -415,11 +422,11 @@ fun LauncherRoot(
         }
     }
 
-    fun navigateToSettings(initialTab: SettingsTab? = null) {
+    fun navigateToSettings(initialTab: SettingsTab? = null, scrollToTheme: Boolean = false) {
         val currentRoute = navController.currentDestination?.route
         if (currentRoute != ROUTE_SETTINGS_PATTERN) {
             val tabParam = initialTab?.name ?: "REMEMBER"
-            navController.navigate("$ROUTE_SETTINGS_BASE?tab=$tabParam")
+            navController.navigate("$ROUTE_SETTINGS_BASE?tab=$tabParam&scrollToTheme=$scrollToTheme")
         }
     }
 
@@ -461,7 +468,7 @@ fun LauncherRoot(
                     overlayScrollCallback = callback
                 },
                 onReconnectFeed = {
-                    bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+                    bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
                 },
                 onOpenNativeFeedOverlay = {
                     if (feedBridge.isServiceConnected) {
@@ -473,11 +480,14 @@ fun LauncherRoot(
                         }
                         feedBridge.openOverlay(flags = 1)
                     } else {
-                        bindFeedBridge(preferences.feedConnectionMode.toConnectionPreference())
+                        if (!feedBridge.isConnecting) {
+                            bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
+                        }
                         feedBridge.openOverlay(flags = 1)
                     }
                 },
-                onOpenSettings = { tab -> navigateToSettings(tab) }
+                onOpenSettings = { tab -> navigateToSettings(tab) },
+                onOpenAppearanceTheme = { navigateToSettings(SettingsTab.APPEARANCE, scrollToTheme = true) }
             )
         }
         composable(
@@ -486,6 +496,10 @@ fun LauncherRoot(
                 navArgument("tab") {
                     type = NavType.StringType
                     defaultValue = "REMEMBER"
+                },
+                navArgument("scrollToTheme") {
+                    type = NavType.BoolType
+                    defaultValue = false
                 }
             )
         ) { backStackEntry ->
@@ -495,6 +509,7 @@ fun LauncherRoot(
             }
             val tabArg = backStackEntry.arguments?.getString("tab")
             val initialTab = SettingsTab.entries.firstOrNull { it.name == tabArg }
+            val scrollToTheme = backStackEntry.arguments?.getBoolean("scrollToTheme") == true
             SettingsScreen(
                 preferences = preferences,
                 installedApps = installedApps,
@@ -502,6 +517,7 @@ fun LauncherRoot(
                 externalIconMap = externalIconMap,
                 viewModel = viewModel,
                 initialTab = initialTab,
+                scrollToTheme = scrollToTheme,
                 feedStatusSummary = feedOverlayState.summaryLabel(),
                 onNavigateBack = { navController.popBackStack() }
             )
@@ -526,7 +542,8 @@ private fun LauncherPagerHome(
     onRegisterOverlayScrollCallback: (((Float) -> Unit)?) -> Unit,
     onReconnectFeed: () -> Unit,
     onOpenNativeFeedOverlay: () -> Boolean,
-    onOpenSettings: (SettingsTab?) -> Unit
+    onOpenSettings: (SettingsTab?) -> Unit,
+    onOpenAppearanceTheme: () -> Unit = { onOpenSettings(SettingsTab.APPEARANCE) }
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -1546,10 +1563,10 @@ private fun LauncherPagerHome(
             )
             val dragDistanceToOpenPx = (containerHeightPx * 0.22f)
                 .coerceIn(120f, with(density) { 210.dp.toPx() })
-            val upwardSlopPx = with(density) { 5.dp.toPx() }
-            val downwardSlopPx = with(density) { 12.dp.toPx() }
-            val horizontalYieldSlopPx = with(density) { 20.dp.toPx() }
-            val swipeUpTriggerDistancePx = with(density) { 12.dp.toPx() }
+            val upwardSlopPx = with(density) { 12.dp.toPx() }
+            val downwardSlopPx = with(density) { 14.dp.toPx() }
+            val horizontalYieldSlopPx = with(density) { 8.dp.toPx() }
+            val swipeUpTriggerDistancePx = with(density) { 16.dp.toPx() }
             val swipeDownThresholdPx = with(density) { 32.dp.toPx() }
             val multiTouchPanThresholdPx = with(density) { 72.dp.toPx() }
             val latestDragDistanceToOpenPx by rememberUpdatedState(dragDistanceToOpenPx)
@@ -1616,6 +1633,8 @@ private fun LauncherPagerHome(
                                     }
                                 }
                                 feedBridge.startScroll()
+                            } else if (preferences.feedPluginEnabled && !feedBridge.isConnecting) {
+                                onReconnectFeed()
                             }
                         },
                         onUpdateFeedDrag = { progress ->
@@ -1757,6 +1776,7 @@ private fun LauncherPagerHome(
                                 source: NestedScrollSource
                             ): Offset {
                                 if (source != NestedScrollSource.UserInput || latestAnyWidgetEditing) return Offset.Zero
+                                if (abs(available.y) <= abs(available.x) * 1.15f) return Offset.Zero
                                 return when {
                                     available.y < 0f -> {
                                         if (nestedScrollState.downwardDragPx > 0f) {
@@ -2726,6 +2746,7 @@ private fun LauncherPagerHome(
                         if (activeHomeFolderId == id) activeHomeFolderId = null
                         viewModel.deleteHomeFolder(id)
                     },
+                    onOpenAppearanceTheme = onOpenAppearanceTheme,
                     onDismiss = { customizeTarget = null }
                 )
             }
@@ -3215,7 +3236,7 @@ private fun Modifier.homeVerticalSwipeGesture(
                         isEnabled() &&
                         !change.isConsumed &&
                         releaseDy <= -upwardSlopPx &&
-                        abs(releaseDy) >= abs(releaseDx) * 0.55f
+                        abs(releaseDy) >= abs(releaseDx) * 1.15f
                     ) {
                         // Fast short upward flick completed in 1-2 pointer events before lock
                         verticalLocked = true
@@ -3243,12 +3264,12 @@ private fun Modifier.homeVerticalSwipeGesture(
                 lastPos = change.position
 
                 if (!verticalLocked) {
-                    if (abs(totalDx) > horizontalYieldSlopPx && abs(totalDx) > abs(totalDy) * 1.25f) {
+                    if (abs(totalDx) > horizontalYieldSlopPx && abs(totalDx) >= abs(totalDy) * 0.9f) {
                         return@awaitEachGesture
                     }
 
-                    val lockUp = totalDy <= -upwardSlopPx && abs(totalDy) >= abs(totalDx) * 0.55f
-                    val lockDown = allowSwipeDown && totalDy >= downwardSlopPx && abs(totalDy) >= abs(totalDx) * 1.0f
+                    val lockUp = totalDy <= -upwardSlopPx && abs(totalDy) >= abs(totalDx) * 1.15f
+                    val lockDown = allowSwipeDown && totalDy >= downwardSlopPx && abs(totalDy) >= abs(totalDx) * 1.15f
 
                     if (lockUp || lockDown) {
                         verticalLocked = true
@@ -3299,6 +3320,7 @@ private fun Modifier.homeVerticalSwipeGesture(
             val endedMovingDown = vy > 260f
 
             settled = true
+            onDragStateChanged(false)
             if (swipeUpAction.action == GestureAction.OPEN_DRAWER) {
                 val shouldOpen = !endedMovingDown && (
                     liveDrawerProgress >= 0.055f ||

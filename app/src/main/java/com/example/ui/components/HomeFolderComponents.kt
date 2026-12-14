@@ -424,10 +424,14 @@ fun HomeFolderOverlay(
         val effectiveFolderColorHex = folder.colorHex ?: preferences.drawerFolderColorHex
         val popupCornerDp = (((preferences.drawerFolderCornerRadiusDp - 6).coerceAtLeast(0) / 44f) * 26f + 12f)
             .roundToInt().coerceIn(12, 34).dp
+        val isPopupOutlineStyle = !preferences.drawerFolderBackgroundEnabled ||
+            (preferences.drawerFolderShowBorder &&
+                preferences.drawerFolderBackgroundOpacity <= 0.01f &&
+                preferences.drawerFolderBackgroundBlurDp <= 0.5f)
         val popupBorderColor = when {
             preferences.drawerFolderBorderColorHex != null -> Color(preferences.drawerFolderBorderColorHex)
-            !preferences.drawerFolderBackgroundEnabled && effectiveFolderColorHex != null -> Color(effectiveFolderColorHex)
-            !preferences.drawerFolderBackgroundEnabled -> Color.White.copy(alpha = 0.82f)
+            isPopupOutlineStyle && effectiveFolderColorHex != null -> Color(effectiveFolderColorHex)
+            isPopupOutlineStyle -> Color.White.copy(alpha = 0.82f)
             effectiveFolderColorHex != null -> Color(effectiveFolderColorHex).copy(alpha = 0.55f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
         }

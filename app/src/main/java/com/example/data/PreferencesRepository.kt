@@ -582,7 +582,7 @@ class PreferencesRepository(private val context: Context) {
             drawerFoldersCustomized = prefs[Keys.DRAWER_FOLDERS_CUSTOMIZED] ?: false,
             drawerRecentCategoryHidden = prefs[Keys.DRAWER_RECENT_CATEGORY_HIDDEN] ?: false,
             feedPluginEnabled = prefs[Keys.FEED_PLUGIN_ENABLED] ?: true,
-            feedConnectionMode = enumOrDefault(prefs[Keys.FEED_CONNECTION_MODE], FeedConnectionMode.COMPANION_BRIDGE),
+            feedConnectionMode = enumOrDefault(prefs[Keys.FEED_CONNECTION_MODE], FeedConnectionMode.AUTO),
             defaultHomePageIndex = defaultPageIdx,
             dockKeys = parseStringList(prefs[Keys.DOCK_KEYS]),
             hiddenKeys = parseStringList(prefs[Keys.HIDDEN_KEYS]).toSet(),
