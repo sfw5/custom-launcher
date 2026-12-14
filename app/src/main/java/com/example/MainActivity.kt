@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
     private val viewModel: LauncherViewModel by viewModels()
     private var wallpaperChangedReceiver: BroadcastReceiver? = null
     private var windowAttachedSignal by mutableIntStateOf(0)
+    private var hasWindowFocusState by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
                 LauncherRoot(
                     viewModel = viewModel,
                     windowAttachedSignal = windowAttachedSignal,
+                    hasWindowFocus = hasWindowFocusState,
                     onSettingsVisibilityChanged = { isOnSettings = it }
                 )
             }
@@ -168,6 +170,11 @@ class MainActivity : ComponentActivity() {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         windowAttachedSignal++
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        hasWindowFocusState = hasFocus
     }
 
     override fun onStop() {

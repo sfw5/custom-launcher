@@ -205,6 +205,7 @@ data class FeedOverlayUiState(
 fun LauncherRoot(
     viewModel: LauncherViewModel,
     windowAttachedSignal: Int = 0,
+    hasWindowFocus: Boolean = true,
     onSettingsVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -219,6 +220,7 @@ fun LauncherRoot(
     val systemWidgets by viewModel.availableSystemWidgets.collectAsStateWithLifecycle()
 
     var homeReturnSignal by remember { mutableIntStateOf(0) }
+    var resumeSignal by remember { mutableIntStateOf(0) }
     var isOnSettings by remember { mutableStateOf(false) }
 
     // Hoist the native Google Discover overlay bridge above NavHost so navigating to Settings
@@ -354,6 +356,7 @@ fun LauncherRoot(
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        resumeSignal++
         viewModel.refreshExternalIconPacks()
         if (preferences.feedPluginEnabled) {
             if (feedBridge.isServiceConnected) {
@@ -428,6 +431,8 @@ fun LauncherRoot(
                 activeIconPackEntries = activeIconPackEntries,
                 systemWidgets = systemWidgets,
                 homeReturnSignal = homeReturnSignal,
+                hasWindowFocus = hasWindowFocus,
+                resumeSignal = resumeSignal,
                 feedBridge = feedBridge,
                 feedOverlayState = feedOverlayState,
                 onRegisterOverlayScrollCallback = { callback ->
@@ -492,6 +497,8 @@ private fun LauncherPagerHome(
     activeIconPackEntries: List<IconPackDrawableEntry>,
     systemWidgets: List<SystemWidgetProviderItem>,
     homeReturnSignal: Int,
+    hasWindowFocus: Boolean = true,
+    resumeSignal: Int = 0,
     feedBridge: StillFeedBridgeClient.BridgeConnection,
     feedOverlayState: FeedOverlayUiState,
     onRegisterOverlayScrollCallback: (((Float) -> Unit)?) -> Unit,
@@ -761,17 +768,32 @@ private fun LauncherPagerHome(
     val isAnyFeedOverlayConnected = feedOverlayState.isAnyConnected
 
     // Real-time -1 Google Discover overlay progress (0f = Home fully visible, 1f = Discover fully open).
-    // Drives 1:1 edge-to-edge translation of Home + Dock with zero fake blank pager page.
+    // Driven strictly by Google App's live overlayScrollChanged callbacks so Home never slides offscreen
+    // into a blank wallpaper gap when Discover isn't moving, and reconciled on focus regain / resume.
     var feedOverlayProgress by remember { mutableFloatStateOf(0f) }
     var isFeedDragging by remember { mutableStateOf(false) }
+    var receivedOverlayScrollDuringDrag by remember { mutableStateOf(false) }
     var lastOverlayCallbackTimeMs by remember { mutableLongStateOf(0L) }
+    var lastOverlayProgressDelta by remember { mutableFloatStateOf(0f) }
+    var activeFeedOpenAttemptId by remember { mutableIntStateOf(0) }
     var feedSettleAnimJob by remember { mutableStateOf<Job?>(null) }
+    var feedOpenVerifyJob by remember { mutableStateOf<Job?>(null) }
 
     val latestHasFeedPage by rememberUpdatedState(hasFeedPage)
     val latestIsAnyFeedOverlayConnected by rememberUpdatedState(isAnyFeedOverlayConnected)
     val latestIsFeedDragging by rememberUpdatedState(isFeedDragging)
+    val latestHasWindowFocus by rememberUpdatedState(hasWindowFocus)
 
-    fun animateFeedProgressToZero(durationMs: Int = 180) {
+    fun forceResetFeedOverlayProgress() {
+        feedSettleAnimJob?.cancel()
+        feedOpenVerifyJob?.cancel()
+        activeFeedOpenAttemptId++
+        isFeedDragging = false
+        receivedOverlayScrollDuringDrag = false
+        feedOverlayProgress = 0f
+    }
+
+    fun animateFeedProgressToZero(durationMs: Int = 150) {
         feedSettleAnimJob?.cancel()
         val start = feedOverlayProgress
         if (start <= 0.001f) {
@@ -785,7 +807,7 @@ private fun LauncherPagerHome(
                 animationSpec = tween(durationMillis = durationMs)
             ) { value, _ ->
                 if (!latestIsFeedDragging) {
-                    feedOverlayProgress = if (value < 0.002f) 0f else value
+                    feedOverlayProgress = if (value < 0.004f) 0f else value
                 }
             }
             if (!latestIsFeedDragging) {
@@ -795,69 +817,124 @@ private fun LauncherPagerHome(
     }
 
     fun closeFeedOverlay() {
+        feedOpenVerifyJob?.cancel()
+        activeFeedOpenAttemptId++
         isFeedDragging = false
-        val closeTimeMs = SystemClock.uptimeMillis()
+        receivedOverlayScrollDuringDrag = false
         if (feedBridge.isServiceConnected) {
             feedBridge.closeOverlay(flags = 1)
         }
         if (feedOverlayProgress > 0.001f) {
             feedSettleAnimJob?.cancel()
             feedSettleAnimJob = coroutineScope.launch {
-                delay(120L)
-                if (!latestIsFeedDragging &&
-                    lastOverlayCallbackTimeMs < closeTimeMs &&
-                    feedOverlayProgress > 0.001f
-                ) {
-                    val start = feedOverlayProgress
-                    animate(
-                        initialValue = start,
-                        targetValue = 0f,
-                        animationSpec = tween(durationMillis = 180)
-                    ) { value, _ ->
-                        if (!latestIsFeedDragging) {
-                            feedOverlayProgress = if (value < 0.002f) 0f else value
-                        }
-                    }
-                    if (!latestIsFeedDragging) {
-                        feedOverlayProgress = 0f
+                delay(110L)
+                val staleOrNotClosing =
+                    (SystemClock.uptimeMillis() - lastOverlayCallbackTimeMs > 70L) ||
+                        lastOverlayProgressDelta >= 0f
+                if (!latestIsFeedDragging && staleOrNotClosing && feedOverlayProgress > 0.001f) {
+                    animateFeedProgressToZero(durationMs = 150)
+                } else if (!latestIsFeedDragging && feedOverlayProgress > 0.001f) {
+                    delay(180L)
+                    if (!latestIsFeedDragging && latestHasWindowFocus && feedOverlayProgress > 0.001f) {
+                        animateFeedProgressToZero(durationMs = 120)
                     }
                 }
             }
         }
     }
 
-    // Receive live overlayScrollChanged(0..1) frames from Google App when Discover opens or closes.
-    // Because HorizontalPager holds only real Home pages, sliding from 1.0 -> 0.0 brings Home Page 0
-    // directly back to translationX = 0f with zero blank page, zero spacing gap, and zero double swipe.
+    // Receive live overlayScrollChanged(0..1) frames from Google App during both interactive drags
+    // and open/close animations (mirroring AOSP Launcher3's OverlayCallbackImpl).
     DisposableEffect(Unit) {
         onRegisterOverlayScrollCallback { progress ->
+            val normalized = FeedOverlayGestureLogic.normalizeOverlayScrollProgress(progress)
+            lastOverlayProgressDelta = normalized - feedOverlayProgress
             lastOverlayCallbackTimeMs = SystemClock.uptimeMillis()
             if (!latestHasFeedPage) {
                 feedOverlayProgress = 0f
                 return@onRegisterOverlayScrollCallback
             }
-            if (!latestIsFeedDragging) {
-                feedSettleAnimJob?.cancel()
-                val clamped = progress.coerceIn(0f, 1f)
-                feedOverlayProgress = if (clamped < 0.005f) 0f else clamped
+            if (latestIsFeedDragging && normalized > 0.02f) {
+                receivedOverlayScrollDuringDrag = true
             }
+            feedSettleAnimJob?.cancel()
+            if (normalized >= 0.50f) {
+                feedOpenVerifyJob?.cancel()
+            }
+            feedOverlayProgress = normalized
         }
         onDispose {
             onRegisterOverlayScrollCallback(null)
         }
     }
 
+    // Window focus reconciliation: Google Discover's WINDOW_OVERLAY takes window focus when open
+    // and returns focus to Still Launcher the instant it closes. If Google App closed without
+    // streaming overlayScrollChanged all the way to 0f, immediately restore Home so a blank
+    // wallpaper screen never appears and the next swipe is never swallowed.
+    LaunchedEffect(hasWindowFocus) {
+        if (!hasWindowFocus) {
+            feedOpenVerifyJob?.cancel()
+            return@LaunchedEffect
+        }
+        when (
+            FeedOverlayGestureLogic.determineFocusRegainRecovery(
+                isFeedDragging = latestIsFeedDragging,
+                currentOverlayProgress = feedOverlayProgress
+            )
+        ) {
+            FocusRecoveryAction.NONE -> Unit
+            FocusRecoveryAction.SNAP_TO_ZERO_NOW -> {
+                forceResetFeedOverlayProgress()
+            }
+            FocusRecoveryAction.AWAIT_OR_ANIMATE_TO_ZERO -> {
+                feedSettleAnimJob?.cancel()
+                feedSettleAnimJob = coroutineScope.launch {
+                    delay(90L)
+                    if (!latestIsFeedDragging && latestHasWindowFocus && feedOverlayProgress > 0.001f) {
+                        val msSinceCb = SystemClock.uptimeMillis() - lastOverlayCallbackTimeMs
+                        if (msSinceCb > 60L || lastOverlayProgressDelta >= 0f) {
+                            animateFeedProgressToZero(durationMs = 140)
+                        } else {
+                            delay(150L)
+                            if (!latestIsFeedDragging && latestHasWindowFocus && feedOverlayProgress > 0.001f) {
+                                animateFeedProgressToZero(durationMs = 120)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Resume reconciliation: when returning from another app or an article opened inside Discover,
+    // clear any stale Home offset if Still Launcher currently has window focus (without closing
+    // Discover when returning via Back directly into an open Discover overlay).
+    LaunchedEffect(resumeSignal) {
+        if (resumeSignal > 0) {
+            isFeedDragging = false
+            receivedOverlayScrollDuringDrag = false
+            feedOpenVerifyJob?.cancel()
+            activeFeedOpenAttemptId++
+            if (latestHasWindowFocus && feedOverlayProgress > 0.001f) {
+                if (feedOverlayProgress > 0.50f && feedBridge.isServiceConnected) {
+                    feedBridge.closeOverlay(flags = 0)
+                }
+                feedSettleAnimJob?.cancel()
+                feedOverlayProgress = 0f
+            }
+        }
+    }
+
     // Reset overlay translation cleanly whenever the Feed toggle is turned off or the bridge disconnects.
     LaunchedEffect(hasFeedPage, isAnyFeedOverlayConnected) {
         if (!hasFeedPage) {
-            feedSettleAnimJob?.cancel()
-            isFeedDragging = false
-            feedOverlayProgress = 0f
+            forceResetFeedOverlayProgress()
             if (feedBridge.isServiceConnected) {
                 feedBridge.closeOverlay(flags = 1)
             }
         } else if (!isAnyFeedOverlayConnected && !isFeedDragging && feedOverlayProgress > 0.001f) {
-            animateFeedProgressToZero()
+            animateFeedProgressToZero(durationMs = 150)
         }
     }
 
@@ -1347,25 +1424,31 @@ private fun LauncherPagerHome(
             val swipeDownThresholdPx = with(density) { 32.dp.toPx() }
             val multiTouchPanThresholdPx = with(density) { 72.dp.toPx() }
 
+            val hasBlockingFeedOverlayModal = activeHomeFolderId != null ||
+                showQuickSearch ||
+                contextMenuApp != null ||
+                folderPopupTarget != null ||
+                customizeTarget != null ||
+                showHomeActions ||
+                showPageManager
             val latestFeedSwipeEnabled by rememberUpdatedState(
-                hasFeedPage &&
-                    pagerState.currentPage == 0 &&
-                    !pagerState.isScrollInProgress &&
-                    effectiveDrawerProgress < 0.05f &&
-                    !isDraggingAny &&
-                    !anyWidgetEditing &&
-                    activeHomeFolderId == null &&
-                    !showQuickSearch &&
-                    contextMenuApp == null &&
-                    folderPopupTarget == null &&
-                    customizeTarget == null &&
-                    !showHomeActions &&
-                    !showPageManager
+                FeedOverlayGestureLogic.canStartHomeFeedSwipe(
+                    hasFeedPage = hasFeedPage,
+                    currentPage = pagerState.currentPage,
+                    currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
+                    effectiveDrawerProgress = effectiveDrawerProgress,
+                    isDraggingAny = isDraggingAny,
+                    anyWidgetEditing = anyWidgetEditing,
+                    hasBlockingModalOrOverlay = hasBlockingFeedOverlayModal
+                )
+            )
+            val latestFeedDragStillAllowed by rememberUpdatedState(
+                hasFeedPage && !isDraggingAny && !anyWidgetEditing && !hasBlockingFeedOverlayModal
             )
             val latestContainerWidthPx by rememberUpdatedState(containerWidthPx)
             val latestFeedOverlayProgress by rememberUpdatedState(feedOverlayProgress)
             val latestOpenNativeFeedOverlay by rememberUpdatedState(onOpenNativeFeedOverlay)
-            val feedHorizontalLockSlopPx = with(density) { 8.dp.toPx() }
+            val feedHorizontalLockSlopPx = with(density) { 6.dp.toPx() }
             val feedVerticalYieldSlopPx = with(density) { 8.dp.toPx() }
 
             // Interactive -1 Google Discover overlay wrapper:
@@ -1378,16 +1461,18 @@ private fun LauncherPagerHome(
                         verticalYieldSlopPx = feedVerticalYieldSlopPx,
                         getWidthPx = { latestContainerWidthPx },
                         isEnabled = { latestFeedSwipeEnabled },
+                        isDragStillAllowed = { latestFeedDragStillAllowed },
                         getIsFeedDragging = { latestIsFeedDragging },
                         getFeedOverlayProgress = { latestFeedOverlayProgress },
-                        getMsSinceLastOverlayCallback = { SystemClock.uptimeMillis() - lastOverlayCallbackTimeMs },
+                        getHasWindowFocus = { latestHasWindowFocus },
                         onForceResetOverlayProgress = {
-                            feedSettleAnimJob?.cancel()
-                            isFeedDragging = false
-                            feedOverlayProgress = 0f
+                            forceResetFeedOverlayProgress()
                         },
                         onStartFeedDrag = {
                             feedSettleAnimJob?.cancel()
+                            feedOpenVerifyJob?.cancel()
+                            activeFeedOpenAttemptId++
+                            receivedOverlayScrollDuringDrag = false
                             isFeedDragging = true
                             if (latestIsAnyFeedOverlayConnected) {
                                 hostActivity?.let { activity ->
@@ -1399,50 +1484,79 @@ private fun LauncherPagerHome(
                             }
                         },
                         onUpdateFeedDrag = { progress ->
-                            feedOverlayProgress = progress
+                            // Forward live finger progress to Google App; Google App drives Home's
+                            // translationX back via overlayScrollChanged so Home never shifts into
+                            // an empty wallpaper gap if Discover isn't actually moving.
                             if (latestIsAnyFeedOverlayConnected) {
                                 feedBridge.onScroll(progress)
                             }
                         },
                         onEndFeedDrag = { finalProgress, velocityX ->
                             isFeedDragging = false
-                            val releaseTimeMs = SystemClock.uptimeMillis()
+                            val receivedOverlayMove = receivedOverlayScrollDuringDrag
+                            receivedOverlayScrollDuringDrag = false
+                            val decision = FeedOverlayGestureLogic.evaluateFeedSwipeRelease(
+                                finalGestureProgress = finalProgress,
+                                velocityXPxPerSec = velocityX,
+                                receivedOverlayScrollDuringDrag = receivedOverlayMove,
+                                lastOverlayProgress = feedOverlayProgress
+                            )
                             if (latestIsAnyFeedOverlayConnected) {
                                 feedBridge.endScroll()
-                                if (velocityX > 750f && finalProgress >= 0.06f && finalProgress < 0.50f) {
-                                    feedBridge.openOverlay(flags = 1)
-                                } else if (velocityX < -750f && finalProgress > 0.02f) {
-                                    feedBridge.closeOverlay(flags = 1)
-                                }
-                                // Safety net: if Google App stops emitting overlayScrollChanged after release,
-                                // smoothly return Home to 0f so the user is never stranded on an offset screen.
-                                feedSettleAnimJob?.cancel()
-                                feedSettleAnimJob = coroutineScope.launch {
-                                    delay(220L)
-                                    if (!latestIsFeedDragging &&
-                                        lastOverlayCallbackTimeMs < releaseTimeMs &&
-                                        feedOverlayProgress > 0.001f
-                                    ) {
-                                        val start = feedOverlayProgress
-                                        animate(
-                                            initialValue = start,
-                                            targetValue = 0f,
-                                            animationSpec = tween(durationMillis = 180)
-                                        ) { value, _ ->
-                                            if (!latestIsFeedDragging) {
-                                                feedOverlayProgress = if (value < 0.002f) 0f else value
+                                if (decision.shouldOpen) {
+                                    val attemptId = ++activeFeedOpenAttemptId
+                                    if (decision.shouldCallImmediateOpenOverlay) {
+                                        feedBridge.openOverlay(flags = 1)
+                                    }
+                                    if (decision.shouldVerifyOpenAfterSettle) {
+                                        feedOpenVerifyJob?.cancel()
+                                        feedOpenVerifyJob = coroutineScope.launch {
+                                            delay(180L)
+                                            if (attemptId == activeFeedOpenAttemptId &&
+                                                !latestIsFeedDragging &&
+                                                latestHasWindowFocus &&
+                                                latestHasFeedPage &&
+                                                feedOverlayProgress < 0.50f
+                                            ) {
+                                                // If Google App's endScroll() snapped closed and dropped
+                                                // the immediate openOverlay while settling, retry once
+                                                // cleanly now that the panel is settled.
+                                                feedBridge.openOverlay(flags = 1)
+                                                delay(220L)
+                                                if (attemptId == activeFeedOpenAttemptId &&
+                                                    !latestIsFeedDragging &&
+                                                    latestHasWindowFocus &&
+                                                    feedOverlayProgress in 0.001f..0.85f
+                                                ) {
+                                                    animateFeedProgressToZero(durationMs = 140)
+                                                }
                                             }
                                         }
-                                        if (!latestIsFeedDragging) {
-                                            feedOverlayProgress = 0f
+                                    }
+                                } else {
+                                    activeFeedOpenAttemptId++
+                                    if (decision.shouldCallImmediateCloseOverlay) {
+                                        feedBridge.closeOverlay(flags = 1)
+                                    }
+                                    feedSettleAnimJob?.cancel()
+                                    feedSettleAnimJob = coroutineScope.launch {
+                                        delay(140L)
+                                        val staleOrNotClosing =
+                                            (SystemClock.uptimeMillis() - lastOverlayCallbackTimeMs > 70L) ||
+                                                lastOverlayProgressDelta >= 0f
+                                        if (!latestIsFeedDragging &&
+                                            staleOrNotClosing &&
+                                            feedOverlayProgress > 0.001f
+                                        ) {
+                                            animateFeedProgressToZero(durationMs = 150)
                                         }
                                     }
                                 }
                             } else {
-                                if (finalProgress >= 0.25f || (velocityX > 500f && finalProgress >= 0.06f)) {
+                                if (decision.shouldOpen) {
                                     latestOpenNativeFeedOverlay()
                                 }
-                                animateFeedProgressToZero(durationMs = 200)
+                                animateFeedProgressToZero(durationMs = 140)
                             }
                         }
                     )
@@ -1453,7 +1567,6 @@ private fun LauncherPagerHome(
                 beyondViewportPageCount = 0,
                 userScrollEnabled = effectiveDrawerProgress < 0.05f &&
                     !isFeedDragging &&
-                    feedOverlayProgress < 0.02f &&
                     !showQuickSearch &&
                     !isDraggingAny &&
                     !anyWidgetEditing &&
@@ -3000,17 +3113,18 @@ private fun Modifier.homeVerticalSwipeGesture(
 /**
  * Intercepts horizontal right-swipes on Home Page 0 in [PointerEventPass.Initial] before
  * [HorizontalPager] can overscroll, driving Google App's native -1 WINDOW_OVERLAY 1:1 with the finger.
- * Also acts as an anti-stuck guard: if Still Launcher receives a direct touch while no overlay
- * animation callbacks have arrived recently, it immediately restores Home translation to 0f.
+ * Also acts as an instant anti-stuck guard: receiving a direct touch while Still Launcher holds
+ * window focus proves Discover is not covering the screen, immediately clearing any residual offset.
  */
 private fun Modifier.homeFeedSwipeGesture(
     horizontalLockSlopPx: Float,
     verticalYieldSlopPx: Float,
     getWidthPx: () -> Float,
     isEnabled: () -> Boolean,
+    isDragStillAllowed: () -> Boolean,
     getIsFeedDragging: () -> Boolean,
     getFeedOverlayProgress: () -> Float,
-    getMsSinceLastOverlayCallback: () -> Long,
+    getHasWindowFocus: () -> Boolean,
     onForceResetOverlayProgress: () -> Unit,
     onStartFeedDrag: () -> Unit,
     onUpdateFeedDrag: (Float) -> Unit,
@@ -3018,9 +3132,9 @@ private fun Modifier.homeFeedSwipeGesture(
 ): Modifier = this.pointerInput(horizontalLockSlopPx, verticalYieldSlopPx) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        // If Still Launcher receives a direct touch after >350ms of callback silence, Google App's
-        // overlay window is not covering the screen — immediately recover Home to translationX = 0f.
-        if (!getIsFeedDragging() && getFeedOverlayProgress() > 0.05f && getMsSinceLastOverlayCallback() > 350L) {
+        // If Still Launcher receives a direct touch while holding window focus, Google Discover's
+        // overlay is not covering the screen — immediately clear any residual translation offset.
+        if (!getIsFeedDragging() && getFeedOverlayProgress() > 0.001f && getHasWindowFocus()) {
             onForceResetOverlayProgress()
         }
         if (!isEnabled()) return@awaitEachGesture
@@ -3030,7 +3144,6 @@ private fun Modifier.homeFeedSwipeGesture(
         val startPos = down.position
         var horizontalLocked = false
         var dragOriginX = startPos.x
-        var baseProgress = 0f
         var lastProgress = 0f
         var ended = false
 
@@ -3056,19 +3169,11 @@ private fun Modifier.homeFeedSwipeGesture(
                     break
                 }
 
-                if (!isEnabled()) {
-                    if (horizontalLocked && !ended) {
-                        ended = true
-                        onEndFeedDrag(lastProgress, 0f)
-                    }
-                    return@awaitEachGesture
-                }
-
-                val totalDx = change.position.x - startPos.x
-                val totalDy = change.position.y - startPos.y
-
                 if (!horizontalLocked) {
+                    if (!isEnabled()) return@awaitEachGesture
                     if (change.isConsumed) return@awaitEachGesture
+                    val totalDx = change.position.x - startPos.x
+                    val totalDy = change.position.y - startPos.y
                     // Swiping left on Page 0 -> yield cleanly to HorizontalPager (next Home page).
                     if (totalDx < -horizontalLockSlopPx && abs(totalDx) > abs(totalDy)) {
                         return@awaitEachGesture
@@ -3079,18 +3184,24 @@ private fun Modifier.homeFeedSwipeGesture(
                     }
                     if (totalDx > horizontalLockSlopPx && totalDx > abs(totalDy) * 1.15f) {
                         horizontalLocked = true
-                        baseProgress = getFeedOverlayProgress().coerceIn(0f, 1f)
                         dragOriginX = startPos.x + horizontalLockSlopPx
                         change.consume()
                         onStartFeedDrag()
                         val width = getWidthPx().coerceAtLeast(1f)
-                        lastProgress = (baseProgress + (change.position.x - dragOriginX) / width).coerceIn(0f, 1f)
+                        lastProgress = ((change.position.x - dragOriginX) / width).coerceIn(0f, 1f)
                         onUpdateFeedDrag(lastProgress)
                     }
                 } else {
+                    if (!isDragStillAllowed()) {
+                        if (!ended) {
+                            ended = true
+                            onEndFeedDrag(lastProgress, 0f)
+                        }
+                        return@awaitEachGesture
+                    }
                     change.consume()
                     val width = getWidthPx().coerceAtLeast(1f)
-                    lastProgress = (baseProgress + (change.position.x - dragOriginX) / width).coerceIn(0f, 1f)
+                    lastProgress = ((change.position.x - dragOriginX) / width).coerceIn(0f, 1f)
                     onUpdateFeedDrag(lastProgress)
                 }
             }
