@@ -1098,14 +1098,11 @@ fun StationaryHomeBottomBar(
         preferences.dockKeys.mapNotNull { appsByKey[it] }.take(dockCols)
     }
     val isDraggingApp = draggingApp != null
-    val adaptiveContrastColor = adaptiveWallpaperContentColor(
-        style = preferences.wallpaperStyle,
-        customWallpaperUri = preferences.customWallpaperUri
-    )
-    val navIndicatorColor = if (preferences.navAndPageDotsAutoInvert) {
-        adaptiveContrastColor
+    val themeNavColor = MaterialTheme.colorScheme.onBackground
+    val navIndicatorColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
+        themeNavColor
     } else {
-        preferences.navAndPageDotsColorHex?.let { Color(it) } ?: adaptiveContrastColor
+        Color(preferences.navAndPageDotsColorHex)
     }
     var dockBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
 
@@ -1694,7 +1691,7 @@ fun HomeAppTile(
             AppLabelText(
                 text = displayLabel,
                 style = iconLabelTextStyle(preferences),
-                highContrast = preferences.iconLabelHighContrast,
+                highContrast = preferences.effectiveHomeLabelHighContrast,
                 maxLines = 1
             )
         }

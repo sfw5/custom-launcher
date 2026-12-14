@@ -331,12 +331,18 @@ data class LauncherPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPalette: AccentPalette = AccentPalette.SAGE,
     val typographyPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
+    val themeTextSizeSp: Int = 12,
+    val themeTextBold: Boolean = false,
+    val themeTextShadowEnabled: Boolean = true,
+    val themeTextColorHex: Long? = null,
+    val themeTextHighContrast: Boolean = false,
     val wallpaperStyle: WallpaperStyle = WallpaperStyle.ALPINE_DAWN,
     val customWallpaperUri: String? = null,
     val iconPackStyle: IconPackStyle = IconPackStyle.SYSTEM,
     val externalIconPackPackage: String? = null,
     val iconSizeDp: Int = 52,
     val showAppLabelsHome: Boolean = true,
+    val iconLabelUseTheme: Boolean = false,
     val iconLabelFontPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
     val iconLabelSizeSp: Int = 12,
     val iconLabelBold: Boolean = false,
@@ -463,6 +469,24 @@ data class LauncherPreferences(
     val initializedDefaults: Boolean = false,
     val clockWidgetSeeded: Boolean = false
 ) {
+    val effectiveHomeLabelFontPreset: TypographyPreset
+        get() = if (iconLabelUseTheme) typographyPreset else iconLabelFontPreset
+
+    val effectiveHomeLabelSizeSp: Int
+        get() = if (iconLabelUseTheme) themeTextSizeSp else iconLabelSizeSp
+
+    val effectiveHomeLabelBold: Boolean
+        get() = if (iconLabelUseTheme) themeTextBold else iconLabelBold
+
+    val effectiveHomeLabelShadowEnabled: Boolean
+        get() = if (iconLabelUseTheme) themeTextShadowEnabled else iconLabelShadowEnabled
+
+    val effectiveHomeLabelColorHex: Long?
+        get() = if (iconLabelUseTheme) themeTextColorHex else iconLabelColorHex
+
+    val effectiveHomeLabelHighContrast: Boolean
+        get() = if (iconLabelUseTheme) themeTextHighContrast else iconLabelHighContrast
+
     val effectiveHomePages: List<List<String>>
         get() = if (homePages.isNotEmpty()) homePages else listOf(pinnedHomeKeys)
 

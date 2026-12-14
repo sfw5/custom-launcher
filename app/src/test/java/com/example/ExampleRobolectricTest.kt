@@ -513,7 +513,13 @@ class ExampleRobolectricTest {
         // Preview remains hidden when Theme is selected
         composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertDoesNotExist()
 
-        // Wallpaper section is #2 right below Theme; Wallpaper preview has been removed
+        // Accent Palette is inside Theme card, followed by Text & Font, then Wallpaper
+        composeTestRule.onNodeWithTag("appearance_accent_palette_row").assertExists()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_text_font_section"))
+        composeTestRule.onNodeWithTag("appearance_text_font_section").assertIsDisplayed()
+
+        // Wallpaper section sits below Text & Font; Wallpaper preview has been removed
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_wallpaper_section"))
         composeTestRule.onNodeWithTag("settings_wallpaper_section").assertIsDisplayed()
@@ -523,8 +529,6 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("appearance_preview_wallpaper").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_appearance_preview").assertDoesNotExist()
 
-        // Accent Palette is inside Theme card; Dynamic Theme has been removed and Auto-Contrast Nav & Page Dots is restored
-        composeTestRule.onNodeWithTag("appearance_accent_palette_row").assertExists()
         composeTestRule.onNodeWithTag("appearance_backgrounds_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_dock_bg_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_search_bar_bg_toggle").assertDoesNotExist()
@@ -535,19 +539,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("appearance_nav_dots_card"))
         composeTestRule.onNodeWithTag("appearance_nav_dots_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("appearance_nav_dots_color_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_nav_dots_auto_invert_toggle"))
-        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runCatching {
-                composeTestRule.onNodeWithTag("settings_list")
-                    .performScrollToNode(hasTestTag("appearance_nav_dots_color_row"))
-                composeTestRule.onNodeWithTag("appearance_nav_dots_color_row").assertIsDisplayed()
-                true
-            }.getOrDefault(false)
-        }
+            .performScrollToNode(hasTestTag("appearance_nav_dots_color_row"))
+        composeTestRule.onNodeWithTag("appearance_nav_dots_color_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("nav_dots_color_theme").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_preview_switcher").assertDoesNotExist()
 
         // Gestures tab
@@ -2570,17 +2566,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
 
-        // Reset All custom icons button resets Still Settings' custom icon override
+        // Reset All custom icons button has been removed from the Icon Size section
         composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("reset_all_custom_icons_button"))
-        composeTestRule.onNodeWithTag("reset_all_custom_icons_button").assertIsEnabled().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("confirm_reset_all_custom_icons_button").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking {
-                repo.preferencesFlow.first().appOverrides[AppKey.STILL_SETTINGS.serialized()]?.customGlyphName == null
-            }
-        }
+            .performScrollToNode(hasTestTag("icon_size_slider"))
+        composeTestRule.onNodeWithTag("reset_all_custom_icons_button").assertDoesNotExist()
 
         // Home Text settings use "Font" (not "Global Font"), omit separate preview, and keep Settings font scoped
         composeTestRule.onNodeWithTag("home_text_settings_preview").assertDoesNotExist()
@@ -3124,19 +3113,24 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("appearance_dynamic_theme_toggle").assertDoesNotExist()
 
         composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_nav_dots_auto_invert_toggle"))
-        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertIsDisplayed()
+            .performScrollToNode(hasTestTag("appearance_nav_dots_color_row"))
+        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("nav_dots_color_theme").assertIsDisplayed()
         assertTrue(runBlocking { repo.preferencesFlow.first().navAndPageDotsAutoInvert })
 
-        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { !repo.preferencesFlow.first().navAndPageDotsAutoInvert }
-        }
-        composeTestRule.onNodeWithTag("settings_list")
+        composeTestRule.onNodeWithTag("appearance_nav_dots_color_row")
             .performScrollToNode(hasTestTag("nav_dots_color_sage"))
         composeTestRule.onNodeWithTag("nav_dots_color_sage").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().navAndPageDotsColorHex == 0xFF3E684EL }
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.navAndPageDotsAutoInvert && prefs.navAndPageDotsColorHex == 0xFF3E684EL
+        }
+        composeTestRule.onNodeWithTag("appearance_nav_dots_color_row")
+            .performScrollToNode(hasTestTag("nav_dots_color_theme"))
+        composeTestRule.onNodeWithTag("nav_dots_color_theme").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.navAndPageDotsAutoInvert && prefs.navAndPageDotsColorHex == null
         }
 
         // Home tab: Verify Google Discover Feed starts enabled without Status/Fallback buttons and toggles cleanly
@@ -3665,5 +3659,93 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_sync_backgrounds_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_sync_backgrounds_button").assertDoesNotExist()
+    }
+
+    @Test
+    fun widgetDesignConfigure_themeFontMinimization_appearanceTextFont_andCategorySearchBar_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val clockWidget = com.example.model.defaultClockWidgetItem(pageIndex = 0).copy(
+            id = "design_configure_clock",
+            cellCol = 0,
+            cellRow = 0,
+            colSpan = 4,
+            rowSpan = 1
+        )
+        runBlocking {
+            repo.update { it.copy(widgets = listOf(clockWidget), clockWidgetSeeded = true) }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. Widget dropdown shows "Design" (instead of "Background"), and Design page has "Configure" button
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_background_button").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Design").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_background_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_configure_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Clock Widget Settings").assertIsDisplayed()
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitForIdle()
+
+        // 2. Open Settings -> Home: Reset All removed; choosing "Theme" in Font minimizes sub-text controls
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("icon_size_slider"))
+        composeTestRule.onNodeWithTag("reset_all_custom_icons_button").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("icon_text_font_row"))
+        composeTestRule.onNodeWithTag("icon_text_size_slider").assertExists()
+        composeTestRule.onNodeWithTag("icon_text_font_theme").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().iconLabelUseTheme }
+        }
+        composeTestRule.onNodeWithTag("icon_text_using_theme_hint").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_text_size_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("icon_text_bold_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("icon_text_shadow_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("icon_text_high_contrast_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("icon_text_color_row").assertDoesNotExist()
+
+        // Selecting a specific font re-expands custom text controls
+        composeTestRule.onNodeWithTag("icon_text_font_editorial_serif").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.iconLabelUseTheme && prefs.iconLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF
+        }
+        composeTestRule.onNodeWithTag("icon_text_size_slider").assertExists()
+
+        // 3. Appearance tab: "Text & Font" sits right under "Theme", and Auto-Contrast button is replaced by "Theme" swatch
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_text_font_section"))
+        composeTestRule.onNodeWithText("Text & Font").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("theme_text_font_editorial_serif").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().typographyPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF }
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_nav_dots_card"))
+        composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("nav_dots_color_theme").assertIsDisplayed()
+
+        // 4. App Drawer tab: "Category & Popup Style" is renamed to "Category & Search Bar"
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_folder_style_card"))
+        composeTestRule.onNodeWithText("Category & Search Bar").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Category & Popup Style").assertDoesNotExist()
     }
 }

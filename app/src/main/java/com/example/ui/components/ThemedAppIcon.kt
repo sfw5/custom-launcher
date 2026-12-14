@@ -399,12 +399,12 @@ fun iconLabelTextStyle(
         customWallpaperUri = preferences.customWallpaperUri
     )
     return buildLabelTextStyle(
-        preset = preferences.iconLabelFontPreset,
-        baseSizeSp = preferences.iconLabelSizeSp,
-        bold = preferences.iconLabelBold,
-        shadowEnabled = preferences.iconLabelShadowEnabled,
-        customColorHex = preferences.iconLabelColorHex,
-        highContrast = preferences.iconLabelHighContrast,
+        preset = preferences.effectiveHomeLabelFontPreset,
+        baseSizeSp = preferences.effectiveHomeLabelSizeSp,
+        bold = preferences.effectiveHomeLabelBold,
+        shadowEnabled = preferences.effectiveHomeLabelShadowEnabled,
+        customColorHex = preferences.effectiveHomeLabelColorHex,
+        highContrast = preferences.effectiveHomeLabelHighContrast,
         defaultColor = adaptiveDefault,
         scaleFactor = scaleFactor
     )
@@ -434,21 +434,21 @@ fun drawerLabelTextStyle(
 fun globalTextStyle(
     preferences: LauncherPreferences,
     defaultColor: Color,
-    baseSizeSp: Float = preferences.iconLabelSizeSp.toFloat(),
+    baseSizeSp: Float = preferences.effectiveHomeLabelSizeSp.toFloat(),
     textAlign: TextAlign = TextAlign.Start,
     boldOverride: Boolean? = null,
     enforceDefaultColorContrast: Boolean = false
 ): TextStyle {
-    val sizeRatio = (preferences.iconLabelSizeSp / 11f).coerceIn(0.82f, 1.45f)
+    val sizeRatio = (preferences.effectiveHomeLabelSizeSp / 11f).coerceIn(0.82f, 1.45f)
     val scaledSp = (baseSizeSp * sizeRatio).coerceIn(9f, 34f)
-    val fontFamily = when (preferences.iconLabelFontPreset) {
+    val fontFamily = when (preferences.effectiveHomeLabelFontPreset) {
         TypographyPreset.GEOMETRIC_SANS -> PlusJakartaSansFamily
         TypographyPreset.EDITORIAL_SERIF -> PlayfairDisplayFamily
         TypographyPreset.TECHNICAL_MONO -> JetBrainsMonoFamily
     }
-    val isBold = boldOverride ?: preferences.iconLabelBold
+    val isBold = boldOverride ?: preferences.effectiveHomeLabelBold
     val weight = if (isBold) FontWeight.Bold else FontWeight.Normal
-    val customColor = preferences.iconLabelColorHex?.let { Color(it) }
+    val customColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) }
     val resolvedColor = if (customColor != null && enforceDefaultColorContrast) {
         val defaultIsLight = defaultColor.luminance() >= 0.45f
         val customIsLight = customColor.luminance() >= 0.45f
@@ -456,19 +456,19 @@ fun globalTextStyle(
     } else {
         customColor ?: defaultColor
     }
-    val finalColor = if (preferences.iconLabelHighContrast && customColor == null) {
+    val finalColor = if (preferences.effectiveHomeLabelHighContrast && customColor == null) {
         if (defaultColor.luminance() >= 0.45f) Color.White else Color(0xFF0A0C0E)
     } else {
         resolvedColor
     }
     val textIsLight = finalColor.luminance() >= 0.45f
     val shadow = when {
-        preferences.iconLabelHighContrast -> Shadow(
+        preferences.effectiveHomeLabelHighContrast -> Shadow(
             color = if (textIsLight) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f),
             offset = Offset(0f, 1.5f),
             blurRadius = 3f
         )
-        preferences.iconLabelShadowEnabled -> Shadow(
+        preferences.effectiveHomeLabelShadowEnabled -> Shadow(
             color = if (textIsLight) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.55f),
             offset = Offset(0f, 1.5f),
             blurRadius = if (textIsLight) 5f else 4f

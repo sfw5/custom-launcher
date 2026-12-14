@@ -2541,6 +2541,43 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // --- Settings mutations ---
     fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
     fun setAccentPalette(palette: AccentPalette) = updatePref { it.copy(accentPalette = palette) }
+    fun setTypographyPreset(preset: TypographyPreset) = updatePref {
+        it.copy(
+            typographyPreset = preset,
+            drawerLabelFontPreset = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) preset else it.drawerLabelFontPreset
+        )
+    }
+    fun setThemeTextSizeSp(sizeSp: Int) = updatePref {
+        val clamped = sizeSp.coerceIn(9, 16)
+        it.copy(
+            themeTextSizeSp = clamped,
+            drawerLabelSizeSp = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) clamped else it.drawerLabelSizeSp
+        )
+    }
+    fun setThemeTextBold(bold: Boolean) = updatePref {
+        it.copy(
+            themeTextBold = bold,
+            drawerLabelBold = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) bold else it.drawerLabelBold
+        )
+    }
+    fun setThemeTextShadowEnabled(enabled: Boolean) = updatePref {
+        it.copy(
+            themeTextShadowEnabled = enabled,
+            drawerLabelShadowEnabled = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) enabled else it.drawerLabelShadowEnabled
+        )
+    }
+    fun setThemeTextColorHex(hex: Long?) = updatePref {
+        it.copy(
+            themeTextColorHex = hex,
+            drawerLabelColorHex = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) hex else it.drawerLabelColorHex
+        )
+    }
+    fun setThemeTextHighContrast(enabled: Boolean) = updatePref {
+        it.copy(
+            themeTextHighContrast = enabled,
+            drawerLabelHighContrast = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) enabled else it.drawerLabelHighContrast
+        )
+    }
     fun setWallpaperStyle(style: WallpaperStyle) = updatePref { it.copy(wallpaperStyle = style) }
     fun setCustomWallpaperUri(uri: String?) = updatePref {
         it.copy(
@@ -2560,8 +2597,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setFeedPluginEnabled(enabled: Boolean) = updatePref { it.copy(feedPluginEnabled = enabled) }
     fun setFeedConnectionMode(mode: FeedConnectionMode) = updatePref { it.copy(feedConnectionMode = mode) }
     fun setShowAppLabelsHome(show: Boolean) = updatePref { it.copy(showAppLabelsHome = show) }
+    fun setIconLabelUseTheme(useTheme: Boolean) = updatePref { prefs ->
+        val next = prefs.copy(iconLabelUseTheme = useTheme)
+        if (next.drawerUseHomeTextStyle) {
+            next.copy(
+                drawerLabelFontPreset = next.effectiveHomeLabelFontPreset,
+                drawerLabelSizeSp = next.effectiveHomeLabelSizeSp,
+                drawerLabelBold = next.effectiveHomeLabelBold,
+                drawerLabelShadowEnabled = next.effectiveHomeLabelShadowEnabled,
+                drawerLabelColorHex = next.effectiveHomeLabelColorHex,
+                drawerLabelHighContrast = next.effectiveHomeLabelHighContrast
+            )
+        } else {
+            next
+        }
+    }
     fun setIconLabelFontPreset(preset: TypographyPreset) = updatePref {
         it.copy(
+            iconLabelUseTheme = false,
             iconLabelFontPreset = preset,
             drawerLabelFontPreset = if (it.drawerUseHomeTextStyle) preset else it.drawerLabelFontPreset
         )
@@ -3033,12 +3086,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (enabled) {
             prefs.copy(
                 drawerUseHomeTextStyle = true,
-                drawerLabelFontPreset = prefs.iconLabelFontPreset,
-                drawerLabelSizeSp = prefs.iconLabelSizeSp,
-                drawerLabelBold = prefs.iconLabelBold,
-                drawerLabelShadowEnabled = prefs.iconLabelShadowEnabled,
-                drawerLabelColorHex = prefs.iconLabelColorHex,
-                drawerLabelHighContrast = prefs.iconLabelHighContrast
+                drawerLabelFontPreset = prefs.effectiveHomeLabelFontPreset,
+                drawerLabelSizeSp = prefs.effectiveHomeLabelSizeSp,
+                drawerLabelBold = prefs.effectiveHomeLabelBold,
+                drawerLabelShadowEnabled = prefs.effectiveHomeLabelShadowEnabled,
+                drawerLabelColorHex = prefs.effectiveHomeLabelColorHex,
+                drawerLabelHighContrast = prefs.effectiveHomeLabelHighContrast
             )
         } else {
             prefs.copy(drawerUseHomeTextStyle = false)
@@ -3213,7 +3266,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setNavAndPageDotsColorHex(hex: Long?) = updatePref {
         it.copy(
-            navAndPageDotsAutoInvert = if (hex != null) false else it.navAndPageDotsAutoInvert,
+            navAndPageDotsAutoInvert = (hex == null),
             navAndPageDotsColorHex = hex
         )
     }

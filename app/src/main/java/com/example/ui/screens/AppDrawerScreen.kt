@@ -220,8 +220,12 @@ fun AppDrawerScreen(
 
     val drawerNestedScrollConnection = remember {
         object : NestedScrollConnection {
+            private var childConsumedVerticalScroll = false
+            private var activePullSession = false
+
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && (isDrawerBeingPulled() || available.y > 0f)) {
+                if (source == NestedScrollSource.UserInput && (activePullSession || isDrawerBeingPulled())) {
+                    activePullSession = true
                     onDragDrawerDelta(available.y)
                     return Offset(0f, available.y)
                 }
@@ -233,18 +237,32 @@ fun AppDrawerScreen(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 0f) {
-                    onDragDrawerDelta(available.y)
-                    return Offset(0f, available.y)
+                if (source == NestedScrollSource.UserInput) {
+                    if (kotlin.math.abs(consumed.y) > 0.5f) {
+                        childConsumedVerticalScroll = true
+                    } else if (available.y > 0f && !childConsumedVerticalScroll) {
+                        activePullSession = true
+                        onDragDrawerDelta(available.y)
+                        return Offset(0f, available.y)
+                    }
                 }
                 return Offset.Zero
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                if (isDrawerBeingPulled()) {
+                val shouldSettle = activePullSession || isDrawerBeingPulled()
+                childConsumedVerticalScroll = false
+                activePullSession = false
+                if (shouldSettle) {
                     onSettleDrawerAfterDrag(available.y)
                     return available
                 }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                childConsumedVerticalScroll = false
+                activePullSession = false
                 return Velocity.Zero
             }
         }

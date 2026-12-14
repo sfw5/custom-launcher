@@ -47,10 +47,16 @@ class PreferencesRepository(private val context: Context) {
         val TYPOGRAPHY_PRESET = stringPreferencesKey("typography_preset")
         val WALLPAPER_STYLE = stringPreferencesKey("wallpaper_style")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
+        val THEME_TEXT_SIZE_SP = intPreferencesKey("theme_text_size_sp")
+        val THEME_TEXT_BOLD = booleanPreferencesKey("theme_text_bold")
+        val THEME_TEXT_SHADOW = booleanPreferencesKey("theme_text_shadow")
+        val THEME_TEXT_COLOR_HEX = stringPreferencesKey("theme_text_color_hex")
+        val THEME_TEXT_HIGH_CONTRAST = booleanPreferencesKey("theme_text_high_contrast")
         val ICON_PACK_STYLE = stringPreferencesKey("icon_pack_style")
         val EXTERNAL_ICON_PACK = stringPreferencesKey("external_icon_pack")
         val ICON_SIZE_DP = intPreferencesKey("icon_size_dp")
         val SHOW_LABELS_HOME = booleanPreferencesKey("show_labels_home")
+        val ICON_LABEL_USE_THEME = booleanPreferencesKey("icon_label_use_theme")
         val ICON_LABEL_FONT_PRESET = stringPreferencesKey("icon_label_font_preset")
         val ICON_LABEL_SIZE_SP = intPreferencesKey("icon_label_size_sp")
         val ICON_LABEL_BOLD = booleanPreferencesKey("icon_label_bold")
@@ -191,6 +197,15 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.ACCENT_PALETTE] = next.accentPalette.name
             prefs[Keys.TYPOGRAPHY_PRESET] = next.typographyPreset.name
+            prefs[Keys.THEME_TEXT_SIZE_SP] = next.themeTextSizeSp
+            prefs[Keys.THEME_TEXT_BOLD] = next.themeTextBold
+            prefs[Keys.THEME_TEXT_SHADOW] = next.themeTextShadowEnabled
+            if (next.themeTextColorHex != null) {
+                prefs[Keys.THEME_TEXT_COLOR_HEX] = next.themeTextColorHex.toString()
+            } else {
+                prefs.remove(Keys.THEME_TEXT_COLOR_HEX)
+            }
+            prefs[Keys.THEME_TEXT_HIGH_CONTRAST] = next.themeTextHighContrast
             prefs[Keys.WALLPAPER_STYLE] = next.wallpaperStyle.name
             if (next.customWallpaperUri != null) {
                 prefs[Keys.CUSTOM_WALLPAPER_URI] = next.customWallpaperUri
@@ -205,6 +220,7 @@ class PreferencesRepository(private val context: Context) {
             }
             prefs[Keys.ICON_SIZE_DP] = next.iconSizeDp
             prefs[Keys.SHOW_LABELS_HOME] = next.showAppLabelsHome
+            prefs[Keys.ICON_LABEL_USE_THEME] = next.iconLabelUseTheme
             prefs[Keys.ICON_LABEL_FONT_PRESET] = next.iconLabelFontPreset.name
             prefs[Keys.ICON_LABEL_SIZE_SP] = next.iconLabelSizeSp
             prefs[Keys.ICON_LABEL_BOLD] = next.iconLabelBold
@@ -422,12 +438,18 @@ class PreferencesRepository(private val context: Context) {
             themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
             accentPalette = enumOrDefault(prefs[Keys.ACCENT_PALETTE], AccentPalette.SAGE),
             typographyPreset = enumOrDefault(prefs[Keys.TYPOGRAPHY_PRESET], TypographyPreset.GEOMETRIC_SANS),
+            themeTextSizeSp = (prefs[Keys.THEME_TEXT_SIZE_SP] ?: 12).coerceIn(9, 16),
+            themeTextBold = prefs[Keys.THEME_TEXT_BOLD] ?: false,
+            themeTextShadowEnabled = prefs[Keys.THEME_TEXT_SHADOW] ?: true,
+            themeTextColorHex = prefs[Keys.THEME_TEXT_COLOR_HEX]?.toLongOrNull(),
+            themeTextHighContrast = prefs[Keys.THEME_TEXT_HIGH_CONTRAST] ?: false,
             wallpaperStyle = enumOrDefault(prefs[Keys.WALLPAPER_STYLE], WallpaperStyle.ALPINE_DAWN),
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
             iconPackStyle = enumOrDefault(prefs[Keys.ICON_PACK_STYLE], IconPackStyle.SYSTEM),
             externalIconPackPackage = prefs[Keys.EXTERNAL_ICON_PACK],
             iconSizeDp = (prefs[Keys.ICON_SIZE_DP] ?: 52).coerceIn(40, 84),
             showAppLabelsHome = prefs[Keys.SHOW_LABELS_HOME] ?: true,
+            iconLabelUseTheme = prefs[Keys.ICON_LABEL_USE_THEME] ?: false,
             iconLabelFontPreset = enumOrDefault(prefs[Keys.ICON_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
             iconLabelSizeSp = (prefs[Keys.ICON_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
             iconLabelBold = prefs[Keys.ICON_LABEL_BOLD] ?: false,

@@ -168,17 +168,10 @@ internal fun AppearanceFocusedPreviewCard(
                     }
 
                     AppearancePreviewFocus.NAV_AND_DOTS -> {
-                        val navColor = if (preferences.navAndPageDotsAutoInvert) {
-                            adaptiveWallpaperContentColor(
-                                style = preferences.wallpaperStyle,
-                                customWallpaperUri = preferences.customWallpaperUri
-                            )
+                        val navColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
+                            MaterialTheme.colorScheme.onBackground
                         } else {
-                            preferences.navAndPageDotsColorHex?.let { Color(it) }
-                                ?: adaptiveWallpaperContentColor(
-                                    style = preferences.wallpaperStyle,
-                                    customWallpaperUri = preferences.customWallpaperUri
-                                )
+                            Color(preferences.navAndPageDotsColorHex)
                         }
                         Box(
                             modifier = Modifier
@@ -436,7 +429,7 @@ internal fun LiveStylePreviewCard(
                                 AppLabelText(
                                     text = displayLabel,
                                     style = labelStyle,
-                                    highContrast = preferences.iconLabelHighContrast
+                                    highContrast = preferences.effectiveHomeLabelHighContrast
                                 )
                             }
                         }
@@ -448,17 +441,10 @@ internal fun LiveStylePreviewCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    val navIndicatorColor = if (preferences.navAndPageDotsAutoInvert) {
-                        adaptiveWallpaperContentColor(
-                            style = preferences.wallpaperStyle,
-                            customWallpaperUri = preferences.customWallpaperUri
-                        )
+                    val navIndicatorColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
+                        MaterialTheme.colorScheme.onBackground
                     } else {
-                        preferences.navAndPageDotsColorHex?.let { Color(it) }
-                            ?: adaptiveWallpaperContentColor(
-                                style = preferences.wallpaperStyle,
-                                customWallpaperUri = preferences.customWallpaperUri
-                            )
+                        Color(preferences.navAndPageDotsColorHex)
                     }
 
                     if (preferences.showDrawerArrow) {
@@ -542,17 +528,10 @@ internal fun LiveStylePreviewCard(
                     }
 
                     // Preview of system navigation bar indicator matching Navigation & Page Dots color
-                    val navBarIndicatorColor = if (preferences.navAndPageDotsAutoInvert) {
-                        adaptiveWallpaperContentColor(
-                            style = preferences.wallpaperStyle,
-                            customWallpaperUri = preferences.customWallpaperUri
-                        )
+                    val navBarIndicatorColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
+                        MaterialTheme.colorScheme.onBackground
                     } else {
-                        preferences.navAndPageDotsColorHex?.let { Color(it) }
-                            ?: adaptiveWallpaperContentColor(
-                                style = preferences.wallpaperStyle,
-                                customWallpaperUri = preferences.customWallpaperUri
-                            )
+                        Color(preferences.navAndPageDotsColorHex)
                     }
                     Box(
                         modifier = Modifier

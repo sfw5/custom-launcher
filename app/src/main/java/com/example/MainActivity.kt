@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
             StillTheme(
                 themeMode = preferences.themeMode,
                 accentPalette = preferences.accentPalette,
-                typographyPreset = com.example.model.TypographyPreset.GEOMETRIC_SANS
+                typographyPreset = preferences.typographyPreset
             ) {
                 val wallpaperIsLight = rememberAdaptiveWallpaperIsLight(
                     style = preferences.wallpaperStyle,
@@ -69,7 +69,7 @@ class MainActivity : ComponentActivity() {
                     // Dark nav bar appearance = light/white nav buttons (for bright custom color).
                     androidx.compose.ui.graphics.Color(customNavHex).luminance() < 0.5f
                 } else {
-                    wallpaperIsLight
+                    !isDark
                 }
 
                 DisposableEffect(useLightStatusBars, useLightNavBars) {

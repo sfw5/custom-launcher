@@ -201,7 +201,6 @@ fun SettingsScreen(
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showManageBadgesDialog by remember { mutableStateOf(false) }
     var editingGesture by remember { mutableStateOf<GestureSettingTarget?>(null) }
-    var showResetAllIconsConfirmation by remember { mutableStateOf(false) }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -1077,70 +1076,6 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("icon_size_slider")
                                     )
 
-                                    val customIconCount = remember(preferences.appOverrides) {
-                                        preferences.appOverrides.values.count { ov ->
-                                            !ov.customPackDrawableName.isNullOrBlank() ||
-                                                !ov.customGlyphName.isNullOrBlank() ||
-                                                ov.customTintHex != null
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedButton(
-                                        onClick = { showResetAllIconsConfirmation = true },
-                                        enabled = customIconCount > 0,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("reset_all_custom_icons_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Restore,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = if (customIconCount > 0) {
-                                                "Reset All ($customIconCount Custom)"
-                                            } else {
-                                                "Reset All"
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    if (showResetAllIconsConfirmation) {
-                                        AlertDialog(
-                                            onDismissRequest = { showResetAllIconsConfirmation = false },
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            titleContentColor = MaterialTheme.colorScheme.onSurface,
-                                            textContentColor = MaterialTheme.colorScheme.onSurface,
-                                            title = { Text("Reset Edited Icons") },
-                                            text = {
-                                                Text("Are you sure you want to reset your edited icons? This will restore all apps to their original names and default icons.")
-                                            },
-                                            confirmButton = {
-                                                TextButton(
-                                                    onClick = {
-                                                        showResetAllIconsConfirmation = false
-                                                        viewModel.resetAllCustomAppIcons()
-                                                    },
-                                                    modifier = Modifier.testTag("confirm_reset_all_custom_icons_button")
-                                                ) {
-                                                    Text("Reset", color = MaterialTheme.colorScheme.error)
-                                                }
-                                            },
-                                            dismissButton = {
-                                                TextButton(
-                                                    onClick = { showResetAllIconsConfirmation = false },
-                                                    modifier = Modifier.testTag("cancel_reset_all_custom_icons_button")
-                                                ) {
-                                                    Text("Cancel")
-                                                }
-                                            }
-                                        )
-                                    }
-
                                     HorizontalDivider(
                                         modifier = Modifier.padding(top = 12.dp),
                                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
@@ -1212,7 +1147,10 @@ fun SettingsScreen(
                                             onSelectHighContrast = viewModel::setIconLabelHighContrast,
                                             colorHex = preferences.iconLabelColorHex,
                                             onSelectColorHex = viewModel::setIconLabelColorHex,
-                                            tagPrefix = "icon_text"
+                                            tagPrefix = "icon_text",
+                                            showThemeOption = true,
+                                            useTheme = preferences.iconLabelUseTheme,
+                                            onSelectTheme = { viewModel.setIconLabelUseTheme(true) }
                                         )
                                         HorizontalDivider(
                                             modifier = Modifier.padding(top = 12.dp),
@@ -1521,6 +1459,31 @@ fun SettingsScreen(
                         }
 
                         item {
+                            Box(modifier = Modifier.testTag("appearance_text_font_section")) {
+                                SettingsSectionCard(
+                                    title = "Text & Font",
+                                    subtitle = "Set your theme typeface and default text styling"
+                                ) {
+                                    LabelTextSettingsControls(
+                                        fontPreset = preferences.typographyPreset,
+                                        onSelectFontPreset = viewModel::setTypographyPreset,
+                                        sizeSp = preferences.themeTextSizeSp,
+                                        onSelectSizeSp = viewModel::setThemeTextSizeSp,
+                                        bold = preferences.themeTextBold,
+                                        onSelectBold = viewModel::setThemeTextBold,
+                                        shadowEnabled = preferences.themeTextShadowEnabled,
+                                        onSelectShadowEnabled = viewModel::setThemeTextShadowEnabled,
+                                        highContrast = preferences.themeTextHighContrast,
+                                        onSelectHighContrast = viewModel::setThemeTextHighContrast,
+                                        colorHex = preferences.themeTextColorHex,
+                                        onSelectColorHex = viewModel::setThemeTextColorHex,
+                                        tagPrefix = "theme_text"
+                                    )
+                                }
+                            }
+                        }
+
+                        item {
                             Box(modifier = Modifier.testTag("settings_wallpaper_section")) {
                                 SettingsSectionCard(
                                     title = "Wallpaper",
@@ -1677,72 +1640,107 @@ fun SettingsScreen(
                             }
                         }
 
-                        // Auto-Contrast Navigation Bar & Page Dots section
+                        // Navigation Bar & Page Dots section (Theme or custom tint)
                         item {
                             Box(modifier = Modifier.testTag("appearance_nav_dots_card")) {
                                 SettingsSectionCard(
                                     title = "Navigation & Page Dots",
-                                    subtitle = "Automatically contrast navigation bar buttons and page dots against your wallpaper"
+                                    subtitle = "Match your active theme or pick a custom tint for navigation buttons and page dots"
                                 ) {
-                                    ToggleRow(
-                                        title = "Auto-Contrast Navigation & Dots",
-                                        subtitle = "Invert system navigation buttons and page indicators automatically for wallpaper readability",
-                                        checked = preferences.navAndPageDotsAutoInvert,
-                                        onCheckedChange = viewModel::setNavAndPageDotsAutoInvert,
-                                        modifier = Modifier.testTag("appearance_nav_dots_auto_invert_toggle")
-                                    )
-                                    if (!preferences.navAndPageDotsAutoInvert) {
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        SettingGroupLabel("Custom Tint Color")
-                                        val navSwatches = IconLabelColorSwatches.filter { it.second != null }
-                                        LazyRow(
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                            modifier = Modifier.testTag("appearance_nav_dots_color_row")
-                                        ) {
-                                            items(navSwatches) { (name, hex) ->
-                                                val swatchColor = Color(hex ?: 0xFFFFFFFFL)
-                                                val selected = (preferences.navAndPageDotsColorHex ?: 0xFFFFFFFFL) == hex
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    val themeSelected = preferences.navAndPageDotsAutoInvert ||
+                                        preferences.navAndPageDotsColorHex == null
+                                    val navSwatches = IconLabelColorSwatches.filter { it.second != null }
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.testTag("appearance_nav_dots_color_row")
+                                    ) {
+                                        item {
+                                            val themeSwatchColor = MaterialTheme.colorScheme.onBackground
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { viewModel.setNavAndPageDotsColorHex(null) }
+                                                    .padding(4.dp)
+                                                    .testTag("nav_dots_color_theme")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .clickable { viewModel.setNavAndPageDotsColorHex(hex) }
-                                                        .padding(4.dp)
-                                                        .testTag("nav_dots_color_${name.lowercase()}")
+                                                        .size(34.dp)
+                                                        .clip(CircleShape)
+                                                        .background(themeSwatchColor)
+                                                        .border(
+                                                            width = if (themeSelected) 2.5.dp else 1.dp,
+                                                            color = if (themeSelected) {
+                                                                MaterialTheme.colorScheme.primary
+                                                            } else {
+                                                                MaterialTheme.colorScheme.outlineVariant
+                                                            },
+                                                            shape = CircleShape
+                                                        )
                                                 ) {
-                                                    Box(
-                                                        contentAlignment = Alignment.Center,
-                                                        modifier = Modifier
-                                                            .size(34.dp)
-                                                            .clip(CircleShape)
-                                                            .background(swatchColor)
-                                                            .border(
-                                                                width = if (selected) 2.5.dp else 1.dp,
-                                                                color = if (selected) {
-                                                                    MaterialTheme.colorScheme.primary
-                                                                } else {
-                                                                    MaterialTheme.colorScheme.outlineVariant
-                                                                },
-                                                                shape = CircleShape
-                                                            )
-                                                    ) {
-                                                        if (selected) {
-                                                            Icon(
-                                                                imageVector = Icons.Outlined.Check,
-                                                                contentDescription = name,
-                                                                tint = contrastingSwatchCheckTint(swatchColor),
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
+                                                    if (themeSelected) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Check,
+                                                            contentDescription = "Theme",
+                                                            tint = contrastingSwatchCheckTint(themeSwatchColor),
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
                                                     }
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Text(
-                                                        text = name,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurface,
-                                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                                    )
                                                 }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = "Theme",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    fontWeight = if (themeSelected) FontWeight.SemiBold else FontWeight.Normal
+                                                )
+                                            }
+                                        }
+                                        items(navSwatches) { (name, hex) ->
+                                            val swatchColor = Color(hex ?: 0xFFFFFFFFL)
+                                            val selected = !themeSelected && preferences.navAndPageDotsColorHex == hex
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { viewModel.setNavAndPageDotsColorHex(hex) }
+                                                    .padding(4.dp)
+                                                    .testTag("nav_dots_color_${name.lowercase()}")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatchColor)
+                                                        .border(
+                                                            width = if (selected) 2.5.dp else 1.dp,
+                                                            color = if (selected) {
+                                                                MaterialTheme.colorScheme.primary
+                                                            } else {
+                                                                MaterialTheme.colorScheme.outlineVariant
+                                                            },
+                                                            shape = CircleShape
+                                                        )
+                                                ) {
+                                                    if (selected) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Check,
+                                                            contentDescription = name,
+                                                            tint = contrastingSwatchCheckTint(swatchColor),
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = name,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                )
                                             }
                                         }
                                     }
@@ -1955,7 +1953,7 @@ fun SettingsScreen(
                                     )
                                 ) {
                                     Text(
-                                        text = "Category & Popup Style",
+                                        text = "Category & Search Bar",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary
@@ -3307,7 +3305,10 @@ private fun LabelTextSettingsControls(
     onSelectHighContrast: (Boolean) -> Unit,
     colorHex: Long?,
     onSelectColorHex: (Long?) -> Unit,
-    tagPrefix: String
+    tagPrefix: String,
+    showThemeOption: Boolean = false,
+    useTheme: Boolean = false,
+    onSelectTheme: (() -> Unit)? = null
 ) {
     SettingGroupLabel("Font")
     FlowRow(
@@ -3315,9 +3316,17 @@ private fun LabelTextSettingsControls(
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier.testTag("${tagPrefix}_font_row")
     ) {
+        if (showThemeOption) {
+            FilterChip(
+                selected = useTheme,
+                onClick = { onSelectTheme?.invoke() },
+                label = { Text("Theme") },
+                modifier = Modifier.testTag("${tagPrefix}_font_theme")
+            )
+        }
         TypographyPreset.entries.forEach { preset ->
             FilterChip(
-                selected = fontPreset == preset,
+                selected = !useTheme && fontPreset == preset,
                 onClick = { onSelectFontPreset(preset) },
                 label = { Text(preset.displayName) },
                 modifier = Modifier.testTag("${tagPrefix}_font_${preset.name.lowercase()}")
@@ -3325,89 +3334,100 @@ private fun LabelTextSettingsControls(
         }
     }
 
-    Spacer(modifier = Modifier.height(12.dp))
-    SettingsSliderHeader(
-        label = "Text Size",
-        valueText = "$sizeSp sp"
-    )
-    Slider(
-        value = sizeSp.toFloat(),
-        onValueChange = { onSelectSizeSp(it.roundToInt()) },
-        valueRange = 9f..16f,
-        modifier = Modifier.testTag("${tagPrefix}_size_slider")
-    )
+    if (useTheme) {
+        Text(
+            text = "Following Appearance Text & Font settings",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .testTag("${tagPrefix}_using_theme_hint")
+        )
+    } else {
+        Spacer(modifier = Modifier.height(12.dp))
+        SettingsSliderHeader(
+            label = "Text Size",
+            valueText = "$sizeSp sp"
+        )
+        Slider(
+            value = sizeSp.toFloat(),
+            onValueChange = { onSelectSizeSp(it.roundToInt()) },
+            valueRange = 9f..16f,
+            modifier = Modifier.testTag("${tagPrefix}_size_slider")
+        )
 
-    ToggleRow(
-        title = "Bold Text",
-        subtitle = "Use heavier lettering for app labels",
-        checked = bold,
-        onCheckedChange = onSelectBold,
-        modifier = Modifier.testTag("${tagPrefix}_bold_toggle")
-    )
-    ToggleRow(
-        title = "Text Shadow",
-        subtitle = "Improve legibility over bright wallpapers and frosted glass",
-        checked = shadowEnabled,
-        onCheckedChange = onSelectShadowEnabled,
-        modifier = Modifier.testTag("${tagPrefix}_shadow_toggle")
-    )
-    ToggleRow(
-        title = "High Contrast Text",
-        subtitle = "Add a crisp contrast backdrop behind labels",
-        checked = highContrast,
-        onCheckedChange = onSelectHighContrast,
-        modifier = Modifier.testTag("${tagPrefix}_high_contrast_toggle")
-    )
+        ToggleRow(
+            title = "Bold Text",
+            subtitle = "Use heavier lettering for app labels",
+            checked = bold,
+            onCheckedChange = onSelectBold,
+            modifier = Modifier.testTag("${tagPrefix}_bold_toggle")
+        )
+        ToggleRow(
+            title = "Text Shadow",
+            subtitle = "Improve legibility over bright wallpapers and frosted glass",
+            checked = shadowEnabled,
+            onCheckedChange = onSelectShadowEnabled,
+            modifier = Modifier.testTag("${tagPrefix}_shadow_toggle")
+        )
+        ToggleRow(
+            title = "High Contrast Text",
+            subtitle = "Add a crisp contrast backdrop behind labels",
+            checked = highContrast,
+            onCheckedChange = onSelectHighContrast,
+            modifier = Modifier.testTag("${tagPrefix}_high_contrast_toggle")
+        )
 
-    Spacer(modifier = Modifier.height(8.dp))
-    SettingGroupLabel("Text Color")
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.testTag("${tagPrefix}_color_row")
-    ) {
-        items(IconLabelColorSwatches) { (name, hex) ->
-            val selected = colorHex == hex
-            val swatchColor = hex?.let { Color(it) }
-                ?: MaterialTheme.colorScheme.onBackground
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { onSelectColorHex(hex) }
-                    .padding(4.dp)
-                    .testTag("${tagPrefix}_color_${name.lowercase()}")
-            ) {
-                Box(
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingGroupLabel("Text Color")
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.testTag("${tagPrefix}_color_row")
+        ) {
+            items(IconLabelColorSwatches) { (name, hex) ->
+                val selected = colorHex == hex
+                val swatchColor = hex?.let { Color(it) }
+                    ?: MaterialTheme.colorScheme.onBackground
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(swatchColor)
-                        .border(
-                            width = if (selected) 2.5.dp else 1.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectColorHex(hex) }
+                        .padding(4.dp)
+                        .testTag("${tagPrefix}_color_${name.lowercase()}")
                 ) {
-                    if (selected) {
-                        Icon(
-                            imageVector = Icons.Outlined.Check,
-                            contentDescription = name,
-                            tint = contrastingSwatchCheckTint(swatchColor),
-                            modifier = Modifier.size(16.dp)
-                        )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                            .border(
+                                width = if (selected) 2.5.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = name,
+                                tint = contrastingSwatchCheckTint(swatchColor),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                 }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
             }
         }
     }

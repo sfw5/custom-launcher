@@ -158,10 +158,10 @@ internal fun resolveWidgetTypography(
         wallpaperStyle = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri
     )
-    val effectiveColorHex = widget.textColorHex ?: preferences.iconLabelColorHex
-    val effectiveHighContrast = widget.textHighContrast || preferences.iconLabelHighContrast
-    val effectiveBold = widget.textBold || preferences.iconLabelBold
-    val effectiveShadowEnabled = widget.textShadowEnabled || preferences.iconLabelShadowEnabled
+    val effectiveColorHex = widget.textColorHex ?: preferences.effectiveHomeLabelColorHex
+    val effectiveHighContrast = widget.textHighContrast || preferences.effectiveHomeLabelHighContrast
+    val effectiveBold = widget.textBold || preferences.effectiveHomeLabelBold
+    val effectiveShadowEnabled = widget.textShadowEnabled || preferences.effectiveHomeLabelShadowEnabled
 
     val rawTextColor = effectiveColorHex?.let { Color(it) } ?: contentTint
     val effectiveTextColor = if (effectiveHighContrast && effectiveColorHex == null) {
@@ -169,8 +169,8 @@ internal fun resolveWidgetTypography(
     } else {
         rawTextColor
     }
-    val effectiveFontFamily = widgetFontFamily(widget.fontPreset ?: preferences.iconLabelFontPreset)
-    val globalScale = (preferences.iconLabelSizeSp.coerceIn(9, 18) / 12f).coerceIn(0.75f, 1.45f)
+    val effectiveFontFamily = widgetFontFamily(widget.fontPreset ?: preferences.effectiveHomeLabelFontPreset)
+    val globalScale = (preferences.effectiveHomeLabelSizeSp.coerceIn(9, 18) / 12f).coerceIn(0.75f, 1.45f)
     val effectiveTextScale = (widget.textSizeScale.coerceIn(0.8f, 1.4f) * globalScale).coerceIn(0.75f, 1.55f)
     val effectiveShadow = when {
         effectiveHighContrast -> Shadow(
@@ -911,7 +911,7 @@ fun WidgetEditActionBar(
                 modifier = Modifier.testTag("widget_resize_button")
             )
             WidgetDropdownMenuRow(
-                label = "Background",
+                label = "Design",
                 icon = Icons.Outlined.Palette,
                 trailingBadge = if (hasSurface) "On" else null,
                 style = WidgetActionStyle.TONAL,

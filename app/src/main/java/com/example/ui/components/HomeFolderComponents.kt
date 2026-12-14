@@ -344,7 +344,7 @@ fun HomeFolderGridTile(
             AppLabelText(
                 text = folder.name,
                 style = labelStyle,
-                highContrast = preferences.iconLabelHighContrast,
+                highContrast = preferences.effectiveHomeLabelHighContrast,
                 maxLines = 1,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth()
@@ -977,7 +977,7 @@ private fun HomeFolderAppGrid(
             val appLabelStyle = globalTextStyle(
                 preferences = preferences,
                 defaultColor = labelColor,
-                baseSizeSp = preferences.iconLabelSizeSp.toFloat(),
+                baseSizeSp = preferences.effectiveHomeLabelSizeSp.toFloat(),
                 textAlign = TextAlign.Center,
                 enforceDefaultColorContrast = true
             )
@@ -1119,7 +1119,7 @@ private fun HomeFolderAppGrid(
                 AppLabelText(
                     text = override?.customLabel ?: app.label,
                     style = appLabelStyle,
-                    highContrast = preferences.iconLabelHighContrast,
+                    highContrast = preferences.effectiveHomeLabelHighContrast,
                     maxLines = 1,
                     textAlign = TextAlign.Center
                 )
