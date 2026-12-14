@@ -37,10 +37,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -80,6 +83,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -118,6 +122,7 @@ import com.example.model.IconPackDrawableEntry
 import com.example.model.IconPackStyle
 import com.example.model.LauncherAppInfo
 import com.example.model.SearchBarMode
+import com.example.model.ThemeMode
 import com.example.ui.components.AppIconPopupMenu
 import com.example.ui.components.BuiltInWidgetSettingsDialog
 import com.example.ui.components.CustomizeTarget
@@ -316,6 +321,31 @@ fun LauncherRoot(
     }
 
     var lastAttachedWindowSignal by remember { mutableIntStateOf(-1) }
+
+    // Push 100% opaque theme color hints to Google Discover overlay whenever theme changes or connects
+    val systemDarkTheme = isSystemInDarkTheme()
+    val effectiveIsDarkTheme = when (preferences.themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> systemDarkTheme
+    }
+    val feedBgColorArgb = MaterialTheme.colorScheme.background.copy(alpha = 1f).toArgb()
+    val feedSecondaryColorArgb = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 1f).toArgb()
+
+    LaunchedEffect(
+        effectiveIsDarkTheme,
+        feedBgColorArgb,
+        feedSecondaryColorArgb,
+        preferences.feedPluginEnabled,
+        feedOverlayState.isAnyConnected
+    ) {
+        feedBridge.updateThemeHints(
+            isDarkTheme = effectiveIsDarkTheme,
+            backgroundColorHint = feedBgColorArgb,
+            secondaryBackgroundColorHint = feedSecondaryColorArgb,
+            activity = if (preferences.feedPluginEnabled) hostActivity else null
+        )
+    }
 
     // Re-attach window when MainActivity finishes attaching its window (onAttachedToWindow)
     // or if the service connected before the window was attached.
@@ -551,6 +581,9 @@ private fun LauncherPagerHome(
     var pendingWidgetPlacement by remember { mutableStateOf<PendingWidgetPlacement?>(null) }
     var draggingApp by remember { mutableStateOf<LauncherAppInfo?>(null) }
     var draggingFolder by remember { mutableStateOf<HomeFolderItem?>(null) }
+    var draggingWidget by remember { mutableStateOf<HomeWidgetItem?>(null) }
+    var hoveredWidgetDropCell by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
+    val widgetGridMetricsMap = remember { mutableStateMapOf<Int, HomeWidgetGridMetrics>() }
     var draggingFromDrawer by remember { mutableStateOf(false) }
     var draggingFromHomeFolderId by remember { mutableStateOf<String?>(null) }
     var dragPositionInRoot by remember { mutableStateOf(Offset.Zero) }
@@ -736,9 +769,10 @@ private fun LauncherPagerHome(
         drawerProgress.isRunning,
         drawerProgress.value,
         draggingApp,
-        draggingFolder
+        draggingFolder,
+        draggingWidget
     ) {
-        val draggingItem = draggingApp != null || draggingFolder != null
+        val draggingItem = draggingApp != null || draggingFolder != null || draggingWidget != null
         if (!isDrawerDragInProgress && !drawerProgress.isRunning && !draggingItem) {
             val v = drawerProgress.value
             if (v > 0.005f && v < 0.995f) {
@@ -1056,6 +1090,7 @@ private fun LauncherPagerHome(
             enabled = customizeTarget == null && (
                 draggingApp != null ||
                     draggingFolder != null ||
+                    draggingWidget != null ||
                     contextMenuApp != null ||
                     folderPopupTarget != null ||
                     activeHomeFolderId != null ||
@@ -1066,9 +1101,11 @@ private fun LauncherPagerHome(
                 )
         ) {
             when {
-                draggingApp != null || draggingFolder != null -> {
+                draggingApp != null || draggingFolder != null || draggingWidget != null -> {
                     draggingApp = null
                     draggingFolder = null
+                    draggingWidget = null
+                    hoveredWidgetDropCell = null
                     draggingFromDrawer = false
                     draggingFromHomeFolderId = null
                     hoveredDropTarget = null
@@ -1091,9 +1128,11 @@ private fun LauncherPagerHome(
         fun finishActiveDrag(cancelled: Boolean) {
             val droppedApp = draggingApp
             val droppedFolder = draggingFolder
+            val droppedWidget = draggingWidget
+            val widgetDropCell = hoveredWidgetDropCell
             val fromDrawer = draggingFromDrawer
             val fromHomeFolderId = draggingFromHomeFolderId
-            if (droppedApp == null && droppedFolder == null) return
+            if (droppedApp == null && droppedFolder == null && droppedWidget == null) return
 
             val dropPage = if (activeHomePageIndex < 0) 0 else activeHomePageIndex
             val dockHitOnRelease = if (droppedApp != null && preferences.showDock) {
@@ -1110,6 +1149,8 @@ private fun LauncherPagerHome(
             val target = dockHitOnRelease ?: hoveredDropTarget
             draggingApp = null
             draggingFolder = null
+            draggingWidget = null
+            hoveredWidgetDropCell = null
             draggingFromDrawer = false
             draggingFromHomeFolderId = null
             hoveredDropTarget = null
@@ -1207,6 +1248,20 @@ private fun LauncherPagerHome(
                         pageIndex = dropPage,
                         targetSlot = matchingSlot
                     )
+                } else if (droppedWidget != null) {
+                    val metrics = widgetGridMetricsMap[dropPage]
+                    val (targetCol, targetRow) = when {
+                        metrics != null -> metrics.resolveCellForWidget(droppedWidget, dragPositionInRoot)
+                        widgetDropCell != null && widgetDropCell.first == dropPage ->
+                            widgetDropCell.second to widgetDropCell.third
+                        else -> droppedWidget.cellCol to droppedWidget.cellRow
+                    }
+                    viewModel.moveWidgetToGridPosition(
+                        widgetId = droppedWidget.id,
+                        targetPage = dropPage,
+                        targetCol = targetCol,
+                        targetRow = targetRow
+                    )
                 }
             }
             if (fromDrawer) {
@@ -1214,7 +1269,9 @@ private fun LauncherPagerHome(
             }
         }
 
-        val latestIsDraggingActive by rememberUpdatedState(draggingApp != null || draggingFolder != null)
+        val latestIsDraggingActive by rememberUpdatedState(
+            draggingApp != null || draggingFolder != null || draggingWidget != null
+        )
         val latestFinishActiveDrag by rememberUpdatedState(::finishActiveDrag)
 
         CompositionLocalProvider(LocalLaunchOriginRecorder provides launchOriginRecorder) {
@@ -1243,7 +1300,7 @@ private fun LauncherPagerHome(
             val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
             val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
             val edgeZonePx = with(density) { 64.dp.toPx() }
-            val isDraggingAny = draggingApp != null || draggingFolder != null
+            val isDraggingAny = draggingApp != null || draggingFolder != null || draggingWidget != null
 
             // Drag-to-edge auto page switching & automatic page creation (left or right edge)
             var edgeScrollRequest by remember { mutableStateOf<EdgeScrollRequest?>(null) }
@@ -1273,7 +1330,7 @@ private fun LauncherPagerHome(
             val latestIsAtLeftEdge by rememberUpdatedState(isAtLeftEdge)
             val latestIsAtRightEdge by rememberUpdatedState(isAtRightEdge)
             val latestEdgeScrollPending by rememberUpdatedState(edgeScrollRequest != null)
-            LaunchedEffect(draggingApp?.key, draggingFolder?.id, isAtLeftEdge, isAtRightEdge) {
+            LaunchedEffect(draggingApp?.key, draggingFolder?.id, draggingWidget?.id, isAtLeftEdge, isAtRightEdge) {
                 if (!latestIsDraggingAny || (!latestIsAtLeftEdge && !latestIsAtRightEdge)) return@LaunchedEffect
                 delay(300L)
                 var createdNewPageThisDwell = false
@@ -1369,6 +1426,19 @@ private fun LauncherPagerHome(
                 customWallpaperUri = preferences.customWallpaperUri,
                 extraDimAlpha = drawerDim.coerceIn(0f, 0.5f)
             )
+
+            // Solid 100% opaque theme-colored backdrop sliding in lockstep behind Google Discover
+            if (hasFeedPage && feedOverlayProgress > 0.001f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = (feedOverlayProgress - 1f) * containerWidthPx
+                        }
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 1f))
+                        .testTag("feed_opaque_backdrop")
+                )
+            }
 
             val openHomeFolder = activeHomeFolderId?.let { preferences.homeFolders[it] }
             val isFullscreenWallpaperFolderOpen = openHomeFolder != null &&
@@ -1825,6 +1895,9 @@ private fun LauncherPagerHome(
                             onToggleWidgetBackground = { widget ->
                                 viewModel.toggleWidgetBackground(widget.id)
                             },
+                            onOpenWidgetBackground = { widget, bounds ->
+                                customizeTarget = CustomizeTarget.Widget(widget.id, bounds)
+                            },
                             onSyncBackgrounds = {
                                 viewModel.syncAllBackgrounds()
                             },
@@ -1837,6 +1910,7 @@ private fun LauncherPagerHome(
                             },
                             draggingApp = draggingApp,
                             draggingFolder = draggingFolder,
+                            draggingWidget = draggingWidget,
                             isDraggingFromDrawer = draggingFromDrawer,
                             dragPositionInRoot = if (isDraggingAny) dragPositionInRoot else null,
                             dockContainerBounds = dockContainerBounds,
@@ -1862,10 +1936,29 @@ private fun LauncherPagerHome(
                             onEndFolderDrag = { _ ->
                                 finishActiveDrag(false)
                             },
+                            onStartWidgetDrag = { widget, globalPos ->
+                                draggingWidget = widget
+                                dragPositionInRoot = globalPos
+                                hoveredWidgetDropCell = Triple(homePageIdx, widget.cellCol, widget.cellRow)
+                            },
+                            onUpdateWidgetDrag = { globalPos ->
+                                dragPositionInRoot = globalPos
+                            },
+                            onEndWidgetDrag = { cancelled ->
+                                finishActiveDrag(cancelled)
+                            },
                             onHoveredDropTargetChanged = { target ->
                                 if (homePageIdx == activeHomePageIndex) {
                                     hoveredDropTarget = target
                                 }
+                            },
+                            onHoveredWidgetDropChanged = { pageIdx, col, row, _ ->
+                                if (pageIdx == activeHomePageIndex) {
+                                    hoveredWidgetDropCell = Triple(pageIdx, col, row)
+                                }
+                            },
+                            onWidgetGridMetricsChanged = { metrics ->
+                                widgetGridMetricsMap[metrics.pageIndex] = metrics
                             },
                             isActivePage = (homePageIdx == activeHomePageIndex)
                         )
@@ -2213,6 +2306,57 @@ private fun LauncherPagerHome(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                     )
+                }
+            }
+
+            // Floating dragged Widget overlay (follows finger seamlessly across Home pages)
+            draggingWidget?.let { draggedWidget ->
+                val widgetLabel = draggedWidget.providerLabel?.takeIf { it.isNotBlank() }
+                    ?: when (draggedWidget.builtInType) {
+                        BuiltInWidgetType.CLOCK -> "Clock"
+                        BuiltInWidgetType.AT_A_GLANCE -> "At a Glance"
+                        BuiltInWidgetType.QUICK_NOTE -> "Quick Note"
+                        BuiltInWidgetType.DEVICE_VITALS -> "Device Vitals"
+                        null -> "Widget"
+                    }
+                val ghostHalfW = with(density) { 84.dp.toPx() }
+                val ghostHalfH = with(density) { 30.dp.toPx() }
+                Surface(
+                    shape = RoundedCornerShape(draggedWidget.cornerRadiusDp.coerceIn(10, 28).dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shadowElevation = 14.dp,
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (dragPositionInRoot.x - ghostHalfW).roundToInt(),
+                                y = (dragPositionInRoot.y - ghostHalfH * 1.6f).roundToInt()
+                            )
+                        }
+                        .graphicsLayer {
+                            scaleX = 1.04f
+                            scaleY = 1.04f
+                        }
+                        .testTag("dragging_widget_ghost")
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Text(
+                            text = widgetLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${draggedWidget.colSpan}×${draggedWidget.rowSpan}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                        )
+                    }
                 }
             }
 

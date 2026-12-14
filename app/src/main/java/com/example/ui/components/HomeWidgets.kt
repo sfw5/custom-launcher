@@ -54,6 +54,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
@@ -89,6 +90,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -97,6 +99,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -321,6 +325,10 @@ fun HomeWidgetCard(
     onClearQuickNote: () -> Unit = { onUpdateQuickNote("") },
     onSetGridBounds: (cellCol: Int, cellRow: Int, colSpan: Int, rowSpan: Int) -> Unit,
     modifier: Modifier = Modifier,
+    isBeingDraggedGlobally: Boolean = false,
+    onStartWidgetDrag: ((HomeWidgetItem, Offset) -> Unit)? = null,
+    onUpdateWidgetDrag: ((Offset) -> Unit)? = null,
+    onEndWidgetDrag: ((cancelled: Boolean) -> Unit)? = null,
     onDraggingStateChanged: (Boolean) -> Unit = {},
     onLiveResizePreviewChanged: (WidgetGridBounds?) -> Unit = {},
     contentInset: Dp = 0.dp
@@ -328,6 +336,7 @@ fun HomeWidgetCard(
     val context = LocalContext.current
     var showNoteEditor by remember { mutableStateOf(false) }
     var liveResizePreview by remember(widget.id) { mutableStateOf<WidgetGridBounds?>(null) }
+    var innerCardBoundsInRoot by remember(widget.id) { mutableStateOf<Rect?>(null) }
 
     LaunchedEffect(liveResizePreview) {
         onLiveResizePreviewChanged(liveResizePreview)
@@ -358,6 +367,7 @@ fun HomeWidgetCard(
         onDraggingStateChanged(isDraggingWidget)
     }
 
+    val latestWidget by rememberUpdatedState(widget)
     val latestSafeCol by rememberUpdatedState(safeCol)
     val latestSafeRow by rememberUpdatedState(safeRow)
     val latestColSpan by rememberUpdatedState(currentColSpan)
@@ -368,6 +378,9 @@ fun HomeWidgetCard(
     val latestCellHeightPx by rememberUpdatedState(cellHeightPx)
     val latestOtherWidgets by rememberUpdatedState(otherPageWidgets)
     val latestOnSetGridBounds by rememberUpdatedState(onSetGridBounds)
+    val latestOnStartWidgetDrag by rememberUpdatedState(onStartWidgetDrag)
+    val latestOnUpdateWidgetDrag by rememberUpdatedState(onUpdateWidgetDrag)
+    val latestOnEndWidgetDrag by rememberUpdatedState(onEndWidgetDrag)
     val latestOnEnterEditMode by rememberUpdatedState(onEnterEditMode)
     val latestEditingWidget by rememberUpdatedState(isEditing)
     val latestResizingWidget by rememberUpdatedState(isResizing)
@@ -405,27 +418,35 @@ fun HomeWidgetCard(
         )
     }
 
+    fun toRootPosition(localPos: Offset): Offset {
+        return (innerCardBoundsInRoot?.topLeft ?: Offset.Zero) + localPos
+    }
+
     val widgetGestureModifier = Modifier.pointerInput(widget.id) {
         val dragSlopPx = 8.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (latestResizingWidget) return@awaitEachGesture
             val touchSlop = viewConfiguration.touchSlop
             val longPressTimeout = viewConfiguration.longPressTimeoutMillis
 
-            if (latestEditingWidget) {
+            // Allow picking up and moving the widget immediately both in edit mode AND
+            // while resize handles are active (without having to click Done first).
+            if (latestEditingWidget || latestResizingWidget) {
                 var dragging = false
+                var usingGlobalDrag = false
                 var accum = Offset.Zero
                 val startCol = latestSafeCol
                 val startRow = latestSafeRow
                 var lastPreviewCol = startCol
                 var lastPreviewRow = startRow
+                var releasedCleanly = false
 
                 try {
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
+                            releasedCleanly = true
                             if (dragging) {
                                 change.consume()
                             } else if (!change.isConsumed && (change.position - down.position).getDistance() <= touchSlop) {
@@ -440,30 +461,50 @@ fun HomeWidgetCard(
                                 dragging = true
                                 isDraggingWidget = true
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val startGlobal = latestOnStartWidgetDrag
+                                if (startGlobal != null) {
+                                    usingGlobalDrag = true
+                                    startGlobal(latestWidget, toRootPosition(change.position))
+                                }
                             }
                             if (dragging) {
                                 change.consume()
-                                val clamped = clampDragOffset(accum, startCol, startRow)
-                                liveDragOffset = clamped
-                                val (previewCol, previewRow) = computeTargetGridCell(clamped, startCol, startRow)
-                                dragCollides = wouldOverlapWidget(previewCol, previewRow, latestColSpan, latestRowSpan)
-                                if (previewCol != lastPreviewCol || previewRow != lastPreviewRow) {
-                                    lastPreviewCol = previewCol
-                                    lastPreviewRow = previewRow
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (usingGlobalDrag) {
+                                    latestOnUpdateWidgetDrag?.invoke(toRootPosition(change.position))
+                                } else {
+                                    val clamped = clampDragOffset(accum, startCol, startRow)
+                                    liveDragOffset = clamped
+                                    val (previewCol, previewRow) = computeTargetGridCell(clamped, startCol, startRow)
+                                    dragCollides = wouldOverlapWidget(previewCol, previewRow, latestColSpan, latestRowSpan)
+                                    if (previewCol != lastPreviewCol || previewRow != lastPreviewRow) {
+                                        lastPreviewCol = previewCol
+                                        lastPreviewRow = previewRow
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
                                 }
                             }
                         }
                     }
                 } finally {
                     if (dragging) {
-                        val (finalCol, finalRow) = computeTargetGridCell(liveDragOffset, startCol, startRow)
-                        val blocked = wouldOverlapWidget(finalCol, finalRow, latestColSpan, latestRowSpan)
-                        liveDragOffset = Offset.Zero
-                        isDraggingWidget = false
-                        dragCollides = false
-                        if (!blocked && (finalCol != startCol || finalRow != startRow)) {
-                            latestOnSetGridBounds(finalCol, finalRow, latestColSpan, latestRowSpan)
+                        if (usingGlobalDrag) {
+                            isDraggingWidget = false
+                            liveDragOffset = Offset.Zero
+                            dragCollides = false
+                            // Only finalize drop here if the pointer actually lifted on this page;
+                            // if cancelled because the pager scrolled to another page, root tracker owns drop.
+                            if (releasedCleanly) {
+                                latestOnEndWidgetDrag?.invoke(false)
+                            }
+                        } else {
+                            val (finalCol, finalRow) = computeTargetGridCell(liveDragOffset, startCol, startRow)
+                            val blocked = wouldOverlapWidget(finalCol, finalRow, latestColSpan, latestRowSpan)
+                            liveDragOffset = Offset.Zero
+                            isDraggingWidget = false
+                            dragCollides = false
+                            if (!blocked && (finalCol != startCol || finalRow != startRow)) {
+                                latestOnSetGridBounds(finalCol, finalRow, latestColSpan, latestRowSpan)
+                            }
                         }
                     }
                 }
@@ -509,22 +550,25 @@ fun HomeWidgetCard(
                 return@awaitEachGesture
             }
 
-            // Long-press fired: open widget popup and allow immediate drag-to-move
+            // Long-press fired: open widget popup and allow immediate drag-to-move (same or across pages)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             latestOnEnterEditMode()
 
             var dragging = false
+            var usingGlobalDrag = false
             var accum = Offset.Zero
             val startCol = latestSafeCol
             val startRow = latestSafeRow
             var lastPreviewCol = startCol
             var lastPreviewRow = startRow
+            var releasedCleanly = false
 
             try {
                 while (true) {
                     val event = awaitPointerEvent()
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
+                        releasedCleanly = true
                         change.consume()
                         break
                     }
@@ -535,29 +579,47 @@ fun HomeWidgetCard(
                         if (!dragging && accum.getDistance() >= dragSlopPx) {
                             dragging = true
                             isDraggingWidget = true
+                            val startGlobal = latestOnStartWidgetDrag
+                            if (startGlobal != null) {
+                                usingGlobalDrag = true
+                                startGlobal(latestWidget, toRootPosition(change.position))
+                            }
                         }
                         if (dragging) {
-                            val clamped = clampDragOffset(accum, startCol, startRow)
-                            liveDragOffset = clamped
-                            val (previewCol, previewRow) = computeTargetGridCell(clamped, startCol, startRow)
-                            dragCollides = wouldOverlapWidget(previewCol, previewRow, latestColSpan, latestRowSpan)
-                            if (previewCol != lastPreviewCol || previewRow != lastPreviewRow) {
-                                lastPreviewCol = previewCol
-                                lastPreviewRow = previewRow
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (usingGlobalDrag) {
+                                latestOnUpdateWidgetDrag?.invoke(toRootPosition(change.position))
+                            } else {
+                                val clamped = clampDragOffset(accum, startCol, startRow)
+                                liveDragOffset = clamped
+                                val (previewCol, previewRow) = computeTargetGridCell(clamped, startCol, startRow)
+                                dragCollides = wouldOverlapWidget(previewCol, previewRow, latestColSpan, latestRowSpan)
+                                if (previewCol != lastPreviewCol || previewRow != lastPreviewRow) {
+                                    lastPreviewCol = previewCol
+                                    lastPreviewRow = previewRow
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
                             }
                         }
                     }
                 }
             } finally {
                 if (dragging) {
-                    val (finalCol, finalRow) = computeTargetGridCell(liveDragOffset, startCol, startRow)
-                    val blocked = wouldOverlapWidget(finalCol, finalRow, latestColSpan, latestRowSpan)
-                    liveDragOffset = Offset.Zero
-                    isDraggingWidget = false
-                    dragCollides = false
-                    if (!blocked && (finalCol != startCol || finalRow != startRow)) {
-                        latestOnSetGridBounds(finalCol, finalRow, latestColSpan, latestRowSpan)
+                    if (usingGlobalDrag) {
+                        isDraggingWidget = false
+                        liveDragOffset = Offset.Zero
+                        dragCollides = false
+                        if (releasedCleanly) {
+                            latestOnEndWidgetDrag?.invoke(false)
+                        }
+                    } else {
+                        val (finalCol, finalRow) = computeTargetGridCell(liveDragOffset, startCol, startRow)
+                        val blocked = wouldOverlapWidget(finalCol, finalRow, latestColSpan, latestRowSpan)
+                        liveDragOffset = Offset.Zero
+                        isDraggingWidget = false
+                        dragCollides = false
+                        if (!blocked && (finalCol != startCol || finalRow != startRow)) {
+                            latestOnSetGridBounds(finalCol, finalRow, latestColSpan, latestRowSpan)
+                        }
                     }
                 }
             }
@@ -570,7 +632,8 @@ fun HomeWidgetCard(
             .graphicsLayer {
                 translationX = liveDragOffset.x
                 translationY = liveDragOffset.y
-                val liftScale = if (isDraggingWidget) 1.03f else 1f
+                alpha = if (isBeingDraggedGlobally) 0.22f else 1f
+                val liftScale = if (isDraggingWidget && !isBeingDraggedGlobally) 1.03f else 1f
                 scaleX = liftScale
                 scaleY = liftScale
             }
@@ -593,6 +656,9 @@ fun HomeWidgetCard(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(contentInset)
+                .onGloballyPositioned { coords ->
+                    innerCardBoundsInRoot = coords.boundsInRoot()
+                }
                 .then(
                     if (isResizing || isEditing) {
                         Modifier.border(
@@ -644,7 +710,7 @@ fun HomeWidgetCard(
         }
 
         // 4 draggable corner handles that adapt cleanly to ANY widget size (1×1, 2×1, 4×1, 4×2, etc.)
-        if (isResizing) {
+        if (isResizing && !isBeingDraggedGlobally) {
             val badgeColSpan = liveResizePreview?.colSpan ?: currentColSpan
             val badgeRowSpan = liveResizePreview?.rowSpan ?: currentRowSpan
             // Adaptive non-overlapping touch target so even compact 1×1 widgets keep all 4 corners distinct
@@ -793,13 +859,14 @@ fun HomeWidgetCard(
 
 /**
  * Vertical dropdown widget action menu rendered directly inside the Home Grid Box.
- * Exposes Resize, Background toggle, Settings, Remove, and Done in a clean vertical list.
+ * Exposes Resize, Background settings, Sync Backgrounds, Settings, Remove, and Done.
  */
 @Composable
 fun WidgetEditActionBar(
     widget: HomeWidgetItem,
     isResizing: Boolean,
     onToggleResize: () -> Unit,
+    onOpenBackgroundSettings: () -> Unit = {},
     onToggleBackground: () -> Unit = {},
     onSyncBackgrounds: () -> Unit = {},
     onMovePage: () -> Unit = {},
@@ -808,6 +875,7 @@ fun WidgetEditActionBar(
     onDone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val hasSurface = widget.backgroundEnabled || widget.showBorder
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.98f),
@@ -835,6 +903,14 @@ fun WidgetEditActionBar(
                 style = if (isResizing) WidgetActionStyle.PRIMARY else WidgetActionStyle.TONAL,
                 onClick = onToggleResize,
                 modifier = Modifier.testTag("widget_resize_button")
+            )
+            WidgetDropdownMenuRow(
+                label = "Background",
+                icon = Icons.Outlined.Palette,
+                trailingBadge = if (hasSurface) "On" else null,
+                style = WidgetActionStyle.TONAL,
+                onClick = onOpenBackgroundSettings,
+                modifier = Modifier.testTag("widget_background_button")
             )
             WidgetDropdownMenuRow(
                 label = "Sync Backgrounds",
@@ -908,11 +984,6 @@ fun BuiltInWidgetSettingsDialog(
     }
 
     var noteDraft by remember(widget.id, quickNoteText) { mutableStateOf(quickNoteText) }
-
-    val surfaceExpanded = draftWidget.backgroundEnabled || draftWidget.showBorder
-    val isSolid = draftWidget.backgroundEnabled && draftWidget.backgroundBlurDp <= 0.5f
-    val isOutline = !draftWidget.backgroundEnabled && draftWidget.showBorder
-    val isFrosted = draftWidget.backgroundEnabled && draftWidget.backgroundBlurDp > 0.5f
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1004,300 +1075,8 @@ fun BuiltInWidgetSettingsDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(320.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Background",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = "Show surface card behind widget",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = surfaceExpanded,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    applyWidgetUpdate(
-                                        draftWidget.copy(
-                                            backgroundEnabled = true,
-                                            backgroundOpacity = if (draftWidget.backgroundOpacity <= 0.01f) 0.34f else draftWidget.backgroundOpacity,
-                                            backgroundBlurDp = if (draftWidget.backgroundBlurDp <= 0.5f) 10f else draftWidget.backgroundBlurDp,
-                                            showBorder = true
-                                        )
-                                    )
-                                } else {
-                                    applyWidgetUpdate(
-                                        draftWidget.copy(
-                                            backgroundEnabled = false,
-                                            showBorder = false
-                                        )
-                                    )
-                                }
-                            },
-                            modifier = Modifier.testTag("widget_settings_bg_switch")
-                        )
-                    }
-
-                    if (surfaceExpanded) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                text = "Widget Style",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .testTag("widget_settings_style_row")
-                            ) {
-                                FilterChip(
-                                    selected = isFrosted,
-                                    onClick = {
-                                        applyWidgetUpdate(
-                                            draftWidget.copy(
-                                                backgroundEnabled = true,
-                                                backgroundOpacity = 0.34f,
-                                                backgroundBlurDp = 10f,
-                                                showBorder = true
-                                            )
-                                        )
-                                    },
-                                    label = { Text("Frosted") },
-                                    modifier = Modifier.testTag("widget_settings_style_frosted")
-                                )
-                                FilterChip(
-                                    selected = isSolid,
-                                    onClick = {
-                                        val nextBg = draftWidget.backgroundColorHex ?: 0xFFF4F1EAL
-                                        val nextBorder = if (draftWidget.borderColorHex == nextBg) {
-                                            if (nextBg == 0xFFF4F1EAL || nextBg == 0xFFFFFFFFL) 0xFF1A1C19L else 0xFFFFFFFFL
-                                        } else {
-                                            draftWidget.borderColorHex
-                                        }
-                                        applyWidgetUpdate(
-                                            draftWidget.copy(
-                                                backgroundEnabled = true,
-                                                backgroundOpacity = 1.0f,
-                                                backgroundBlurDp = 0f,
-                                                backgroundColorHex = nextBg,
-                                                borderColorHex = nextBorder,
-                                                showBorder = true
-                                            )
-                                        )
-                                    },
-                                    label = { Text("Solid") },
-                                    modifier = Modifier.testTag("widget_settings_style_solid")
-                                )
-                                FilterChip(
-                                    selected = isOutline,
-                                    onClick = {
-                                        applyWidgetUpdate(
-                                            draftWidget.copy(
-                                                backgroundEnabled = false,
-                                                backgroundOpacity = 0f,
-                                                backgroundBlurDp = 0f,
-                                                showBorder = true
-                                            )
-                                        )
-                                    },
-                                    label = { Text("Outline") },
-                                    modifier = Modifier.testTag("widget_settings_style_outline")
-                                )
-                            }
-                        }
-
-                        // Per-preset customization controls:
-                        // Frosted -> Color, Opacity, Blur, Border, Border Color, Border Width
-                        // Solid   -> Color, Opacity, Border, Border Color, Border Width
-                        // Outline -> Border Color, Border Width
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("widget_settings_bg_customization")
-                        ) {
-                            if (isFrosted || isSolid) {
-                                Text(
-                                    text = "Background Color",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .testTag("widget_settings_color_row")
-                                ) {
-                                    DockColorSwatches.forEach { (name, hex) ->
-                                        val selected = draftWidget.backgroundColorHex == hex
-                                        val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .clip(CircleShape)
-                                                .background(swatchColor)
-                                                .border(
-                                                    width = if (selected) 2.5.dp else 1.dp,
-                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                                    shape = CircleShape
-                                                )
-                                                .clickable { applyWidgetUpdate(draftWidget.copy(backgroundColorHex = hex)) }
-                                                .testTag("widget_settings_color_${name.lowercase()}")
-                                        ) {
-                                            if (selected) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Check,
-                                                    contentDescription = name,
-                                                    tint = if (swatchColor.luminance() > 0.5f) {
-                                                        Color(0xFF1A1C19)
-                                                    } else {
-                                                        Color.White
-                                                    },
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Text(
-                                    text = "Background Opacity (${(draftWidget.backgroundOpacity * 100).roundToInt()}%)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Slider(
-                                    value = draftWidget.backgroundOpacity.coerceIn(0f, 1f),
-                                    onValueChange = { applyWidgetUpdate(draftWidget.copy(backgroundOpacity = it.coerceIn(0f, 1f))) },
-                                    valueRange = 0f..1f,
-                                    modifier = Modifier.testTag("widget_settings_opacity_slider")
-                                )
-                            }
-
-                            if (isFrosted) {
-                                Text(
-                                    text = "Background Blur (${draftWidget.backgroundBlurDp.roundToInt()} dp)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Slider(
-                                    value = draftWidget.backgroundBlurDp.coerceIn(1f, 24f),
-                                    onValueChange = { applyWidgetUpdate(draftWidget.copy(backgroundBlurDp = it.coerceIn(1f, 24f))) },
-                                    valueRange = 1f..24f,
-                                    modifier = Modifier.testTag("widget_settings_blur_slider")
-                                )
-                            }
-
-                            if (isFrosted || isSolid) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Border",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Switch(
-                                        checked = draftWidget.showBorder,
-                                        onCheckedChange = { applyWidgetUpdate(draftWidget.copy(showBorder = it)) },
-                                        modifier = Modifier.testTag("widget_settings_border_toggle")
-                                    )
-                                }
-                            }
-
-                            if (draftWidget.showBorder || isOutline) {
-                                val borderSwatches = remember {
-                                    listOf(
-                                        "Auto" to null,
-                                        "White" to 0xFFFFFFFFL,
-                                        "Alabaster" to 0xFFF4F1EAL,
-                                        "Ink" to 0xFF1A1C19L,
-                                        "Sage" to 0xFF548264L,
-                                        "Slate" to 0xFF4A6F94L,
-                                        "Clay" to 0xFFB55D45L,
-                                        "Gold" to 0xFFC59B43L,
-                                        "Plum" to 0xFF72649EL
-                                    )
-                                }
-                                Text(
-                                    text = "Border Color",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                        .testTag("widget_settings_border_color_row")
-                                ) {
-                                    borderSwatches.forEach { (name, hex) ->
-                                        val selected = draftWidget.borderColorHex == hex
-                                        val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.outline
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(CircleShape)
-                                                .background(swatchColor)
-                                                .border(
-                                                    width = if (selected) 2.5.dp else 1.dp,
-                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                                    shape = CircleShape
-                                                )
-                                                .clickable { applyWidgetUpdate(draftWidget.copy(borderColorHex = hex)) }
-                                                .testTag("widget_settings_border_color_${name.lowercase()}")
-                                        ) {
-                                            if (selected) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.Check,
-                                                    contentDescription = name,
-                                                    tint = if (swatchColor.luminance() > 0.5f) {
-                                                        Color(0xFF1A1C19)
-                                                    } else {
-                                                        Color.White
-                                                    },
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Text(
-                                    text = "Border Width (${String.format(Locale.US, "%.1f", draftWidget.borderWidthDp)} dp)",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Slider(
-                                    value = draftWidget.borderWidthDp.coerceIn(0.5f, 5f),
-                                    onValueChange = { applyWidgetUpdate(draftWidget.copy(borderWidthDp = it.coerceIn(0.5f, 5f))) },
-                                    valueRange = 0.5f..5f,
-                                    modifier = Modifier.testTag("widget_settings_border_width_slider")
-                                )
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
                     when (draftWidget.builtInType) {
                         BuiltInWidgetType.CLOCK -> {
                             Row(

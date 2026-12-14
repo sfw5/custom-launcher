@@ -120,10 +120,34 @@ import com.example.ui.theme.GoogleBlue
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 sealed interface HomeDropTarget {
     data class HomeSlot(val pageIndex: Int, val index: Int) : HomeDropTarget
     data class DockSlot(val index: Int) : HomeDropTarget
+}
+
+data class HomeWidgetGridMetrics(
+    val pageIndex: Int,
+    val gridBoundsInRoot: Rect,
+    val gridMarginHPx: Float,
+    val gridMarginTopPx: Float,
+    val cellWPx: Float,
+    val cellHPx: Float,
+    val cols: Int,
+    val maxRows: Int
+) {
+    fun resolveCellForWidget(widget: HomeWidgetItem, pointerInRoot: Offset): Pair<Int, Int> {
+        val wCols = widget.colSpan.coerceIn(1, cols)
+        val wRows = widget.rowSpan.coerceIn(1, maxRows)
+        val relX = pointerInRoot.x - gridBoundsInRoot.left - gridMarginHPx
+        val relY = pointerInRoot.y - gridBoundsInRoot.top - gridMarginTopPx
+        val targetCol = ((relX / cellWPx.coerceAtLeast(1f)) - (wCols / 2f)).roundToInt()
+            .coerceIn(0, (cols - wCols).coerceAtLeast(0))
+        val targetRow = ((relY / cellHPx.coerceAtLeast(1f)) - (wRows / 2f)).roundToInt()
+            .coerceIn(0, (maxRows - wRows).coerceAtLeast(0))
+        return targetCol to targetRow
+    }
 }
 
 fun resolveDockDropTarget(
@@ -185,12 +209,14 @@ fun HomeScreen(
     onClearQuickNote: () -> Unit = { onUpdateQuickNote("") },
     onSetWidgetGridBounds: (widgetId: String, pageIndex: Int, cellCol: Int, cellRow: Int, colSpan: Int, rowSpan: Int) -> Unit,
     onToggleWidgetBackground: (HomeWidgetItem) -> Unit,
+    onOpenWidgetBackground: (HomeWidgetItem, Rect?) -> Unit = { _, _ -> },
     onSyncBackgrounds: () -> Unit = {},
     onOpenWidgetSettings: (HomeWidgetItem) -> Unit,
     onRemoveWidget: (HomeWidgetItem) -> Unit,
     onAnyWidgetEditingChanged: (Boolean) -> Unit = {},
     draggingApp: LauncherAppInfo? = null,
     draggingFolder: HomeFolderItem? = null,
+    draggingWidget: HomeWidgetItem? = null,
     isDraggingFromDrawer: Boolean = false,
     dragPositionInRoot: Offset? = null,
     dockContainerBounds: Rect? = null,
@@ -201,7 +227,12 @@ fun HomeScreen(
     onStartFolderDrag: (HomeFolderItem, Offset) -> Unit = { _, _ -> },
     onUpdateFolderDrag: (Offset) -> Unit = {},
     onEndFolderDrag: (Offset) -> Unit = {},
+    onStartWidgetDrag: (HomeWidgetItem, Offset) -> Unit = { _, _ -> },
+    onUpdateWidgetDrag: (Offset) -> Unit = {},
+    onEndWidgetDrag: (cancelled: Boolean) -> Unit = {},
     onHoveredDropTargetChanged: (HomeDropTarget?) -> Unit = {},
+    onHoveredWidgetDropChanged: (pageIndex: Int, col: Int, row: Int, collides: Boolean) -> Unit = { _, _, _, _ -> },
+    onWidgetGridMetricsChanged: (HomeWidgetGridMetrics) -> Unit = {},
     isActivePage: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -214,7 +245,10 @@ fun HomeScreen(
     }
 
     val slotBoundsMap = remember(pageIndex) { mutableStateMapOf<HomeDropTarget, Rect>() }
-    val isDragging = draggingApp != null || draggingFolder != null
+    val widgetBoundsMap = remember(pageIndex) { mutableStateMapOf<String, Rect>() }
+    var gridBoundsInRoot by remember(pageIndex) { mutableStateOf<Rect?>(null) }
+    val isDraggingAppOrFolder = draggingApp != null || draggingFolder != null
+    val isDragging = isDraggingAppOrFolder || draggingWidget != null
     var childTouchActive by remember { mutableStateOf(false) }
     var editingWidgetId by remember(pageIndex) { mutableStateOf<String?>(null) }
     var resizingWidgetId by remember(pageIndex) { mutableStateOf<String?>(null) }
@@ -249,7 +283,7 @@ fun HomeScreen(
 
     val hoveredDropTarget = remember(
         isActivePage,
-        isDragging,
+        isDraggingAppOrFolder,
         isDraggingFromDrawer,
         draggingFolder,
         dragPositionInRoot,
@@ -262,7 +296,7 @@ fun HomeScreen(
         slotTokens,
         pageIndex
     ) {
-        if (!isActivePage || !isDragging || dragPositionInRoot == null) {
+        if (!isActivePage || !isDraggingAppOrFolder || dragPositionInRoot == null) {
             null
         } else {
             val dockHit = if (draggingFolder == null && preferences.showDock) {
@@ -375,6 +409,9 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
+                    .onGloballyPositioned { coords ->
+                        gridBoundsInRoot = coords.boundsInRoot()
+                    }
                     .testTag(if (isDragging) "home_drag_drop_zone" else "home_fixed_grid")
             ) {
                 val gridMarginH = 10.dp
@@ -389,9 +426,83 @@ fun HomeScreen(
                 val density = LocalDensity.current
                 val cellWPx = with(density) { (cellW + gapX).toPx() }
                 val cellHPx = with(density) { (cellH + gapY).toPx() }
+                val gridMarginHPx = with(density) { gridMarginH.toPx() }
+                val gridMarginTopPx = with(density) { gridMarginTop.toPx() }
+
+                LaunchedEffect(
+                    pageIndex,
+                    gridBoundsInRoot,
+                    gridMarginHPx,
+                    gridMarginTopPx,
+                    cellWPx,
+                    cellHPx,
+                    cols,
+                    maxRows
+                ) {
+                    val bounds = gridBoundsInRoot ?: return@LaunchedEffect
+                    if (cellWPx > 0f && cellHPx > 0f) {
+                        onWidgetGridMetricsChanged(
+                            HomeWidgetGridMetrics(
+                                pageIndex = pageIndex,
+                                gridBoundsInRoot = bounds,
+                                gridMarginHPx = gridMarginHPx,
+                                gridMarginTopPx = gridMarginTopPx,
+                                cellWPx = cellWPx,
+                                cellHPx = cellHPx,
+                                cols = cols,
+                                maxRows = maxRows
+                            )
+                        )
+                    }
+                }
+
+                val hoveredWidgetCell = remember(
+                    isActivePage,
+                    draggingWidget,
+                    dragPositionInRoot,
+                    gridBoundsInRoot,
+                    cellWPx,
+                    cellHPx,
+                    gridMarginHPx,
+                    gridMarginTopPx,
+                    cols,
+                    maxRows,
+                    pageWidgets
+                ) {
+                    val w = draggingWidget
+                    val pos = dragPositionInRoot
+                    val bounds = gridBoundsInRoot
+                    if (!isActivePage || w == null || pos == null || bounds == null || cellWPx <= 0f || cellHPx <= 0f) {
+                        null
+                    } else {
+                        val wCols = w.colSpan.coerceIn(1, cols)
+                        val wRows = w.rowSpan.coerceIn(1, maxRows)
+                        val relX = pos.x - bounds.left - gridMarginHPx
+                        val relY = pos.y - bounds.top - gridMarginTopPx
+                        val targetCol = ((relX / cellWPx) - (wCols / 2f)).roundToInt()
+                            .coerceIn(0, (cols - wCols).coerceAtLeast(0))
+                        val targetRow = ((relY / cellHPx) - (wRows / 2f)).roundToInt()
+                            .coerceIn(0, (maxRows - wRows).coerceAtLeast(0))
+                        val collides = pageWidgets.any { other ->
+                            other.id != w.id && other.overlapsRect(targetCol, targetRow, wCols, wRows, cols, maxRows)
+                        }
+                        Triple(targetCol, targetRow, collides)
+                    }
+                }
+
+                LaunchedEffect(isActivePage, draggingWidget?.id, hoveredWidgetCell) {
+                    if (isActivePage && draggingWidget != null && hoveredWidgetCell != null) {
+                        onHoveredWidgetDropChanged(
+                            pageIndex,
+                            hoveredWidgetCell.first,
+                            hoveredWidgetCell.second,
+                            hoveredWidgetCell.third
+                        )
+                    }
+                }
 
                 // 0. Subtle full-grid cell guides whenever a widget is being moved or resized on the grid
-                if (anyWidgetEditing) {
+                if (anyWidgetEditing || draggingWidget != null) {
                     for (rowIdx in 0 until maxRows) {
                         for (colIdx in 0 until cols) {
                             val offsetX = gridMarginH + (cellW + gapX) * colIdx
@@ -427,7 +538,7 @@ fun HomeScreen(
                         val folderId = HomeFolderItem.folderIdFromSlot(rawToken)
                         val homeFolder = folderId?.let { preferences.homeFolders[it] }
                         val app = if (folderId == null && rawToken != null) appsByKey[rawToken] else null
-                        val isHovered = isDragging && hoveredDropTarget == target
+                        val isHovered = isDraggingAppOrFolder && hoveredDropTarget == target
                         val offsetX = gridMarginH + (cellW + gapX) * colIdx
                         val offsetY = gridMarginTop + (cellH + gapY) * rowIdx
 
@@ -446,7 +557,7 @@ fun HomeScreen(
                                         slotBoundsMap[target] = coords.boundsInRoot()
                                     }
                                     .then(
-                                        if (isDragging) {
+                                        if (isDraggingAppOrFolder) {
                                             Modifier
                                                 .clip(RoundedCornerShape(18.dp))
                                                 .background(
@@ -509,7 +620,7 @@ fun HomeScreen(
                                         slotBoundsMap[target] = coords.boundsInRoot()
                                     }
                                     .then(
-                                        if (isDragging) {
+                                        if (isDraggingAppOrFolder) {
                                             Modifier
                                                 .clip(RoundedCornerShape(if (isFolderMergeTarget) 22.dp else 16.dp))
                                                 .background(
@@ -565,7 +676,7 @@ fun HomeScreen(
                                         }
                                 )
                             }
-                        } else if (isDragging) {
+                        } else if (isDraggingAppOrFolder) {
                             val isFirstEmpty = slotIdx == firstEmptyHomeSlot
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -574,7 +685,7 @@ fun HomeScreen(
                                     .size(width = cellW, height = cellH)
                                     .testTag("home_slot_$slotIdx")
                                     .onGloballyPositioned { coords ->
-                                        if (isDragging) {
+                                        if (isDraggingAppOrFolder) {
                                             slotBoundsMap[target] = coords.boundsInRoot()
                                         }
                                     }
@@ -640,6 +751,9 @@ fun HomeScreen(
                                 .zIndex(if (isThisWidgetEditing || isThisWidgetResizing) 10f else 1f)
                                 .offset(x = widgetX - handleInset, y = widgetY - handleInset)
                                 .size(width = widgetW + handleInset * 2, height = widgetH + handleInset * 2)
+                                .onGloballyPositioned { coords ->
+                                    widgetBoundsMap[widget.id] = coords.boundsInRoot()
+                                }
                         ) {
                             HomeWidgetCard(
                                 widget = widget,
@@ -653,6 +767,7 @@ fun HomeScreen(
                                 cellHeightPx = cellHPx,
                                 isEditing = isThisWidgetEditing,
                                 isResizing = isThisWidgetResizing,
+                                isBeingDraggedGlobally = draggingWidget?.id == widget.id,
                                 onEnterEditMode = {
                                     editingWidgetId = widget.id
                                     resizingWidgetId = null
@@ -666,6 +781,13 @@ fun HomeScreen(
                                 onDraggingStateChanged = { dragging ->
                                     draggingWidgetId = if (dragging) widget.id else if (draggingWidgetId == widget.id) null else draggingWidgetId
                                 },
+                                onStartWidgetDrag = { draggedWidget, rootPos ->
+                                    editingWidgetId = null
+                                    resizingWidgetId = null
+                                    onStartWidgetDrag(draggedWidget, rootPos)
+                                },
+                                onUpdateWidgetDrag = onUpdateWidgetDrag,
+                                onEndWidgetDrag = onEndWidgetDrag,
                                 onLiveResizePreviewChanged = { preview ->
                                     if (preview != null) {
                                         liveResizePreviews[widget.id] = preview
@@ -677,6 +799,37 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
+
+                // 2b. Live grid-snap preview outline while dragging a widget (same-page or cross-page)
+                if (draggingWidget != null && hoveredWidgetCell != null) {
+                    val (previewCol, previewRow, collides) = hoveredWidgetCell
+                    val previewColSpan = draggingWidget.colSpan.coerceIn(1, cols - previewCol)
+                    val previewRowSpan = draggingWidget.rowSpan.coerceIn(1, maxRows - previewRow)
+                    val previewX = gridMarginH + (cellW + gapX) * previewCol
+                    val previewY = gridMarginTop + (cellH + gapY) * previewRow
+                    val previewW = cellW * previewColSpan + gapX * (previewColSpan - 1)
+                    val previewH = cellH * previewRowSpan + gapY * (previewRowSpan - 1)
+                    val previewShape = RoundedCornerShape(draggingWidget.cornerRadiusDp.coerceIn(0, 36).dp)
+                    val previewColor = if (collides) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    }
+                    Box(
+                        modifier = Modifier
+                            .zIndex(11f)
+                            .offset(x = previewX, y = previewY)
+                            .size(width = previewW, height = previewH)
+                            .clip(previewShape)
+                            .background(previewColor.copy(alpha = 0.16f))
+                            .border(
+                                width = 2.5.dp,
+                                color = previewColor,
+                                shape = previewShape
+                            )
+                            .testTag("widget_drag_target_frame")
+                    )
                 }
 
                 // 3. Live grid-snap preview outline while holding and dragging any widget corner handle
@@ -711,7 +864,7 @@ fun HomeScreen(
 
                 // 4. Vertical widget action dropdown rendered directly in the Home Grid Box
                 val editingWidget = editingWidgetId?.let { id -> pageWidgets.firstOrNull { it.id == id } }
-                if (editingWidget != null && draggingWidgetId == null && liveResizePreviews.isEmpty()) {
+                if (editingWidget != null && draggingWidgetId == null && draggingWidget == null && liveResizePreviews.isEmpty()) {
                     val safeCol = editingWidget.cellCol.coerceIn(0, cols - 1)
                     val safeRow = editingWidget.cellRow.coerceIn(0, maxRows - 1)
                     val safeColSpan = editingWidget.colSpan.coerceIn(1, cols - safeCol)
@@ -721,7 +874,7 @@ fun HomeScreen(
                     val widgetW = cellW * safeColSpan + gapX * (safeColSpan - 1)
                     val widgetH = cellH * safeRowSpan + gapY * (safeRowSpan - 1)
                     val menuWidth = 216.dp
-                    val menuHeightEst = 256.dp
+                    val menuHeightEst = 296.dp
                     val belowY = widgetY + widgetH + 10.dp
                     val aboveY = (widgetY - menuHeightEst - 10.dp).coerceAtLeast(6.dp)
                     val barY = if (belowY + menuHeightEst <= maxHeight - 4.dp) {
@@ -744,6 +897,11 @@ fun HomeScreen(
                             isResizing = resizingWidgetId == editingWidget.id,
                             onToggleResize = {
                                 resizingWidgetId = if (resizingWidgetId == editingWidget.id) null else editingWidget.id
+                            },
+                            onOpenBackgroundSettings = {
+                                editingWidgetId = null
+                                resizingWidgetId = null
+                                onOpenWidgetBackground(editingWidget, widgetBoundsMap[editingWidget.id])
                             },
                             onToggleBackground = {
                                 onToggleWidgetBackground(editingWidget)
@@ -806,9 +964,13 @@ fun HomeScreen(
         }
 
         // Overlay drop hint banner while dragging
-        val draggedName = draggingApp?.label ?: draggingFolder?.name
+        val draggedName = draggingApp?.label ?: draggingFolder?.name ?: draggingWidget?.let { w ->
+            w.providerLabel?.takeIf { it.isNotBlank() } ?: "widget"
+        }
         if (draggedName != null) {
             val hintText = when {
+                draggingWidget != null ->
+                    "Move widget · Hold edge to switch pages"
                 draggingApp != null && hoveredDropTarget is HomeDropTarget.DockSlot ->
                     "Release to pin to Dock"
                 draggingApp != null && isDraggingFromDrawer ->

@@ -202,10 +202,15 @@ object StillFeedBridgeClient {
         layoutParams: WindowManager.LayoutParams,
         configuration: Configuration,
         isDarkTheme: Boolean,
-        clientOptions: Int = CLIENT_OPTIONS_FULL_DISCOVER
+        clientOptions: Int = CLIENT_OPTIONS_FULL_DISCOVER,
+        backgroundColorHint: Int? = null,
+        secondaryBackgroundColorHint: Int? = null
     ): Bundle {
-        val bgHint = if (isDarkTheme) Color.rgb(18, 19, 22) else Color.rgb(246, 248, 252)
-        val secondaryBgHint = if (isDarkTheme) Color.rgb(28, 30, 36) else Color.rgb(235, 239, 246)
+        val defaultBg = if (isDarkTheme) Color.rgb(18, 20, 23) else Color.rgb(247, 245, 240)
+        val defaultSecondary = if (isDarkTheme) Color.rgb(28, 31, 36) else Color.rgb(238, 235, 227)
+        val opaqueMask = 0xFF000000.toInt()
+        val bgHint = (backgroundColorHint ?: defaultBg) or opaqueMask
+        val secondaryBgHint = (secondaryBackgroundColorHint ?: defaultSecondary) or opaqueMask
         return Bundle().apply {
             putParcelable("layout_params", layoutParams)
             putParcelable("configuration", configuration)
@@ -360,6 +365,13 @@ object StillFeedBridgeClient {
         private var pendingOpenOverlay: Boolean = false
         @Volatile
         private var pendingOpenFlags: Int = 1
+
+        @Volatile
+        private var preferredIsDarkTheme: Boolean? = null
+        @Volatile
+        private var preferredBackgroundColorHint: Int? = null
+        @Volatile
+        private var preferredSecondaryBackgroundColorHint: Int? = null
 
         private var overlayProxy: OverlayProxy? = null
         private var boundAppContext: Context? = null
@@ -697,6 +709,33 @@ object StillFeedBridgeClient {
         }
 
         /**
+         * Updates the opaque theme-matched background color hints sent to Google Discover's
+         * WINDOW_OVERLAY and re-attaches in-place when the launcher theme changes.
+         */
+        fun updateThemeHints(
+            isDarkTheme: Boolean,
+            backgroundColorHint: Int,
+            secondaryBackgroundColorHint: Int,
+            activity: Activity?
+        ) {
+            val opaqueMask = 0xFF000000.toInt()
+            val opaqueBg = backgroundColorHint or opaqueMask
+            val opaqueSecondary = secondaryBackgroundColorHint or opaqueMask
+            val changed = preferredIsDarkTheme != isDarkTheme ||
+                preferredBackgroundColorHint != opaqueBg ||
+                preferredSecondaryBackgroundColorHint != opaqueSecondary
+            preferredIsDarkTheme = isDarkTheme
+            preferredBackgroundColorHint = opaqueBg
+            preferredSecondaryBackgroundColorHint = opaqueSecondary
+            if (changed && isServiceConnected && isWindowAttached && desiredClientOptions != 0) {
+                val targetActivity = activity ?: attachedActivity
+                if (targetActivity != null) {
+                    attachWindow(targetActivity, forceReattach = true)
+                }
+            }
+        }
+
+        /**
          * Official LauncherClient toggle mechanism: updates `client_options` in-place
          * (`CLIENT_OPTIONS_FULL_DISCOVER` when enabled, `0` when disabled) without tearing down
          * Google App's `DrawerOverlayService` Binder session on the active Activity.
@@ -986,14 +1025,17 @@ object StillFeedBridgeClient {
                 }
             }
             val config = activity.resources.configuration
-            val isDark = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            val systemIsDark = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                 Configuration.UI_MODE_NIGHT_YES
+            val isDark = preferredIsDarkTheme ?: systemIsDark
             val options = desiredClientOptions
             val bundle = buildWindowAttachBundle(
                 layoutParams = lp,
                 configuration = config,
                 isDarkTheme = isDark,
-                clientOptions = options
+                clientOptions = options,
+                backgroundColorHint = preferredBackgroundColorHint,
+                secondaryBackgroundColorHint = preferredSecondaryBackgroundColorHint
             )
             return runCatching {
                 cancelLegacyAttachRetry()

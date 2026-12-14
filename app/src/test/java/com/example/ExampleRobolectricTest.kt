@@ -160,6 +160,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("page_manager_sheet").assertDoesNotExist()
         composeTestRule.onNodeWithTag("widget_edit_bar", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("widget_resize_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_background_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("widget_background_toggle_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("widget_settings_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("widget_remove_button").assertIsDisplayed()
@@ -208,11 +209,11 @@ class ExampleRobolectricTest {
             }.getOrDefault(false)
         }
 
-        // Tapping Settings opens built-in widget settings dialog with Background switch & native controls
+        // Tapping Settings opens built-in widget settings dialog with native controls (background settings moved to Background menu item)
         composeTestRule.onNodeWithTag("widget_settings_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("builtin_widget_settings_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_bg_switch").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_settings_bg_switch").assertDoesNotExist()
         composeTestRule.onNodeWithTag("widget_settings_clock_24h").assertIsDisplayed()
         composeTestRule.onNodeWithTag("widget_settings_clock_seconds").assertIsDisplayed()
         composeTestRule.onNodeWithTag("widget_settings_open_source_app").assertIsDisplayed()
@@ -1481,26 +1482,27 @@ class ExampleRobolectricTest {
         val clockWidgetId = initialClock.id
         assertFalse("Widgets should default to background OFF", initialClock.backgroundEnabled)
 
-        // Long-press the default clock widget -> Background toggle is removed from dropdown; open Settings to enable Background (default 10dp blur)
+        // Long-press the default clock widget -> Background option lives in dropdown and opens WidgetCustomizeSheet
         composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
             longClick()
         }
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
-                composeTestRule.onNodeWithTag("widget_settings_button").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("widget_background_button").assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
         composeTestRule.onNodeWithTag("widget_background_toggle_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("widget_customize_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_settings_button").performClick()
+        composeTestRule.onNodeWithTag("widget_background_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("widget_settings_bg_switch").performClick()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_frosted").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val w = runBlocking { repo.preferencesFlow.first().widgets.first { it.id == clockWidgetId } }
             w.backgroundEnabled && kotlin.math.abs(w.backgroundBlurDp - 10f) < 0.5f
         }
-        composeTestRule.onNodeWithTag("widget_settings_done_button").performClick()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
 
         // Configure Search Bar background inline in Settings -> Home -> Show Background -> apply Solid preset + Sage border color
@@ -2202,24 +2204,25 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("widget_picker_builtin_at_a_glance").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
-        // Pre-place customization menu opens before placing (no Widget Size or Background toggle; uses Presets + Controls)
+        // Pre-place configuration menu opens before placing — background settings are removed from pre-place menu
         composeTestRule.onNodeWithTag("pre_place_widget_sheet").assertIsDisplayed()
         composeTestRule.onNodeWithTag("pre_place_widget_preview").assertIsDisplayed()
         composeTestRule.onNodeWithTag("pre_place_width_row").assertDoesNotExist()
         composeTestRule.onNodeWithTag("pre_place_height_row").assertDoesNotExist()
         composeTestRule.onNodeWithTag("pre_place_bg_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("pre_place_presets_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("pre_place_preset_solid").assertDoesNotExist()
         composeTestRule.onNodeWithTag("pre_place_widget_controls_heading").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("pre_place_preset_solid").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").performClick()
 
-        // Verify customized At a Glance widget was placed with its default grid size and Alabaster solid style
+        // Verify At a Glance widget was placed with its default grid size and background OFF
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val glance = runBlocking {
                 repo.preferencesFlow.first().widgets.firstOrNull {
                     it.builtInType == com.example.model.BuiltInWidgetType.AT_A_GLANCE
                 }
             }
-            glance != null && glance.colSpan == 4 && glance.rowSpan == 1 && glance.backgroundColorHex == 0xFFF4F1EAL
+            glance != null && glance.colSpan == 4 && glance.rowSpan == 1 && !glance.backgroundEnabled
         }
 
         val placedGlance = runBlocking {
@@ -2428,40 +2431,34 @@ class ExampleRobolectricTest {
         runBlocking { repo.update { it.copy(searchBarMode = com.example.model.SearchBarMode.GOOGLE_SEARCH) } }
         composeTestRule.waitForIdle()
 
-        // 2. Long-press widget opens vertical dropdown; Background toggle collapses/expands Solid & Outline presets
+        // 2. Long-press widget opens vertical dropdown; Background item opens WidgetCustomizeSheet with Frosted, Solid, Outline & Clear presets
         composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_edit_vertical_dropdown", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_button").performClick()
+        composeTestRule.onNodeWithTag("widget_background_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("builtin_widget_settings_dialog").assertIsDisplayed()
-        // Minimized while Background is OFF
-        composeTestRule.onNodeWithTag("widget_settings_style_row").assertDoesNotExist()
-        // Toggle Background ON to expand presets
-        composeTestRule.onNodeWithTag("widget_settings_bg_switch").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("widget_settings_style_frosted").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_style_solid").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_style_outline").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_style_outline").performClick()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_frosted").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_solid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_outline").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_outline").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.id == clockWidgetId } }
             w != null && !w.backgroundEnabled && w.showBorder
         }
-        // Outline hides Color/Opacity/Blur and keeps Border Color & Border Width
-        composeTestRule.onNodeWithTag("widget_settings_color_row").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_settings_opacity_slider").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_settings_blur_slider").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_settings_border_color_row").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_border_width_slider").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_style_solid").performClick()
+        // Outline hides Opacity/Blur and keeps Border Color & Border Width
+        composeTestRule.onNodeWithTag("customize_opacity_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("customize_blur_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("customize_border_color_row").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_border_width_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.id == clockWidgetId } }
             w != null && w.backgroundEnabled && w.backgroundOpacity >= 0.99f
         }
-        // Solid shows Color/Opacity/Border Color/Border Width and hides Blur
-        composeTestRule.onNodeWithTag("widget_settings_blur_slider").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_settings_done_button").performClick()
+        // Solid hides Blur
+        composeTestRule.onNodeWithTag("customize_blur_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
 
         // 3. Widget picker groups built-in widgets under Still group header
@@ -2517,25 +2514,29 @@ class ExampleRobolectricTest {
             arrowBounds.center.y < dotsBounds.center.y
         )
 
-        // 2. Widget Settings dialog renders live Preview + Background Opacity changes state
+        // 2. Touch-and-hold Background menu opens WidgetCustomizeSheet with Opacity/Blur/Border controls
         composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("widget_settings_button").performClick()
+        composeTestRule.onNodeWithTag("widget_background_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("widget_settings_preview").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_bg_customization").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_settings_bg_switch").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("widget_settings_color_row").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_opacity_slider").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_opacity_slider").performTouchInput { swipeRight() }
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_bg_enabled_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().widgets.firstOrNull()?.backgroundEnabled == true }
+        }
+        composeTestRule.onNodeWithTag("customize_opacity_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_opacity_slider").performTouchInput {
+            down(Offset(width * 0.85f, centerY))
+            advanceEventTime(40L)
+            up()
+        }
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull() }
             w != null && w.backgroundEnabled && w.backgroundOpacity > 0.5f
         }
-        composeTestRule.onNodeWithTag("widget_settings_blur_slider").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_border_toggle").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_settings_done_button").performClick()
+        composeTestRule.onNodeWithTag("customize_blur_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_border_toggle").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
 
         // 3. Still Settings can customize its own icon (built-in glyph grid when no icon pack is active)
@@ -3373,14 +3374,17 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("google_now_overlay_sheet").assertDoesNotExist()
         composeTestRule.onNodeWithTag("feed_bridge_status_card").assertDoesNotExist()
 
-        // Verify windowAttached2 Bundle preserves LayoutParams & live IBinder token
+        // Verify windowAttached2 Bundle preserves LayoutParams, live IBinder token, & 100% opaque theme colors
         val liveToken = android.os.Binder()
         val lp = android.view.WindowManager.LayoutParams().apply { token = liveToken }
+        val translucentInputColor = 0x40121417
         val bundle = com.example.data.StillFeedBridgeClient.buildWindowAttachBundle(
             layoutParams = lp,
             configuration = ctx.resources.configuration,
             isDarkTheme = true,
-            clientOptions = 1
+            clientOptions = 1,
+            backgroundColorHint = translucentInputColor,
+            secondaryBackgroundColorHint = 0x801C1F24.toInt()
         )
         @Suppress("DEPRECATION")
         val extractedLp = bundle.getParcelable<android.view.WindowManager.LayoutParams>("layout_params")
@@ -3388,6 +3392,17 @@ class ExampleRobolectricTest {
         assertEquals(liveToken, extractedLp!!.token)
         assertEquals(1, bundle.getInt("client_options"))
         assertTrue(bundle.getBoolean("is_background_dark"))
+        assertEquals(0xFF121417.toInt(), bundle.getInt("background_color_hint"))
+        assertEquals(0xFF1C1F24.toInt(), bundle.getInt("background_secondary_color_hint"))
+        val lightBundle = com.example.data.StillFeedBridgeClient.buildWindowAttachBundle(
+            layoutParams = lp,
+            configuration = ctx.resources.configuration,
+            isDarkTheme = false,
+            clientOptions = 1,
+            backgroundColorHint = 0x20F7F5F0
+        )
+        assertFalse(lightBundle.getBoolean("is_background_dark"))
+        assertEquals(0xFFF7F5F0.toInt(), lightBundle.getInt("background_color_hint"))
 
         // Verify BridgeConnection prefers Activity IApplicationToken (window.attributes.token)
         val conn = com.example.data.StillFeedBridgeClient.BridgeConnection()
@@ -3417,5 +3432,76 @@ class ExampleRobolectricTest {
         // Stale status callback from an older generation must be ignored
         conn.handleOverlayStatus(1, generation = genBefore)
         assertFalse(conn.isOverlayAvailable)
+    }
+
+    @Test
+    fun widget_canBePickedUpAndMovedImmediatelyAfterResizingWithoutClickingDone_andDraggedAcrossPages() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    homePages = listOf(List(20) { "" }, List(20) { "" })
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        val initialClock = runBlocking { repo.preferencesFlow.first().widgets.first() }
+        val clockId = initialClock.id
+        assertEquals(0, initialClock.pageIndex)
+        assertEquals(0, initialClock.cellRow)
+
+        // 1. Long-press clock widget -> click Resize -> resize it smaller -> DO NOT click Done!
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_resize_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_resize_dot", useUnmergedTree = true).performTouchInput {
+            swipe(
+                start = center,
+                end = center + Offset(-200f, -120f)
+            )
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.first { it.id == clockId } }
+            w.colSpan < initialClock.colSpan || w.rowSpan < initialClock.rowSpan
+        }
+        val resizedClock = runBlocking { repo.preferencesFlow.first().widgets.first { it.id == clockId } }
+
+        // 2. Immediately pick up and drag the widget body downwards WITHOUT tapping Done
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
+            down(center)
+            advanceEventTime(60L)
+            moveBy(Offset(0f, 380f))
+            advanceEventTime(80L)
+            up()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.first { it.id == clockId } }
+            w.cellRow > resizedClock.cellRow
+        }
+
+        // 3. Long-press and drag the widget to the right screen edge to cross onto Page 1
+        val gridBounds = composeTestRule.onNodeWithTag("home_fixed_grid").fetchSemanticsNode().boundsInRoot
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
+            down(center)
+            advanceEventTime(700L)
+            moveTo(Offset(gridBounds.right - 8f, center.y))
+            advanceEventTime(500L)
+        }
+        // Hold at edge until pager advances to Page 1, then release
+        composeTestRule.waitUntil(timeoutMillis = 4_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_screen_page_1").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
+            up()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.first { it.id == clockId } }
+            w.pageIndex == 1
+        }
     }
 }

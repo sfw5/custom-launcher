@@ -3496,6 +3496,80 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    /**
+     * Moves a widget to (targetPage, targetCol, targetRow) during drag-and-drop.
+     * Supports both same-page repositioning and cross-page dragging; if the exact dropped cell
+     * overlaps another widget on a different target page, automatically finds the closest
+     * non-overlapping cell on that page and displaces any apps underneath.
+     */
+    fun moveWidgetToGridPosition(
+        widgetId: String,
+        targetPage: Int,
+        targetCol: Int,
+        targetRow: Int
+    ) {
+        viewModelScope.launch {
+            preferencesRepository.update { prefs ->
+                val targetWidget = prefs.widgets.firstOrNull { it.id == widgetId } ?: return@update prefs
+                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val rows = prefs.gridRows.coerceIn(4, 6)
+                val safePage = targetPage.coerceIn(0, prefs.effectiveHomePages.lastIndex)
+                val spanCols = targetWidget.colSpan.coerceIn(1, cols)
+                val spanRows = targetWidget.rowSpan.coerceIn(1, rows)
+                val maxCol = (cols - spanCols).coerceAtLeast(0)
+                val maxRow = (rows - spanRows).coerceAtLeast(0)
+                val desiredCol = targetCol.coerceIn(0, maxCol)
+                val desiredRow = targetRow.coerceIn(0, maxRow)
+
+                val pageOthers = prefs.widgets.filter { it.id != widgetId && it.pageIndex == safePage }
+                fun isFree(col: Int, row: Int): Boolean =
+                    pageOthers.none { other -> other.overlapsRect(col, row, spanCols, spanRows, cols, rows) }
+
+                val resolvedCell: Pair<Int, Int>? = if (isFree(desiredCol, desiredRow)) {
+                    desiredCol to desiredRow
+                } else if (safePage != targetWidget.pageIndex) {
+                    // Cross-page drop: find the nearest free cell on the target page
+                    buildList {
+                        for (r in 0..maxRow) {
+                            for (c in 0..maxCol) {
+                                if (isFree(c, r)) add(c to r)
+                            }
+                        }
+                    }.minByOrNull { (c, r) ->
+                        val dc = c - desiredCol
+                        val dr = r - desiredRow
+                        dc * dc + dr * dr
+                    }
+                } else {
+                    null
+                }
+
+                val (finalCol, finalRow) = resolvedCell ?: return@update prefs
+                val updatedWidgets = prefs.widgets.map { w ->
+                    if (w.id == widgetId) {
+                        w.copy(
+                            pageIndex = safePage,
+                            cellCol = finalCol,
+                            cellRow = finalRow,
+                            colSpan = spanCols,
+                            rowSpan = spanRows,
+                            widthFraction = (spanCols.toFloat() / cols.toFloat()).coerceIn(0.20f, 1f),
+                            heightDp = (spanRows * 84).coerceIn(72, 460)
+                        )
+                    } else w
+                }
+                val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                displaceAppsUnderWidget(safePage, finalCol, finalRow, spanCols, spanRows, cols, rows, pages, updatedWidgets)
+                val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
+                prefs.copy(
+                    widgets = updatedWidgets,
+                    homePages = trimmedPages,
+                    pinnedHomeKeys = trimmedPages.first()
+                )
+            }
+        }
+    }
+
     private fun updatePref(transform: (LauncherPreferences) -> LauncherPreferences) {
         viewModelScope.launch {
             preferencesRepository.update(transform)
