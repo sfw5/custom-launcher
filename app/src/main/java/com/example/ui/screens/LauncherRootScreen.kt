@@ -133,7 +133,6 @@ import com.example.ui.components.HomeFolderPopupMenu
 import com.example.ui.components.LaunchOriginRecorder
 import com.example.ui.components.LocalLaunchOriginRecorder
 import com.example.ui.components.PageManagerSheet
-import com.example.ui.components.PrePlaceWidgetCustomizeSheet
 import com.example.ui.components.ThemedAppIcon
 import com.example.ui.components.WallpaperBackground
 import com.example.ui.components.WallpaperStylePopupSheet
@@ -157,16 +156,6 @@ private data class EdgeScrollRequest(
     val snapFromPage: Int? = null,
     val seq: Int
 )
-
-private sealed interface PendingWidgetPlacement {
-    val draft: HomeWidgetItem
-
-    data class BuiltIn(override val draft: HomeWidgetItem) : PendingWidgetPlacement
-    data class System(
-        val provider: SystemWidgetProviderItem,
-        override val draft: HomeWidgetItem
-    ) : PendingWidgetPlacement
-}
 
 private data class PendingSystemWidgetBind(
     val appWidgetId: Int,
@@ -578,7 +567,6 @@ private fun LauncherPagerHome(
     var builtInSettingsWidgetId by remember { mutableStateOf<String?>(null) }
     var pendingBindWidget by remember { mutableStateOf<PendingSystemWidgetBind?>(null) }
     var pendingConfigureWidget by remember { mutableStateOf<PendingSystemWidgetBind?>(null) }
-    var pendingWidgetPlacement by remember { mutableStateOf<PendingWidgetPlacement?>(null) }
     var draggingApp by remember { mutableStateOf<LauncherAppInfo?>(null) }
     var draggingFolder by remember { mutableStateOf<HomeFolderItem?>(null) }
     var draggingWidget by remember { mutableStateOf<HomeWidgetItem?>(null) }
@@ -2054,7 +2042,11 @@ private fun LauncherPagerHome(
                     },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .onSizeChanged { bottomBarHeightPx = it.height }
+                        .onSizeChanged { size ->
+                            if (!isDraggingAny || bottomBarHeightPx == 0) {
+                                bottomBarHeightPx = size.height
+                            }
+                        }
                         .homeVerticalSwipeGesture(
                             key1 = dragDistanceToOpenPx,
                             key2 = swipeUpTriggerDistancePx,
@@ -2579,6 +2571,11 @@ private fun LauncherPagerHome(
                             )
                         }
                     },
+                    anchorFallbackHeightDp = when (contextMenuOrigin) {
+                        AppContextMenuOrigin.DRAWER -> (preferences.drawerIconSizeDp + 40).dp
+                        AppContextMenuOrigin.DOCK -> (preferences.dockIconSizeDp + 16).dp
+                        else -> (preferences.iconSizeDp + 38).dp
+                    },
                     removeTargetBoundsInRoot = if (contextMenuOrigin != AppContextMenuOrigin.DRAWER) {
                         contextMenuIconBounds
                     } else {
@@ -2680,7 +2677,7 @@ private fun LauncherPagerHome(
         )
     }
 
-    // Widget Picker Sheet -> opens Pre-Place Customization Menu before placing on Home
+    // Widget Picker Sheet -> places built-in widgets immediately or runs each system widget's own setup
     if (showWidgetPicker) {
         WidgetPickerSheet(
             systemWidgets = systemWidgets,
@@ -2707,7 +2704,7 @@ private fun LauncherPagerHome(
                     borderWidthDp = if (synced) preferences.dockBorderWidthDp else 1f,
                     fontPreset = null
                 )
-                pendingWidgetPlacement = PendingWidgetPlacement.BuiltIn(draft)
+                viewModel.addCustomizedBuiltInWidget(draft)
             },
             onSelectSystemWidget = { provider ->
                 val maxCols = preferences.gridColumns.coerceIn(4, 5)
@@ -2731,32 +2728,11 @@ private fun LauncherPagerHome(
                     borderColorHex = if (synced) preferences.dockBorderColorHex else null,
                     borderWidthDp = if (synced) preferences.dockBorderWidthDp else 1f
                 )
-                pendingWidgetPlacement = PendingWidgetPlacement.System(provider, draft)
-            }
-        )
-    }
-
-    // Pre-Place Widget Customization Menu (customizes style, size, & controls before placing)
-    pendingWidgetPlacement?.let { pending ->
-        PrePlaceWidgetCustomizeSheet(
-            initialDraft = pending.draft,
-            systemProvider = (pending as? PendingWidgetPlacement.System)?.provider,
-            preferences = preferences,
-            onDismiss = { pendingWidgetPlacement = null },
-            onPlaceWidget = { customized ->
-                pendingWidgetPlacement = null
-                when (pending) {
-                    is PendingWidgetPlacement.BuiltIn -> {
-                        viewModel.addCustomizedBuiltInWidget(customized)
-                    }
-                    is PendingWidgetPlacement.System -> {
-                        requestAddSystemWidget(
-                            provider = pending.provider,
-                            targetPageIndex = activeHomePageIndex,
-                            draftOverride = customized
-                        )
-                    }
-                }
+                requestAddSystemWidget(
+                    provider = provider,
+                    targetPageIndex = activeHomePageIndex,
+                    draftOverride = draft
+                )
             }
         )
     }

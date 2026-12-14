@@ -2204,16 +2204,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("widget_picker_builtin_at_a_glance").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
-        // Pre-place configuration menu opens before placing — background settings are removed from pre-place menu
-        composeTestRule.onNodeWithTag("pre_place_widget_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("pre_place_widget_preview").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("pre_place_width_row").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("pre_place_height_row").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("pre_place_bg_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("pre_place_presets_row").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("pre_place_preset_solid").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("pre_place_widget_controls_heading").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").performClick()
+        // Pre-place Configure & Place sheet has been removed — tapping a widget places it directly
+        composeTestRule.onNodeWithTag("pre_place_widget_sheet").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").assertDoesNotExist()
 
         // Verify At a Glance widget was placed with its default grid size and background OFF
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
@@ -2392,8 +2385,6 @@ class ExampleRobolectricTest {
             composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
             composeTestRule.waitForIdle()
             composeTestRule.onNodeWithTag(tag).performScrollTo().performClick()
-            composeTestRule.waitForIdle()
-            composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").performClick()
             composeTestRule.waitForIdle()
         }
 
@@ -2757,7 +2748,6 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_builtin_clock").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().widgets.isNotEmpty() }
         }
@@ -3503,5 +3493,74 @@ class ExampleRobolectricTest {
             val w = runBlocking { repo.preferencesFlow.first().widgets.first { it.id == clockId } }
             w.pageIndex == 1
         }
+    }
+
+    @Test
+    fun appDropdown_neverCoversAnchorApp_andDragModeDoesNotShiftHomeScreen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val settingsKey = AppKey.STILL_SETTINGS.serialized()
+
+        // Place Still Settings on Home slot 8 (mid-screen) with 0 dock apps so dock height jump would be maximally exposed
+        runBlocking {
+            repo.update {
+                val slots = MutableList(20) { "" }
+                slots[8] = settingsKey
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = listOf(settingsKey),
+                    dockKeys = emptyList(),
+                    showDock = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val tileBounds = composeTestRule
+            .onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}")
+            .fetchSemanticsNode().boundsInRoot
+
+        // 1. Long-press app -> dropdown menu must never vertically overlap the app tile
+        composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_context_menu_popup").assertIsDisplayed()
+        val popupBounds = composeTestRule
+            .onNodeWithTag("app_context_menu_popup")
+            .fetchSemanticsNode().boundsInRoot
+        val clearsAbove = popupBounds.bottom <= tileBounds.top + 1f
+        val clearsBelow = popupBounds.top >= tileBounds.bottom - 1f
+        assertTrue(
+            "Expected app dropdown (${popupBounds.top}..${popupBounds.bottom}) not to cover app tile (${tileBounds.top}..${tileBounds.bottom})",
+            clearsAbove || clearsBelow
+        )
+        // Dismiss popup
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitForIdle()
+
+        // 2. Entering drag mode must NOT shift/shake the Home screen grid or clock widget
+        val clockBefore = composeTestRule
+            .onNodeWithTag("home_clock_widget")
+            .fetchSemanticsNode().boundsInRoot
+        composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").performTouchInput {
+            down(center)
+            advanceEventTime(700L)
+            moveBy(Offset(60f, 60f))
+            advanceEventTime(100L)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("dragging_app_overlay").assertIsDisplayed()
+        val clockDuringDrag = composeTestRule
+            .onNodeWithTag("home_clock_widget")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected Home screen clock widget not to shift vertically during drag (before=${clockBefore.top}, during=${clockDuringDrag.top})",
+            kotlin.math.abs(clockBefore.top - clockDuringDrag.top) <= 1.5f
+        )
+        composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").performTouchInput {
+            up()
+        }
+        composeTestRule.waitForIdle()
     }
 }

@@ -81,6 +81,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -93,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -161,6 +163,8 @@ fun AppIconPopupMenu(
     onTogglePinDock: () -> Unit,
     onEditIconAndLabel: () -> Unit,
     onToggleHidden: () -> Unit,
+    anchorBoundsInRoot: Rect? = null,
+    anchorFallbackHeightDp: androidx.compose.ui.unit.Dp = 88.dp,
     removeTargetBoundsInRoot: Rect? = null,
     onRemoveIconAction: (() -> Unit)? = null
 ) {
@@ -178,6 +182,8 @@ fun AppIconPopupMenu(
     ) {
         val screenW = with(density) { maxWidth.toPx() }
         val screenH = with(density) { maxHeight.toPx() }
+        val statusTopPx = WindowInsets.statusBars.getTop(density).toFloat()
+        val navBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
         val menuW = with(density) { 224.dp.toPx() }
         val badgeRows = if (notificationBadgesEnabled && !app.isInternalSettings) {
             if (badgeCount > 0) 3 else 1
@@ -185,21 +191,70 @@ fun AppIconPopupMenu(
             0
         }
         val rowCount = 4 + badgeRows + (if (onRemoveFromFolder != null) 1 else 0) + (if (!app.isInternalSettings) 2 else 0)
-        val menuEstH = with(density) { (56 + rowCount * 44).dp.toPx() }
+        val menuEstH = with(density) { (60 + rowCount * 44).dp.toPx() }
+        var measuredMenuHeightPx by remember(
+            app.key,
+            isPinnedHome,
+            isPinnedDock,
+            isHidden,
+            badgeCount,
+            onRemoveFromFolder != null
+        ) {
+            mutableFloatStateOf(0f)
+        }
         val pad = with(density) { 12.dp.toPx() }
-        val gap = with(density) { 8.dp.toPx() }
+        val gap = with(density) { 10.dp.toPx() }
+        val topSafe = statusTopPx + pad
+        val bottomSafe = (screenH - navBottomPx - pad).coerceAtLeast(topSafe + 120f)
+        val fallbackTileHeightPx = with(density) { anchorFallbackHeightDp.toPx() }
+        val labelClearancePx = with(density) { 26.dp.toPx() }
+        val effectiveBounds = anchorBoundsInRoot ?: removeTargetBoundsInRoot
+        val hasAnchor = anchorOffset != Offset.Zero || effectiveBounds != null
 
-        val targetX = if (anchorOffset == Offset.Zero) {
+        val avoidTop = when {
+            effectiveBounds != null && anchorOffset != Offset.Zero -> minOf(effectiveBounds.top, anchorOffset.y)
+            effectiveBounds != null -> effectiveBounds.top
+            else -> anchorOffset.y
+        }
+        val avoidBottom = when {
+            anchorBoundsInRoot != null -> anchorBoundsInRoot.bottom
+            removeTargetBoundsInRoot != null -> removeTargetBoundsInRoot.bottom + labelClearancePx
+            else -> anchorOffset.y + fallbackTileHeightPx
+        }
+        val avoidCenterX = when {
+            effectiveBounds != null -> effectiveBounds.center.x
+            anchorOffset != Offset.Zero -> anchorOffset.x
+            else -> screenW / 2f
+        }
+
+        val spaceAbove = (avoidTop - gap - topSafe).coerceAtLeast(0f)
+        val spaceBelow = (bottomSafe - (avoidBottom + gap)).coerceAtLeast(0f)
+        val effectiveMenuH = if (measuredMenuHeightPx > 0f) measuredMenuHeightPx else menuEstH
+        val placeAbove = when {
+            !hasAnchor -> false
+            effectiveMenuH <= spaceAbove -> true
+            effectiveMenuH <= spaceBelow -> false
+            else -> spaceAbove >= spaceBelow
+        }
+        val maxAllowedHeightPx = if (!hasAnchor) {
+            (bottomSafe - topSafe).coerceAtLeast(160f)
+        } else {
+            (if (placeAbove) spaceAbove else spaceBelow).coerceAtLeast(140f)
+        }
+        val clampedMenuH = effectiveMenuH.coerceAtMost(maxAllowedHeightPx)
+
+        val targetX = if (!hasAnchor) {
             ((screenW - menuW) / 2f).coerceAtLeast(pad)
         } else {
-            (anchorOffset.x - menuW / 2f).coerceIn(pad, (screenW - menuW - pad).coerceAtLeast(pad))
+            (avoidCenterX - menuW / 2f).coerceIn(pad, (screenW - menuW - pad).coerceAtLeast(pad))
         }
-        val placeAbove = anchorOffset.y - menuEstH - gap >= pad
         val targetY = when {
-            anchorOffset == Offset.Zero -> ((screenH - menuEstH) / 2f).coerceAtLeast(pad)
-            placeAbove -> (anchorOffset.y - menuEstH - gap).coerceAtLeast(pad)
-            else -> (anchorOffset.y + with(density) { 64.dp.toPx() })
-                .coerceAtMost((screenH - menuEstH - pad).coerceAtLeast(pad))
+            !hasAnchor ->
+                ((screenH - clampedMenuH) / 2f).coerceIn(topSafe, (bottomSafe - clampedMenuH).coerceAtLeast(topSafe))
+            placeAbove ->
+                (avoidTop - gap - clampedMenuH).coerceAtLeast(topSafe)
+            else ->
+                (avoidBottom + gap).coerceAtMost((bottomSafe - clampedMenuH).coerceAtLeast(topSafe))
         }
 
         if (removeTargetBoundsInRoot != null && onRemoveIconAction != null) {
@@ -236,6 +291,13 @@ fun AppIconPopupMenu(
             modifier = Modifier
                 .offset { IntOffset(targetX.roundToInt(), targetY.roundToInt()) }
                 .width(224.dp)
+                .heightIn(max = with(density) { maxAllowedHeightPx.toDp() })
+                .onSizeChanged { size ->
+                    val h = size.height.toFloat()
+                    if (h > 0f && kotlin.math.abs(h - measuredMenuHeightPx) > 1f) {
+                        measuredMenuHeightPx = h
+                    }
+                }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -243,7 +305,11 @@ fun AppIconPopupMenu(
                 )
                 .testTag("app_context_menu_popup")
         ) {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+            Column(
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 6.dp)
+            ) {
                 // Compact app header + quick App Info icon
                 Row(
                     modifier = Modifier

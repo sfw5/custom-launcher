@@ -1177,6 +1177,7 @@ fun StationaryHomeBottomBar(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
+                                .height((dockIconSizeDp + 8).dp)
                                 .testTag("home_dock_slot_$dockIdx")
                                 .onGloballyPositioned { coords ->
                                     onDockSlotBoundsChanged(target, coords.boundsInRoot())
@@ -1240,9 +1241,7 @@ fun StationaryHomeBottomBar(
                             } else {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height((dockIconSizeDp + 12).dp)
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.Add,
