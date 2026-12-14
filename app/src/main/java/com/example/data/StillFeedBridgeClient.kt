@@ -770,6 +770,11 @@ object StillFeedBridgeClient {
         ): Boolean {
             unbind(context, isChangingConfigurations = false)
 
+            if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
+                isConnecting = false
+                return false
+            }
+
             val generation = ++sessionGeneration
             activePreference = preference
             desiredClientOptions = CLIENT_OPTIONS_FULL_DISCOVER
@@ -851,7 +856,13 @@ object StillFeedBridgeClient {
             cancelScheduledFailover()
             val runnable = Runnable {
                 if (generation != sessionGeneration) return@Runnable
-                if (!isOverlayAvailable && !lastHasOverlayContent && attachedActivity === activity && desiredClientOptions != 0) {
+                if (!isOverlayAvailable &&
+                    !lastHasOverlayContent &&
+                    attachedActivity === activity &&
+                    desiredClientOptions != 0 &&
+                    activity?.isFinishing != true &&
+                    activity?.isDestroyed != true
+                ) {
                     Log.i(
                         TAG,
                         "Primary target $activeTargetPackage did not activate overlay; failing over to $fallbackPkg"
@@ -921,6 +932,11 @@ object StillFeedBridgeClient {
             intent: Intent
         ): Boolean {
             if (generation != sessionGeneration) return false
+            if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
+                activeTargetPackage = null
+                return false
+            }
+            unbindActiveConnections(appContext)
             activeTargetPackage = targetPkg
             val activityHost: Context = activity ?: appContext
             val activityConn = createPrimaryActivityConnection(generation, activityHost, targetPkg)
@@ -941,6 +957,10 @@ object StillFeedBridgeClient {
             if (activityBound) {
                 boundActivityContext = activityHost
                 activeActivityConnection = activityConn
+            } else {
+                // Context.bindService() registers the ServiceConnection in LoadedApk even when
+                // it returns false; immediately unbind so the Activity never leaks it.
+                runCatching { activityHost.unbindService(activityConn) }
             }
 
             // 2. Keep-alive Application-scoped bind (BIND_AUTO_CREATE | BIND_IMPORTANT = 65)
@@ -962,6 +982,8 @@ object StillFeedBridgeClient {
             if (appBound) {
                 boundAppContext = appContext
                 activeAppConnection = appConn
+            } else {
+                runCatching { appContext.unbindService(appConn) }
             }
 
             if (activityBound) {
@@ -1228,6 +1250,23 @@ object StillFeedBridgeClient {
             }
         }
 
+        private fun unbindActiveConnections(fallbackContext: Context) {
+            activeActivityConnection?.let { conn ->
+                runCatching {
+                    (boundActivityContext ?: fallbackContext.applicationContext).unbindService(conn)
+                }
+                activeActivityConnection = null
+                boundActivityContext = null
+            }
+            activeAppConnection?.let { conn ->
+                runCatching {
+                    (boundAppContext ?: fallbackContext.applicationContext).unbindService(conn)
+                }
+                activeAppConnection = null
+                boundAppContext = null
+            }
+        }
+
         fun unbind(context: Context, isChangingConfigurations: Boolean = false) {
             sessionGeneration++
             cancelScheduledFailover()
@@ -1236,20 +1275,7 @@ object StillFeedBridgeClient {
             if (isWindowAttached) {
                 runCatching { overlayProxy?.windowDetached(isChangingConfigurations) }
             }
-            activeActivityConnection?.let { conn ->
-                runCatching {
-                    (boundActivityContext ?: context.applicationContext).unbindService(conn)
-                }
-                activeActivityConnection = null
-                boundActivityContext = null
-            }
-            activeAppConnection?.let { conn ->
-                runCatching {
-                    (boundAppContext ?: context.applicationContext).unbindService(conn)
-                }
-                activeAppConnection = null
-                boundAppContext = null
-            }
+            unbindActiveConnections(context)
             activeTargetPackage = null
             attachedActivity = null
             resetConnectionState()

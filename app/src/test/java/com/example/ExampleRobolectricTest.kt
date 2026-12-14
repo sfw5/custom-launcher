@@ -3333,6 +3333,43 @@ class ExampleRobolectricTest {
         // Stale status callback from an older generation must be ignored
         conn.handleOverlayStatus(1, generation = genBefore)
         assertFalse(conn.isOverlayAvailable)
+
+        // Verify failed bindService() attempts immediately call unbindService() so no ServiceConnection leaks
+        val shadowPm = org.robolectric.Shadows.shadowOf(ctx.packageManager)
+        val googlePkgInfo = android.content.pm.PackageInfo().apply {
+            packageName = com.example.data.StillFeedBridgeClient.GOOGLE_APP_PACKAGE
+        }
+        shadowPm.installPackage(googlePkgInfo)
+        val leakedConnections = mutableSetOf<android.content.ServiceConnection>()
+        var bindCalls = 0
+        val recordingContext = object : android.content.ContextWrapper(ctx) {
+            override fun getApplicationContext(): Context = this
+            override fun bindService(
+                service: android.content.Intent,
+                serviceConn: android.content.ServiceConnection,
+                flags: Int
+            ): Boolean {
+                bindCalls++
+                leakedConnections.add(serviceConn)
+                return false
+            }
+
+            override fun unbindService(serviceConn: android.content.ServiceConnection) {
+                leakedConnections.remove(serviceConn)
+            }
+        }
+        val leakCheckConn = com.example.data.StillFeedBridgeClient.BridgeConnection()
+        val bound = leakCheckConn.bind(
+            context = recordingContext,
+            activity = null,
+            preference = com.example.data.FeedConnectionPreference.DIRECT_GOOGLE
+        ) { _, _ -> }
+        assertFalse(bound)
+        assertTrue(bindCalls > 0)
+        assertTrue(
+            "Expected all failed bindService() ServiceConnections to be unbound immediately, leaked=${leakedConnections.size}",
+            leakedConnections.isEmpty()
+        )
     }
 
     @Test

@@ -103,7 +103,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -253,6 +255,9 @@ fun LauncherRoot(
     fun bindFeedBridge(
         preference: FeedConnectionPreference = preferences.feedConnectionMode.effectiveConnectionPreference()
     ) {
+        if (hostActivity?.isFinishing == true || hostActivity?.isDestroyed == true) {
+            return
+        }
         activeBoundPreference = preference
         hasInitializedFeedBind = true
         feedBridge.bind(
@@ -321,9 +326,19 @@ fun LauncherRoot(
         }
     }
 
-    // Only tear down the Binder session when LauncherRoot leaves composition (Activity destroy).
-    DisposableEffect(context) {
+    // Tear down the Binder session synchronously on Activity ON_DESTROY (before ActivityThread
+    // checks for leaked ServiceConnections) as well as when LauncherRoot leaves composition.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_DESTROY) {
+                val isChangingConfig = hostActivity?.isChangingConfigurations == true
+                feedBridge.unbind(context, isChangingConfigurations = isChangingConfig)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             val isChangingConfig = hostActivity?.isChangingConfigurations == true
             feedBridge.unbind(context, isChangingConfigurations = isChangingConfig)
         }
