@@ -1597,21 +1597,16 @@ fun SettingsScreen(
 
                         item(key = "appearance_dock_background") {
                             Box(modifier = Modifier.testTag("settings_dock_background_section")) {
-                                SettingsSectionCard(
+                                ToggleRow(
                                     title = "Dock Background",
-                                    subtitle = "Show frosted, tinted, or bordered surface behind dock icons"
-                                ) {
-                                    ToggleRow(
-                                        title = "Dock Background",
-                                        subtitle = "Show frosted or tinted surface behind dock icons",
-                                        checked = preferences.dockBackgroundEnabled,
-                                        onCheckedChange = {
-                                            viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                            viewModel.setDockBackgroundEnabled(it)
-                                        },
-                                        modifier = Modifier.testTag("dock_background_toggle")
-                                    )
-                                }
+                                    subtitle = "Show frosted, tinted, or bordered surface behind dock icons",
+                                    checked = preferences.dockBackgroundEnabled,
+                                    onCheckedChange = {
+                                        viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
+                                        viewModel.setDockBackgroundEnabled(it)
+                                    },
+                                    modifier = Modifier.testTag("dock_background_toggle")
+                                )
                             }
                         }
 
@@ -1683,21 +1678,16 @@ fun SettingsScreen(
 
                         item(key = "appearance_search_bar_background") {
                             Box(modifier = Modifier.testTag("settings_search_bar_background_section")) {
-                                SettingsSectionCard(
+                                ToggleRow(
                                     title = "Search Bar Background",
-                                    subtitle = "Show frosted, tinted, or bordered surface behind the persistent search bar"
-                                ) {
-                                    ToggleRow(
-                                        title = "Search Bar Background",
-                                        subtitle = "Show frosted or tinted surface behind the search bar",
-                                        checked = effectiveSearchBgEnabled,
-                                        onCheckedChange = {
-                                            viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                            viewModel.setSearchBarBackgroundEnabled(it)
-                                        },
-                                        modifier = Modifier.testTag("search_bar_background_toggle")
-                                    )
-                                }
+                                    subtitle = "Show frosted, tinted, or bordered surface behind the persistent search bar",
+                                    checked = effectiveSearchBgEnabled,
+                                    onCheckedChange = {
+                                        viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
+                                        viewModel.setSearchBarBackgroundEnabled(it)
+                                    },
+                                    modifier = Modifier.testTag("search_bar_background_toggle")
+                                )
                             }
                         }
 
