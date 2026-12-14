@@ -37,6 +37,8 @@ import com.example.data.AppWidgetController
 import com.example.data.InstalledAppsRepository
 import com.example.data.PreferencesRepository
 import com.example.model.AppKey
+import com.example.model.BuiltInWidgetType
+import com.example.viewmodel.LauncherViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -2352,11 +2354,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("customize_border_color_row").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("customize_border_color_alabaster").assertIsNotEnabled()
 
-        // Outline hides Folder Border toggle, Opacity, and Blur; shows Border Width; Folder Color changes border color
+        // Outline keeps background enabled, shows Border Width; Folder Color changes border color
         composeTestRule.onNodeWithTag("customize_widget_preset_outline").performScrollTo().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
-            !prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderShowBorder
+            prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderShowBorder && prefs.drawerFolderBackgroundOpacity <= 0.01f
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("customize_widget_border_toggle").assertDoesNotExist()
@@ -2446,7 +2448,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("customize_widget_preset_outline").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.id == clockWidgetId } }
-            w != null && !w.backgroundEnabled && w.showBorder
+            w != null && w.backgroundEnabled && w.showBorder
         }
         // Outline hides Opacity/Blur and keeps Border Color & Border Width
         composeTestRule.onNodeWithTag("customize_opacity_slider").assertDoesNotExist()
@@ -4007,6 +4009,85 @@ class ExampleRobolectricTest {
         // Verify Dock Background and Search Bar Background are NOT in Home tab
         composeTestRule.onNodeWithTag("settings_dock_background_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_search_bar_background_section").assertDoesNotExist()
+    }
+
+    @Test
+    fun outlinePreset_keepsBackgroundEnabled_andCornerRadiusHiddenWhenBackgroundOff() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Long-press clock widget -> open customize sheet
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_background_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+
+        // 1. Outline preset keeps background enabled
+        composeTestRule.onNodeWithTag("customize_widget_preset_outline").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK } }
+            w != null && w.backgroundEnabled && w.showBorder
+        }
+
+        // Corner radius is visible when background is enabled
+        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").performScrollTo().assertIsDisplayed()
+
+        // 2. Turn background OFF -> Corner radius slider must be removed
+        composeTestRule.onNodeWithTag("customize_bg_enabled_toggle").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK } }
+            w != null && !w.backgroundEnabled
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").assertDoesNotExist()
+
+        // Turn background back ON -> Corner radius slider reappears
+        composeTestRule.onNodeWithTag("customize_bg_enabled_toggle").performScrollTo().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK } }
+            w != null && w.backgroundEnabled
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").performScrollTo().assertIsDisplayed()
+
+        // 3. Change Theme button in Text & Font presets navigates to Appearance tab
+        composeTestRule.onNodeWithTag("customize_widget_change_theme_button").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_change_theme_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsDisplayed()
+    }
+
+    @Test
+    fun homescreenSync_doesNotModifyDrawerCategories() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val repo = PreferencesRepository(app)
+        val viewModel = LauncherViewModel(app)
+
+        // Set distinct drawer folder category preferences
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerFolderBackgroundEnabled = true,
+                    drawerFolderColorHex = 0xFF556677L,
+                    drawerFolderBackgroundOpacity = 0.42f,
+                    drawerFolderBackgroundBlurDp = 8.5f,
+                    dockBackgroundEnabled = true,
+                    dockBackgroundColorHex = 0xFFAABBCCL,
+                    dockBackgroundOpacity = 0.95f,
+                    dockBackgroundBlurDp = 2.0f
+                )
+            }
+        }
+
+        // Trigger homescreen sync (syncAllElse from Dock)
+        viewModel.syncAllElse(LauncherViewModel.SyncSource.DOCK)
+
+        val updated = runBlocking { repo.preferencesFlow.first() }
+        // Verify drawer category folder styling was completely preserved and NOT overwritten by homescreen sync
+        assertEquals(0xFF556677L, updated.drawerFolderColorHex)
+        assertEquals(0.42f, updated.drawerFolderBackgroundOpacity, 0.01f)
+        assertEquals(8.5f, updated.drawerFolderBackgroundBlurDp, 0.01f)
     }
 }
 

@@ -1995,7 +1995,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clampedBlur = backgroundBlurDp.coerceIn(0f, 24f)
         val clampedRadius = cornerRadiusDp?.coerceIn(0, 36)
         val clampedBorderWidth = borderWidthDp?.coerceIn(0.5f, 5f)
-        val folderRadiusPct = clampedRadius?.let { ((it / 36f) * 44f + 6f).toInt().coerceIn(6, 50) }
         return prefs.copy(
             syncAllWidgetBackgrounds = syncEnabled,
             widgets = prefs.widgets.map { w ->
@@ -2039,14 +2038,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerSearchBarShowBorder = showBorder ?: prefs.drawerSearchBarShowBorder,
             drawerSearchBarBorderColorHex = if (updateBorderColor) borderColorHex else prefs.drawerSearchBarBorderColorHex,
             drawerSearchBarBorderWidthDp = clampedBorderWidth ?: prefs.drawerSearchBarBorderWidthDp,
-            drawerFolderBackgroundEnabled = backgroundEnabled,
-            drawerFolderColorHex = backgroundColorHex,
-            drawerFolderBackgroundOpacity = clampedOpacity,
-            drawerFolderBackgroundBlurDp = clampedBlur,
-            drawerFolderCornerRadiusDp = folderRadiusPct ?: prefs.drawerFolderCornerRadiusDp,
-            drawerFolderShowBorder = showBorder ?: prefs.drawerFolderShowBorder,
-            drawerFolderBorderColorHex = if (updateBorderColor) borderColorHex else prefs.drawerFolderBorderColorHex,
-            drawerFolderBorderWidthDp = clampedBorderWidth ?: prefs.drawerFolderBorderWidthDp,
             fullscreenFolderBackgroundEnabled = backgroundEnabled,
             fullscreenFolderUseWallpaper = false,
             fullscreenFolderColorHex = backgroundColorHex,
@@ -2055,8 +2046,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             fullscreenFolderShowBorder = showBorder ?: prefs.fullscreenFolderShowBorder,
             fullscreenFolderBorderColorHex = if (updateBorderColor) borderColorHex else prefs.fullscreenFolderBorderColorHex,
             fullscreenFolderBorderWidthDp = clampedBorderWidth ?: prefs.fullscreenFolderBorderWidthDp,
-            homeFolders = prefs.homeFolders.mapValues { (_, folder) -> folder.copy(colorHex = null) },
-            drawerFolders = prefs.drawerFolders.map { folder -> folder.copy(colorHex = null) }
+            homeFolders = prefs.homeFolders.mapValues { (_, folder) -> folder.copy(colorHex = null) }
         )
     }
 
@@ -3182,7 +3172,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setDrawerFolderColorHex(hex: Long?) = updatePref { prefs ->
-        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundBlurDp <= 0.5f
+        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundOpacity > 0.01f && prefs.drawerFolderBackgroundBlurDp <= 0.5f
         val nextBorderHex = if (isSolid && prefs.drawerFolderShowBorder && hex != null && prefs.drawerFolderBorderColorHex == hex) {
             pickContrastingFolderBorderHex(hex)
         } else {
@@ -3229,7 +3219,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
     fun setDrawerFolderShowBorder(showBorder: Boolean) = updatePref { prefs ->
-        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundBlurDp <= 0.5f
+        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundOpacity > 0.01f && prefs.drawerFolderBackgroundBlurDp <= 0.5f
         val nextBorderHex = if (showBorder && isSolid) {
             val currentBorder = prefs.drawerFolderBorderColorHex
             if (currentBorder == null || currentBorder == prefs.drawerFolderColorHex) {
@@ -3246,7 +3236,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
     fun setDrawerFolderBorderColorHex(hex: Long?) = updatePref { prefs ->
-        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundBlurDp <= 0.5f
+        val isSolid = prefs.drawerFolderBackgroundEnabled && prefs.drawerFolderBackgroundOpacity > 0.01f && prefs.drawerFolderBackgroundBlurDp <= 0.5f
         if (isSolid && hex != null && hex == prefs.drawerFolderColorHex) {
             prefs
         } else {
@@ -3263,7 +3253,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         updateColor: Boolean = false
     ) = updatePref { prefs ->
         val nextColorHex = if (updateColor) colorHex else prefs.drawerFolderColorHex
-        val isSolid = backgroundEnabled && blurDp <= 0.5f
+        val isSolid = backgroundEnabled && opacity > 0.01f && blurDp <= 0.5f
         val nextBorderHex = if (isSolid && showBorder) {
             val currentBorder = prefs.drawerFolderBorderColorHex
             if (currentBorder == null || currentBorder == nextColorHex) {
@@ -3294,7 +3284,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         updateColor: Boolean = false
     ) = updatePref { prefs ->
         val nextColorHex = if (updateColor) colorHex else prefs.drawerFolderColorHex
-        val isSolid = backgroundEnabled && blurDp <= 0.5f
+        val isSolid = backgroundEnabled && opacity > 0.01f && blurDp <= 0.5f
         val nextBorderHex = if (isSolid && showBorder) {
             val currentBorder = prefs.drawerFolderBorderColorHex
             if (currentBorder == null || currentBorder == nextColorHex) {

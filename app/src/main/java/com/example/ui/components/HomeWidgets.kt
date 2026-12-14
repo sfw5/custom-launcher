@@ -514,18 +514,25 @@ fun HomeWidgetCard(
             }
 
             var tapped = false
+            val pressStartTime = down.uptimeMillis
+            val holdSlop = maxOf(touchSlop, 24.dp.toPx())
+
             val beforeTimeout = withTimeoutOrNull(longPressTimeout) {
                 while (true) {
                     val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
                     if (!change.pressed) {
-                        if (!change.isConsumed && (change.position - down.position).getDistance() <= touchSlop) {
+                        val duration = change.uptimeMillis - pressStartTime
+                        if (!change.isConsumed && duration < 180L && (change.position - down.position).getDistance() <= touchSlop) {
                             change.consume()
                             tapped = true
+                        } else {
+                            // Touch was released after hold began or moved beyond tap slop; consume to avoid accidental widget tap
+                            change.consume()
                         }
                         break
                     }
-                    if ((change.position - down.position).getDistance() > touchSlop) {
+                    if ((change.position - down.position).getDistance() > holdSlop) {
                         break
                     }
                 }
@@ -568,7 +575,7 @@ fun HomeWidgetCard(
             try {
                 while (true) {
                     val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
                     if (!change.pressed) {
                         releasedCleanly = true
                         change.consume()

@@ -194,12 +194,25 @@ fun SettingsScreen(
     }
     var selectedTab by remember(resolvedInitialTab) { mutableStateOf(resolvedInitialTab) }
     val initialScroll = remember(resolvedInitialTab) {
-        viewModel.getSettingsScrollPosition(resolvedInitialTab.name)
+        if (resolvedInitialTab == SettingsTab.APPEARANCE && initialTab == SettingsTab.APPEARANCE) {
+            0 to 0
+        } else {
+            viewModel.getSettingsScrollPosition(resolvedInitialTab.name)
+        }
     }
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = initialScroll.first,
         initialFirstVisibleItemScrollOffset = initialScroll.second
     )
+
+    LaunchedEffect(initialTab) {
+        if (initialTab != null) {
+            selectedTab = initialTab
+            if (initialTab == SettingsTab.APPEARANCE) {
+                listState.scrollToItem(0, 0)
+            }
+        }
+    }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showManageBadgesDialog by remember { mutableStateOf(false) }
     var editingGesture by remember { mutableStateOf<GestureSettingTarget?>(null) }
