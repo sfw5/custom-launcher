@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,7 +39,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOff
-import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.Button
@@ -154,7 +152,6 @@ fun WidgetCustomizeSheet(
     viewModel: LauncherViewModel,
     onDissolveHomeFolder: ((String) -> Unit)? = null,
     onDeleteHomeFolder: ((String) -> Unit)? = null,
-    onOpenAppearanceTheme: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val widgetItem = if (target is CustomizeTarget.Widget) {
@@ -808,12 +805,10 @@ fun WidgetCustomizeSheet(
                         val isWallpaper = isFullscreenFolder && snapshot.useWallpaper
                         val isSolid = !isWallpaper &&
                             snapshot.backgroundEnabled &&
-                            snapshot.backgroundOpacity > 0.01f &&
                             snapshot.backgroundBlurDp <= 0.5f
                         val isOutline = !isWallpaper &&
-                            snapshot.showBorder &&
-                            snapshot.backgroundOpacity <= 0.01f &&
-                            snapshot.backgroundBlurDp <= 0.5f
+                            !snapshot.backgroundEnabled &&
+                            snapshot.showBorder
                         val isFrosted = !isWallpaper &&
                             snapshot.backgroundEnabled &&
                             snapshot.backgroundBlurDp > 0.5f
@@ -863,7 +858,7 @@ fun WidgetCustomizeSheet(
                                 selected = isOutline,
                                 onClick = {
                                     applyPreset(
-                                        backgroundEnabled = true,
+                                        backgroundEnabled = false,
                                         opacity = 0f,
                                         blurDp = 0f,
                                         cornerRadiusDp = if (isFullscreenFolder) 0 else 22,
@@ -913,16 +908,13 @@ fun WidgetCustomizeSheet(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         if (!isPopupFolderTarget) {
-                            val isWidget = target is CustomizeTarget.Widget
-                            Box(modifier = Modifier.testTag("widget_remove_background_toggle")) {
-                                CustomizeToggleRow(
-                                    title = if (isWidget) "Background" else "Show Background",
-                                    subtitle = if (isWidget) "Turn off to remove background" else "Turn off for a transparent surface over wallpaper",
-                                    checked = snapshot.backgroundEnabled,
-                                    onCheckedChange = ::applyBackgroundEnabled,
-                                    modifier = Modifier.testTag("customize_bg_enabled_toggle")
-                                )
-                            }
+                            CustomizeToggleRow(
+                                title = "Show Background",
+                                subtitle = "Turn off for a transparent surface over wallpaper",
+                                checked = snapshot.backgroundEnabled,
+                                onCheckedChange = ::applyBackgroundEnabled,
+                                modifier = Modifier.testTag("customize_bg_enabled_toggle")
+                            )
                         }
 
                         // Outline preset for Window Popup Folders: Border Width at the top right under Outline,
@@ -970,17 +962,17 @@ fun WidgetCustomizeSheet(
                         val showColorControls = if (isPopupFolderTarget) {
                             isFrosted || isSolid
                         } else {
-                            snapshot.backgroundEnabled && !isOutline
+                            snapshot.backgroundEnabled
                         }
                         val showOpacityControls = if (isPopupFolderTarget) {
                             isFrosted || isSolid
                         } else {
-                            snapshot.backgroundEnabled && !isOutline
+                            snapshot.backgroundEnabled
                         }
                         val showBlurControls = if (isPopupFolderTarget) {
                             isFrosted
                         } else {
-                            snapshot.backgroundEnabled && (!isSolid || isWallpaper) && !isOutline
+                            snapshot.backgroundEnabled && (!isSolid || isWallpaper)
                         }
 
                         if (showColorControls) {
@@ -1052,30 +1044,28 @@ fun WidgetCustomizeSheet(
                             )
                         }
 
-                        if (snapshot.backgroundEnabled) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Corner Radius (${cornerRadiusDraft.roundToInt()} dp)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Slider(
-                                value = cornerRadiusDraft,
-                                onValueChange = { radius ->
-                                    isDraggingCornerRadius = true
-                                    cornerRadiusDraft = radius
-                                    if (abs(radius.roundToInt() - snapshot.cornerRadiusDp) >= 1) {
-                                        applyCornerRadius(radius.roundToInt())
-                                    }
-                                },
-                                onValueChangeFinished = {
-                                    isDraggingCornerRadius = false
-                                    applyCornerRadius(cornerRadiusDraft.roundToInt())
-                                },
-                                valueRange = 0f..36f,
-                                modifier = Modifier.testTag("customize_widget_corner_radius_slider")
-                            )
-                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Corner Radius (${cornerRadiusDraft.roundToInt()} dp)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Slider(
+                            value = cornerRadiusDraft,
+                            onValueChange = { radius ->
+                                isDraggingCornerRadius = true
+                                cornerRadiusDraft = radius
+                                if (abs(radius.roundToInt() - snapshot.cornerRadiusDp) >= 1) {
+                                    applyCornerRadius(radius.roundToInt())
+                                }
+                            },
+                            onValueChangeFinished = {
+                                isDraggingCornerRadius = false
+                                applyCornerRadius(cornerRadiusDraft.roundToInt())
+                            },
+                            valueRange = 0f..36f,
+                            modifier = Modifier.testTag("customize_widget_corner_radius_slider")
+                        )
 
                         if (!(isPopupFolderTarget && isOutline)) {
                             CustomizeToggleRow(
@@ -1166,25 +1156,6 @@ fun WidgetCustomizeSheet(
                                         },
                                         modifier = Modifier.testTag("customize_widget_font_${preset.name.lowercase()}")
                                     )
-                                }
-                            }
-
-                            if (onOpenAppearanceTheme != null) {
-                                Spacer(modifier = Modifier.height(10.dp))
-                                OutlinedButton(
-                                    onClick = onOpenAppearanceTheme,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("customize_widget_change_theme_button"),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Palette,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Change Theme")
                                 }
                             }
 
@@ -1329,11 +1300,6 @@ fun WidgetCustomizeSheet(
                                     if (target is CustomizeTarget.Widget) {
                                         viewModel.syncAllFromWidget(target.widgetId)
                                     } else {
-                                        val textHex = if (target is CustomizeTarget.SearchBar) {
-                                            preferences.searchBarAppIconColorHex
-                                        } else {
-                                            preferences.effectiveHomeLabelColorHex
-                                        }
                                         viewModel.syncAllFromDesign(
                                             backgroundEnabled = snapshot.backgroundEnabled,
                                             backgroundColorHex = snapshot.backgroundColorHex,
@@ -1342,14 +1308,7 @@ fun WidgetCustomizeSheet(
                                             cornerRadiusDp = snapshot.cornerRadiusDp,
                                             showBorder = snapshot.showBorder,
                                             borderColorHex = snapshot.borderColorHex,
-                                            borderWidthDp = snapshot.borderWidthDp,
-                                            syncText = true,
-                                            textColorHex = textHex,
-                                            fontPreset = preferences.effectiveHomeLabelFontPreset,
-                                            textSizeScale = (preferences.effectiveHomeLabelSizeSp / 12f).coerceIn(0.7f, 1.5f),
-                                            textBold = preferences.effectiveHomeLabelBold,
-                                            textShadowEnabled = preferences.effectiveHomeLabelShadowEnabled,
-                                            textHighContrast = preferences.effectiveHomeLabelHighContrast
+                                            borderWidthDp = snapshot.borderWidthDp
                                         )
                                     }
                                     justSyncedAll = true

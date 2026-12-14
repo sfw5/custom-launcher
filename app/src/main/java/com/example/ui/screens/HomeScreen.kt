@@ -74,7 +74,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -118,7 +117,6 @@ import com.example.ui.components.ThemedAppIcon
 import com.example.ui.components.adaptiveWallpaperContentColor
 import com.example.ui.components.iconLabelTextStyle
 import com.example.ui.components.searchBarContentColor
-import com.example.ui.components.widgetFontFamily
 import com.example.ui.theme.GoogleBlue
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1428,29 +1426,16 @@ private fun PersistentGoogleSearchBar(
                         }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
-                    val searchPromptSize = (preferences.effectiveHomeLabelSizeSp + 2).coerceIn(12, 18).sp
-                    val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
-                    val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
-                        Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
-                    } else null
-                    val searchPromptColor = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-
                     Text(
                         text = promptLabel,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = searchPromptFamily,
-                            fontSize = searchPromptSize,
-                            fontWeight = searchPromptWeight,
-                            shadow = searchPromptShadow
-                        ),
-                        color = searchPromptColor
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentTint
                     )
                 }
                 Icon(
                     imageVector = Icons.Outlined.Search,
                     contentDescription = promptLabel,
-                    tint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+                    tint = contentTint
                 )
             }
         }

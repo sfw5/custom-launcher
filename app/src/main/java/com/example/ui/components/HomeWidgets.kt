@@ -514,25 +514,18 @@ fun HomeWidgetCard(
             }
 
             var tapped = false
-            val pressStartTime = down.uptimeMillis
-            val holdSlop = maxOf(touchSlop, 24.dp.toPx())
-
             val beforeTimeout = withTimeoutOrNull(longPressTimeout) {
                 while (true) {
                     val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
-                        val duration = change.uptimeMillis - pressStartTime
-                        if (!change.isConsumed && duration < 180L && (change.position - down.position).getDistance() <= touchSlop) {
+                        if (!change.isConsumed && (change.position - down.position).getDistance() <= touchSlop) {
                             change.consume()
                             tapped = true
-                        } else {
-                            // Touch was released after hold began or moved beyond tap slop; consume to avoid accidental widget tap
-                            change.consume()
                         }
                         break
                     }
-                    if ((change.position - down.position).getDistance() > holdSlop) {
+                    if ((change.position - down.position).getDistance() > touchSlop) {
                         break
                     }
                 }
@@ -575,7 +568,7 @@ fun HomeWidgetCard(
             try {
                 while (true) {
                     val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: continue
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     if (!change.pressed) {
                         releasedCleanly = true
                         change.consume()
@@ -924,6 +917,20 @@ fun WidgetEditActionBar(
                 style = WidgetActionStyle.TONAL,
                 onClick = onOpenBackgroundSettings,
                 modifier = Modifier.testTag("widget_background_button")
+            )
+            WidgetDropdownMenuRow(
+                label = "Remove Background",
+                icon = Icons.Outlined.LayersClear,
+                style = WidgetActionStyle.TONAL,
+                onClick = onRemoveBackground,
+                modifier = Modifier.testTag("widget_remove_background_button")
+            )
+            WidgetDropdownMenuRow(
+                label = "Sync Backgrounds",
+                icon = Icons.Outlined.Sync,
+                style = WidgetActionStyle.TONAL,
+                onClick = onSyncBackgrounds,
+                modifier = Modifier.testTag("widget_sync_backgrounds_button")
             )
             WidgetDropdownMenuRow(
                 label = "Settings",

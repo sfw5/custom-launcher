@@ -2726,10 +2726,6 @@ private fun LauncherPagerHome(
                         if (activeHomeFolderId == id) activeHomeFolderId = null
                         viewModel.deleteHomeFolder(id)
                     },
-                    onOpenAppearanceTheme = {
-                        customizeTarget = null
-                        onOpenSettings(SettingsTab.APPEARANCE)
-                    },
                     onDismiss = { customizeTarget = null }
                 )
             }

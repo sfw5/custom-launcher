@@ -194,25 +194,12 @@ fun SettingsScreen(
     }
     var selectedTab by remember(resolvedInitialTab) { mutableStateOf(resolvedInitialTab) }
     val initialScroll = remember(resolvedInitialTab) {
-        if (resolvedInitialTab == SettingsTab.APPEARANCE && initialTab == SettingsTab.APPEARANCE) {
-            0 to 0
-        } else {
-            viewModel.getSettingsScrollPosition(resolvedInitialTab.name)
-        }
+        viewModel.getSettingsScrollPosition(resolvedInitialTab.name)
     }
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = initialScroll.first,
         initialFirstVisibleItemScrollOffset = initialScroll.second
     )
-
-    LaunchedEffect(initialTab) {
-        if (initialTab != null) {
-            selectedTab = initialTab
-            if (initialTab == SettingsTab.APPEARANCE) {
-                listState.scrollToItem(0, 0)
-            }
-        }
-    }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showManageBadgesDialog by remember { mutableStateOf(false) }
     var editingGesture by remember { mutableStateOf<GestureSettingTarget?>(null) }
@@ -596,12 +583,6 @@ fun SettingsScreen(
                         dockApps = previewDockApps,
                         externalIconMap = externalIconMap
                     )
-                    SyncAllElsePreviewButton(
-                        onClick = { viewModel.syncAllElse() },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                    )
                 }
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
@@ -617,12 +598,6 @@ fun SettingsScreen(
                 ) {
                     AppearanceLivePreviewCard(
                         preferences = preferences
-                    )
-                    SyncAllElsePreviewButton(
-                        onClick = { viewModel.syncAllElse() },
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
                     )
                 }
                 HorizontalDivider(
@@ -795,11 +770,54 @@ fun SettingsScreen(
                                             valueRange = 36f..84f,
                                             modifier = Modifier.testTag("dock_icon_size_slider")
                                         )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        ToggleRow(
+                                            title = "Dock Background",
+                                            subtitle = "Show frosted or tinted surface behind dock icons",
+                                            checked = preferences.dockBackgroundEnabled,
+                                            onCheckedChange = viewModel::setDockBackgroundEnabled,
+                                            modifier = Modifier.testTag("dock_background_toggle")
+                                        )
                                     } else {
                                         Spacer(modifier = Modifier.height(8.dp))
                                     }
                                 }
                             }
+                        }
+
+                        if (preferences.showDock && preferences.dockBackgroundEnabled) {
+                            inlineStandardBackgroundSettingsItems(
+                                keyPrefix = "dock_bg",
+                                backgroundColorHex = preferences.dockBackgroundColorHex,
+                                backgroundOpacity = preferences.dockBackgroundOpacity,
+                                backgroundBlurDp = preferences.dockBackgroundBlurDp,
+                                cornerRadiusDp = preferences.dockCornerRadiusDp,
+                                showBorder = preferences.dockShowBorder,
+                                borderColorHex = preferences.dockBorderColorHex,
+                                borderWidthDp = preferences.dockBorderWidthDp,
+                                onApplyPreset = { opacity, blurDp, radiusDp, showBorder, colorHex ->
+                                    if (colorHex != null && preferences.dockBackgroundColorHex == null) {
+                                        viewModel.setDockBackgroundColorHex(colorHex)
+                                    }
+                                    viewModel.applyDockDesignPreset(
+                                        backgroundEnabled = true,
+                                        opacity = opacity,
+                                        blurDp = blurDp,
+                                        cornerRadiusDp = radiusDp,
+                                        showBorder = showBorder
+                                    )
+                                },
+                                onSetBackgroundColorHex = viewModel::setDockBackgroundColorHex,
+                                onSetBackgroundOpacity = viewModel::setDockBackgroundOpacity,
+                                onSetBackgroundBlurDp = viewModel::setDockBackgroundBlurDp,
+                                onSetCornerRadiusDp = viewModel::setDockCornerRadiusDp,
+                                onSetShowBorder = viewModel::setDockShowBorder,
+                                onSetBorderColorHex = viewModel::setDockBorderColorHex,
+                                onSetBorderWidthDp = viewModel::setDockBorderWidthDp,
+                                onResetStyle = viewModel::resetDockStyle,
+                                containerTag = "dock_background_settings",
+                                tagPrefix = "dock_bg"
+                            )
                         }
 
                         item {
@@ -942,8 +960,97 @@ fun SettingsScreen(
                                             }
                                         }
 
+                                        val effectiveSearchBgEnabled = if (preferences.searchBarMatchDock) {
+                                            preferences.dockBackgroundEnabled
+                                        } else {
+                                            preferences.searchBarBackgroundEnabled
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        ToggleRow(
+                                            title = "Search Bar Background",
+                                            subtitle = "Show frosted or tinted surface behind the search bar",
+                                            checked = effectiveSearchBgEnabled,
+                                            onCheckedChange = viewModel::setSearchBarBackgroundEnabled,
+                                            modifier = Modifier.testTag("search_bar_background_toggle")
+                                        )
                                     }
                                 }
+                            }
+
+                            val effectiveSearchBgEnabled = if (preferences.searchBarMatchDock) {
+                                preferences.dockBackgroundEnabled
+                            } else {
+                                preferences.searchBarBackgroundEnabled
+                            }
+                            if (effectiveSearchBgEnabled) {
+                                val effectiveSearchBgColor = if (preferences.searchBarMatchDock) {
+                                    preferences.dockBackgroundColorHex
+                                } else {
+                                    preferences.searchBarColorHex
+                                }
+                                val effectiveSearchBgOpacity = if (preferences.searchBarMatchDock) {
+                                    preferences.dockBackgroundOpacity
+                                } else {
+                                    preferences.searchBarOpacity
+                                }
+                                val effectiveSearchBgBlur = if (preferences.searchBarMatchDock) {
+                                    preferences.dockBackgroundBlurDp
+                                } else {
+                                    preferences.searchBarBlurDp
+                                }
+                                val effectiveSearchCornerRadius = if (preferences.searchBarMatchDock) {
+                                    preferences.dockCornerRadiusDp
+                                } else {
+                                    preferences.searchBarCornerRadiusDp
+                                }
+                                val effectiveSearchShowBorder = if (preferences.searchBarMatchDock) {
+                                    preferences.dockShowBorder
+                                } else {
+                                    preferences.searchBarShowBorder
+                                }
+                                val effectiveSearchBorderColor = if (preferences.searchBarMatchDock) {
+                                    preferences.dockBorderColorHex
+                                } else {
+                                    preferences.searchBarBorderColorHex
+                                }
+                                val effectiveSearchBorderWidth = if (preferences.searchBarMatchDock) {
+                                    preferences.dockBorderWidthDp
+                                } else {
+                                    preferences.searchBarBorderWidthDp
+                                }
+
+                                inlineStandardBackgroundSettingsItems(
+                                    keyPrefix = "search_bar_bg",
+                                    backgroundColorHex = effectiveSearchBgColor,
+                                    backgroundOpacity = effectiveSearchBgOpacity,
+                                    backgroundBlurDp = effectiveSearchBgBlur,
+                                    cornerRadiusDp = effectiveSearchCornerRadius,
+                                    showBorder = effectiveSearchShowBorder,
+                                    borderColorHex = effectiveSearchBorderColor,
+                                    borderWidthDp = effectiveSearchBorderWidth,
+                                    onApplyPreset = { opacity, blurDp, radiusDp, showBorder, colorHex ->
+                                        if (colorHex != null && effectiveSearchBgColor == null) {
+                                            viewModel.setSearchBarColorHex(colorHex)
+                                        }
+                                        viewModel.applySearchBarDesignPreset(
+                                            backgroundEnabled = true,
+                                            opacity = opacity,
+                                            blurDp = blurDp,
+                                            cornerRadiusDp = radiusDp,
+                                            showBorder = showBorder
+                                        )
+                                    },
+                                    onSetBackgroundColorHex = viewModel::setSearchBarColorHex,
+                                    onSetBackgroundOpacity = viewModel::setSearchBarOpacity,
+                                    onSetBackgroundBlurDp = viewModel::setSearchBarBlurDp,
+                                    onSetCornerRadiusDp = viewModel::setSearchBarCornerRadiusDp,
+                                    onSetShowBorder = viewModel::setSearchBarShowBorder,
+                                    onSetBorderColorHex = viewModel::setSearchBarBorderColorHex,
+                                    onSetBorderWidthDp = viewModel::setSearchBarBorderWidthDp,
+                                    onResetStyle = viewModel::resetSearchBarStyle,
+                                    containerTag = "search_bar_background_settings",
+                                    tagPrefix = "search_bar_bg"
+                                )
                             }
                         }
 
@@ -1593,198 +1700,6 @@ fun SettingsScreen(
                                     )
                                 }
                             }
-                        }
-
-                        item(key = "appearance_dock_background") {
-                            Box(modifier = Modifier.testTag("settings_dock_background_section")) {
-                                ToggleRow(
-                                    title = "Dock Background",
-                                    subtitle = "Show frosted, tinted, or bordered surface behind dock icons",
-                                    checked = preferences.dockBackgroundEnabled,
-                                    onCheckedChange = {
-                                        viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                        viewModel.setDockBackgroundEnabled(it)
-                                    },
-                                    modifier = Modifier.testTag("dock_background_toggle")
-                                )
-                            }
-                        }
-
-                        if (preferences.dockBackgroundEnabled) {
-                            inlineStandardBackgroundSettingsItems(
-                                keyPrefix = "appearance_dock_bg",
-                                backgroundColorHex = preferences.dockBackgroundColorHex,
-                                backgroundOpacity = preferences.dockBackgroundOpacity,
-                                backgroundBlurDp = preferences.dockBackgroundBlurDp,
-                                cornerRadiusDp = preferences.dockCornerRadiusDp,
-                                showBorder = preferences.dockShowBorder,
-                                borderColorHex = preferences.dockBorderColorHex,
-                                borderWidthDp = preferences.dockBorderWidthDp,
-                                onApplyPreset = { opacity, blurDp, radiusDp, showBorder, colorHex ->
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    if (colorHex != null && preferences.dockBackgroundColorHex == null) {
-                                        viewModel.setDockBackgroundColorHex(colorHex)
-                                    }
-                                    viewModel.applyDockDesignPreset(
-                                        backgroundEnabled = true,
-                                        opacity = opacity,
-                                        blurDp = blurDp,
-                                        cornerRadiusDp = radiusDp,
-                                        showBorder = showBorder
-                                    )
-                                },
-                                onSetBackgroundColorHex = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    viewModel.setDockBackgroundColorHex(it)
-                                },
-                                onSetBackgroundOpacity = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    viewModel.setDockBackgroundOpacity(it)
-                                },
-                                onSetBackgroundBlurDp = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    viewModel.setDockBackgroundBlurDp(it)
-                                },
-                                onSetCornerRadiusDp = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    viewModel.setDockCornerRadiusDp(it)
-                                },
-                                onSetShowBorder = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    viewModel.setDockShowBorder(it)
-                                },
-                                onSetBorderColorHex = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    viewModel.setDockBorderColorHex(it)
-                                },
-                                onSetBorderWidthDp = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    viewModel.setDockBorderWidthDp(it)
-                                },
-                                onResetStyle = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.DOCK)
-                                    viewModel.resetDockStyle()
-                                },
-                                containerTag = "dock_background_settings",
-                                tagPrefix = "dock_bg"
-                            )
-                        }
-
-                        val effectiveSearchBgEnabled = if (preferences.searchBarMatchDock) {
-                            preferences.dockBackgroundEnabled
-                        } else {
-                            preferences.searchBarBackgroundEnabled
-                        }
-
-                        item(key = "appearance_search_bar_background") {
-                            Box(modifier = Modifier.testTag("settings_search_bar_background_section")) {
-                                ToggleRow(
-                                    title = "Search Bar Background",
-                                    subtitle = "Show frosted, tinted, or bordered surface behind the persistent search bar",
-                                    checked = effectiveSearchBgEnabled,
-                                    onCheckedChange = {
-                                        viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                        viewModel.setSearchBarBackgroundEnabled(it)
-                                    },
-                                    modifier = Modifier.testTag("search_bar_background_toggle")
-                                )
-                            }
-                        }
-
-                        if (effectiveSearchBgEnabled) {
-                            val effectiveSearchBgColor = if (preferences.searchBarMatchDock) {
-                                preferences.dockBackgroundColorHex
-                            } else {
-                                preferences.searchBarColorHex
-                            }
-                            val effectiveSearchBgOpacity = if (preferences.searchBarMatchDock) {
-                                preferences.dockBackgroundOpacity
-                            } else {
-                                preferences.searchBarOpacity
-                            }
-                            val effectiveSearchBgBlur = if (preferences.searchBarMatchDock) {
-                                preferences.dockBackgroundBlurDp
-                            } else {
-                                preferences.searchBarBlurDp
-                            }
-                            val effectiveSearchCornerRadius = if (preferences.searchBarMatchDock) {
-                                preferences.dockCornerRadiusDp
-                            } else {
-                                preferences.searchBarCornerRadiusDp
-                            }
-                            val effectiveSearchShowBorder = if (preferences.searchBarMatchDock) {
-                                preferences.dockShowBorder
-                            } else {
-                                preferences.searchBarShowBorder
-                            }
-                            val effectiveSearchBorderColor = if (preferences.searchBarMatchDock) {
-                                preferences.dockBorderColorHex
-                            } else {
-                                preferences.searchBarBorderColorHex
-                            }
-                            val effectiveSearchBorderWidth = if (preferences.searchBarMatchDock) {
-                                preferences.dockBorderWidthDp
-                            } else {
-                                preferences.searchBarBorderWidthDp
-                            }
-
-                            inlineStandardBackgroundSettingsItems(
-                                keyPrefix = "appearance_search_bar_bg",
-                                backgroundColorHex = effectiveSearchBgColor,
-                                backgroundOpacity = effectiveSearchBgOpacity,
-                                backgroundBlurDp = effectiveSearchBgBlur,
-                                cornerRadiusDp = effectiveSearchCornerRadius,
-                                showBorder = effectiveSearchShowBorder,
-                                borderColorHex = effectiveSearchBorderColor,
-                                borderWidthDp = effectiveSearchBorderWidth,
-                                onApplyPreset = { opacity, blurDp, radiusDp, showBorder, colorHex ->
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    if (colorHex != null && effectiveSearchBgColor == null) {
-                                        viewModel.setSearchBarColorHex(colorHex)
-                                    }
-                                    viewModel.applySearchBarDesignPreset(
-                                        backgroundEnabled = true,
-                                        opacity = opacity,
-                                        blurDp = blurDp,
-                                        cornerRadiusDp = radiusDp,
-                                        showBorder = showBorder
-                                    )
-                                },
-                                onSetBackgroundColorHex = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    viewModel.setSearchBarColorHex(it)
-                                },
-                                onSetBackgroundOpacity = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    viewModel.setSearchBarOpacity(it)
-                                },
-                                onSetBackgroundBlurDp = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    viewModel.setSearchBarBlurDp(it)
-                                },
-                                onSetCornerRadiusDp = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    viewModel.setSearchBarCornerRadiusDp(it)
-                                },
-                                onSetShowBorder = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    viewModel.setSearchBarShowBorder(it)
-                                },
-                                onSetBorderColorHex = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    viewModel.setSearchBarBorderColorHex(it)
-                                },
-                                onSetBorderWidthDp = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    viewModel.setSearchBarBorderWidthDp(it)
-                                },
-                                onResetStyle = {
-                                    viewModel.setFocusedSurface(LauncherViewModel.SyncSource.SEARCH_BAR)
-                                    viewModel.resetSearchBarStyle()
-                                },
-                                containerTag = "search_bar_background_settings",
-                                tagPrefix = "search_bar_bg"
-                            )
                         }
 
                         item {
@@ -4481,51 +4396,3 @@ private fun CompactIconPackTile(
         }
     }
 }
-
-@Composable
-private fun SyncAllElsePreviewButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    var justSynced by remember { mutableStateOf(false) }
-    LaunchedEffect(justSynced) {
-        if (justSynced) {
-            delay(1500)
-            justSynced = false
-        }
-    }
-    Surface(
-        onClick = {
-            justSynced = true
-            onClick()
-        },
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-        contentColor = if (justSynced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (justSynced) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-        ),
-        shadowElevation = 3.dp,
-        modifier = modifier.testTag("preview_sync_all_else_button")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Icon(
-                imageVector = if (justSynced) Icons.Outlined.Check else Icons.Outlined.Sync,
-                contentDescription = "Sync all else",
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = if (justSynced) "Synced All Else" else "Sync all else",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-        }
-    }
-}
-
