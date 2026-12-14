@@ -1473,12 +1473,12 @@ private fun LauncherPagerHome(
                     activeHomeFolderId == null &&
                     !showQuickSearch
             )
-            val dragDistanceToOpenPx = (containerHeightPx * 0.28f)
-                .coerceIn(140f, with(density) { 280.dp.toPx() })
-            val upwardSlopPx = with(density) { 8.dp.toPx() }
+            val dragDistanceToOpenPx = (containerHeightPx * 0.22f)
+                .coerceIn(120f, with(density) { 210.dp.toPx() })
+            val upwardSlopPx = with(density) { 5.dp.toPx() }
             val downwardSlopPx = with(density) { 12.dp.toPx() }
-            val horizontalYieldSlopPx = with(density) { 14.dp.toPx() }
-            val swipeUpTriggerDistancePx = with(density) { 20.dp.toPx() }
+            val horizontalYieldSlopPx = with(density) { 16.dp.toPx() }
+            val swipeUpTriggerDistancePx = with(density) { 12.dp.toPx() }
             val swipeDownThresholdPx = with(density) { 32.dp.toPx() }
             val multiTouchPanThresholdPx = with(density) { 72.dp.toPx() }
 
@@ -1727,9 +1727,9 @@ private fun LauncherPagerHome(
                                 if (progress > 0f) {
                                     val endedMovingDown = available.y > 260f
                                     if (!endedMovingDown &&
-                                        (progress >= 0.08f ||
-                                            (upPx >= swipeUpTriggerDistancePx && progress > 0.02f) ||
-                                            available.y < -200f)
+                                        (progress >= 0.055f ||
+                                            (upPx >= swipeUpTriggerDistancePx && progress > 0.01f) ||
+                                            available.y < -110f)
                                     ) {
                                         openDrawer()
                                     } else {
@@ -1738,7 +1738,7 @@ private fun LauncherPagerHome(
                                     return available
                                 }
                                 if (latestSwipeUpAction.action != GestureAction.OPEN_DRAWER &&
-                                    (upPx >= swipeUpTriggerDistancePx || (available.y < -200f && upPx > 8f))
+                                    (upPx >= swipeUpTriggerDistancePx || (available.y < -110f && upPx > 6f))
                                 ) {
                                     latestExecuteGestureAction(latestSwipeUpAction)
                                     return available
@@ -3115,7 +3115,31 @@ private fun Modifier.homeVerticalSwipeGesture(
                 velocityTracker.addPosition(change.uptimeMillis, change.position)
 
                 if (!change.pressed) {
+                    val releaseDx = change.position.x - startPos.x
+                    val releaseDy = change.position.y - startPos.y
                     if (verticalLocked) {
+                        val finalDy = change.position.y - lastPos.y
+                        if (finalDy < 0f) {
+                            sawUpwardMove = true
+                            upwardDragPx += -finalDy
+                            if (getSwipeUpAction().action == GestureAction.OPEN_DRAWER || liveDrawerProgress > 0f) {
+                                liveDrawerProgress = (liveDrawerProgress + (-finalDy / dragDistanceToOpenPx)).coerceIn(0f, 1f)
+                            }
+                        }
+                        change.consume()
+                    } else if (
+                        isEnabled() &&
+                        !change.isConsumed &&
+                        releaseDy <= -upwardSlopPx &&
+                        abs(releaseDy) >= abs(releaseDx) * 0.65f
+                    ) {
+                        // Fast short upward flick completed in 1-2 pointer events before lock
+                        verticalLocked = true
+                        sawUpwardMove = true
+                        upwardDragPx = maxOf(upwardDragPx, -releaseDy)
+                        if (getSwipeUpAction().action == GestureAction.OPEN_DRAWER || liveDrawerProgress > 0f) {
+                            liveDrawerProgress = (liveDrawerProgress + (-releaseDy / dragDistanceToOpenPx)).coerceIn(0f, 1f)
+                        }
                         change.consume()
                     }
                     break
@@ -3135,11 +3159,11 @@ private fun Modifier.homeVerticalSwipeGesture(
                 lastPos = change.position
 
                 if (!verticalLocked) {
-                    if (abs(totalDx) > horizontalYieldSlopPx && abs(totalDx) > abs(totalDy) * 1.15f) {
+                    if (abs(totalDx) > horizontalYieldSlopPx && abs(totalDx) > abs(totalDy) * 1.25f) {
                         return@awaitEachGesture
                     }
 
-                    val lockUp = totalDy <= -upwardSlopPx && abs(totalDy) >= abs(totalDx) * 0.8f
+                    val lockUp = totalDy <= -upwardSlopPx && abs(totalDy) >= abs(totalDx) * 0.65f
                     val lockDown = allowSwipeDown && totalDy >= downwardSlopPx && abs(totalDy) >= abs(totalDx) * 1.0f
 
                     if (lockUp || lockDown) {
@@ -3193,9 +3217,9 @@ private fun Modifier.homeVerticalSwipeGesture(
             settled = true
             if (swipeUpAction.action == GestureAction.OPEN_DRAWER) {
                 val shouldOpen = !endedMovingDown && (
-                    liveDrawerProgress >= 0.08f ||
-                        (upwardDragPx >= swipeUpTriggerDistancePx && liveDrawerProgress > 0.02f) ||
-                        (vy < -200f && sawUpwardMove)
+                    liveDrawerProgress >= 0.055f ||
+                        (upwardDragPx >= swipeUpTriggerDistancePx && (liveDrawerProgress > 0.01f || sawUpwardMove)) ||
+                        (vy < -110f && sawUpwardMove)
                     )
                 if (shouldOpen) {
                     onOpenDrawer()
@@ -3211,7 +3235,7 @@ private fun Modifier.homeVerticalSwipeGesture(
                 if (liveDrawerProgress > 0f) {
                     onCloseDrawer()
                 }
-                if (!endedMovingDown && (upwardDragPx >= swipeUpTriggerDistancePx || (vy < -200f && sawUpwardMove))) {
+                if (!endedMovingDown && (upwardDragPx >= swipeUpTriggerDistancePx || (vy < -110f && sawUpwardMove))) {
                     onExecuteGestureAction(swipeUpAction)
                 } else if (allowSwipeDown && (downwardDragPx >= swipeDownThresholdPx || (vy > 400f && downwardDragPx > 12f))) {
                     onExecuteGestureAction(swipeDownAction)
@@ -3220,7 +3244,7 @@ private fun Modifier.homeVerticalSwipeGesture(
         } finally {
             onDragStateChanged(false)
             if (verticalLocked && !settled && liveDrawerProgress > 0f && liveDrawerProgress < 1f) {
-                if (liveDrawerProgress >= 0.08f) {
+                if (liveDrawerProgress >= 0.055f) {
                     onOpenDrawer()
                 } else {
                     onCloseDrawer()

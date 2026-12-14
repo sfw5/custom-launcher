@@ -3218,18 +3218,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
     fun resetDrawerFolderStyle() = updatePref {
+        val d = LauncherPreferences()
         it.copy(
-            drawerFolderColorHex = 0xFFFFFFFFL,
-            drawerFolderSizeScale = 1.0f,
-            drawerFolderPaddingDp = 14,
-            drawerFolderCornerRadiusDp = 24,
-            drawerFolderCustomBackground = false,
-            drawerFolderBackgroundEnabled = true,
-            drawerFolderBackgroundOpacity = 0.35f,
-            drawerFolderBackgroundBlurDp = 10f,
-            drawerFolderShowBorder = true,
-            drawerFolderBorderColorHex = null,
-            drawerFolderBorderWidthDp = 1.5f,
+            drawerFolderColorHex = d.drawerFolderColorHex,
+            drawerFolderSizeScale = d.drawerFolderSizeScale,
+            drawerFolderPaddingDp = d.drawerFolderPaddingDp,
+            drawerFolderCornerRadiusDp = d.drawerFolderCornerRadiusDp,
+            drawerFolderCustomBackground = d.drawerFolderCustomBackground,
+            drawerFolderBackgroundEnabled = d.drawerFolderBackgroundEnabled,
+            drawerFolderBackgroundOpacity = d.drawerFolderBackgroundOpacity,
+            drawerFolderBackgroundBlurDp = d.drawerFolderBackgroundBlurDp,
+            drawerFolderShowBorder = d.drawerFolderShowBorder,
+            drawerFolderBorderColorHex = d.drawerFolderBorderColorHex,
+            drawerFolderBorderWidthDp = d.drawerFolderBorderWidthDp,
             homeFolders = it.homeFolders.mapValues { (_, f) -> f.copy(colorHex = null) },
             drawerFolders = it.drawerFolders.map { f -> f.copy(colorHex = null) }
         )

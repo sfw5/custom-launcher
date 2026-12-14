@@ -80,6 +80,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -862,7 +863,8 @@ fun HomeScreen(
                     )
                 }
 
-                // 4. Vertical widget action dropdown rendered directly in the Home Grid Box
+                // 4. Vertical widget action dropdown rendered directly in the Home Grid Box,
+                // measured and positioned strictly outside the widget bounds so it never covers it.
                 val editingWidget = editingWidgetId?.let { id -> pageWidgets.firstOrNull { it.id == id } }
                 if (editingWidget != null && draggingWidgetId == null && draggingWidget == null && liveResizePreviews.isEmpty()) {
                     val safeCol = editingWidget.cellCol.coerceIn(0, cols - 1)
@@ -874,23 +876,76 @@ fun HomeScreen(
                     val widgetW = cellW * safeColSpan + gapX * (safeColSpan - 1)
                     val widgetH = cellH * safeRowSpan + gapY * (safeRowSpan - 1)
                     val menuWidth = 216.dp
-                    val menuHeightEst = 296.dp
-                    val belowY = widgetY + widgetH + 10.dp
-                    val aboveY = (widgetY - menuHeightEst - 10.dp).coerceAtLeast(6.dp)
-                    val barY = if (belowY + menuHeightEst <= maxHeight - 4.dp) {
-                        belowY
-                    } else if (widgetY - menuHeightEst - 10.dp >= 6.dp) {
-                        aboveY
+                    val gap = 10.dp
+                    val edgePad = 6.dp
+                    var measuredMenuHeightDp by remember(editingWidget.id) { mutableStateOf(0.dp) }
+                    val effectiveMenuHeight = if (measuredMenuHeightDp > 0.dp) measuredMenuHeightDp else 284.dp
+
+                    val spaceBelow = (maxHeight - edgePad - (widgetY + widgetH + gap)).coerceAtLeast(0.dp)
+                    val spaceAbove = ((widgetY - gap) - edgePad).coerceAtLeast(0.dp)
+                    val spaceRight = (maxWidth - 8.dp - (widgetX + widgetW + gap)).coerceAtLeast(0.dp)
+                    val spaceLeft = ((widgetX - gap) - 8.dp).coerceAtLeast(0.dp)
+
+                    val fitsBelow = spaceBelow >= effectiveMenuHeight
+                    val fitsAbove = spaceAbove >= effectiveMenuHeight
+                    val placeVertically = fitsBelow || fitsAbove || maxOf(spaceBelow, spaceAbove) >= 120.dp
+                    val placeBelow = if (fitsBelow) {
+                        true
+                    } else if (fitsAbove) {
+                        false
                     } else {
-                        ((maxHeight - menuHeightEst) / 2f).coerceAtLeast(6.dp)
+                        spaceBelow >= spaceAbove
                     }
-                    val centeredX = (widgetX + (widgetW - menuWidth) / 2f)
-                        .coerceIn(8.dp, (maxWidth - menuWidth - 8.dp).coerceAtLeast(8.dp))
+
+                    val allowedMaxHeight: Dp
+                    val barX: Dp
+                    val barY: Dp
+                    if (placeVertically) {
+                        allowedMaxHeight = (if (placeBelow) spaceBelow else spaceAbove).coerceAtLeast(112.dp)
+                        val clampedH = minOf(effectiveMenuHeight, allowedMaxHeight)
+                        barY = if (placeBelow) {
+                            widgetY + widgetH + gap
+                        } else {
+                            (widgetY - gap - clampedH).coerceAtLeast(edgePad)
+                        }
+                        barX = (widgetX + (widgetW - menuWidth) / 2f)
+                            .coerceIn(8.dp, (maxWidth - menuWidth - 8.dp).coerceAtLeast(8.dp))
+                    } else if (spaceRight >= menuWidth || spaceLeft >= menuWidth) {
+                        allowedMaxHeight = (maxHeight - edgePad * 2).coerceAtLeast(120.dp)
+                        val clampedH = minOf(effectiveMenuHeight, allowedMaxHeight)
+                        barX = if (spaceRight >= spaceLeft) {
+                            (widgetX + widgetW + gap).coerceAtMost((maxWidth - menuWidth - 8.dp).coerceAtLeast(8.dp))
+                        } else {
+                            (widgetX - gap - menuWidth).coerceAtLeast(8.dp)
+                        }
+                        barY = (widgetY + (widgetH - clampedH) / 2f)
+                            .coerceIn(edgePad, (maxHeight - clampedH - edgePad).coerceAtLeast(edgePad))
+                    } else {
+                        // Full-screen widget fallback: pin cleanly to top/bottom edge with capped height
+                        val preferBottom = spaceBelow >= spaceAbove
+                        allowedMaxHeight = (maxHeight * 0.42f).coerceAtLeast(140.dp)
+                        val clampedH = minOf(effectiveMenuHeight, allowedMaxHeight)
+                        barX = (widgetX + (widgetW - menuWidth) / 2f)
+                            .coerceIn(8.dp, (maxWidth - menuWidth - 8.dp).coerceAtLeast(8.dp))
+                        barY = if (preferBottom) {
+                            (maxHeight - clampedH - edgePad).coerceAtLeast(edgePad)
+                        } else {
+                            edgePad
+                        }
+                    }
 
                     Box(
                         modifier = Modifier
                             .zIndex(40f)
-                            .offset(x = centeredX, y = barY)
+                            .offset(x = barX, y = barY)
+                            .onSizeChanged { size ->
+                                val hDp = with(density) { size.height.toDp() }
+                                if (hDp > 0.dp && measuredMenuHeightDp == 0.dp) {
+                                    measuredMenuHeightDp = hDp
+                                } else if (hDp > 0.dp && hDp < allowedMaxHeight - 2.dp && kotlin.math.abs((hDp - measuredMenuHeightDp).value) > 1f) {
+                                    measuredMenuHeightDp = hDp
+                                }
+                            }
                     ) {
                         WidgetEditActionBar(
                             widget = editingWidget,
@@ -922,7 +977,8 @@ fun HomeScreen(
                             onDone = {
                                 editingWidgetId = null
                                 resizingWidgetId = null
-                            }
+                            },
+                            maxHeight = allowedMaxHeight
                         )
                     }
                 }

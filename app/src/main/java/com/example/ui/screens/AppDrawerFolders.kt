@@ -114,7 +114,7 @@ internal data class DrawerFolderVisualMetrics(
 )
 
 internal fun resolveDrawerFolderMiniIconDp(drawerIconSizeDp: Int): Dp =
-    (drawerIconSizeDp.coerceIn(36, 84) * 0.72f).dp
+    (drawerIconSizeDp.coerceIn(36, 84) * 0.88f).dp
 
 /**
  * Keeps Folder Size (`folderScale`) and Drawer Icon Size (`drawerIconSizeDp`) strictly independent:
@@ -130,9 +130,9 @@ internal fun resolveDrawerFolderMetrics(
 ): DrawerFolderVisualMetrics {
     val desiredMiniIcon = resolveDrawerFolderMiniIconDp(drawerIconSizeDp)
     val normalizedSize = ((folderScale.coerceIn(0.65f, 1.10f) - 0.65f) / (1.10f - 0.65f)).coerceIn(0f, 1f)
-    val extraRoundPad = ((roundnessPercent.coerceIn(6, 50) - 34).coerceAtLeast(0) * 0.20f).dp
-    val targetInnerPad = (2f + (12f * normalizedSize)).dp + extraRoundPad
-    val targetGap = (2f + (8f * normalizedSize)).dp
+    val extraRoundPad = ((roundnessPercent.coerceIn(6, 50) - 34).coerceAtLeast(0) * 0.18f).dp
+    val targetInnerPad = (4f + (8f * normalizedSize)).dp + extraRoundPad
+    val targetGap = (4f + (6f * normalizedSize)).dp
     val targetOverhead = targetInnerPad * 2 + targetGap
     val leftover = (availableSide - desiredMiniIcon * 2).coerceAtLeast(2.dp)
     val padScale = if (targetOverhead > leftover && targetOverhead > 0.dp) {
@@ -456,7 +456,7 @@ fun AppDrawerCategoryFoldersGrid(
                                                 val app = previewApps.getOrNull(row * 2 + col)
                                                 Box(
                                                     contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.weight(1f)
+                                                    modifier = Modifier.size(miniIconSize)
                                                 ) {
                                                     if (app != null) {
                                                         val override = preferences.appOverrides[app.key.serialized()]

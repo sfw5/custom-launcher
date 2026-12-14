@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DarkMode
@@ -96,6 +97,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -877,7 +879,7 @@ fun SettingsScreen(
                                         }
                                         Spacer(modifier = Modifier.height(8.dp))
                                         ToggleRow(
-                                            title = "Show Background",
+                                            title = "Search Bar Background",
                                             subtitle = "Show frosted or tinted surface behind the search bar",
                                             checked = effectiveSearchBgEnabled,
                                             onCheckedChange = viewModel::setSearchBarBackgroundEnabled,
@@ -1035,43 +1037,100 @@ fun SettingsScreen(
                                         modifier = Modifier.padding(top = 2.dp)
                                     )
                                     Spacer(modifier = Modifier.height(14.dp))
-                                    SettingGroupLabel("Icon Pack")
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.testTag("detected_icon_packs_list")
+                                    val activePackName = remember(preferences.externalIconPackPackage, externalIconPacks) {
+                                        val pkg = preferences.externalIconPackPackage
+                                        if (pkg == null) {
+                                            "System Icons"
+                                        } else {
+                                            externalIconPacks.firstOrNull { it.packageName == pkg }?.label ?: "Custom Pack"
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        val systemSelected = preferences.externalIconPackPackage == null
-                                        FilterChip(
-                                            selected = systemSelected,
-                                            onClick = { viewModel.setIconPackStyle(IconPackStyle.SYSTEM) },
-                                            label = { Text("System Icons") },
-                                            modifier = Modifier.testTag("icon_pack_chip_system")
-                                        )
-                                        externalIconPacks.forEach { ext ->
-                                            val packSelected = preferences.externalIconPackPackage == ext.packageName
-                                            val packBitmap = remember(ext.icon) {
-                                                runCatching {
-                                                    ext.icon?.toBitmap(width = 48, height = 48)?.asImageBitmap()
-                                                }.getOrNull()
-                                            }
-                                            FilterChip(
-                                                selected = packSelected,
-                                                onClick = { viewModel.setExternalIconPack(ext.packageName) },
-                                                leadingIcon = packBitmap?.let { bmp ->
-                                                    {
-                                                        Image(
-                                                            bitmap = bmp,
-                                                            contentDescription = null,
-                                                            modifier = Modifier
-                                                                .size(18.dp)
-                                                                .clip(CircleShape)
-                                                        )
-                                                    }
+                                        SettingGroupLabel("Icon Pack")
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ) {
+                                            Text(
+                                                text = if (externalIconPacks.isNotEmpty()) {
+                                                    "$activePackName · ${externalIconPacks.size + 1}"
+                                                } else {
+                                                    activePackName
                                                 },
-                                                label = { Text(ext.label) },
-                                                modifier = Modifier.testTag("icon_pack_chip_${ext.packageName}")
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .widthIn(max = 180.dp)
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp)
                                             )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp)
+                                        ) {
+                                            val systemSelected = preferences.externalIconPackPackage == null
+                                            LazyRow(
+                                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .testTag("detected_icon_packs_list")
+                                            ) {
+                                                item(key = "icon_pack_system") {
+                                                    CompactIconPackTile(
+                                                        label = "System",
+                                                        selected = systemSelected,
+                                                        iconBitmap = null,
+                                                        onClick = { viewModel.setIconPackStyle(IconPackStyle.SYSTEM) },
+                                                        modifier = Modifier.testTag("icon_pack_chip_system")
+                                                    )
+                                                }
+                                                items(
+                                                    items = externalIconPacks,
+                                                    key = { it.packageName }
+                                                ) { ext ->
+                                                    val packSelected = preferences.externalIconPackPackage == ext.packageName
+                                                    val packBitmap = remember(ext.icon) {
+                                                        runCatching {
+                                                            ext.icon?.toBitmap(width = 72, height = 72)?.asImageBitmap()
+                                                        }.getOrNull()
+                                                    }
+                                                    CompactIconPackTile(
+                                                        label = ext.label,
+                                                        selected = packSelected,
+                                                        iconBitmap = packBitmap,
+                                                        onClick = { viewModel.setExternalIconPack(ext.packageName) },
+                                                        modifier = Modifier.testTag("icon_pack_chip_${ext.packageName}")
+                                                    )
+                                                }
+                                            }
+                                            if (externalIconPacks.isEmpty()) {
+                                                Text(
+                                                    text = "Install icon packs from the Play Store to switch packs here.",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
+                                                )
+                                            }
                                         }
                                     }
 
@@ -1524,51 +1583,6 @@ fun SettingsScreen(
                                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                                 )
                                             }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        item {
-                            Box(modifier = Modifier.testTag("appearance_sync_backgrounds_section")) {
-                                SettingsSectionCard(
-                                    title = "Uniform Styling",
-                                    subtitle = "Apply consistent background styling across widgets"
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.65f),
-                                        onClick = { viewModel.syncAllBackgrounds() },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("appearance_sync_backgrounds_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(16.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = "Sync Backgrounds",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                Text(
-                                                    text = "Match dock and card backgrounds across all widgets",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            Icon(
-                                                imageVector = Icons.Outlined.Sync,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
                                         }
                                     }
                                 }
@@ -4058,3 +4072,114 @@ private fun WallpaperOptionTile(
         )
     }
 }
+
+@Composable
+private fun CompactIconPackTile(
+    label: String,
+    selected: Boolean,
+    iconBitmap: ImageBitmap?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        border = BorderStroke(
+            width = if (selected) 1.75.dp else 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            }
+        ),
+        modifier = modifier
+            .width(82.dp)
+            .height(78.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 7.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            }
+                        )
+                ) {
+                    if (iconBitmap != null) {
+                        Image(
+                            bitmap = iconBitmap,
+                            contentDescription = label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Apps,
+                            contentDescription = label,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (selected) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+

@@ -859,7 +859,7 @@ internal fun AppDrawerPreviewCard(
                                                                     val slotNum = r * 2 + c
                                                                     val app = miniApps.getOrNull(slotNum)
                                                                     Box(
-                                                                        modifier = Modifier.weight(1f),
+                                                                        modifier = Modifier.size(miniIconSize),
                                                                         contentAlignment = Alignment.Center
                                                                     ) {
                                                                         if (app != null) {

@@ -74,22 +74,32 @@ class ExampleRobolectricTest {
     @Test
     fun defaultPreferences_matchRequestedFolderAndDrawerDefaults() {
         val defaults = com.example.model.LauncherPreferences()
-        // Default folder background: white frosted 35% with 10dp blur
+        // Default folder background: white frosted 34% with 10dp blur
         assertEquals(0xFFFFFFFFL, defaults.drawerFolderColorHex)
         assertTrue(defaults.drawerFolderBackgroundEnabled)
-        assertEquals(0.35f, defaults.drawerFolderBackgroundOpacity, 0.001f)
+        assertEquals(0.34f, defaults.drawerFolderBackgroundOpacity, 0.001f)
         assertEquals(10f, defaults.drawerFolderBackgroundBlurDp, 0.001f)
-        // Default app drawer background: clear frosted 15% with 10dp blur
+        // Default app drawer background: frosted 25% with 10dp blur
         assertTrue(defaults.drawerBackgroundEnabled)
         assertNull(defaults.drawerBackgroundColorHex)
-        assertEquals(0.15f, defaults.drawerBackgroundOpacity, 0.001f)
+        assertEquals(0.25f, defaults.drawerBackgroundOpacity, 0.001f)
         assertEquals(10f, defaults.drawerBackgroundBlurDp, 0.001f)
-        // Persistent search bar background defaults to enabled
+        // Dock, Persistent Search Bar & Drawer Search Bar use Frosted preset defaults (34% / 10dp blur / 22dp radius)
         assertTrue(defaults.searchBarBackgroundEnabled)
+        assertEquals(0.34f, defaults.searchBarOpacity, 0.001f)
+        assertEquals(10f, defaults.searchBarBlurDp, 0.001f)
+        assertEquals(22, defaults.searchBarCornerRadiusDp)
+        assertEquals(0.34f, defaults.dockBackgroundOpacity, 0.001f)
+        assertEquals(10f, defaults.dockBackgroundBlurDp, 0.001f)
+        assertEquals(22, defaults.dockCornerRadiusDp)
+        assertEquals(0.34f, defaults.drawerSearchBarOpacity, 0.001f)
+        assertEquals(0.34f, defaults.fullscreenFolderBackgroundOpacity, 0.001f)
         // Navigation & page dots color defaults to Auto (null)
         assertNull(defaults.navAndPageDotsColorHex)
-        // Folder size & roundness defaults
-        assertEquals(1.0f, defaults.drawerFolderSizeScale, 0.001f)
+        // Snug category folder sizing defaults
+        assertEquals(56, defaults.drawerIconSizeDp)
+        assertEquals(0.85f, defaults.drawerFolderSizeScale, 0.001f)
+        assertEquals(10, defaults.drawerFolderPaddingDp)
         assertEquals(24, defaults.drawerFolderCornerRadiusDp)
         // Category Folders is the default App Drawer layout & Alpine Dawn is the detailed default wallpaper
         assertEquals(com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS, defaults.drawerLayoutMode)
@@ -3562,5 +3572,93 @@ class ExampleRobolectricTest {
             up()
         }
         composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun widgetDropdown_settingsCleanup_andShortSwipeUpWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val midClock = com.example.model.defaultClockWidgetItem(pageIndex = 0).copy(
+            id = "mid_clock_test",
+            cellCol = 0,
+            cellRow = 1,
+            colSpan = 4,
+            rowSpan = 2
+        )
+        runBlocking {
+            repo.update { it.copy(widgets = listOf(midClock), clockWidgetSeeded = true) }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. Long-press mid-screen widget -> dropdown menu must NOT vertically cover the widget
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_clock_widget").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val widgetBounds = composeTestRule
+            .onNodeWithTag("home_clock_widget")
+            .fetchSemanticsNode().boundsInRoot
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
+            longClick()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_edit_bar").assertIsDisplayed()
+        val menuBounds = composeTestRule
+            .onNodeWithTag("widget_edit_bar")
+            .fetchSemanticsNode().boundsInRoot
+        val clearsAbove = menuBounds.bottom <= widgetBounds.top + 2f
+        val clearsBelow = menuBounds.top >= widgetBounds.bottom - 2f
+        assertTrue(
+            "Expected widget dropdown (${menuBounds.top}..${menuBounds.bottom}) not to overlap widget (${widgetBounds.top}..${widgetBounds.bottom})",
+            clearsAbove || clearsBelow
+        )
+        composeTestRule.onNodeWithTag("widget_done_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 2. Short swipe-up stroke (~24dp) on Home opens App Drawer reliably
+        val strokePx = 24f * context.resources.displayMetrics.density
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            val start = Offset(centerX, height * 0.72f)
+            swipe(
+                start = start,
+                end = Offset(centerX, start.y - strokePx),
+                durationMillis = 80L
+            )
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_search_input").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Close drawer via back and open Settings to verify UI updates
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.85f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 3. Persistent Search Bar toggle is labeled "Search Bar Background"
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_background_toggle"))
+        composeTestRule.onNodeWithText("Search Bar Background").assertIsDisplayed()
+
+        // 4. Compact Icon Pack UI is displayed in Home -> Icons
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("detected_icon_packs_list"))
+        composeTestRule.onNodeWithTag("detected_icon_packs_list").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_pack_chip_system").assertIsDisplayed()
+
+        // 5. Uniform Styling button is removed from Appearance tab
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_sync_backgrounds_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_sync_backgrounds_button").assertDoesNotExist()
     }
 }

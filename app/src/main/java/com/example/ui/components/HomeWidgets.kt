@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -873,6 +874,7 @@ fun WidgetEditActionBar(
     onOpenSettings: () -> Unit,
     onRemove: () -> Unit,
     onDone: () -> Unit,
+    maxHeight: Dp = Dp.Unspecified,
     modifier: Modifier = Modifier
 ) {
     val hasSurface = widget.backgroundEnabled || widget.showBorder
@@ -888,11 +890,13 @@ fun WidgetEditActionBar(
         ),
         modifier = modifier
             .width(216.dp)
+            .then(if (maxHeight != Dp.Unspecified) Modifier.heightIn(max = maxHeight) else Modifier)
             .testTag("widget_edit_bar")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(vertical = 6.dp)
                 .testTag("widget_edit_vertical_dropdown")
         ) {
