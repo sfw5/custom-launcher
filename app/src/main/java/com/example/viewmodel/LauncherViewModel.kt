@@ -38,6 +38,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -2059,6 +2060,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    enum class SyncSource {
+        DOCK,
+        SEARCH_BAR,
+        WIDGET
+    }
+
+    private val _lastFocusedSurface = MutableStateFlow<SyncSource?>(null)
+    val lastFocusedSurface: StateFlow<SyncSource?> = _lastFocusedSurface.asStateFlow()
+
+    fun setFocusedSurface(source: SyncSource) {
+        _lastFocusedSurface.value = source
+    }
+
     fun syncAllFromDesign(
         backgroundEnabled: Boolean,
         backgroundColorHex: Long?,
@@ -2067,10 +2081,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         cornerRadiusDp: Int,
         showBorder: Boolean,
         borderColorHex: Long?,
-        borderWidthDp: Float = 1.5f
+        borderWidthDp: Float = 1.5f,
+        syncText: Boolean = false,
+        textColorHex: Long? = null,
+        fontPreset: TypographyPreset? = null,
+        textSizeScale: Float = 1.0f,
+        textBold: Boolean = false,
+        textShadowEnabled: Boolean = false,
+        textHighContrast: Boolean = false
     ) {
         updatePref { prefs ->
-            applyBackgroundToAllElements(
+            val synced = applyBackgroundToAllElements(
                 prefs = prefs,
                 backgroundEnabled = backgroundEnabled,
                 backgroundColorHex = backgroundColorHex,
@@ -2083,6 +2104,144 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 updateBorderColor = true,
                 borderWidthDp = borderWidthDp
             )
+            if (syncText) {
+                val targetFont = fontPreset ?: prefs.typographyPreset
+                val targetSize = (12f * textSizeScale).roundToInt().coerceIn(9, 16)
+                synced.copy(
+                    searchBarAppIconColorHex = textColorHex,
+                    iconLabelUseTheme = (fontPreset == null),
+                    iconLabelFontPreset = targetFont,
+                    iconLabelSizeSp = targetSize,
+                    iconLabelBold = textBold,
+                    iconLabelShadowEnabled = textShadowEnabled,
+                    iconLabelColorHex = textColorHex,
+                    iconLabelHighContrast = textHighContrast,
+                    widgets = synced.widgets.map { w ->
+                        w.copy(
+                            fontPreset = fontPreset,
+                            textColorHex = textColorHex,
+                            textSizeScale = textSizeScale,
+                            textBold = textBold,
+                            textShadowEnabled = textShadowEnabled,
+                            textHighContrast = textHighContrast
+                        )
+                    }
+                )
+            } else {
+                synced
+            }
+        }
+    }
+
+    fun syncAllElse(explicitSource: SyncSource? = null) {
+        updatePref { prefs ->
+            val source = explicitSource ?: _lastFocusedSurface.value ?: when {
+                prefs.dockBackgroundEnabled -> SyncSource.DOCK
+                prefs.searchBarBackgroundEnabled -> SyncSource.SEARCH_BAR
+                prefs.widgets.any { it.backgroundEnabled } -> SyncSource.WIDGET
+                else -> SyncSource.DOCK
+            }
+
+            when (source) {
+                SyncSource.DOCK -> {
+                    val synced = applyBackgroundToAllElements(
+                        prefs = prefs,
+                        backgroundEnabled = prefs.dockBackgroundEnabled,
+                        backgroundColorHex = prefs.dockBackgroundColorHex,
+                        backgroundOpacity = prefs.dockBackgroundOpacity,
+                        backgroundBlurDp = prefs.dockBackgroundBlurDp,
+                        cornerRadiusDp = prefs.dockCornerRadiusDp,
+                        showBorder = prefs.dockShowBorder,
+                        borderColorHex = prefs.dockBorderColorHex,
+                        updateBorderColor = true,
+                        borderWidthDp = prefs.dockBorderWidthDp
+                    )
+                    synced.copy(
+                        searchBarAppIconColorHex = prefs.effectiveHomeLabelColorHex,
+                        widgets = synced.widgets.map { w ->
+                            w.copy(
+                                fontPreset = prefs.effectiveHomeLabelFontPreset,
+                                textColorHex = prefs.effectiveHomeLabelColorHex,
+                                textSizeScale = (prefs.effectiveHomeLabelSizeSp / 12f).coerceIn(0.7f, 1.5f),
+                                textBold = prefs.effectiveHomeLabelBold,
+                                textShadowEnabled = prefs.effectiveHomeLabelShadowEnabled,
+                                textHighContrast = prefs.effectiveHomeLabelHighContrast
+                            )
+                        }
+                    )
+                }
+                SyncSource.SEARCH_BAR -> {
+                    val bgEnabled = if (prefs.searchBarMatchDock) prefs.dockBackgroundEnabled else prefs.searchBarBackgroundEnabled
+                    val colorHex = if (prefs.searchBarMatchDock) prefs.dockBackgroundColorHex else prefs.searchBarColorHex
+                    val opacity = if (prefs.searchBarMatchDock) prefs.dockBackgroundOpacity else prefs.searchBarOpacity
+                    val blurDp = if (prefs.searchBarMatchDock) prefs.dockBackgroundBlurDp else prefs.searchBarBlurDp
+                    val cornerRadius = if (prefs.searchBarMatchDock) prefs.dockCornerRadiusDp else prefs.searchBarCornerRadiusDp
+                    val showBorder = if (prefs.searchBarMatchDock) prefs.dockShowBorder else prefs.searchBarShowBorder
+                    val borderColor = if (prefs.searchBarMatchDock) prefs.dockBorderColorHex else prefs.searchBarBorderColorHex
+                    val borderWidth = if (prefs.searchBarMatchDock) prefs.dockBorderWidthDp else prefs.searchBarBorderWidthDp
+
+                    val synced = applyBackgroundToAllElements(
+                        prefs = prefs,
+                        backgroundEnabled = bgEnabled,
+                        backgroundColorHex = colorHex,
+                        backgroundOpacity = opacity,
+                        backgroundBlurDp = blurDp,
+                        cornerRadiusDp = cornerRadius,
+                        showBorder = showBorder,
+                        borderColorHex = borderColor,
+                        updateBorderColor = true,
+                        borderWidthDp = borderWidth
+                    )
+                    synced.copy(
+                        iconLabelColorHex = prefs.searchBarAppIconColorHex ?: synced.iconLabelColorHex,
+                        widgets = synced.widgets.map { w ->
+                            w.copy(
+                                textColorHex = prefs.searchBarAppIconColorHex ?: w.textColorHex
+                            )
+                        }
+                    )
+                }
+                SyncSource.WIDGET -> {
+                    val widgetSource = prefs.widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK }
+                        ?: prefs.widgets.firstOrNull()
+                    if (widgetSource != null) {
+                        val synced = applyBackgroundToAllElements(
+                            prefs = prefs,
+                            backgroundEnabled = widgetSource.backgroundEnabled,
+                            backgroundColorHex = widgetSource.backgroundColorHex,
+                            backgroundOpacity = widgetSource.backgroundOpacity,
+                            backgroundBlurDp = widgetSource.backgroundBlurDp,
+                            cornerRadiusDp = widgetSource.cornerRadiusDp,
+                            showBorder = widgetSource.showBorder,
+                            borderColorHex = widgetSource.borderColorHex,
+                            updateBorderColor = true,
+                            borderWidthDp = widgetSource.borderWidthDp
+                        )
+                        synced.copy(
+                            searchBarAppIconColorHex = widgetSource.textColorHex,
+                            iconLabelUseTheme = (widgetSource.fontPreset == null),
+                            iconLabelFontPreset = widgetSource.fontPreset ?: prefs.typographyPreset,
+                            iconLabelSizeSp = (12f * widgetSource.textSizeScale).roundToInt().coerceIn(9, 16),
+                            iconLabelBold = widgetSource.textBold,
+                            iconLabelShadowEnabled = widgetSource.textShadowEnabled,
+                            iconLabelColorHex = widgetSource.textColorHex,
+                            iconLabelHighContrast = widgetSource.textHighContrast,
+                            widgets = synced.widgets.map { w ->
+                                w.copy(
+                                    fontPreset = widgetSource.fontPreset,
+                                    textColorHex = widgetSource.textColorHex,
+                                    textSizeScale = widgetSource.textSizeScale,
+                                    textBold = widgetSource.textBold,
+                                    textShadowEnabled = widgetSource.textShadowEnabled,
+                                    textHighContrast = widgetSource.textHighContrast
+                                )
+                            }
+                        )
+                    } else {
+                        prefs
+                    }
+                }
+            }
         }
     }
 
@@ -2290,7 +2449,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setWidgetItemBackgroundEnabled(widgetId: String, enabled: Boolean) {
         mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
-            w.copy(backgroundEnabled = enabled)
+            if (!enabled) {
+                w.copy(backgroundEnabled = false, showBorder = false)
+            } else {
+                w.copy(backgroundEnabled = true)
+            }
         }
     }
 
@@ -2379,16 +2542,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     updateBorderColor = true,
                     borderWidthDp = source.borderWidthDp
                 )
+                val targetFontPreset = source.fontPreset ?: prefs.typographyPreset
+                val targetLabelSizeSp = (12f * source.textSizeScale).roundToInt().coerceIn(9, 16)
                 synced.copy(
                     widgets = synced.widgets.map { w ->
                         w.copy(
-                            textColorHex = if (source.builtInType != null && w.builtInType != null) source.textColorHex else w.textColorHex,
-                            textSizeScale = if (source.builtInType != null && w.builtInType != null) source.textSizeScale else w.textSizeScale,
-                            textBold = if (source.builtInType != null && w.builtInType != null) source.textBold else w.textBold,
-                            textShadowEnabled = if (source.builtInType != null && w.builtInType != null) source.textShadowEnabled else w.textShadowEnabled,
-                            textHighContrast = if (source.builtInType != null && w.builtInType != null) source.textHighContrast else w.textHighContrast
+                            fontPreset = source.fontPreset,
+                            textColorHex = source.textColorHex,
+                            textSizeScale = source.textSizeScale,
+                            textBold = source.textBold,
+                            textShadowEnabled = source.textShadowEnabled,
+                            textHighContrast = source.textHighContrast
                         )
-                    }
+                    },
+                    searchBarAppIconColorHex = source.textColorHex,
+                    iconLabelUseTheme = (source.fontPreset == null),
+                    iconLabelFontPreset = targetFontPreset,
+                    iconLabelSizeSp = targetLabelSizeSp,
+                    iconLabelBold = source.textBold,
+                    iconLabelShadowEnabled = source.textShadowEnabled,
+                    iconLabelColorHex = source.textColorHex,
+                    iconLabelHighContrast = source.textHighContrast
                 )
             }
         }

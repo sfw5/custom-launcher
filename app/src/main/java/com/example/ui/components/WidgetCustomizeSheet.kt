@@ -908,13 +908,16 @@ fun WidgetCustomizeSheet(
                         Spacer(modifier = Modifier.height(8.dp))
 
                         if (!isPopupFolderTarget) {
-                            CustomizeToggleRow(
-                                title = "Show Background",
-                                subtitle = "Turn off for a transparent surface over wallpaper",
-                                checked = snapshot.backgroundEnabled,
-                                onCheckedChange = ::applyBackgroundEnabled,
-                                modifier = Modifier.testTag("customize_bg_enabled_toggle")
-                            )
+                            val isWidget = target is CustomizeTarget.Widget
+                            Box(modifier = Modifier.testTag("widget_remove_background_toggle")) {
+                                CustomizeToggleRow(
+                                    title = if (isWidget) "Background" else "Show Background",
+                                    subtitle = if (isWidget) "Turn off to remove background" else "Turn off for a transparent surface over wallpaper",
+                                    checked = snapshot.backgroundEnabled,
+                                    onCheckedChange = ::applyBackgroundEnabled,
+                                    modifier = Modifier.testTag("customize_bg_enabled_toggle")
+                                )
+                            }
                         }
 
                         // Outline preset for Window Popup Folders: Border Width at the top right under Outline,
@@ -1300,6 +1303,11 @@ fun WidgetCustomizeSheet(
                                     if (target is CustomizeTarget.Widget) {
                                         viewModel.syncAllFromWidget(target.widgetId)
                                     } else {
+                                        val textHex = if (target is CustomizeTarget.SearchBar) {
+                                            preferences.searchBarAppIconColorHex
+                                        } else {
+                                            preferences.effectiveHomeLabelColorHex
+                                        }
                                         viewModel.syncAllFromDesign(
                                             backgroundEnabled = snapshot.backgroundEnabled,
                                             backgroundColorHex = snapshot.backgroundColorHex,
@@ -1308,7 +1316,14 @@ fun WidgetCustomizeSheet(
                                             cornerRadiusDp = snapshot.cornerRadiusDp,
                                             showBorder = snapshot.showBorder,
                                             borderColorHex = snapshot.borderColorHex,
-                                            borderWidthDp = snapshot.borderWidthDp
+                                            borderWidthDp = snapshot.borderWidthDp,
+                                            syncText = true,
+                                            textColorHex = textHex,
+                                            fontPreset = preferences.effectiveHomeLabelFontPreset,
+                                            textSizeScale = (preferences.effectiveHomeLabelSizeSp / 12f).coerceIn(0.7f, 1.5f),
+                                            textBold = preferences.effectiveHomeLabelBold,
+                                            textShadowEnabled = preferences.effectiveHomeLabelShadowEnabled,
+                                            textHighContrast = preferences.effectiveHomeLabelHighContrast
                                         )
                                     }
                                     justSyncedAll = true

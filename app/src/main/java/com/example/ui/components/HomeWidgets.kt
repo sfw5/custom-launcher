@@ -919,20 +919,6 @@ fun WidgetEditActionBar(
                 modifier = Modifier.testTag("widget_background_button")
             )
             WidgetDropdownMenuRow(
-                label = "Remove Background",
-                icon = Icons.Outlined.LayersClear,
-                style = WidgetActionStyle.TONAL,
-                onClick = onRemoveBackground,
-                modifier = Modifier.testTag("widget_remove_background_button")
-            )
-            WidgetDropdownMenuRow(
-                label = "Sync Backgrounds",
-                icon = Icons.Outlined.Sync,
-                style = WidgetActionStyle.TONAL,
-                onClick = onSyncBackgrounds,
-                modifier = Modifier.testTag("widget_sync_backgrounds_button")
-            )
-            WidgetDropdownMenuRow(
                 label = "Settings",
                 icon = Icons.Outlined.Settings,
                 style = WidgetActionStyle.TONAL,
