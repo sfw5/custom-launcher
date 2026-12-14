@@ -387,6 +387,8 @@ object StillFeedBridgeClient {
         private var scrollListener: ((progress: Float) -> Unit)? = null
         private var failoverRunnable: Runnable? = null
         private var legacyAttachRetryRunnable: Runnable? = null
+        private var autoReconnectRunnable: Runnable? = null
+        private var autoReconnectAttempts: Int = 0
 
         // Single consistent AIDL callback Stubs per BridgeConnection, matching Google's official
         // LauncherClient.OverlayCallbacks so DrawerOverlayService always sees one stable Binder identity.
@@ -447,6 +449,41 @@ object StillFeedBridgeClient {
             legacyAttachRetryRunnable = null
         }
 
+        private fun cancelAutoReconnect() {
+            autoReconnectRunnable?.let { mainHandler.removeCallbacks(it) }
+            autoReconnectRunnable = null
+        }
+
+        private fun scheduleAutoReconnect(generation: Int) {
+            cancelAutoReconnect()
+            val activity = attachedActivity ?: return
+            if (desiredClientOptions == 0 || activity.isFinishing || activity.isDestroyed) return
+            if (autoReconnectAttempts >= 3) return
+            val delayMs = 600L * (autoReconnectAttempts + 1)
+            autoReconnectAttempts++
+            val appCtx = boundAppContext ?: activity.applicationContext
+            val pref = activePreference
+            val savedScroll = scrollListener
+            val savedStatus = statusListener
+            val runnable = Runnable {
+                if (generation != sessionGeneration) return@Runnable
+                if (desiredClientOptions == 0 || attachedActivity !== activity) return@Runnable
+                if (activity.isFinishing || activity.isDestroyed) return@Runnable
+                if (isServiceConnected || isConnecting) return@Runnable
+                Log.i(TAG, "Scheduling automatic Discover reconnect (attempt $autoReconnectAttempts)")
+                bindInternal(
+                    context = appCtx,
+                    activity = activity,
+                    preference = pref,
+                    onOverlayScroll = savedScroll,
+                    onStatusChanged = { c, a -> savedStatus?.invoke(c, a) },
+                    resetReconnectBudget = false
+                )
+            }
+            autoReconnectRunnable = runnable
+            mainHandler.postDelayed(runnable, delayMs)
+        }
+
         private fun buildTelemetryTag(context: Context?, usedAttrToken: Boolean? = null): String {
             val appCtx = context?.applicationContext
             val dbg = if (appCtx != null) {
@@ -487,7 +524,9 @@ object StillFeedBridgeClient {
             isOverlayAvailable = serverReportsActive && desiredClientOptions != 0
             if (isOverlayAvailable) {
                 isConnecting = false
+                autoReconnectAttempts = 0
                 cancelScheduledFailover()
+                cancelAutoReconnect()
                 diagnosticNote = "Google App overlay active (status=$status)"
             } else if (desiredClientOptions == 0) {
                 isConnecting = false
@@ -543,14 +582,24 @@ object StillFeedBridgeClient {
 
                 override fun onServiceDisconnected(name: ComponentName?) {
                     if (generation != sessionGeneration) return
+                    val shouldReconnect = desiredClientOptions != 0 &&
+                        attachedActivity?.let { !it.isFinishing && !it.isDestroyed } == true
                     resetConnectionState("Service disconnected ($targetPkg)")
                     runOnMainThread { statusListener?.invoke(false, false) }
+                    if (shouldReconnect) {
+                        scheduleAutoReconnect(generation)
+                    }
                 }
 
                 override fun onBindingDied(name: ComponentName?) {
                     if (generation != sessionGeneration) return
+                    val shouldReconnect = desiredClientOptions != 0 &&
+                        attachedActivity?.let { !it.isFinishing && !it.isDestroyed } == true
                     resetConnectionState("Overlay binding died ($targetPkg)")
                     runOnMainThread { statusListener?.invoke(false, false) }
+                    if (shouldReconnect) {
+                        scheduleAutoReconnect(generation)
+                    }
                 }
             }
         }
@@ -744,10 +793,12 @@ object StillFeedBridgeClient {
             desiredClientOptions = if (enabled) CLIENT_OPTIONS_FULL_DISCOVER else 0
             if (!enabled) {
                 cancelLegacyAttachRetry()
+                cancelAutoReconnect()
                 closeOverlay(flags = 0)
                 isOverlayAvailable = false
                 diagnosticNote = "Google Discover feed disabled"
             } else {
+                autoReconnectAttempts = 0
                 if ((lastKnownStatus and 1) != 0 || lastHasOverlayContent) {
                     isOverlayAvailable = true
                     diagnosticNote = "Google App overlay active (status=$lastKnownStatus)"
@@ -767,8 +818,27 @@ object StillFeedBridgeClient {
             preference: FeedConnectionPreference = FeedConnectionPreference.AUTO,
             onOverlayScroll: ((Float) -> Unit)? = null,
             onStatusChanged: (connected: Boolean, overlayAvailable: Boolean) -> Unit
+        ): Boolean = bindInternal(
+            context = context,
+            activity = activity,
+            preference = preference,
+            onOverlayScroll = onOverlayScroll,
+            onStatusChanged = onStatusChanged,
+            resetReconnectBudget = true
+        )
+
+        private fun bindInternal(
+            context: Context,
+            activity: Activity?,
+            preference: FeedConnectionPreference = FeedConnectionPreference.AUTO,
+            onOverlayScroll: ((Float) -> Unit)? = null,
+            onStatusChanged: (connected: Boolean, overlayAvailable: Boolean) -> Unit,
+            resetReconnectBudget: Boolean
         ): Boolean {
             unbind(context, isChangingConfigurations = false)
+            if (resetReconnectBudget) {
+                autoReconnectAttempts = 0
+            }
 
             if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
                 isConnecting = false
@@ -1270,6 +1340,7 @@ object StillFeedBridgeClient {
         fun unbind(context: Context, isChangingConfigurations: Boolean = false) {
             sessionGeneration++
             cancelScheduledFailover()
+            cancelAutoReconnect()
             observedDecorView?.removeOnAttachStateChangeListener(decorAttachListener)
             observedDecorView = null
             if (isWindowAttached) {

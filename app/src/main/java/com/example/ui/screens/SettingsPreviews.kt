@@ -101,10 +101,12 @@ internal fun AppearanceLivePreviewCard(
         ThemeMode.SYSTEM -> Icons.Outlined.SettingsBrightness
     }
     val sampleTextStyle = themePreviewTextStyle(preferences, scaleFactor = 1.0f)
-    val pageDotsColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
-        MaterialTheme.colorScheme.onBackground
-    } else {
-        Color(preferences.navAndPageDotsColorHex)
+    val pageDotsColor = when {
+        preferences.dynamicColorEnabled && (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) ->
+            MaterialTheme.colorScheme.primary
+        preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null ->
+            MaterialTheme.colorScheme.onBackground
+        else -> Color(preferences.navAndPageDotsColorHex)
     }
     val previewHeight = when {
         preferences.persistentSearchBarEnabled && preferences.showDock -> 244.dp
@@ -169,20 +171,22 @@ internal fun AppearanceLivePreviewCard(
                             null
                         }
                         val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-                        Text(
-                            text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                "Search Google"
-                            } else {
-                                "Search apps & web"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = searchPromptFamily,
-                                fontWeight = searchPromptWeight,
-                                shadow = searchPromptShadow
-                            ),
-                            color = searchPromptColor,
-                            maxLines = 1
-                        )
+                        if (!preferences.themeHideText) {
+                            Text(
+                                text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                    "Search Google"
+                                } else {
+                                    "Search apps & web"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = searchPromptFamily,
+                                    fontWeight = searchPromptWeight,
+                                    shadow = searchPromptShadow
+                                ),
+                                color = searchPromptColor,
+                                maxLines = 1
+                            )
+                        }
                     }
                     Icon(
                         imageVector = Icons.Outlined.Search,
@@ -324,20 +328,30 @@ internal fun AppearanceLivePreviewCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier.testTag("appearance_preview_text_sample")
                 ) {
-                    AppLabelText(
-                        text = "Still Launcher · ${preferences.typographyPreset.displayName}",
-                        style = sampleTextStyle,
-                        highContrast = preferences.themeTextHighContrast,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center
-                    )
-                    AppLabelText(
-                        text = "${preferences.themeTextSizeSp} sp${if (preferences.themeTextBold) " · Bold" else ""}",
-                        style = themePreviewTextStyle(preferences, scaleFactor = 0.85f),
-                        highContrast = preferences.themeTextHighContrast,
-                        maxLines = 1,
-                        textAlign = TextAlign.Center
-                    )
+                    if (preferences.themeHideText) {
+                        AppLabelText(
+                            text = "Hide Text Active",
+                            style = sampleTextStyle,
+                            highContrast = preferences.themeTextHighContrast,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center
+                        )
+                    } else {
+                        AppLabelText(
+                            text = "Still Launcher · ${preferences.typographyPreset.displayName}",
+                            style = sampleTextStyle,
+                            highContrast = preferences.themeTextHighContrast,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center
+                        )
+                        AppLabelText(
+                            text = "${preferences.themeTextSizeSp} sp${if (preferences.themeTextBold) " · Bold" else ""}",
+                            style = themePreviewTextStyle(preferences, scaleFactor = 0.85f),
+                            highContrast = preferences.themeTextHighContrast,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
 
                 // Bottom: Page Dots + Dynamic Persistent Search Bar & Dock
@@ -531,10 +545,12 @@ internal fun AppearanceFocusedPreviewCard(
                     }
 
                     AppearancePreviewFocus.NAV_AND_DOTS -> {
-                        val navColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
-                            MaterialTheme.colorScheme.onBackground
-                        } else {
-                            Color(preferences.navAndPageDotsColorHex)
+                        val navColor = when {
+                            preferences.dynamicColorEnabled && (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) ->
+                                MaterialTheme.colorScheme.primary
+                            preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null ->
+                                MaterialTheme.colorScheme.onBackground
+                            else -> Color(preferences.navAndPageDotsColorHex)
                         }
                         Box(
                             modifier = Modifier
@@ -669,19 +685,21 @@ internal fun LiveStylePreviewCard(
                         } else null
                         val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
 
-                        Text(
-                            text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                "Search Google"
-                            } else {
-                                "Search apps & web"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = searchPromptFamily,
-                                fontWeight = searchPromptWeight,
-                                shadow = searchPromptShadow
-                            ),
-                            color = searchPromptColor
-                        )
+                        if (!preferences.themeHideText) {
+                            Text(
+                                text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                    "Search Google"
+                                } else {
+                                    "Search apps & web"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = searchPromptFamily,
+                                    fontWeight = searchPromptWeight,
+                                    shadow = searchPromptShadow
+                                ),
+                                color = searchPromptColor
+                            )
+                        }
                     }
                     Icon(
                         imageVector = Icons.Outlined.Search,
@@ -798,7 +816,7 @@ internal fun LiveStylePreviewCard(
                                 badgeStyle = preferences.notificationBadgeStyle,
                                 badgeColorHex = preferences.notificationBadgeColorHex
                             )
-                            if (preferences.showAppLabelsHome) {
+                            if (preferences.showAppLabelsHome && !preferences.themeHideText) {
                                 Spacer(modifier = Modifier.height(3.dp))
                                 AppLabelText(
                                     text = displayLabel,
@@ -815,10 +833,12 @@ internal fun LiveStylePreviewCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    val navIndicatorColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        Color(preferences.navAndPageDotsColorHex)
+                    val navIndicatorColor = when {
+                        preferences.dynamicColorEnabled && (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) ->
+                            MaterialTheme.colorScheme.primary
+                        preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null ->
+                            MaterialTheme.colorScheme.onBackground
+                        else -> Color(preferences.navAndPageDotsColorHex)
                     }
 
                     if (preferences.showDrawerArrow) {
@@ -1237,13 +1257,15 @@ internal fun AppDrawerPreviewCard(
                                                     }
                                                 }
                                             }
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            AppLabelText(
-                                                text = "${folder.name} (${folder.apps.size})",
-                                                style = gridLabelStyle,
-                                                highContrast = preferences.effectiveDrawerLabelHighContrast,
-                                                maxLines = 1
-                                            )
+                                            if (!preferences.themeHideText) {
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                AppLabelText(
+                                                    text = "${folder.name} (${folder.apps.size})",
+                                                    style = gridLabelStyle,
+                                                    highContrast = preferences.effectiveDrawerLabelHighContrast,
+                                                    maxLines = 1
+                                                )
+                                            }
                                         }
                                     }
                                     if (folders.size == 1) {
@@ -1259,7 +1281,7 @@ internal fun AppDrawerPreviewCard(
                                         .testTag("preview_drawer_grid")
                                 ) {
                                     val gridIconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
-                                    val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
+                                    val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
                                     val minCellHeight = (gridIconDp + labelExtra + 12).dp
                                     val rowsToShow = (maxHeight / minCellHeight).toInt().coerceIn(1, 3)
                                     val rows = drawerApps.take(cols * rowsToShow).chunked(cols)
@@ -1300,7 +1322,7 @@ internal fun AppDrawerPreviewCard(
                                                                 Modifier
                                                             }
                                                         )
-                                                        if (preferences.showAppLabelsDrawer) {
+                                                        if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
                                                             Spacer(modifier = Modifier.height(6.dp))
                                                             AppLabelText(
                                                                 text = displayLabel,
@@ -1529,7 +1551,7 @@ internal fun AppDrawerPreviewCard(
                                                 override = override,
                                                 externalDrawable = ext
                                             )
-                                            if (preferences.showAppLabelsDrawer) {
+                                            if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
                                                 Spacer(modifier = Modifier.height(4.dp))
                                                 AppLabelText(
                                                     text = displayLabel,

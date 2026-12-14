@@ -151,6 +151,7 @@ fun HomeFolderGridTile(
     val currentOnDragMove = rememberUpdatedState(onDragMove)
     val currentOnDragEnd = rememberUpdatedState(onDragEnd)
     val currentOnChildTouch = rememberUpdatedState(onChildTouchChanged)
+    val latestHomeLayoutLocked by rememberUpdatedState(preferences.homeLayoutLocked)
 
     var isPressedDown by remember(folder.id) { mutableStateOf(false) }
     var isWiggling by remember(folder.id) { mutableStateOf(false) }
@@ -217,31 +218,33 @@ fun HomeFolderGridTile(
                         if (longPress != null) {
                             longPress.consume()
                             isPressedDown = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            isWiggling = true
-                            val startRoot = tilePosition.value + longPress.position
-                            var lastRoot = startRoot
-                            var hasDragged = false
-                            drag(longPress.id) { change ->
-                                change.consume()
-                                lastRoot = tilePosition.value + change.position
-                                if (!hasDragged && (lastRoot - startRoot).getDistance() > moveSlopPx) {
-                                    hasDragged = true
-                                    currentOnStartDrag.value(lastRoot)
+                            if (!latestHomeLayoutLocked) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                isWiggling = true
+                                val startRoot = tilePosition.value + longPress.position
+                                var lastRoot = startRoot
+                                var hasDragged = false
+                                drag(longPress.id) { change ->
+                                    change.consume()
+                                    lastRoot = tilePosition.value + change.position
+                                    if (!hasDragged && (lastRoot - startRoot).getDistance() > moveSlopPx) {
+                                        hasDragged = true
+                                        currentOnStartDrag.value(lastRoot)
+                                    }
+                                    if (hasDragged) {
+                                        currentOnDragMove.value(lastRoot)
+                                    }
                                 }
+                                isWiggling = false
                                 if (hasDragged) {
-                                    currentOnDragMove.value(lastRoot)
+                                    currentOnDragEnd.value(lastRoot)
+                                } else {
+                                    val anchorCenter = Offset(
+                                        x = tilePosition.value.x + tileSize.value.x / 2f,
+                                        y = tilePosition.value.y
+                                    )
+                                    currentOnLongPressMenu.value(anchorCenter)
                                 }
-                            }
-                            isWiggling = false
-                            if (hasDragged) {
-                                currentOnDragEnd.value(lastRoot)
-                            } else {
-                                val anchorCenter = Offset(
-                                    x = tilePosition.value.x + tileSize.value.x / 2f,
-                                    y = tilePosition.value.y
-                                )
-                                currentOnLongPressMenu.value(anchorCenter)
                             }
                         } else {
                             val currentChange = currentEvent.changes.firstOrNull { it.id == down.id }
@@ -339,7 +342,7 @@ fun HomeFolderGridTile(
                 )
             }
         }
-        if (preferences.showAppLabelsHome) {
+        if (preferences.showAppLabelsHome && !preferences.themeHideText) {
             Spacer(modifier = Modifier.height(5.dp))
             AppLabelText(
                 text = folder.name,
@@ -376,10 +379,17 @@ fun HomeFolderOverlay(
     onCustomizeFolder: () -> Unit = {},
     cardModifier: Modifier = Modifier
 ) {
+    val layoutLocked = preferences.homeLayoutLocked
     var editingName by remember(folder.id) { mutableStateOf(false) }
     var nameDraft by remember(folder.id, folder.name) { mutableStateOf(folder.name) }
     val openStyle = folder.openStyle ?: preferences.homeFolderOpenStyle
     val overlayVisibilityModifier = if (isDraggingAppOut) Modifier.alpha(0f) else Modifier
+
+    LaunchedEffect(layoutLocked) {
+        if (layoutLocked) {
+            editingName = false
+        }
+    }
 
     BackHandler {
         if (editingName) {
@@ -545,7 +555,7 @@ fun HomeFolderOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable { editingName = true }
+                                    .then(if (!layoutLocked) Modifier.clickable { editingName = true } else Modifier)
                                     .padding(horizontal = 4.dp, vertical = 4.dp)
                                     .testTag("home_folder_title_button")
                             ) {
@@ -580,18 +590,20 @@ fun HomeFolderOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            IconButton(
-                                onClick = {
-                                    commitRenameIfEditing()
-                                    onCustomizeFolder()
-                                },
-                                modifier = Modifier.testTag("home_folder_customize_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Tune,
-                                    contentDescription = "Customize",
-                                    tint = popupContentColor
-                                )
+                            if (!layoutLocked) {
+                                IconButton(
+                                    onClick = {
+                                        commitRenameIfEditing()
+                                        onCustomizeFolder()
+                                    },
+                                    modifier = Modifier.testTag("home_folder_customize_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Tune,
+                                        contentDescription = "Customize",
+                                        tint = popupContentColor
+                                    )
+                                }
                             }
                             IconButton(
                                 onClick = {
@@ -786,33 +798,35 @@ fun HomeFolderOverlay(
                         )
                     }
 
-                    Surface(
-                        onClick = {
-                            commitRenameIfEditing()
-                            onCustomizeFolder()
-                        },
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("home_folder_customize_button")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    if (!layoutLocked) {
+                        Surface(
+                            onClick = {
+                                commitRenameIfEditing()
+                                onCustomizeFolder()
+                            },
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("home_folder_customize_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Tune,
-                                contentDescription = "Customize folder",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = "Customize",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Tune,
+                                    contentDescription = "Customize folder",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = "Customize",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
                 }
@@ -867,7 +881,7 @@ fun HomeFolderOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { editingName = true }
+                            .then(if (!layoutLocked) Modifier.clickable { editingName = true } else Modifier)
                             .padding(horizontal = 6.dp, vertical = 4.dp)
                             .testTag("home_folder_title_button")
                     ) {
@@ -942,6 +956,7 @@ private fun HomeFolderAppGrid(
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val launchOriginRecorder = LocalLaunchOriginRecorder.current
+    val latestHomeLayoutLocked by rememberUpdatedState(preferences.homeLayoutLocked)
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -1051,7 +1066,7 @@ private fun HomeFolderAppGrid(
                                     launchOriginRecorder?.record(hostView, itemPos.value, itemSize.value)
                                     currentOnLaunchApp(currentApp)
                                     currentOnDismiss()
-                                } else if (beforeTimeout == null) {
+                                } else if (beforeTimeout == null && !latestHomeLayoutLocked) {
                                     // Long-press fired: drag continuously out onto Home/Dock or release for app options menu
                                     appPressed = false
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1111,7 +1126,7 @@ private fun HomeFolderAppGrid(
                     notificationCount = badgeCount,
                     badgeStyle = preferences.notificationBadgeStyle,
                     badgeColorHex = preferences.notificationBadgeColorHex,
-                    showRemoveButton = contextMenuAppKey == app.key && onRemoveContextApp != null,
+                    showRemoveButton = !preferences.homeLayoutLocked && contextMenuAppKey == app.key && onRemoveContextApp != null,
                     onRemoveClick = { onRemoveContextApp?.invoke(app) },
                     modifier = Modifier.onGloballyPositioned { coords ->
                         if (coords.isAttached) {
@@ -1119,14 +1134,16 @@ private fun HomeFolderAppGrid(
                         }
                     }
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                AppLabelText(
-                    text = override?.customLabel ?: app.label,
-                    style = appLabelStyle,
-                    highContrast = preferences.effectiveHomeLabelHighContrast,
-                    maxLines = 1,
-                    textAlign = TextAlign.Center
-                )
+                if (preferences.showAppLabelsHome && !preferences.themeHideText) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    AppLabelText(
+                        text = override?.customLabel ?: app.label,
+                        style = appLabelStyle,
+                        highContrast = preferences.effectiveHomeLabelHighContrast,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                }
             }
         }
     }

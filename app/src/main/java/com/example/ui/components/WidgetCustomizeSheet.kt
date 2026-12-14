@@ -1383,9 +1383,9 @@ fun WidgetCustomizeSheet(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     if (justSyncedAll) {
-                                        "Synced to Widgets, Dock, Search Bars & Folders"
+                                        "Synchronized"
                                     } else {
-                                        "Sync All"
+                                        "Synchronize"
                                     }
                                 )
                             }

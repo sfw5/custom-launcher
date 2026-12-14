@@ -259,9 +259,14 @@ fun HomeScreen(
     var draggingWidgetId by remember(pageIndex) { mutableStateOf<String?>(null) }
     val liveResizePreviews = remember(pageIndex) { mutableStateMapOf<String, WidgetGridBounds>() }
 
-    // Clear editing state if the active widget was removed from this page
-    LaunchedEffect(pageWidgets) {
-        if (editingWidgetId != null && pageWidgets.none { it.id == editingWidgetId }) {
+    // Clear editing state if the active widget was removed or home layout was locked
+    LaunchedEffect(pageWidgets, preferences.homeLayoutLocked) {
+        if (preferences.homeLayoutLocked) {
+            editingWidgetId = null
+            resizingWidgetId = null
+            draggingWidgetId = null
+            liveResizePreviews.clear()
+        } else if (editingWidgetId != null && pageWidgets.none { it.id == editingWidgetId }) {
             editingWidgetId = null
             resizingWidgetId = null
             draggingWidgetId = null
@@ -373,7 +378,7 @@ fun HomeScreen(
                         resizingWidgetId = null
                     },
                     onLongClick = {
-                        if (!childTouchActive && !anyWidgetEditing && !isDragging) {
+                        if (!preferences.homeLayoutLocked && !childTouchActive && !anyWidgetEditing && !isDragging) {
                             onLongPressEmptySpace()
                         }
                     },
@@ -609,7 +614,7 @@ fun HomeScreen(
                             val isBeingDragged = draggingApp?.key == app.key
                             val isFolderMergeTarget = isHovered && draggingApp != null && !isBeingDragged
                             val cellMaxIcon = minOf(
-                                cellH.value - if (preferences.showAppLabelsHome) 22f else 6f,
+                                cellH.value - if (preferences.showAppLabelsHome && !preferences.themeHideText) 22f else 6f,
                                 cellW.value - 4f
                             ).toInt().coerceAtLeast(36)
                             val maxIconForCell = preferences.iconSizeDp.coerceIn(32, cellMaxIcon)
@@ -656,8 +661,9 @@ fun HomeScreen(
                                     preferences = preferences,
                                     override = override,
                                     externalDrawable = externalDrawable,
-                                    showLabel = preferences.showAppLabelsHome,
-                                    showRemoveButton = isActivePage && contextMenuAppKey == app.key && onRemoveContextApp != null,
+                                    showLabel = preferences.showAppLabelsHome && !preferences.themeHideText,
+                                    showRemoveButton = !preferences.homeLayoutLocked && isActivePage && contextMenuAppKey == app.key && onRemoveContextApp != null,
+                                    allowEditAndDrag = !preferences.homeLayoutLocked,
                                     onRemoveClick = { onRemoveContextApp?.invoke(app) },
                                     onClick = { onLaunchApp(app) },
                                     onLongClick = { anchor -> onLongPressApp(app, anchor) },
@@ -1100,7 +1106,11 @@ fun StationaryHomeBottomBar(
         preferences.dockKeys.mapNotNull { appsByKey[it] }.take(dockCols)
     }
     val isDraggingApp = draggingApp != null
-    val themeNavColor = MaterialTheme.colorScheme.onBackground
+    val themeNavColor = if (preferences.dynamicColorEnabled) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onBackground
+    }
     val navIndicatorColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
         themeNavColor
     } else {
@@ -1220,7 +1230,7 @@ fun StationaryHomeBottomBar(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
-                        onLongClick = if (!preferences.appearanceHomeSyncEnabled) {
+                        onLongClick = if (!preferences.homeLayoutLocked && !preferences.appearanceHomeSyncEnabled) {
                             {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 onCustomizeDock(dockBoundsInRoot)
@@ -1288,7 +1298,8 @@ fun StationaryHomeBottomBar(
                                     override = override,
                                     externalDrawable = externalDrawable,
                                     showLabel = false,
-                                    showRemoveButton = contextMenuAppKey == app.key && onRemoveContextApp != null,
+                                    showRemoveButton = !preferences.homeLayoutLocked && contextMenuAppKey == app.key && onRemoveContextApp != null,
+                                    allowEditAndDrag = !preferences.homeLayoutLocked,
                                     onRemoveClick = { onRemoveContextApp?.invoke(app) },
                                     onClick = { onLaunchApp(app) },
                                     onLongClick = { anchor -> onLongPressApp(app, anchor) },
@@ -1380,7 +1391,7 @@ private fun PersistentGoogleSearchBar(
                 }
                 .combinedClickable(
                     onClick = onClick,
-                    onLongClick = if (!preferences.appearanceHomeSyncEnabled) {
+                    onLongClick = if (!preferences.homeLayoutLocked && !preferences.appearanceHomeSyncEnabled) {
                         {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onLongClick(barBoundsInRoot)
@@ -1441,25 +1452,27 @@ private fun PersistentGoogleSearchBar(
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
-                    val searchPromptSize = (preferences.effectiveHomeLabelSizeSp + 2).coerceIn(12, 18).sp
-                    val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
-                    val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
-                        Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
-                    } else null
-                    val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+                    if (!preferences.themeHideText) {
+                        Spacer(modifier = Modifier.width(12.dp))
+                        val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
+                        val searchPromptSize = (preferences.effectiveHomeLabelSizeSp + 2).coerceIn(12, 18).sp
+                        val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
+                        val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
+                            Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
+                        } else null
+                        val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
 
-                    Text(
-                        text = promptLabel,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = searchPromptFamily,
-                            fontSize = searchPromptSize,
-                            fontWeight = searchPromptWeight,
-                            shadow = searchPromptShadow
-                        ),
-                        color = searchPromptColor
-                    )
+                        Text(
+                            text = promptLabel,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = searchPromptFamily,
+                                fontSize = searchPromptSize,
+                                fontWeight = searchPromptWeight,
+                                shadow = searchPromptShadow
+                            ),
+                            color = searchPromptColor
+                        )
+                    }
                 }
                 Icon(
                     imageVector = Icons.Outlined.Search,
@@ -1480,6 +1493,7 @@ fun HomeAppTile(
     externalDrawable: Drawable?,
     showLabel: Boolean,
     showRemoveButton: Boolean = false,
+    allowEditAndDrag: Boolean = true,
     onRemoveClick: (() -> Unit)? = null,
     onClick: () -> Unit,
     onLongClick: (Offset) -> Unit = {},
@@ -1502,6 +1516,7 @@ fun HomeAppTile(
     val launchOriginRecorder = com.example.ui.components.LocalLaunchOriginRecorder.current
 
     val currentApp by rememberUpdatedState(app)
+    val currentAllowEditAndDrag by rememberUpdatedState(allowEditAndDrag)
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnLongClick by rememberUpdatedState(onLongClick)
     val currentOnLongClickWithBounds by rememberUpdatedState(onLongClickWithBounds)
@@ -1560,6 +1575,7 @@ fun HomeAppTile(
                 scope.launch { interactionSource.emit(press) }
 
                 var longPressArmed = false
+                var longPressBlockedWhileLocked = false
                 var dragStarted = false
                 var dragEnded = false
                 var completedNormally = false
@@ -1570,10 +1586,14 @@ fun HomeAppTile(
                 val holdJob: Job = scope.launch {
                     delay(longPressTimeoutMs)
                     if (!movedBeforeHold && !cancelled) {
-                        longPressArmed = true
                         isPressedDown = false
-                        isHoldingWiggle = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (currentAllowEditAndDrag) {
+                            longPressArmed = true
+                            isHoldingWiggle = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        } else {
+                            longPressBlockedWhileLocked = true
+                        }
                     }
                 }
 
@@ -1666,7 +1686,7 @@ fun HomeAppTile(
                             currentOnLongClick(anchor)
                         }
                     }
-                    !movedBeforeHold && !cancelled && completedNormally -> {
+                    !movedBeforeHold && !longPressBlockedWhileLocked && !cancelled && completedNormally -> {
                         scope.launch {
                             isLaunchingPop = true
                             delay(130L)

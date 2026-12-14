@@ -55,6 +55,7 @@ class PreferencesRepository(private val context: Context) {
         val THEME_TEXT_SHADOW = booleanPreferencesKey("theme_text_shadow")
         val THEME_TEXT_COLOR_HEX = stringPreferencesKey("theme_text_color_hex")
         val THEME_TEXT_HIGH_CONTRAST = booleanPreferencesKey("theme_text_high_contrast")
+        val THEME_HIDE_TEXT = booleanPreferencesKey("theme_hide_text")
         val ICON_PACK_STYLE = stringPreferencesKey("icon_pack_style")
         val EXTERNAL_ICON_PACK = stringPreferencesKey("external_icon_pack")
         val ICON_SIZE_DP = intPreferencesKey("icon_size_dp")
@@ -69,6 +70,7 @@ class PreferencesRepository(private val context: Context) {
         val SHOW_LABELS_DRAWER = booleanPreferencesKey("show_labels_drawer")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val GRID_ROWS = intPreferencesKey("grid_rows")
+        val HOME_LAYOUT_LOCKED = booleanPreferencesKey("home_layout_locked")
         val NOTIFICATION_DOTS = booleanPreferencesKey("notification_dots")
         val NOTIFICATION_BADGE_STYLE = stringPreferencesKey("notification_badge_style")
         val NOTIFICATION_BADGE_COLOR_HEX = stringPreferencesKey("notification_badge_color_hex")
@@ -213,6 +215,7 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.THEME_TEXT_COLOR_HEX)
             }
             prefs[Keys.THEME_TEXT_HIGH_CONTRAST] = next.themeTextHighContrast
+            prefs[Keys.THEME_HIDE_TEXT] = next.themeHideText
             prefs[Keys.WALLPAPER_STYLE] = next.wallpaperStyle.name
             if (next.customWallpaperUri != null) {
                 prefs[Keys.CUSTOM_WALLPAPER_URI] = next.customWallpaperUri
@@ -241,6 +244,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SHOW_LABELS_DRAWER] = next.showAppLabelsDrawer
             prefs[Keys.GRID_COLUMNS] = next.gridColumns
             prefs[Keys.GRID_ROWS] = next.gridRows
+            prefs[Keys.HOME_LAYOUT_LOCKED] = next.homeLayoutLocked
             prefs[Keys.NOTIFICATION_DOTS] = next.notificationDotsEnabled
             prefs[Keys.NOTIFICATION_BADGE_STYLE] = next.notificationBadgeStyle.name
             if (next.notificationBadgeColorHex != null) {
@@ -458,6 +462,7 @@ class PreferencesRepository(private val context: Context) {
             themeTextShadowEnabled = prefs[Keys.THEME_TEXT_SHADOW] ?: true,
             themeTextColorHex = prefs[Keys.THEME_TEXT_COLOR_HEX]?.toLongOrNull(),
             themeTextHighContrast = prefs[Keys.THEME_TEXT_HIGH_CONTRAST] ?: false,
+            themeHideText = prefs[Keys.THEME_HIDE_TEXT] ?: false,
             wallpaperStyle = enumOrDefault(prefs[Keys.WALLPAPER_STYLE], WallpaperStyle.ALPINE_DAWN),
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
             iconPackStyle = enumOrDefault(prefs[Keys.ICON_PACK_STYLE], IconPackStyle.SYSTEM),
@@ -474,6 +479,7 @@ class PreferencesRepository(private val context: Context) {
             showAppLabelsDrawer = prefs[Keys.SHOW_LABELS_DRAWER] ?: true,
             gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 4).coerceIn(4, 5),
             gridRows = (prefs[Keys.GRID_ROWS] ?: 5).coerceIn(4, 6),
+            homeLayoutLocked = prefs[Keys.HOME_LAYOUT_LOCKED] ?: false,
             notificationDotsEnabled = prefs[Keys.NOTIFICATION_DOTS] ?: false,
             notificationBadgeStyle = enumOrDefault(prefs[Keys.NOTIFICATION_BADGE_STYLE], NotificationBadgeStyle.DOT),
             notificationBadgeColorHex = prefs[Keys.NOTIFICATION_BADGE_COLOR_HEX]?.toLongOrNull(),
@@ -531,7 +537,7 @@ class PreferencesRepository(private val context: Context) {
             drawerBackgroundBlurDp = prefs[Keys.DRAWER_BG_BLUR_DP] ?: 0f,
             drawerBackgroundShowBorder = prefs[Keys.DRAWER_BG_SHOW_BORDER] ?: false,
             drawerBackgroundBorderWidthDp = (prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
-            drawerLabelUseTheme = prefs[Keys.DRAWER_LABEL_USE_THEME] ?: false,
+            drawerLabelUseTheme = prefs[Keys.DRAWER_LABEL_USE_THEME] ?: true,
             drawerLabelFontPreset = enumOrDefault(prefs[Keys.DRAWER_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
             drawerLabelSizeSp = (prefs[Keys.DRAWER_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
             drawerLabelBold = prefs[Keys.DRAWER_LABEL_BOLD] ?: false,

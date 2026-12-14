@@ -2241,17 +2241,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val targetFont = fontPreset ?: prefs.typographyPreset
                 val targetSize = (12f * textSizeScale).roundToInt().coerceIn(9, 16)
                 synced.copy(
+                    appearanceHomeSyncEnabled = true,
+                    themeHideText = false,
+                    typographyPreset = targetFont,
+                    themeTextSizeSp = targetSize,
+                    themeTextBold = textBold,
+                    themeTextShadowEnabled = textShadowEnabled,
+                    themeTextColorHex = textColorHex,
+                    themeTextHighContrast = textHighContrast,
                     searchBarAppIconColorHex = textColorHex,
-                    iconLabelUseTheme = (fontPreset == null),
+                    iconLabelUseTheme = true,
                     iconLabelFontPreset = targetFont,
                     iconLabelSizeSp = targetSize,
                     iconLabelBold = textBold,
                     iconLabelShadowEnabled = textShadowEnabled,
                     iconLabelColorHex = textColorHex,
                     iconLabelHighContrast = textHighContrast,
+                    drawerLabelUseTheme = true,
+                    drawerLabelFontPreset = targetFont,
+                    drawerLabelSizeSp = targetSize,
+                    drawerLabelBold = textBold,
+                    drawerLabelShadowEnabled = textShadowEnabled,
+                    drawerLabelColorHex = textColorHex,
+                    drawerLabelHighContrast = textHighContrast,
                     widgets = synced.widgets.map { w ->
                         w.copy(
-                            fontPreset = fontPreset,
+                            fontPreset = null,
                             textColorHex = textColorHex,
                             textSizeScale = textSizeScale,
                             textBold = textBold,
@@ -2261,7 +2276,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 )
             } else {
-                synced
+                synced.copy(appearanceHomeSyncEnabled = true)
             }
         }
     }
@@ -2647,9 +2662,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val targetFontPreset = source.fontPreset ?: prefs.typographyPreset
                 val targetLabelSizeSp = (12f * source.textSizeScale).roundToInt().coerceIn(9, 16)
                 synced.copy(
+                    appearanceHomeSyncEnabled = true,
+                    themeHideText = false,
+                    typographyPreset = targetFontPreset,
+                    themeTextSizeSp = targetLabelSizeSp,
+                    themeTextBold = source.textBold,
+                    themeTextShadowEnabled = source.textShadowEnabled,
+                    themeTextColorHex = source.textColorHex,
+                    themeTextHighContrast = source.textHighContrast,
                     widgets = synced.widgets.map { w ->
                         w.copy(
-                            fontPreset = source.fontPreset,
+                            fontPreset = null,
                             textColorHex = source.textColorHex,
                             textSizeScale = source.textSizeScale,
                             textBold = source.textBold,
@@ -2658,13 +2681,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         )
                     },
                     searchBarAppIconColorHex = source.textColorHex,
-                    iconLabelUseTheme = (source.fontPreset == null),
+                    iconLabelUseTheme = true,
                     iconLabelFontPreset = targetFontPreset,
                     iconLabelSizeSp = targetLabelSizeSp,
                     iconLabelBold = source.textBold,
                     iconLabelShadowEnabled = source.textShadowEnabled,
                     iconLabelColorHex = source.textColorHex,
-                    iconLabelHighContrast = source.textHighContrast
+                    iconLabelHighContrast = source.textHighContrast,
+                    drawerLabelUseTheme = true,
+                    drawerLabelFontPreset = targetFontPreset,
+                    drawerLabelSizeSp = targetLabelSizeSp,
+                    drawerLabelBold = source.textBold,
+                    drawerLabelShadowEnabled = source.textShadowEnabled,
+                    drawerLabelColorHex = source.textColorHex,
+                    drawerLabelHighContrast = source.textHighContrast
                 )
             }
         }
@@ -3031,12 +3061,45 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setAccentPalette(palette: AccentPalette) = updatePref {
         it.copy(accentPalette = palette, dynamicColorEnabled = false)
     }
-    fun setDynamicColorEnabled(enabled: Boolean) = updatePref {
-        it.copy(dynamicColorEnabled = enabled)
+    fun setDynamicColorEnabled(enabled: Boolean) = updatePref { prefs ->
+        if (enabled) {
+            prefs.copy(
+                dynamicColorEnabled = true,
+                navAndPageDotsAutoInvert = true,
+                navAndPageDotsColorHex = null
+            )
+        } else {
+            prefs.copy(dynamicColorEnabled = false)
+        }
     }
-    fun setTypographyPreset(preset: TypographyPreset) = updatePref {
-        it.copy(typographyPreset = preset)
+    fun setTypographyPreset(preset: TypographyPreset) = updatePref { prefs ->
+        if (prefs.themeHideText) {
+            prefs.copy(
+                typographyPreset = preset,
+                themeHideText = false,
+                showAppLabelsHome = true,
+                showAppLabelsDrawer = true
+            )
+        } else {
+            prefs.copy(typographyPreset = preset)
+        }
     }
+    fun setThemeHideText(hide: Boolean) = updatePref { prefs ->
+        if (hide) {
+            prefs.copy(
+                themeHideText = true,
+                showAppLabelsHome = false,
+                showAppLabelsDrawer = false
+            )
+        } else {
+            prefs.copy(
+                themeHideText = false,
+                showAppLabelsHome = true,
+                showAppLabelsDrawer = true
+            )
+        }
+    }
+    fun setHomeLayoutLocked(locked: Boolean) = updatePref { it.copy(homeLayoutLocked = locked) }
     fun setThemeTextSizeSp(sizeSp: Int) = updatePref {
         it.copy(themeTextSizeSp = sizeSp.coerceIn(9, 16))
     }
@@ -3070,7 +3133,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDockIconSizeDp(size: Int) = updatePref { it.copy(dockIconSizeDp = size.coerceIn(36, 84)) }
     fun setFeedPluginEnabled(enabled: Boolean) = updatePref { it.copy(feedPluginEnabled = enabled) }
     fun setFeedConnectionMode(mode: FeedConnectionMode) = updatePref { it.copy(feedConnectionMode = mode) }
-    fun setShowAppLabelsHome(show: Boolean) = updatePref { it.copy(showAppLabelsHome = show) }
+    fun setShowAppLabelsHome(show: Boolean) = updatePref {
+        it.copy(
+            showAppLabelsHome = show,
+            themeHideText = if (show) false else it.themeHideText
+        )
+    }
     fun setIconLabelUseTheme(useTheme: Boolean) = updatePref { prefs ->
         prefs.copy(iconLabelUseTheme = useTheme)
     }
@@ -3094,9 +3162,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setShowAppLabelsDrawer(show: Boolean) = updatePref { prefs ->
         if (prefs.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST) {
-            prefs.copy(showAppLabelsDrawer = true)
+            prefs.copy(showAppLabelsDrawer = true, themeHideText = false)
         } else {
-            prefs.copy(showAppLabelsDrawer = show)
+            prefs.copy(
+                showAppLabelsDrawer = show,
+                themeHideText = if (show) false else prefs.themeHideText
+            )
         }
     }
     fun setGridSize(cols: Int, rows: Int) = updatePref { prefs ->

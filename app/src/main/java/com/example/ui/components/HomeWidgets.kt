@@ -390,6 +390,7 @@ fun HomeWidgetCard(
     val latestOnEnterEditMode by rememberUpdatedState(onEnterEditMode)
     val latestEditingWidget by rememberUpdatedState(isEditing)
     val latestResizingWidget by rememberUpdatedState(isResizing)
+    val latestHomeLayoutLocked by rememberUpdatedState(preferences.homeLayoutLocked)
     val latestBuiltInType by rememberUpdatedState(widget.builtInType)
     val haptic = LocalHapticFeedback.current
 
@@ -437,7 +438,7 @@ fun HomeWidgetCard(
 
             // Allow picking up and moving the widget immediately both in edit mode AND
             // while resize handles are active (without having to click Done first).
-            if (latestEditingWidget || latestResizingWidget) {
+            if (!latestHomeLayoutLocked && (latestEditingWidget || latestResizingWidget)) {
                 var dragging = false
                 var usingGlobalDrag = false
                 var accum = Offset.Zero
@@ -550,7 +551,7 @@ fun HomeWidgetCard(
                 return@awaitEachGesture
             }
 
-            if (beforeTimeout != null) {
+            if (beforeTimeout != null || latestHomeLayoutLocked) {
                 return@awaitEachGesture
             }
 
@@ -664,7 +665,7 @@ fun HomeWidgetCard(
                     innerCardBoundsInRoot = coords.boundsInRoot()
                 }
                 .then(
-                    if (isResizing || isEditing) {
+                    if (!preferences.homeLayoutLocked && (isResizing || isEditing)) {
                         Modifier.border(
                             width = if (isDraggingWidget) 2.5.dp else 2.dp,
                             color = if (dragCollides) {
@@ -691,7 +692,7 @@ fun HomeWidgetCard(
                         widget = widget,
                         quickNoteText = quickNoteText,
                         typo = typo,
-                        interactive = !isEditing && !isResizing,
+                        interactive = (!isEditing && !isResizing) || preferences.homeLayoutLocked,
                         onUpdateWidget = onUpdateWidget,
                         onRequestEditQuickNote = { showNoteEditor = true },
                         onClearQuickNote = {
@@ -714,7 +715,7 @@ fun HomeWidgetCard(
         }
 
         // 4 draggable corner handles that adapt cleanly to ANY widget size (1×1, 2×1, 4×1, 4×2, etc.)
-        if (isResizing && !isBeingDraggedGlobally) {
+        if (!preferences.homeLayoutLocked && isResizing && !isBeingDraggedGlobally) {
             val badgeColSpan = liveResizePreview?.colSpan ?: currentColSpan
             val badgeRowSpan = liveResizePreview?.rowSpan ?: currentRowSpan
             // Adaptive non-overlapping touch target so even compact 1×1 widgets keep all 4 corners distinct

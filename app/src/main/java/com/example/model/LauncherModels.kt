@@ -346,6 +346,7 @@ data class LauncherPreferences(
     val themeTextShadowEnabled: Boolean = true,
     val themeTextColorHex: Long? = null,
     val themeTextHighContrast: Boolean = false,
+    val themeHideText: Boolean = false,
     val wallpaperStyle: WallpaperStyle = WallpaperStyle.ALPINE_DAWN,
     val customWallpaperUri: String? = null,
     val iconPackStyle: IconPackStyle = IconPackStyle.SYSTEM,
@@ -362,6 +363,7 @@ data class LauncherPreferences(
     val showAppLabelsDrawer: Boolean = true,
     val gridColumns: Int = 4,
     val gridRows: Int = 5,
+    val homeLayoutLocked: Boolean = false,
     val notificationDotsEnabled: Boolean = false,
     val notificationBadgeStyle: NotificationBadgeStyle = NotificationBadgeStyle.DOT,
     val notificationBadgeColorHex: Long? = null,
@@ -419,7 +421,7 @@ data class LauncherPreferences(
     val drawerBackgroundBlurDp: Float = 0f,
     val drawerBackgroundShowBorder: Boolean = false,
     val drawerBackgroundBorderWidthDp: Float = 1.5f,
-    val drawerLabelUseTheme: Boolean = false,
+    val drawerLabelUseTheme: Boolean = true,
     val drawerLabelFontPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
     val drawerLabelSizeSp: Int = 12,
     val drawerLabelBold: Boolean = false,
@@ -499,22 +501,22 @@ data class LauncherPreferences(
         get() = if (iconLabelUseTheme) themeTextHighContrast else iconLabelHighContrast
 
     val effectiveDrawerLabelFontPreset: TypographyPreset
-        get() = if (drawerLabelUseTheme) typographyPreset else drawerLabelFontPreset
+        get() = typographyPreset
 
     val effectiveDrawerLabelSizeSp: Int
-        get() = if (drawerLabelUseTheme) themeTextSizeSp else drawerLabelSizeSp
+        get() = themeTextSizeSp
 
     val effectiveDrawerLabelBold: Boolean
-        get() = if (drawerLabelUseTheme) themeTextBold else drawerLabelBold
+        get() = themeTextBold
 
     val effectiveDrawerLabelShadowEnabled: Boolean
-        get() = if (drawerLabelUseTheme) themeTextShadowEnabled else drawerLabelShadowEnabled
+        get() = themeTextShadowEnabled
 
     val effectiveDrawerLabelColorHex: Long?
-        get() = if (drawerLabelUseTheme) themeTextColorHex else drawerLabelColorHex
+        get() = themeTextColorHex
 
     val effectiveDrawerLabelHighContrast: Boolean
-        get() = if (drawerLabelUseTheme) themeTextHighContrast else drawerLabelHighContrast
+        get() = themeTextHighContrast
 
     val effectiveHomePages: List<List<String>>
         get() = if (homePages.isNotEmpty()) homePages else listOf(pinnedHomeKeys)

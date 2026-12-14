@@ -852,6 +852,32 @@ private fun LauncherPagerHome(
 
     fun closeDrawer() = closeDrawerWithVelocity(0f)
 
+    LaunchedEffect(preferences.homeLayoutLocked) {
+        if (preferences.homeLayoutLocked) {
+            showPageManager = false
+            showHomeActions = false
+            showWidgetPicker = false
+            showWallpaperStylePopup = false
+            folderPopupTarget = null
+            customizeTarget = null
+            builtInSettingsWidgetId = null
+            anyWidgetEditing = false
+            if (contextMenuApp != null && contextMenuOrigin != AppContextMenuOrigin.DRAWER) {
+                clearContextMenu()
+            }
+            if (draggingApp != null || draggingFolder != null || draggingWidget != null) {
+                draggingApp = null
+                draggingFolder = null
+                draggingWidget = null
+                hoveredWidgetDropCell = null
+                draggingFromDrawer = false
+                draggingFromHomeFolderId = null
+                hoveredDropTarget = null
+                snapDrawerClosedImmediately()
+            }
+        }
+    }
+
     // Failsafe settlement: guarantees the App Drawer never stays stranded partway open
     LaunchedEffect(
         isDrawerDragInProgress,
@@ -1951,22 +1977,27 @@ private fun LauncherPagerHome(
                                 launchAppWithAnimation(app)
                             },
                             onLongPressApp = { app, anchor ->
-                                contextMenuApp = app
-                                contextMenuAnchor = anchor
-                                contextMenuFolderId = null
-                                contextMenuOrigin = AppContextMenuOrigin.HOME_GRID
-                                contextMenuPageIndex = homePageIdx
-                                contextMenuIconBounds = null
+                                if (!preferences.homeLayoutLocked) {
+                                    contextMenuApp = app
+                                    contextMenuAnchor = anchor
+                                    contextMenuFolderId = null
+                                    contextMenuOrigin = AppContextMenuOrigin.HOME_GRID
+                                    contextMenuPageIndex = homePageIdx
+                                    contextMenuIconBounds = null
+                                }
                             },
                             onLongPressAppWithBounds = { app, anchor, iconBounds ->
-                                contextMenuApp = app
-                                contextMenuAnchor = anchor
-                                contextMenuFolderId = null
-                                contextMenuOrigin = AppContextMenuOrigin.HOME_GRID
-                                contextMenuPageIndex = homePageIdx
-                                contextMenuIconBounds = iconBounds
+                                if (!preferences.homeLayoutLocked) {
+                                    contextMenuApp = app
+                                    contextMenuAnchor = anchor
+                                    contextMenuFolderId = null
+                                    contextMenuOrigin = AppContextMenuOrigin.HOME_GRID
+                                    contextMenuPageIndex = homePageIdx
+                                    contextMenuIconBounds = iconBounds
+                                }
                             },
-                            contextMenuAppKey = if (contextMenuOrigin == AppContextMenuOrigin.HOME_GRID &&
+                            contextMenuAppKey = if (!preferences.homeLayoutLocked &&
+                                contextMenuOrigin == AppContextMenuOrigin.HOME_GRID &&
                                 contextMenuPageIndex == homePageIdx
                             ) {
                                 contextMenuApp?.key
@@ -1974,50 +2005,74 @@ private fun LauncherPagerHome(
                                 null
                             },
                             onRemoveContextApp = { app ->
-                                removeAppFromContextMenu(
-                                    app = app,
-                                    origin = AppContextMenuOrigin.HOME_GRID,
-                                    pageIndex = homePageIdx,
-                                    folderId = null
-                                )
+                                if (!preferences.homeLayoutLocked) {
+                                    removeAppFromContextMenu(
+                                        app = app,
+                                        origin = AppContextMenuOrigin.HOME_GRID,
+                                        pageIndex = homePageIdx,
+                                        folderId = null
+                                    )
+                                }
                             },
                             onOpenHomeFolder = { folder ->
                                 activeHomeFolderId = folder.id
                             },
                             onLongPressHomeFolder = { folder, bounds ->
-                                customizeTarget = CustomizeTarget.HomeFolder(folder.id, bounds)
+                                if (!preferences.homeLayoutLocked) {
+                                    customizeTarget = CustomizeTarget.HomeFolder(folder.id, bounds)
+                                }
                             },
-                            onLongPressEmptySpace = { showPageManager = true },
+                            onLongPressEmptySpace = {
+                                if (!preferences.homeLayoutLocked) {
+                                    showPageManager = true
+                                }
+                            },
                             onDoubleTapEmptySpace = { executeGestureAction(preferences.doubleTapAction) },
                             onGoogleSearchClick = handleSearchBarClick,
                             onCustomizeSearchBar = { bounds ->
-                                customizeTarget = CustomizeTarget.SearchBar(
-                                    position = preferences.searchBarPosition,
-                                    targetBoundsInRoot = bounds
-                                )
+                                if (!preferences.homeLayoutLocked) {
+                                    customizeTarget = CustomizeTarget.SearchBar(
+                                        position = preferences.searchBarPosition,
+                                        targetBoundsInRoot = bounds
+                                    )
+                                }
                             },
                             onUpdateQuickNote = viewModel::updateQuickNote,
                             onUpdateWidget = { updated -> viewModel.updateWidgetItem(updated.id) { updated } },
                             onClearQuickNote = { viewModel.updateQuickNote("") },
                             onSetWidgetGridBounds = viewModel::setWidgetGridBounds,
                             onToggleWidgetBackground = { widget ->
-                                viewModel.toggleWidgetBackground(widget.id)
+                                if (!preferences.homeLayoutLocked) {
+                                    viewModel.toggleWidgetBackground(widget.id)
+                                }
                             },
                             onOpenWidgetBackground = { widget, bounds ->
-                                customizeTarget = CustomizeTarget.Widget(widget.id, bounds)
+                                if (!preferences.homeLayoutLocked) {
+                                    customizeTarget = CustomizeTarget.Widget(widget.id, bounds)
+                                }
                             },
                             onRemoveWidgetBackground = { widget ->
-                                viewModel.setWidgetItemBackgroundEnabled(widget.id, false)
+                                if (!preferences.homeLayoutLocked) {
+                                    viewModel.setWidgetItemBackgroundEnabled(widget.id, false)
+                                }
                             },
                             onSyncBackgrounds = {
-                                viewModel.syncAllBackgrounds()
+                                if (!preferences.homeLayoutLocked) {
+                                    viewModel.syncAllBackgrounds()
+                                }
                             },
                             onOpenWidgetSettings = { widget ->
-                                builtInSettingsWidgetId = widget.id
+                                if (!preferences.homeLayoutLocked) {
+                                    builtInSettingsWidgetId = widget.id
+                                }
                             },
-                            onRemoveWidget = viewModel::removeWidget,
+                            onRemoveWidget = { widget ->
+                                if (!preferences.homeLayoutLocked) {
+                                    viewModel.removeWidget(widget)
+                                }
+                            },
                             onAnyWidgetEditingChanged = { editing ->
-                                anyWidgetEditing = editing
+                                anyWidgetEditing = if (preferences.homeLayoutLocked) false else editing
                             },
                             draggingApp = draggingApp,
                             draggingFolder = draggingFolder,
@@ -2027,33 +2082,45 @@ private fun LauncherPagerHome(
                             dockContainerBounds = dockContainerBounds,
                             dockSlotBounds = dockSlotBoundsMap.toMap(),
                             onStartAppDrag = { app, globalPos ->
-                                draggingFromDrawer = false
-                                draggingApp = app
-                                dragPositionInRoot = globalPos
+                                if (!preferences.homeLayoutLocked) {
+                                    draggingFromDrawer = false
+                                    draggingApp = app
+                                    dragPositionInRoot = globalPos
+                                }
                             },
                             onUpdateAppDrag = { globalPos ->
-                                dragPositionInRoot = globalPos
+                                if (!preferences.homeLayoutLocked) {
+                                    dragPositionInRoot = globalPos
+                                }
                             },
                             onEndAppDrag = { cancelled ->
                                 finishActiveDrag(cancelled)
                             },
                             onStartFolderDrag = { folder, globalPos ->
-                                draggingFolder = folder
-                                dragPositionInRoot = globalPos
+                                if (!preferences.homeLayoutLocked) {
+                                    draggingFolder = folder
+                                    dragPositionInRoot = globalPos
+                                }
                             },
                             onUpdateFolderDrag = { globalPos ->
-                                dragPositionInRoot = globalPos
+                                if (!preferences.homeLayoutLocked) {
+                                    dragPositionInRoot = globalPos
+                                }
                             },
                             onEndFolderDrag = { _ ->
                                 finishActiveDrag(false)
                             },
                             onStartWidgetDrag = { widget, globalPos ->
-                                draggingWidget = widget
-                                dragPositionInRoot = globalPos
-                                hoveredWidgetDropCell = Triple(homePageIdx, widget.cellCol, widget.cellRow)
+                                if (!preferences.homeLayoutLocked) {
+                                    draggingWidget = widget
+                                    dragPositionInRoot = globalPos
+                                    hoveredWidgetDropCell = Triple(homePageIdx, widget.cellCol, widget.cellRow)
+                                }
                             },
                             onUpdateWidgetDrag = { globalPos ->
-                                dragPositionInRoot = globalPos
+                                if (!preferences.homeLayoutLocked) {
+                                    dragPositionInRoot = globalPos
+                                }
                             },
                             onEndWidgetDrag = { cancelled ->
                                 finishActiveDrag(cancelled)
@@ -2108,51 +2175,67 @@ private fun LauncherPagerHome(
                     onOpenDrawerClick = ::openDrawer,
                     onGoogleSearchClick = handleSearchBarClick,
                     onCustomizeSearchBar = { bounds ->
-                        customizeTarget = CustomizeTarget.SearchBar(
-                            position = preferences.searchBarPosition,
-                            targetBoundsInRoot = bounds
-                        )
+                        if (!preferences.homeLayoutLocked) {
+                            customizeTarget = CustomizeTarget.SearchBar(
+                                position = preferences.searchBarPosition,
+                                targetBoundsInRoot = bounds
+                            )
+                        }
                     },
                     onCustomizeDock = { bounds ->
-                        customizeTarget = CustomizeTarget.Dock(bounds)
+                        if (!preferences.homeLayoutLocked) {
+                            customizeTarget = CustomizeTarget.Dock(bounds)
+                        }
                     },
                     onLaunchApp = { app ->
                         launchAppWithAnimation(app)
                     },
                     onLongPressApp = { app, anchor ->
-                        contextMenuApp = app
-                        contextMenuAnchor = anchor
-                        contextMenuFolderId = null
-                        contextMenuOrigin = AppContextMenuOrigin.DOCK
-                        contextMenuIconBounds = null
+                        if (!preferences.homeLayoutLocked) {
+                            contextMenuApp = app
+                            contextMenuAnchor = anchor
+                            contextMenuFolderId = null
+                            contextMenuOrigin = AppContextMenuOrigin.DOCK
+                            contextMenuIconBounds = null
+                        }
                     },
                     onLongPressAppWithBounds = { app, anchor, iconBounds ->
-                        contextMenuApp = app
-                        contextMenuAnchor = anchor
-                        contextMenuFolderId = null
-                        contextMenuOrigin = AppContextMenuOrigin.DOCK
-                        contextMenuIconBounds = iconBounds
+                        if (!preferences.homeLayoutLocked) {
+                            contextMenuApp = app
+                            contextMenuAnchor = anchor
+                            contextMenuFolderId = null
+                            contextMenuOrigin = AppContextMenuOrigin.DOCK
+                            contextMenuIconBounds = iconBounds
+                        }
                     },
-                    contextMenuAppKey = if (contextMenuOrigin == AppContextMenuOrigin.DOCK) {
+                    contextMenuAppKey = if (!preferences.homeLayoutLocked &&
+                        contextMenuOrigin == AppContextMenuOrigin.DOCK
+                    ) {
                         contextMenuApp?.key
                     } else {
                         null
                     },
                     onRemoveContextApp = { app ->
-                        removeAppFromContextMenu(
-                            app = app,
-                            origin = AppContextMenuOrigin.DOCK,
-                            pageIndex = activeHomePageIndex,
-                            folderId = null
-                        )
+                        if (!preferences.homeLayoutLocked) {
+                            removeAppFromContextMenu(
+                                app = app,
+                                origin = AppContextMenuOrigin.DOCK,
+                                pageIndex = activeHomePageIndex,
+                                folderId = null
+                            )
+                        }
                     },
                     onStartAppDrag = { app, globalPos ->
-                        draggingFromDrawer = false
-                        draggingApp = app
-                        dragPositionInRoot = globalPos
+                        if (!preferences.homeLayoutLocked) {
+                            draggingFromDrawer = false
+                            draggingApp = app
+                            dragPositionInRoot = globalPos
+                        }
                     },
                     onUpdateAppDrag = { globalPos ->
-                        dragPositionInRoot = globalPos
+                        if (!preferences.homeLayoutLocked) {
+                            dragPositionInRoot = globalPos
+                        }
                     },
                     onEndAppDrag = { cancelled ->
                         finishActiveDrag(cancelled)
@@ -2254,14 +2337,18 @@ private fun LauncherPagerHome(
                         contextMenuIconBounds = null
                     },
                     onStartAppDrag = { app, globalPos ->
-                        draggingFromDrawer = true
-                        draggingApp = app
-                        dragPositionInRoot = globalPos
-                        hoveredDropTarget = null
-                        snapDrawerClosedImmediately()
+                        if (!preferences.homeLayoutLocked) {
+                            draggingFromDrawer = true
+                            draggingApp = app
+                            dragPositionInRoot = globalPos
+                            hoveredDropTarget = null
+                            snapDrawerClosedImmediately()
+                        }
                     },
                     onUpdateAppDrag = { globalPos ->
-                        dragPositionInRoot = globalPos
+                        if (!preferences.homeLayoutLocked) {
+                            dragPositionInRoot = globalPos
+                        }
                     },
                     onEndAppDrag = { cancelled ->
                         finishActiveDrag(cancelled)
@@ -2503,20 +2590,25 @@ private fun LauncherPagerHome(
                             launchAppWithAnimation(app)
                         },
                         onLongPressApp = { app, anchor ->
-                            contextMenuApp = app
-                            contextMenuAnchor = anchor
-                            contextMenuFolderId = folderId
-                            contextMenuOrigin = AppContextMenuOrigin.HOME_FOLDER
-                            contextMenuIconBounds = null
+                            if (!preferences.homeLayoutLocked) {
+                                contextMenuApp = app
+                                contextMenuAnchor = anchor
+                                contextMenuFolderId = folderId
+                                contextMenuOrigin = AppContextMenuOrigin.HOME_FOLDER
+                                contextMenuIconBounds = null
+                            }
                         },
                         onLongPressAppWithBounds = { app, anchor, iconBounds ->
-                            contextMenuApp = app
-                            contextMenuAnchor = anchor
-                            contextMenuFolderId = folderId
-                            contextMenuOrigin = AppContextMenuOrigin.HOME_FOLDER
-                            contextMenuIconBounds = iconBounds
+                            if (!preferences.homeLayoutLocked) {
+                                contextMenuApp = app
+                                contextMenuAnchor = anchor
+                                contextMenuFolderId = folderId
+                                contextMenuOrigin = AppContextMenuOrigin.HOME_FOLDER
+                                contextMenuIconBounds = iconBounds
+                            }
                         },
-                        contextMenuAppKey = if (contextMenuOrigin == AppContextMenuOrigin.HOME_FOLDER &&
+                        contextMenuAppKey = if (!preferences.homeLayoutLocked &&
+                            contextMenuOrigin == AppContextMenuOrigin.HOME_FOLDER &&
                             contextMenuFolderId == folderId
                         ) {
                             contextMenuApp?.key
@@ -2524,47 +2616,63 @@ private fun LauncherPagerHome(
                             null
                         },
                         onRemoveContextApp = { app ->
-                            removeAppFromContextMenu(
-                                app = app,
-                                origin = AppContextMenuOrigin.HOME_FOLDER,
-                                pageIndex = activeHomePageIndex,
-                                folderId = folderId
-                            )
+                            if (!preferences.homeLayoutLocked) {
+                                removeAppFromContextMenu(
+                                    app = app,
+                                    origin = AppContextMenuOrigin.HOME_FOLDER,
+                                    pageIndex = activeHomePageIndex,
+                                    folderId = folderId
+                                )
+                            }
                         },
                         onDragAppOut = { app, _ ->
-                            activeHomeFolderId = null
-                            viewModel.removeAppFromHomeFolder(
-                                folderId = folderId,
-                                appKey = app.key,
-                                placeOnHomePageIndex = activeHomePageIndex
-                            )
+                            if (!preferences.homeLayoutLocked) {
+                                activeHomeFolderId = null
+                                viewModel.removeAppFromHomeFolder(
+                                    folderId = folderId,
+                                    appKey = app.key,
+                                    placeOnHomePageIndex = activeHomePageIndex
+                                )
+                            }
                         },
                         isDraggingAppOut = draggingFromHomeFolderId != null,
                         onStartDragAppOut = { app, globalPos ->
-                            draggingFromHomeFolderId = folderId
-                            draggingFromDrawer = false
-                            draggingApp = app
-                            dragPositionInRoot = globalPos
-                            hoveredDropTarget = null
+                            if (!preferences.homeLayoutLocked) {
+                                draggingFromHomeFolderId = folderId
+                                draggingFromDrawer = false
+                                draggingApp = app
+                                dragPositionInRoot = globalPos
+                                hoveredDropTarget = null
+                            }
                         },
                         onUpdateDragAppOut = { globalPos ->
-                            dragPositionInRoot = globalPos
+                            if (!preferences.homeLayoutLocked) {
+                                dragPositionInRoot = globalPos
+                            }
                         },
                         onEndDragAppOut = { cancelled ->
                             finishActiveDrag(cancelled)
                         },
                         onRenameFolder = { newName ->
-                            viewModel.renameHomeFolder(folderId, newName)
+                            if (!preferences.homeLayoutLocked) {
+                                viewModel.renameHomeFolder(folderId, newName)
+                            }
                         },
                         onSelectColor = { hex ->
-                            viewModel.setHomeFolderColor(folderId, hex)
+                            if (!preferences.homeLayoutLocked) {
+                                viewModel.setHomeFolderColor(folderId, hex)
+                            }
                         },
                         onDissolveFolder = {
-                            activeHomeFolderId = null
-                            viewModel.dissolveHomeFolder(folderId)
+                            if (!preferences.homeLayoutLocked) {
+                                activeHomeFolderId = null
+                                viewModel.dissolveHomeFolder(folderId)
+                            }
                         },
                         onCustomizeFolder = {
-                            customizeTarget = CustomizeTarget.HomeFolder(folderId, null)
+                            if (!preferences.homeLayoutLocked) {
+                                customizeTarget = CustomizeTarget.HomeFolder(folderId, null)
+                            }
                         },
                         cardModifier = Modifier.animateEnterExit(
                             enter = scaleIn(

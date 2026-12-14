@@ -622,7 +622,7 @@ fun AppDrawerScreen(
                             val cols = preferences.drawerGridColumns.coerceIn(3, 6)
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
-                                val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
+                                val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
                                 val minCellHeight = (iconDp + labelExtra + 14).dp
                                 val rowsPerPage = (maxHeight / minCellHeight).toInt().coerceIn(2, 8)
                                 val cellHeight = (maxHeight / rowsPerPage).coerceAtLeast(minCellHeight)
@@ -787,7 +787,7 @@ private fun HorizontalPagedDrawerContent(
         val availableHeightDp = (maxHeight - 24.dp).coerceAtLeast(180.dp)
         val cols = preferences.drawerGridColumns.coerceIn(3, 6)
         val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
-        val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
+        val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
         val minCellHeight = (iconDp + labelExtra + 12).dp
         val rowsPerPage = (availableHeightDp / minCellHeight).toInt().coerceIn(2, 8)
         val itemsPerPage = cols * rowsPerPage
@@ -908,6 +908,7 @@ private fun DrawerListAppRow(
             .clip(RoundedCornerShape(16.dp))
             .drawerAppDragGesture(
                 app = app,
+                allowHomeDrag = !preferences.homeLayoutLocked,
                 onTap = { onLaunchApp(app) },
                 onLongPressOnly = { anchor -> onLongPressApp(app, anchor) },
                 onStartDrag = onStartAppDrag,
@@ -929,25 +930,27 @@ private fun DrawerListAppRow(
             badgeStyle = preferences.notificationBadgeStyle,
             badgeColorHex = preferences.notificationBadgeColorHex
         )
-        Spacer(modifier = Modifier.width(16.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            AppLabelText(
-                text = displayLabel,
-                style = drawerLabelTextStyle(
-                    preferences = preferences,
-                    scaleFactor = 1.2f,
+        if (!preferences.themeHideText) {
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                AppLabelText(
+                    text = displayLabel,
+                    style = drawerLabelTextStyle(
+                        preferences = preferences,
+                        scaleFactor = 1.2f,
+                        textAlign = TextAlign.Start
+                    ),
+                    highContrast = preferences.effectiveDrawerLabelHighContrast,
+                    maxLines = 1,
                     textAlign = TextAlign.Start
-                ),
-                highContrast = preferences.effectiveDrawerLabelHighContrast,
-                maxLines = 1,
-                textAlign = TextAlign.Start
-            )
-            if (app.isInternalSettings) {
-                Text(
-                    text = "Icons, dock & gestures",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
                 )
+                if (app.isInternalSettings) {
+                    Text(
+                        text = "Icons, dock & gestures",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
         }
     }
@@ -977,6 +980,7 @@ internal fun DrawerGridAppTile(
             .clip(RoundedCornerShape(16.dp))
             .drawerAppDragGesture(
                 app = app,
+                allowHomeDrag = !preferences.homeLayoutLocked,
                 onTap = { onLaunchApp(app) },
                 onLongPressOnly = { anchor -> onLongPressApp(app, anchor) },
                 onStartDrag = onStartAppDrag,
@@ -998,7 +1002,7 @@ internal fun DrawerGridAppTile(
             badgeStyle = preferences.notificationBadgeStyle,
             badgeColorHex = preferences.notificationBadgeColorHex
         )
-        if (preferences.showAppLabelsDrawer) {
+        if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
             Spacer(modifier = Modifier.height(6.dp))
             AppLabelText(
                 text = displayLabel,
@@ -1016,6 +1020,7 @@ internal fun DrawerGridAppTile(
 @Composable
 private fun Modifier.drawerAppDragGesture(
     app: LauncherAppInfo,
+    allowHomeDrag: Boolean = true,
     onTap: () -> Unit,
     onLongPressOnly: (Offset) -> Unit,
     onStartDrag: (LauncherAppInfo, Offset) -> Unit,
@@ -1033,6 +1038,7 @@ private fun Modifier.drawerAppDragGesture(
     val itemCoords = remember { object { var value: LayoutCoordinates? = null } }
     val interactionSource = remember { MutableInteractionSource() }
     val currentApp by rememberUpdatedState(app)
+    val currentAllowHomeDrag by rememberUpdatedState(allowHomeDrag)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentLongPressOnly by rememberUpdatedState(onLongPressOnly)
     val currentStartDrag by rememberUpdatedState(onStartDrag)
@@ -1184,19 +1190,21 @@ private fun Modifier.drawerAppDragGesture(
                                 ?: (globalPointer + delta)
                             if (!dragStarted && accum.getDistance() >= dragThresholdPx) {
                                 dragStarted = true
-                                isThisTileDragging = true
                                 isHoldingWiggle = false
-                                currentStartDrag(currentApp, globalPointer)
-                            } else if (dragStarted) {
+                                if (currentAllowHomeDrag) {
+                                    isThisTileDragging = true
+                                    currentStartDrag(currentApp, globalPointer)
+                                }
+                            } else if (dragStarted && currentAllowHomeDrag) {
                                 currentUpdateDrag(globalPointer)
                             }
-                        } else if (dragStarted) {
+                        } else if (dragStarted && currentAllowHomeDrag) {
                             change.consume()
                         }
                     }
                 } finally {
                     isHoldingWiggle = false
-                    if (dragStarted && !dragEnded) {
+                    if (dragStarted && currentAllowHomeDrag && !dragEnded) {
                         dragEnded = true
                         isThisTileDragging = false
                         currentEndDrag(cancelled || !completedNormally)
