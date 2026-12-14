@@ -123,7 +123,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAWER_BG_BLUR_DP = floatPreferencesKey("drawer_bg_blur_dp")
         val DRAWER_BG_SHOW_BORDER = booleanPreferencesKey("drawer_bg_show_border")
         val DRAWER_BG_BORDER_WIDTH_DP = floatPreferencesKey("drawer_bg_border_width_dp")
-        val DRAWER_USE_HOME_TEXT_STYLE = booleanPreferencesKey("drawer_use_home_text_style")
+        val DRAWER_LABEL_USE_THEME = booleanPreferencesKey("drawer_label_use_theme")
         val DRAWER_LABEL_FONT_PRESET = stringPreferencesKey("drawer_label_font_preset")
         val DRAWER_LABEL_SIZE_SP = intPreferencesKey("drawer_label_size_sp")
         val DRAWER_LABEL_BOLD = booleanPreferencesKey("drawer_label_bold")
@@ -143,6 +143,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAWER_FOLDER_BORDER_WIDTH_DP = floatPreferencesKey("drawer_folder_border_width_dp")
         val DRAWER_CATEGORY_BG_ENABLED = booleanPreferencesKey("drawer_category_bg_enabled")
         val DRAWER_CATEGORY_BG_USE_WALLPAPER = booleanPreferencesKey("drawer_category_bg_use_wallpaper")
+        val DRAWER_CATEGORY_BG_CUSTOM_WALLPAPER_URI = stringPreferencesKey("drawer_category_bg_custom_wallpaper_uri")
         val DRAWER_CATEGORY_BG_COLOR_HEX = stringPreferencesKey("drawer_category_bg_color_hex")
         val DRAWER_CATEGORY_BG_OPACITY = floatPreferencesKey("drawer_category_bg_opacity")
         val DRAWER_CATEGORY_BG_BLUR_DP = floatPreferencesKey("drawer_category_bg_blur_dp")
@@ -331,7 +332,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.DRAWER_BG_BLUR_DP] = next.drawerBackgroundBlurDp
             prefs[Keys.DRAWER_BG_SHOW_BORDER] = next.drawerBackgroundShowBorder
             prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] = next.drawerBackgroundBorderWidthDp.coerceIn(0.5f, 5f)
-            prefs[Keys.DRAWER_USE_HOME_TEXT_STYLE] = next.drawerUseHomeTextStyle
+            prefs[Keys.DRAWER_LABEL_USE_THEME] = next.drawerLabelUseTheme
             prefs[Keys.DRAWER_LABEL_FONT_PRESET] = next.drawerLabelFontPreset.name
             prefs[Keys.DRAWER_LABEL_SIZE_SP] = next.drawerLabelSizeSp
             prefs[Keys.DRAWER_LABEL_BOLD] = next.drawerLabelBold
@@ -363,6 +364,11 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.DRAWER_FOLDER_BORDER_WIDTH_DP] = next.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f)
             prefs[Keys.DRAWER_CATEGORY_BG_ENABLED] = next.drawerCategoryBgEnabled
             prefs[Keys.DRAWER_CATEGORY_BG_USE_WALLPAPER] = next.drawerCategoryBgUseWallpaper
+            if (!next.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()) {
+                prefs[Keys.DRAWER_CATEGORY_BG_CUSTOM_WALLPAPER_URI] = next.drawerCategoryBgCustomWallpaperUri
+            } else {
+                prefs.remove(Keys.DRAWER_CATEGORY_BG_CUSTOM_WALLPAPER_URI)
+            }
             if (next.drawerCategoryBgColorHex != null) {
                 prefs[Keys.DRAWER_CATEGORY_BG_COLOR_HEX] = next.drawerCategoryBgColorHex.toString()
             } else {
@@ -516,7 +522,7 @@ class PreferencesRepository(private val context: Context) {
             drawerBackgroundBlurDp = prefs[Keys.DRAWER_BG_BLUR_DP] ?: 10f,
             drawerBackgroundShowBorder = prefs[Keys.DRAWER_BG_SHOW_BORDER] ?: false,
             drawerBackgroundBorderWidthDp = (prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
-            drawerUseHomeTextStyle = prefs[Keys.DRAWER_USE_HOME_TEXT_STYLE] ?: false,
+            drawerLabelUseTheme = prefs[Keys.DRAWER_LABEL_USE_THEME] ?: false,
             drawerLabelFontPreset = enumOrDefault(prefs[Keys.DRAWER_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
             drawerLabelSizeSp = (prefs[Keys.DRAWER_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
             drawerLabelBold = prefs[Keys.DRAWER_LABEL_BOLD] ?: false,
@@ -540,6 +546,7 @@ class PreferencesRepository(private val context: Context) {
             drawerFolderBorderWidthDp = (prefs[Keys.DRAWER_FOLDER_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             drawerCategoryBgEnabled = prefs[Keys.DRAWER_CATEGORY_BG_ENABLED] ?: true,
             drawerCategoryBgUseWallpaper = prefs[Keys.DRAWER_CATEGORY_BG_USE_WALLPAPER] ?: false,
+            drawerCategoryBgCustomWallpaperUri = prefs[Keys.DRAWER_CATEGORY_BG_CUSTOM_WALLPAPER_URI],
             drawerCategoryBgColorHex = prefs[Keys.DRAWER_CATEGORY_BG_COLOR_HEX]?.toLongOrNull(),
             drawerCategoryBgOpacity = (prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] ?: 0.85f).coerceIn(0f, 1f),
             drawerCategoryBgBlurDp = (prefs[Keys.DRAWER_CATEGORY_BG_BLUR_DP] ?: 12f).coerceIn(0f, 24f),

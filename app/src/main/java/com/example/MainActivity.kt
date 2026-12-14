@@ -61,16 +61,7 @@ class MainActivity : ComponentActivity() {
                     customWallpaperUri = preferences.customWallpaperUri
                 )
                 val useLightStatusBars = if (isOnSettings) !isDark else wallpaperIsLight
-                val customNavHex = if (preferences.navAndPageDotsAutoInvert) null else preferences.navAndPageDotsColorHex
-                val useLightNavBars = if (isOnSettings) {
-                    !isDark
-                } else if (customNavHex != null) {
-                    // Light nav bar appearance = dark nav buttons (for dark custom color);
-                    // Dark nav bar appearance = light/white nav buttons (for bright custom color).
-                    androidx.compose.ui.graphics.Color(customNavHex).luminance() < 0.5f
-                } else {
-                    !isDark
-                }
+                val useLightNavBars = if (isOnSettings) !isDark else wallpaperIsLight
 
                 DisposableEffect(useLightStatusBars, useLightNavBars) {
                     enableEdgeToEdge(

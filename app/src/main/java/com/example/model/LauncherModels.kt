@@ -409,7 +409,7 @@ data class LauncherPreferences(
     val drawerBackgroundBlurDp: Float = 10f,
     val drawerBackgroundShowBorder: Boolean = false,
     val drawerBackgroundBorderWidthDp: Float = 1.5f,
-    val drawerUseHomeTextStyle: Boolean = false,
+    val drawerLabelUseTheme: Boolean = false,
     val drawerLabelFontPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
     val drawerLabelSizeSp: Int = 12,
     val drawerLabelBold: Boolean = false,
@@ -429,6 +429,7 @@ data class LauncherPreferences(
     val drawerFolderBorderWidthDp: Float = 1.5f,
     val drawerCategoryBgEnabled: Boolean = true,
     val drawerCategoryBgUseWallpaper: Boolean = false,
+    val drawerCategoryBgCustomWallpaperUri: String? = null,
     val drawerCategoryBgColorHex: Long? = null,
     val drawerCategoryBgOpacity: Float = 0.85f,
     val drawerCategoryBgBlurDp: Float = 12f,
@@ -486,6 +487,24 @@ data class LauncherPreferences(
 
     val effectiveHomeLabelHighContrast: Boolean
         get() = if (iconLabelUseTheme) themeTextHighContrast else iconLabelHighContrast
+
+    val effectiveDrawerLabelFontPreset: TypographyPreset
+        get() = if (drawerLabelUseTheme) typographyPreset else drawerLabelFontPreset
+
+    val effectiveDrawerLabelSizeSp: Int
+        get() = if (drawerLabelUseTheme) themeTextSizeSp else drawerLabelSizeSp
+
+    val effectiveDrawerLabelBold: Boolean
+        get() = if (drawerLabelUseTheme) themeTextBold else drawerLabelBold
+
+    val effectiveDrawerLabelShadowEnabled: Boolean
+        get() = if (drawerLabelUseTheme) themeTextShadowEnabled else drawerLabelShadowEnabled
+
+    val effectiveDrawerLabelColorHex: Long?
+        get() = if (drawerLabelUseTheme) themeTextColorHex else drawerLabelColorHex
+
+    val effectiveDrawerLabelHighContrast: Boolean
+        get() = if (drawerLabelUseTheme) themeTextHighContrast else drawerLabelHighContrast
 
     val effectiveHomePages: List<List<String>>
         get() = if (homePages.isNotEmpty()) homePages else listOf(pinnedHomeKeys)

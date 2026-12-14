@@ -491,15 +491,15 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_google_feed_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_feed_bridge_row").assertDoesNotExist()
 
-        // Appearance tab: Preview is hidden when Theme is selected; Icons & Global Text removed
+        // Appearance tab: Live pinned preview is shown at top; Icons & Global Text removed
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("appearance_preview_theme").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("appearance_preview_switcher").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_text_sample").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_page_dots").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_icons_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_text_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("appearance_preview_text").assertDoesNotExist()
 
         // Theme section is #1 at the very top of Appearance tab (Light, Dark, System only)
         composeTestRule.onNodeWithTag("settings_theme_section").assertIsDisplayed()
@@ -510,8 +510,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Accent Color").assertDoesNotExist()
         composeTestRule.onNodeWithTag("theme_mode_dark").performClick()
         composeTestRule.waitForIdle()
-        // Preview remains hidden when Theme is selected
-        composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertIsDisplayed()
 
         // Accent Palette is inside Theme card, followed by Text & Font, then Wallpaper
         composeTestRule.onNodeWithTag("appearance_accent_palette_row").assertExists()
@@ -519,15 +518,13 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("appearance_text_font_section"))
         composeTestRule.onNodeWithTag("appearance_text_font_section").assertIsDisplayed()
 
-        // Wallpaper section sits below Text & Font; Wallpaper preview has been removed
+        // Wallpaper section sits below Text & Font
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_wallpaper_section"))
         composeTestRule.onNodeWithTag("settings_wallpaper_section").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_wallpaper_system_live").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_wallpaper_zen_dunes").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("appearance_preview_wallpaper").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_appearance_preview").assertDoesNotExist()
 
         composeTestRule.onNodeWithTag("appearance_backgrounds_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_dock_bg_toggle").assertDoesNotExist()
@@ -539,6 +536,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("appearance_nav_dots_card"))
         composeTestRule.onNodeWithTag("appearance_nav_dots_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Page Dots").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Navigation & Page Dots").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("appearance_nav_dots_color_row"))
@@ -2000,16 +1999,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        val themeTop = composeTestRule.onNodeWithTag("settings_theme_section")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot.top
-        val wallpaperTop = composeTestRule.onNodeWithTag("settings_wallpaper_section")
-            .assertIsDisplayed()
-            .fetchSemanticsNode().boundsInRoot.top
-        assertTrue(
-            "Expected Theme ($themeTop) to appear above Wallpaper ($wallpaperTop)",
-            themeTop < wallpaperTop
-        )
+        composeTestRule.onNodeWithTag("settings_theme_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_wallpaper_section"))
+        composeTestRule.onNodeWithTag("settings_wallpaper_section").assertIsDisplayed()
 
         // Icons moved to Home tab and Global Text section was removed from Appearance
         composeTestRule.onNodeWithTag("settings_icons_section").assertDoesNotExist()
@@ -2059,16 +2052,16 @@ class ExampleRobolectricTest {
         runBlocking {
             repo.update {
                 it.copy(
-                    iconLabelFontPreset = com.example.model.TypographyPreset.EDITORIAL_SERIF,
-                    iconLabelSizeSp = 15,
-                    iconLabelBold = true,
-                    iconLabelShadowEnabled = false,
-                    iconLabelHighContrast = true,
-                    iconLabelColorHex = 0xFF548264L,
+                    typographyPreset = com.example.model.TypographyPreset.EDITORIAL_SERIF,
+                    themeTextSizeSp = 15,
+                    themeTextBold = true,
+                    themeTextShadowEnabled = false,
+                    themeTextHighContrast = true,
+                    themeTextColorHex = 0xFF548264L,
                     drawerLabelFontPreset = com.example.model.TypographyPreset.GEOMETRIC_SANS,
                     drawerLabelSizeSp = 11,
                     drawerLabelBold = false,
-                    drawerUseHomeTextStyle = false
+                    drawerLabelUseTheme = false
                 )
             }
         }
@@ -2077,30 +2070,36 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
 
-        // 1. Toggle 'Use Home Text Style' ON -> copies Home's Text style & minimizes Drawer Text controls
+        // 1. "Use Home Text Style" is removed; selecting "Theme" preset adopts Theme text style & minimizes Drawer Text controls
         composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_use_home_text_style_toggle"))
+            .performScrollToNode(hasTestTag("drawer_text_font_row"))
+        composeTestRule.onNodeWithTag("drawer_use_home_text_style_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Use Home Text Style").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_text_font_row").assertExists()
-        composeTestRule.onNodeWithTag("drawer_use_home_text_style_toggle").performClick()
+        composeTestRule.onNodeWithTag("drawer_text_size_slider").assertExists()
+        composeTestRule.onNodeWithTag("drawer_text_font_theme").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
-            p.drawerUseHomeTextStyle &&
-                p.drawerLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
-                p.drawerLabelSizeSp == 15 &&
-                p.drawerLabelBold &&
-                !p.drawerLabelShadowEnabled &&
-                p.drawerLabelHighContrast &&
-                p.drawerLabelColorHex == 0xFF548264L
+            p.drawerLabelUseTheme &&
+                p.effectiveDrawerLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
+                p.effectiveDrawerLabelSizeSp == 15 &&
+                p.effectiveDrawerLabelBold &&
+                !p.effectiveDrawerLabelShadowEnabled &&
+                p.effectiveDrawerLabelHighContrast &&
+                p.effectiveDrawerLabelColorHex == 0xFF548264L
         }
-        composeTestRule.onNodeWithTag("drawer_text_font_row").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_text_size_slider").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_text_bold_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_text_color_row").assertDoesNotExist()
 
-        // Toggling it back OFF expands Drawer Text controls again
-        composeTestRule.onNodeWithTag("drawer_use_home_text_style_toggle").performClick()
+        // Selecting a specific font expands Drawer Text controls again
+        composeTestRule.onNodeWithTag("drawer_text_font_geometric_sans").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
-                composeTestRule.onNodeWithTag("drawer_text_font_row").assertExists()
+                composeTestRule.onNodeWithTag("drawer_text_size_slider").assertExists()
                 true
             }.getOrDefault(false)
         }
@@ -3677,7 +3676,7 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // 1. Widget dropdown shows "Design" (instead of "Background"), and Design page has "Configure" button
+        // 1. Widget dropdown shows "Design" (instead of "Background"), and Configure button is removed from Design page
         composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_background_button").assertIsDisplayed()
@@ -3685,10 +3684,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("widget_background_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_widget_configure_button").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Clock Widget Settings").assertIsDisplayed()
-        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.onNodeWithTag("customize_widget_configure_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
 
         // 2. Open Settings -> Home: Reset All removed; choosing "Theme" in Font minimizes sub-text controls
@@ -3747,5 +3744,134 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("drawer_folder_style_card"))
         composeTestRule.onNodeWithText("Category & Search Bar").assertIsDisplayed()
         composeTestRule.onNodeWithText("Category & Popup Style").assertDoesNotExist()
+    }
+
+    @Test
+    fun previewSyncButton_independentDockAndSearchBar_andAppearancePreview_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    syncAllWidgetBackgrounds = true,
+                    dockBackgroundEnabled = true,
+                    dockBackgroundColorHex = 0xFF3E684EL,
+                    searchBarBackgroundEnabled = true,
+                    searchBarColorHex = 0xFF1A1E24L
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        // 1. Editing Dock background does NOT automatically overwrite Persistent Search Bar
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("dock_background_toggle"))
+        composeTestRule.onNodeWithTag("dock_background_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.dockBackgroundEnabled && prefs.searchBarBackgroundEnabled
+        }
+        composeTestRule.onNodeWithTag("dock_background_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockBackgroundEnabled }
+        }
+
+        // 2. Preview Sync button syncs all backgrounds to the current section (Dock) without re-enabling auto-sync
+        composeTestRule.onNodeWithTag("preview_sync_backgrounds_button").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.searchBarColorHex == 0xFF3E684EL && !prefs.syncAllWidgetBackgrounds
+        }
+
+        // 3. Scrolling to Persistent Search Bar switches the preview Sync button to Search Bar,
+        // and editing Search Bar stays independent from Dock
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("search_bar_background_toggle"))
+        composeTestRule.onNodeWithTag("search_bar_background_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.searchBarBackgroundEnabled && prefs.dockBackgroundEnabled
+        }
+        composeTestRule.onNodeWithTag("preview_sync_backgrounds_button").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            !prefs.dockBackgroundEnabled && !prefs.searchBarBackgroundEnabled
+        }
+
+        // 4. Appearance tab displays pinned live preview and "Page Dots" card (no Navigation bar reference)
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_text_sample").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_page_dots").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_nav_dots_card"))
+        composeTestRule.onNodeWithText("Page Dots").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Navigation & Page Dots").assertDoesNotExist()
+    }
+
+    @Test
+    fun drawerCategoryCustomWallpaper_andFolderBackgroundInDrawerPreview_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+
+        // 1. Toggle drawer preview manually to Folder Bg and back to Drawer
+        composeTestRule.onNodeWithTag("drawer_preview_mode_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_preview_mode_toggle").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertDoesNotExist()
+
+        // 2. Scrolling to Category Folder Background & choosing Wallpaper reveals custom wallpaper picker button
+        //    and automatically shows the folder background in the drawer preview
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_category_bg_preset_wallpaper"))
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_wallpaper").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().drawerCategoryBgUseWallpaper }
+        }
+        composeTestRule.onNodeWithTag("drawer_category_bg_pick_wallpaper_button").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Choose Custom Wallpaper").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertIsDisplayed()
+
+        // 3. Setting a custom wallpaper URI persists, updates button label & Clear action, and updates preview badge
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerCategoryBgUseWallpaper = true,
+                    drawerCategoryBgCustomWallpaperUri = "content://com.example.test/custom_folder_bg.jpg"
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithText("Change Custom Wallpaper").assertExists()
+                composeTestRule.onNodeWithTag("drawer_category_bg_clear_wallpaper_button").assertExists()
+                composeTestRule.onNodeWithText("Custom Wallpaper").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 4. Clearing custom wallpaper removes the URI cleanly
+        composeTestRule.onNodeWithTag("drawer_category_bg_clear_wallpaper_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().drawerCategoryBgCustomWallpaperUri == null }
+        }
     }
 }

@@ -496,7 +496,7 @@ fun AppDrawerCategoryFoldersGrid(
                 AppLabelText(
                     text = "${folder.name} (${folder.apps.size})",
                     style = drawerLabelTextStyle(preferences),
-                    highContrast = preferences.drawerLabelHighContrast,
+                    highContrast = preferences.effectiveDrawerLabelHighContrast,
                     maxLines = 1
                 )
             }
@@ -1009,10 +1009,21 @@ fun CategoryFolderModalOverlay(
     val categoryOpacity = preferences.drawerCategoryBgOpacity.coerceIn(0f, 1f)
     val categoryBlurDp = preferences.drawerCategoryBgBlurDp.coerceIn(0f, 24f)
     val categoryColorHex = preferences.drawerCategoryBgColorHex
+    val hasCustomCategoryWallpaper = !preferences.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()
+    val effectiveCategoryWallpaperStyle = if (hasCustomCategoryWallpaper) {
+        com.example.model.WallpaperStyle.CUSTOM_PHOTO
+    } else {
+        preferences.wallpaperStyle
+    }
+    val effectiveCategoryWallpaperUri = if (hasCustomCategoryWallpaper) {
+        preferences.drawerCategoryBgCustomWallpaperUri
+    } else {
+        preferences.customWallpaperUri
+    }
     val baseOverlayColor = categoryColorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
     val wallpaperIsLight = com.example.ui.components.rememberAdaptiveWallpaperIsLight(
-        style = preferences.wallpaperStyle,
-        customWallpaperUri = preferences.customWallpaperUri
+        style = effectiveCategoryWallpaperStyle,
+        customWallpaperUri = effectiveCategoryWallpaperUri
     )
     val underlyingContentColor = com.example.ui.components.drawerContentColor(preferences)
     val underlyingIsDark = underlyingContentColor.luminance() > 0.5f
@@ -1038,8 +1049,8 @@ fun CategoryFolderModalOverlay(
     ) {
         if (useWallpaper) {
             com.example.ui.components.WallpaperBackground(
-                style = preferences.wallpaperStyle,
-                customWallpaperUri = preferences.customWallpaperUri,
+                style = effectiveCategoryWallpaperStyle,
+                customWallpaperUri = effectiveCategoryWallpaperUri,
                 blurDp = categoryBlurDp,
                 opaqueSystemLiveBackdrop = true,
                 modifier = Modifier.fillMaxSize()

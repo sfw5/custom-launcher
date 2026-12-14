@@ -2647,18 +2647,6 @@ private fun LauncherPagerHome(
                     target = target,
                     preferences = preferences,
                     viewModel = viewModel,
-                    onConfigureWidget = { widget ->
-                        customizeTarget = null
-                        if (widget.builtInType != null) {
-                            builtInSettingsWidgetId = widget.id
-                        } else {
-                            viewModel.widgetController.launchWidgetSettings(
-                                activity = context as? Activity,
-                                appWidgetId = widget.appWidgetId,
-                                providerPackage = widget.providerPackage
-                            )
-                        }
-                    },
                     onDissolveHomeFolder = { id ->
                         if (activeHomeFolderId == id) activeHomeFolderId = null
                         viewModel.dissolveHomeFolder(id)

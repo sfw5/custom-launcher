@@ -2076,7 +2076,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 backgroundColorHex = backgroundColorHex,
                 backgroundOpacity = backgroundOpacity,
                 backgroundBlurDp = backgroundBlurDp,
-                syncEnabled = true,
+                syncEnabled = false,
                 cornerRadiusDp = cornerRadiusDp,
                 showBorder = showBorder,
                 borderColorHex = borderColorHex,
@@ -2219,6 +2219,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerFolderBorderWidthDp = defaults.drawerFolderBorderWidthDp,
                 drawerCategoryBgEnabled = defaults.drawerCategoryBgEnabled,
                 drawerCategoryBgUseWallpaper = defaults.drawerCategoryBgUseWallpaper,
+                drawerCategoryBgCustomWallpaperUri = defaults.drawerCategoryBgCustomWallpaperUri,
                 drawerCategoryBgColorHex = defaults.drawerCategoryBgColorHex,
                 drawerCategoryBgOpacity = defaults.drawerCategoryBgOpacity,
                 drawerCategoryBgBlurDp = defaults.drawerCategoryBgBlurDp,
@@ -2371,7 +2372,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     backgroundColorHex = source.backgroundColorHex,
                     backgroundOpacity = source.backgroundOpacity,
                     backgroundBlurDp = source.backgroundBlurDp,
-                    syncEnabled = true,
+                    syncEnabled = false,
                     cornerRadiusDp = source.cornerRadiusDp,
                     showBorder = source.showBorder,
                     borderColorHex = source.borderColorHex,
@@ -2542,41 +2543,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
     fun setAccentPalette(palette: AccentPalette) = updatePref { it.copy(accentPalette = palette) }
     fun setTypographyPreset(preset: TypographyPreset) = updatePref {
-        it.copy(
-            typographyPreset = preset,
-            drawerLabelFontPreset = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) preset else it.drawerLabelFontPreset
-        )
+        it.copy(typographyPreset = preset)
     }
     fun setThemeTextSizeSp(sizeSp: Int) = updatePref {
-        val clamped = sizeSp.coerceIn(9, 16)
-        it.copy(
-            themeTextSizeSp = clamped,
-            drawerLabelSizeSp = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) clamped else it.drawerLabelSizeSp
-        )
+        it.copy(themeTextSizeSp = sizeSp.coerceIn(9, 16))
     }
     fun setThemeTextBold(bold: Boolean) = updatePref {
-        it.copy(
-            themeTextBold = bold,
-            drawerLabelBold = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) bold else it.drawerLabelBold
-        )
+        it.copy(themeTextBold = bold)
     }
     fun setThemeTextShadowEnabled(enabled: Boolean) = updatePref {
-        it.copy(
-            themeTextShadowEnabled = enabled,
-            drawerLabelShadowEnabled = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) enabled else it.drawerLabelShadowEnabled
-        )
+        it.copy(themeTextShadowEnabled = enabled)
     }
     fun setThemeTextColorHex(hex: Long?) = updatePref {
-        it.copy(
-            themeTextColorHex = hex,
-            drawerLabelColorHex = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) hex else it.drawerLabelColorHex
-        )
+        it.copy(themeTextColorHex = hex)
     }
     fun setThemeTextHighContrast(enabled: Boolean) = updatePref {
-        it.copy(
-            themeTextHighContrast = enabled,
-            drawerLabelHighContrast = if (it.drawerUseHomeTextStyle && it.iconLabelUseTheme) enabled else it.drawerLabelHighContrast
-        )
+        it.copy(themeTextHighContrast = enabled)
     }
     fun setWallpaperStyle(style: WallpaperStyle) = updatePref { it.copy(wallpaperStyle = style) }
     fun setCustomWallpaperUri(uri: String?) = updatePref {
@@ -2598,57 +2580,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setFeedConnectionMode(mode: FeedConnectionMode) = updatePref { it.copy(feedConnectionMode = mode) }
     fun setShowAppLabelsHome(show: Boolean) = updatePref { it.copy(showAppLabelsHome = show) }
     fun setIconLabelUseTheme(useTheme: Boolean) = updatePref { prefs ->
-        val next = prefs.copy(iconLabelUseTheme = useTheme)
-        if (next.drawerUseHomeTextStyle) {
-            next.copy(
-                drawerLabelFontPreset = next.effectiveHomeLabelFontPreset,
-                drawerLabelSizeSp = next.effectiveHomeLabelSizeSp,
-                drawerLabelBold = next.effectiveHomeLabelBold,
-                drawerLabelShadowEnabled = next.effectiveHomeLabelShadowEnabled,
-                drawerLabelColorHex = next.effectiveHomeLabelColorHex,
-                drawerLabelHighContrast = next.effectiveHomeLabelHighContrast
-            )
-        } else {
-            next
-        }
+        prefs.copy(iconLabelUseTheme = useTheme)
     }
     fun setIconLabelFontPreset(preset: TypographyPreset) = updatePref {
-        it.copy(
-            iconLabelUseTheme = false,
-            iconLabelFontPreset = preset,
-            drawerLabelFontPreset = if (it.drawerUseHomeTextStyle) preset else it.drawerLabelFontPreset
-        )
+        it.copy(iconLabelUseTheme = false, iconLabelFontPreset = preset)
     }
     fun setIconLabelSizeSp(sizeSp: Int) = updatePref {
-        val clamped = sizeSp.coerceIn(9, 16)
-        it.copy(
-            iconLabelSizeSp = clamped,
-            drawerLabelSizeSp = if (it.drawerUseHomeTextStyle) clamped else it.drawerLabelSizeSp
-        )
+        it.copy(iconLabelSizeSp = sizeSp.coerceIn(9, 16))
     }
     fun setIconLabelBold(bold: Boolean) = updatePref {
-        it.copy(
-            iconLabelBold = bold,
-            drawerLabelBold = if (it.drawerUseHomeTextStyle) bold else it.drawerLabelBold
-        )
+        it.copy(iconLabelBold = bold)
     }
     fun setIconLabelShadowEnabled(enabled: Boolean) = updatePref {
-        it.copy(
-            iconLabelShadowEnabled = enabled,
-            drawerLabelShadowEnabled = if (it.drawerUseHomeTextStyle) enabled else it.drawerLabelShadowEnabled
-        )
+        it.copy(iconLabelShadowEnabled = enabled)
     }
     fun setIconLabelColorHex(hex: Long?) = updatePref {
-        it.copy(
-            iconLabelColorHex = hex,
-            drawerLabelColorHex = if (it.drawerUseHomeTextStyle) hex else it.drawerLabelColorHex
-        )
+        it.copy(iconLabelColorHex = hex)
     }
     fun setIconLabelHighContrast(enabled: Boolean) = updatePref {
-        it.copy(
-            iconLabelHighContrast = enabled,
-            drawerLabelHighContrast = if (it.drawerUseHomeTextStyle) enabled else it.drawerLabelHighContrast
-        )
+        it.copy(iconLabelHighContrast = enabled)
     }
     fun setShowAppLabelsDrawer(show: Boolean) = updatePref { prefs ->
         if (prefs.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST) {
@@ -2736,63 +2686,35 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         updatePref { it.copy(searchBarAppIconColorHex = hex) }
     fun setSearchBarPosition(position: SearchBarPosition) = updatePref { it.copy(searchBarPosition = position) }
     fun setSearchBarBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = enabled,
-                backgroundColorHex = prefs.searchBarColorHex,
-                backgroundOpacity = prefs.searchBarOpacity,
-                backgroundBlurDp = prefs.searchBarBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(searchBarBackgroundEnabled = enabled, searchBarMatchDock = false)
-        }
+        prefs.copy(
+            searchBarBackgroundEnabled = enabled,
+            searchBarMatchDock = false,
+            syncAllWidgetBackgrounds = false
+        )
     }
     fun setSearchBarMatchDock(match: Boolean) = updatePref { it.copy(searchBarMatchDock = match) }
     fun setSearchBarColorHex(hex: Long?) = updatePref { prefs ->
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = true,
-                backgroundColorHex = hex,
-                backgroundOpacity = prefs.searchBarOpacity,
-                backgroundBlurDp = prefs.searchBarBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(searchBarMatchDock = false, searchBarColorHex = hex)
-        }
+        prefs.copy(
+            searchBarMatchDock = false,
+            syncAllWidgetBackgrounds = false,
+            searchBarColorHex = hex
+        )
     }
     fun setSearchBarOpacity(opacity: Float) = updatePref { prefs ->
         val clamped = opacity.coerceIn(0f, 1f)
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = true,
-                backgroundColorHex = prefs.searchBarColorHex,
-                backgroundOpacity = clamped,
-                backgroundBlurDp = prefs.searchBarBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(searchBarMatchDock = false, searchBarOpacity = clamped)
-        }
+        prefs.copy(
+            searchBarMatchDock = false,
+            syncAllWidgetBackgrounds = false,
+            searchBarOpacity = clamped
+        )
     }
     fun setSearchBarBlurDp(blur: Float) = updatePref { prefs ->
         val clamped = blur.coerceIn(0f, 24f)
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = true,
-                backgroundColorHex = prefs.searchBarColorHex,
-                backgroundOpacity = prefs.searchBarOpacity,
-                backgroundBlurDp = clamped,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(searchBarMatchDock = false, searchBarBlurDp = clamped)
-        }
+        prefs.copy(
+            searchBarMatchDock = false,
+            syncAllWidgetBackgrounds = false,
+            searchBarBlurDp = clamped
+        )
     }
     fun setSearchBarCornerRadiusDp(radiusDp: Int) = updatePref {
         it.copy(searchBarMatchDock = false, searchBarCornerRadiusDp = radiusDp.coerceIn(0, 36))
@@ -2843,62 +2765,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.copy(dockColumns = clamped)
     }
     fun setDockBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = enabled,
-                backgroundColorHex = prefs.dockBackgroundColorHex,
-                backgroundOpacity = prefs.dockBackgroundOpacity,
-                backgroundBlurDp = prefs.dockBackgroundBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(dockBackgroundEnabled = enabled)
-        }
+        prefs.copy(
+            dockBackgroundEnabled = enabled,
+            syncAllWidgetBackgrounds = false
+        )
     }
     fun setDockBackgroundColorHex(hex: Long?) = updatePref { prefs ->
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = prefs.dockBackgroundEnabled,
-                backgroundColorHex = hex,
-                backgroundOpacity = prefs.dockBackgroundOpacity,
-                backgroundBlurDp = prefs.dockBackgroundBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(dockBackgroundColorHex = hex)
-        }
+        prefs.copy(
+            dockBackgroundColorHex = hex,
+            syncAllWidgetBackgrounds = false
+        )
     }
     fun setDockBackgroundOpacity(opacity: Float) = updatePref { prefs ->
         val clamped = opacity.coerceIn(0f, 1f)
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = prefs.dockBackgroundEnabled,
-                backgroundColorHex = prefs.dockBackgroundColorHex,
-                backgroundOpacity = clamped,
-                backgroundBlurDp = prefs.dockBackgroundBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(dockBackgroundOpacity = clamped)
-        }
+        prefs.copy(
+            dockBackgroundOpacity = clamped,
+            syncAllWidgetBackgrounds = false
+        )
     }
     fun setDockBackgroundBlurDp(blur: Float) = updatePref { prefs ->
         val clamped = blur.coerceIn(0f, 24f)
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = prefs.dockBackgroundEnabled,
-                backgroundColorHex = prefs.dockBackgroundColorHex,
-                backgroundOpacity = prefs.dockBackgroundOpacity,
-                backgroundBlurDp = clamped,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(dockBackgroundBlurDp = clamped)
-        }
+        prefs.copy(
+            dockBackgroundBlurDp = clamped,
+            syncAllWidgetBackgrounds = false
+        )
     }
     fun setDockCornerRadiusDp(radiusDp: Int) = updatePref {
         it.copy(dockCornerRadiusDp = radiusDp.coerceIn(0, 36))
@@ -3082,38 +2972,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerBackgroundShowBorder = false
         )
     }
-    fun setDrawerUseHomeTextStyle(enabled: Boolean) = updatePref { prefs ->
-        if (enabled) {
-            prefs.copy(
-                drawerUseHomeTextStyle = true,
-                drawerLabelFontPreset = prefs.effectiveHomeLabelFontPreset,
-                drawerLabelSizeSp = prefs.effectiveHomeLabelSizeSp,
-                drawerLabelBold = prefs.effectiveHomeLabelBold,
-                drawerLabelShadowEnabled = prefs.effectiveHomeLabelShadowEnabled,
-                drawerLabelColorHex = prefs.effectiveHomeLabelColorHex,
-                drawerLabelHighContrast = prefs.effectiveHomeLabelHighContrast
-            )
-        } else {
-            prefs.copy(drawerUseHomeTextStyle = false)
-        }
+    fun setDrawerLabelUseTheme(useTheme: Boolean) = updatePref {
+        it.copy(drawerLabelUseTheme = useTheme)
     }
     fun setDrawerLabelFontPreset(preset: TypographyPreset) = updatePref {
-        it.copy(drawerUseHomeTextStyle = false, drawerLabelFontPreset = preset)
+        it.copy(drawerLabelUseTheme = false, drawerLabelFontPreset = preset)
     }
     fun setDrawerLabelSizeSp(sizeSp: Int) = updatePref {
-        it.copy(drawerUseHomeTextStyle = false, drawerLabelSizeSp = sizeSp.coerceIn(9, 16))
+        it.copy(drawerLabelUseTheme = false, drawerLabelSizeSp = sizeSp.coerceIn(9, 16))
     }
     fun setDrawerLabelBold(bold: Boolean) = updatePref {
-        it.copy(drawerUseHomeTextStyle = false, drawerLabelBold = bold)
+        it.copy(drawerLabelUseTheme = false, drawerLabelBold = bold)
     }
     fun setDrawerLabelShadowEnabled(enabled: Boolean) = updatePref {
-        it.copy(drawerUseHomeTextStyle = false, drawerLabelShadowEnabled = enabled)
+        it.copy(drawerLabelUseTheme = false, drawerLabelShadowEnabled = enabled)
     }
     fun setDrawerLabelColorHex(hex: Long?) = updatePref {
-        it.copy(drawerUseHomeTextStyle = false, drawerLabelColorHex = hex)
+        it.copy(drawerLabelUseTheme = false, drawerLabelColorHex = hex)
     }
     fun setDrawerLabelHighContrast(enabled: Boolean) = updatePref {
-        it.copy(drawerUseHomeTextStyle = false, drawerLabelHighContrast = enabled)
+        it.copy(drawerLabelUseTheme = false, drawerLabelHighContrast = enabled)
     }
     fun setDrawerRememberPosition(enabled: Boolean) = updatePref { it.copy(drawerRememberPosition = enabled) }
     private fun pickContrastingFolderBorderHex(folderHex: Long?): Long {
@@ -3299,6 +3177,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerCategoryBgEnabled = true
         )
     }
+    fun setDrawerCategoryBgCustomWallpaperUri(uri: String?) = updatePref {
+        it.copy(
+            drawerCategoryBgCustomWallpaperUri = uri,
+            drawerCategoryBgUseWallpaper = if (uri != null) true else it.drawerCategoryBgUseWallpaper,
+            drawerCategoryBgEnabled = true
+        )
+    }
     fun setDrawerCategoryBgColorHex(hex: Long?) = updatePref {
         it.copy(drawerCategoryBgColorHex = hex, drawerCategoryBgEnabled = true)
     }
@@ -3326,6 +3211,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         it.copy(
             drawerCategoryBgEnabled = d.drawerCategoryBgEnabled,
             drawerCategoryBgUseWallpaper = d.drawerCategoryBgUseWallpaper,
+            drawerCategoryBgCustomWallpaperUri = d.drawerCategoryBgCustomWallpaperUri,
             drawerCategoryBgColorHex = d.drawerCategoryBgColorHex,
             drawerCategoryBgOpacity = d.drawerCategoryBgOpacity,
             drawerCategoryBgBlurDp = d.drawerCategoryBgBlurDp
@@ -3519,17 +3405,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun syncAllBackgrounds() = updatePref { prefs ->
-        prefs.copy(
-            syncAllWidgetBackgrounds = true,
-            widgets = prefs.widgets.map { w ->
-                w.copy(
-                    backgroundEnabled = prefs.dockBackgroundEnabled,
-                    backgroundColorHex = prefs.dockBackgroundColorHex,
-                    backgroundOpacity = prefs.dockBackgroundOpacity,
-                    backgroundBlurDp = prefs.dockBackgroundBlurDp,
-                    showBorder = prefs.dockShowBorder
-                )
-            }
+        applyBackgroundToAllElements(
+            prefs = prefs,
+            backgroundEnabled = prefs.dockBackgroundEnabled,
+            backgroundColorHex = prefs.dockBackgroundColorHex,
+            backgroundOpacity = prefs.dockBackgroundOpacity,
+            backgroundBlurDp = prefs.dockBackgroundBlurDp,
+            syncEnabled = false,
+            cornerRadiusDp = prefs.dockCornerRadiusDp,
+            showBorder = prefs.dockShowBorder,
+            borderColorHex = prefs.dockBorderColorHex,
+            updateBorderColor = true,
+            borderWidthDp = prefs.dockBorderWidthDp
         )
     }
 

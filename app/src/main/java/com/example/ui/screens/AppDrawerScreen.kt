@@ -829,7 +829,7 @@ private fun DrawerListAppRow(
                     scaleFactor = 1.2f,
                     textAlign = TextAlign.Start
                 ),
-                highContrast = preferences.drawerLabelHighContrast,
+                highContrast = preferences.effectiveDrawerLabelHighContrast,
                 maxLines = 1,
                 textAlign = TextAlign.Start
             )
@@ -897,7 +897,7 @@ internal fun DrawerGridAppTile(
                     preferences = preferences,
                     colorOverride = labelColorOverride
                 ),
-                highContrast = preferences.drawerLabelHighContrast,
+                highContrast = preferences.effectiveDrawerLabelHighContrast,
                 maxLines = 1
             )
         }

@@ -83,6 +83,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +91,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -145,6 +147,14 @@ enum class SettingsTab(val label: String) {
     APPEARANCE("Appearance"),
     APP_DRAWER("App Drawer"),
     GESTURES("Gestures")
+}
+
+private enum class SyncableBackgroundSection(val buttonLabel: String) {
+    DOCK("Sync Dock"),
+    SEARCH_BAR("Sync Search Bar"),
+    DRAWER_CATEGORY_BAR("Sync Category & Bar"),
+    DRAWER_OPEN_CATEGORY("Sync Open Category"),
+    DRAWER_BACKGROUND("Sync Drawer")
 }
 
 private enum class GestureSettingTarget(val title: String, val tag: String) {
@@ -213,6 +223,21 @@ fun SettingsScreen(
                     )
                 }
                 viewModel.setCustomWallpaperUri(uri.toString())
+            }
+        }
+    )
+
+    val categoryBgPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri ->
+            if (uri != null) {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+                viewModel.setDrawerCategoryBgCustomWallpaperUri(uri.toString())
             }
         }
     )
@@ -479,6 +504,294 @@ fun SettingsScreen(
                 }
             }
 
+            var lastHomeSyncSection by remember { mutableStateOf(SyncableBackgroundSection.DOCK) }
+            var lastDrawerSyncSection by remember { mutableStateOf(SyncableBackgroundSection.DRAWER_CATEGORY_BAR) }
+            var interactedSyncSection by remember(selectedTab) { mutableStateOf<SyncableBackgroundSection?>(null) }
+            var suppressNextSnapshotSyncSection by remember { mutableStateOf(false) }
+
+            val dockBgSnapshot = remember(
+                preferences.dockBackgroundEnabled,
+                preferences.dockBackgroundColorHex,
+                preferences.dockBackgroundOpacity,
+                preferences.dockBackgroundBlurDp,
+                preferences.dockCornerRadiusDp,
+                preferences.dockShowBorder,
+                preferences.dockBorderColorHex,
+                preferences.dockBorderWidthDp
+            ) {
+                listOf(
+                    preferences.dockBackgroundEnabled,
+                    preferences.dockBackgroundColorHex,
+                    preferences.dockBackgroundOpacity,
+                    preferences.dockBackgroundBlurDp,
+                    preferences.dockCornerRadiusDp,
+                    preferences.dockShowBorder,
+                    preferences.dockBorderColorHex,
+                    preferences.dockBorderWidthDp
+                )
+            }
+            val searchBarBgSnapshot = remember(
+                preferences.searchBarBackgroundEnabled,
+                preferences.searchBarColorHex,
+                preferences.searchBarOpacity,
+                preferences.searchBarBlurDp,
+                preferences.searchBarCornerRadiusDp,
+                preferences.searchBarShowBorder,
+                preferences.searchBarBorderColorHex,
+                preferences.searchBarBorderWidthDp
+            ) {
+                listOf(
+                    preferences.searchBarBackgroundEnabled,
+                    preferences.searchBarColorHex,
+                    preferences.searchBarOpacity,
+                    preferences.searchBarBlurDp,
+                    preferences.searchBarCornerRadiusDp,
+                    preferences.searchBarShowBorder,
+                    preferences.searchBarBorderColorHex,
+                    preferences.searchBarBorderWidthDp
+                )
+            }
+            val drawerFolderBgSnapshot = remember(
+                preferences.drawerFolderBackgroundEnabled,
+                preferences.drawerFolderColorHex,
+                preferences.drawerFolderBackgroundOpacity,
+                preferences.drawerFolderBackgroundBlurDp,
+                preferences.drawerFolderCornerRadiusDp,
+                preferences.drawerFolderShowBorder,
+                preferences.drawerFolderBorderColorHex,
+                preferences.drawerFolderBorderWidthDp
+            ) {
+                listOf(
+                    preferences.drawerFolderBackgroundEnabled,
+                    preferences.drawerFolderColorHex,
+                    preferences.drawerFolderBackgroundOpacity,
+                    preferences.drawerFolderBackgroundBlurDp,
+                    preferences.drawerFolderCornerRadiusDp,
+                    preferences.drawerFolderShowBorder,
+                    preferences.drawerFolderBorderColorHex,
+                    preferences.drawerFolderBorderWidthDp
+                )
+            }
+            val drawerCategoryBgSnapshot = remember(
+                preferences.drawerCategoryBgEnabled,
+                preferences.drawerCategoryBgUseWallpaper,
+                preferences.drawerCategoryBgCustomWallpaperUri,
+                preferences.drawerCategoryBgColorHex,
+                preferences.drawerCategoryBgOpacity,
+                preferences.drawerCategoryBgBlurDp
+            ) {
+                listOf(
+                    preferences.drawerCategoryBgEnabled,
+                    preferences.drawerCategoryBgUseWallpaper,
+                    preferences.drawerCategoryBgCustomWallpaperUri,
+                    preferences.drawerCategoryBgColorHex,
+                    preferences.drawerCategoryBgOpacity,
+                    preferences.drawerCategoryBgBlurDp
+                )
+            }
+            val drawerBgSnapshot = remember(
+                preferences.drawerBackgroundEnabled,
+                preferences.drawerBackgroundColorHex,
+                preferences.drawerBackgroundOpacity,
+                preferences.drawerBackgroundBlurDp
+            ) {
+                listOf(
+                    preferences.drawerBackgroundEnabled,
+                    preferences.drawerBackgroundColorHex,
+                    preferences.drawerBackgroundOpacity,
+                    preferences.drawerBackgroundBlurDp
+                )
+            }
+
+            var prevDockSnap by remember(selectedTab) { mutableStateOf(dockBgSnapshot) }
+            var prevSearchSnap by remember(selectedTab) { mutableStateOf(searchBarBgSnapshot) }
+            var prevFolderSnap by remember(selectedTab) { mutableStateOf(drawerFolderBgSnapshot) }
+            var prevCategorySnap by remember(selectedTab) { mutableStateOf(drawerCategoryBgSnapshot) }
+            var prevDrawerSnap by remember(selectedTab) { mutableStateOf(drawerBgSnapshot) }
+
+            LaunchedEffect(
+                selectedTab,
+                dockBgSnapshot,
+                searchBarBgSnapshot,
+                drawerFolderBgSnapshot,
+                drawerCategoryBgSnapshot,
+                drawerBgSnapshot
+            ) {
+                val changed = mutableListOf<SyncableBackgroundSection>()
+                if (dockBgSnapshot != prevDockSnap) {
+                    prevDockSnap = dockBgSnapshot
+                    if (selectedTab == SettingsTab.HOME) changed.add(SyncableBackgroundSection.DOCK)
+                }
+                if (searchBarBgSnapshot != prevSearchSnap) {
+                    prevSearchSnap = searchBarBgSnapshot
+                    if (selectedTab == SettingsTab.HOME) changed.add(SyncableBackgroundSection.SEARCH_BAR)
+                }
+                if (drawerFolderBgSnapshot != prevFolderSnap) {
+                    prevFolderSnap = drawerFolderBgSnapshot
+                    if (selectedTab == SettingsTab.APP_DRAWER) changed.add(SyncableBackgroundSection.DRAWER_CATEGORY_BAR)
+                }
+                if (drawerCategoryBgSnapshot != prevCategorySnap) {
+                    prevCategorySnap = drawerCategoryBgSnapshot
+                    if (selectedTab == SettingsTab.APP_DRAWER) changed.add(SyncableBackgroundSection.DRAWER_OPEN_CATEGORY)
+                }
+                if (drawerBgSnapshot != prevDrawerSnap) {
+                    prevDrawerSnap = drawerBgSnapshot
+                    if (selectedTab == SettingsTab.APP_DRAWER) changed.add(SyncableBackgroundSection.DRAWER_BACKGROUND)
+                }
+                if (suppressNextSnapshotSyncSection) {
+                    suppressNextSnapshotSyncSection = false
+                } else if (changed.size == 1) {
+                    interactedSyncSection = changed.first()
+                }
+            }
+
+            val visibleSectionOverlap by remember(selectedTab, listState) {
+                derivedStateOf {
+                    val layoutInfo = listState.layoutInfo
+                    val vpStart = layoutInfo.viewportStartOffset
+                    val vpEnd = layoutInfo.viewportEndOffset
+                    val scores = mutableMapOf<SyncableBackgroundSection, Int>()
+                    layoutInfo.visibleItemsInfo.forEach { item ->
+                        val key = item.key as? String ?: return@forEach
+                        val section = when (selectedTab) {
+                            SettingsTab.HOME -> when {
+                                key.startsWith("search_bar_bg") ||
+                                    key == "home_search_bar_section" ||
+                                    key == "home_search_bar_position" -> SyncableBackgroundSection.SEARCH_BAR
+                                key.startsWith("dock_bg") ||
+                                    key == "home_dock_section" -> SyncableBackgroundSection.DOCK
+                                else -> null
+                            }
+                            SettingsTab.APP_DRAWER -> when {
+                                key.startsWith("drawer_bg_") -> SyncableBackgroundSection.DRAWER_BACKGROUND
+                                key.startsWith("drawer_category_bg_") -> SyncableBackgroundSection.DRAWER_OPEN_CATEGORY
+                                key.startsWith("drawer_folder_style_") -> SyncableBackgroundSection.DRAWER_CATEGORY_BAR
+                                else -> null
+                            }
+                            else -> null
+                        } ?: return@forEach
+                        val itemStart = maxOf(item.offset, vpStart)
+                        val itemEnd = minOf(item.offset + item.size, vpEnd)
+                        val visiblePx = (itemEnd - itemStart).coerceAtLeast(0)
+                        if (visiblePx > 0) {
+                            scores[section] = (scores[section] ?: 0) + visiblePx
+                        }
+                    }
+                    scores
+                }
+            }
+
+            LaunchedEffect(visibleSectionOverlap) {
+                val activeInteracted = interactedSyncSection
+                if (activeInteracted != null && activeInteracted !in visibleSectionOverlap.keys) {
+                    interactedSyncSection = null
+                }
+            }
+
+            val visibleSyncSection: SyncableBackgroundSection? =
+                if (interactedSyncSection != null && interactedSyncSection in visibleSectionOverlap.keys) {
+                    interactedSyncSection
+                } else {
+                    visibleSectionOverlap.maxByOrNull { it.value }?.key
+                }
+
+            LaunchedEffect(visibleSyncSection, selectedTab) {
+                when (selectedTab) {
+                    SettingsTab.HOME -> visibleSyncSection?.let { lastHomeSyncSection = it }
+                    SettingsTab.APP_DRAWER -> visibleSyncSection?.let { lastDrawerSyncSection = it }
+                    else -> Unit
+                }
+            }
+            val currentSyncSection: SyncableBackgroundSection? = when (selectedTab) {
+                SettingsTab.HOME -> visibleSyncSection ?: lastHomeSyncSection
+                SettingsTab.APP_DRAWER -> visibleSyncSection ?: lastDrawerSyncSection
+                else -> null
+            }
+
+            var drawerPreviewFolderBgOverride by remember(selectedTab) { mutableStateOf<Boolean?>(null) }
+            LaunchedEffect(visibleSyncSection) {
+                drawerPreviewFolderBgOverride = null
+            }
+            val showCategoryFolderBgInDrawerPreview = drawerPreviewFolderBgOverride
+                ?: (visibleSyncSection == SyncableBackgroundSection.DRAWER_OPEN_CATEGORY)
+
+            var previewJustSynced by remember(selectedTab) { mutableStateOf(false) }
+            LaunchedEffect(previewJustSynced) {
+                if (previewJustSynced) {
+                    delay(1_800L)
+                    previewJustSynced = false
+                }
+            }
+
+            fun syncBackgroundsToSection(section: SyncableBackgroundSection) {
+                suppressNextSnapshotSyncSection = true
+                when (section) {
+                    SyncableBackgroundSection.DOCK -> {
+                        viewModel.syncAllFromDesign(
+                            backgroundEnabled = preferences.dockBackgroundEnabled,
+                            backgroundColorHex = preferences.dockBackgroundColorHex,
+                            backgroundOpacity = preferences.dockBackgroundOpacity,
+                            backgroundBlurDp = preferences.dockBackgroundBlurDp,
+                            cornerRadiusDp = preferences.dockCornerRadiusDp,
+                            showBorder = preferences.dockShowBorder,
+                            borderColorHex = preferences.dockBorderColorHex,
+                            borderWidthDp = preferences.dockBorderWidthDp
+                        )
+                    }
+                    SyncableBackgroundSection.SEARCH_BAR -> {
+                        viewModel.syncAllFromDesign(
+                            backgroundEnabled = preferences.searchBarBackgroundEnabled,
+                            backgroundColorHex = preferences.searchBarColorHex,
+                            backgroundOpacity = preferences.searchBarOpacity,
+                            backgroundBlurDp = preferences.searchBarBlurDp,
+                            cornerRadiusDp = preferences.searchBarCornerRadiusDp,
+                            showBorder = preferences.searchBarShowBorder,
+                            borderColorHex = preferences.searchBarBorderColorHex,
+                            borderWidthDp = preferences.searchBarBorderWidthDp
+                        )
+                    }
+                    SyncableBackgroundSection.DRAWER_CATEGORY_BAR -> {
+                        val mappedRadius = (preferences.drawerFolderCornerRadiusDp * 0.65f).roundToInt().coerceIn(0, 36)
+                        viewModel.syncAllFromDesign(
+                            backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
+                            backgroundColorHex = preferences.drawerFolderColorHex,
+                            backgroundOpacity = preferences.drawerFolderBackgroundOpacity,
+                            backgroundBlurDp = preferences.drawerFolderBackgroundBlurDp,
+                            cornerRadiusDp = mappedRadius,
+                            showBorder = preferences.drawerFolderShowBorder,
+                            borderColorHex = preferences.drawerFolderBorderColorHex,
+                            borderWidthDp = preferences.drawerFolderBorderWidthDp
+                        )
+                    }
+                    SyncableBackgroundSection.DRAWER_OPEN_CATEGORY -> {
+                        val openCatEnabled = preferences.drawerCategoryBgEnabled && !preferences.drawerCategoryBgUseWallpaper
+                        viewModel.syncAllFromDesign(
+                            backgroundEnabled = openCatEnabled,
+                            backgroundColorHex = preferences.drawerCategoryBgColorHex,
+                            backgroundOpacity = preferences.drawerCategoryBgOpacity,
+                            backgroundBlurDp = preferences.drawerCategoryBgBlurDp,
+                            cornerRadiusDp = preferences.dockCornerRadiusDp,
+                            showBorder = preferences.dockShowBorder,
+                            borderColorHex = preferences.dockBorderColorHex,
+                            borderWidthDp = preferences.dockBorderWidthDp
+                        )
+                    }
+                    SyncableBackgroundSection.DRAWER_BACKGROUND -> {
+                        viewModel.syncAllFromDesign(
+                            backgroundEnabled = preferences.drawerBackgroundEnabled,
+                            backgroundColorHex = preferences.drawerBackgroundColorHex,
+                            backgroundOpacity = preferences.drawerBackgroundOpacity,
+                            backgroundBlurDp = preferences.drawerBackgroundBlurDp,
+                            cornerRadiusDp = preferences.dockCornerRadiusDp,
+                            showBorder = preferences.dockShowBorder,
+                            borderColorHex = preferences.dockBorderColorHex,
+                            borderWidthDp = preferences.dockBorderWidthDp
+                        )
+                    }
+                }
+                previewJustSynced = true
+            }
+
             if (selectedTab == SettingsTab.HOME) {
                 Box(
                     modifier = Modifier
@@ -492,6 +805,32 @@ fun SettingsScreen(
                         homeApps = previewHomeApps,
                         dockApps = previewDockApps,
                         externalIconMap = externalIconMap
+                    )
+                    currentSyncSection?.let { section ->
+                        PreviewSyncBackgroundsPill(
+                            label = if (previewJustSynced) "Synced" else section.buttonLabel,
+                            synced = previewJustSynced,
+                            onClick = { syncBackgroundsToSection(section) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                        )
+                    }
+                }
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                )
+
+            } else if (selectedTab == SettingsTab.APPEARANCE) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 640.dp)
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .testTag("appearance_settings_pinned_preview")
+                ) {
+                    AppearanceLivePreviewCard(
+                        preferences = preferences
                     )
                 }
                 HorizontalDivider(
@@ -509,8 +848,70 @@ fun SettingsScreen(
                     AppDrawerPreviewCard(
                         preferences = preferences,
                         drawerApps = previewDrawerApps,
-                        externalIconMap = externalIconMap
+                        externalIconMap = externalIconMap,
+                        showCategoryFolderBgPreview = showCategoryFolderBgInDrawerPreview
                     )
+                    Surface(
+                        onClick = {
+                            drawerPreviewFolderBgOverride = !showCategoryFolderBgInDrawerPreview
+                        },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (showCategoryFolderBgInDrawerPreview) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+                        },
+                        contentColor = if (showCategoryFolderBgInDrawerPreview) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                        ),
+                        shadowElevation = 2.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(8.dp)
+                            .testTag("drawer_preview_mode_toggle")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (showCategoryFolderBgInDrawerPreview) {
+                                    Icons.Outlined.Apps
+                                } else {
+                                    Icons.Outlined.Wallpaper
+                                },
+                                contentDescription = if (showCategoryFolderBgInDrawerPreview) {
+                                    "Switch to Drawer preview"
+                                } else {
+                                    "Switch to Folder Background preview"
+                                },
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (showCategoryFolderBgInDrawerPreview) "Folder Bg" else "Drawer",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    currentSyncSection?.let { section ->
+                        PreviewSyncBackgroundsPill(
+                            label = if (previewJustSynced) "Synced" else section.buttonLabel,
+                            synced = previewJustSynced,
+                            onClick = { syncBackgroundsToSection(section) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                        )
+                    }
                 }
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
@@ -529,7 +930,7 @@ fun SettingsScreen(
                 when (selectedTab) {
                     SettingsTab.HOME -> {
 
-                        item {
+                        item(key = "home_dock_section") {
                             Surface(
                                 shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -704,7 +1105,7 @@ fun SettingsScreen(
                         }
 
                         if (preferences.persistentSearchBarEnabled) {
-                            item {
+                            item(key = "home_search_bar_section") {
                                 Surface(
                                     shape = RoundedCornerShape(0.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
@@ -896,7 +1297,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        item {
+                        item(key = "home_search_bar_position") {
                             Surface(
                                 shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -1640,12 +2041,12 @@ fun SettingsScreen(
                             }
                         }
 
-                        // Navigation Bar & Page Dots section (Theme or custom tint)
+                        // Page Dots section (Theme or custom color)
                         item {
                             Box(modifier = Modifier.testTag("appearance_nav_dots_card")) {
                                 SettingsSectionCard(
-                                    title = "Navigation & Page Dots",
-                                    subtitle = "Match your active theme or pick a custom tint for navigation buttons and page dots"
+                                    title = "Page Dots",
+                                    subtitle = "Match your active theme or pick a custom color for Home page indicator dots"
                                 ) {
                                     val themeSelected = preferences.navAndPageDotsAutoInvert ||
                                         preferences.navAndPageDotsColorHex == null
@@ -1900,41 +2301,31 @@ fun SettingsScreen(
                                             )
                                     ) {
                                         SettingGroupLabel("Font + Text")
-                                        ToggleRow(
-                                            title = "Use Home Text Style",
-                                            subtitle = if (preferences.drawerUseHomeTextStyle) {
-                                                "Matched to Home text style — custom Drawer text options minimized"
-                                            } else {
-                                                "Copy Home's font, size, weight, contrast, and text color"
-                                            },
-                                            checked = preferences.drawerUseHomeTextStyle,
-                                            onCheckedChange = viewModel::setDrawerUseHomeTextStyle,
-                                            modifier = Modifier.testTag("drawer_use_home_text_style_toggle")
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        LabelTextSettingsControls(
+                                            fontPreset = preferences.drawerLabelFontPreset,
+                                            onSelectFontPreset = viewModel::setDrawerLabelFontPreset,
+                                            sizeSp = preferences.drawerLabelSizeSp,
+                                            onSelectSizeSp = viewModel::setDrawerLabelSizeSp,
+                                            bold = preferences.drawerLabelBold,
+                                            onSelectBold = viewModel::setDrawerLabelBold,
+                                            shadowEnabled = preferences.drawerLabelShadowEnabled,
+                                            onSelectShadowEnabled = viewModel::setDrawerLabelShadowEnabled,
+                                            highContrast = preferences.drawerLabelHighContrast,
+                                            onSelectHighContrast = viewModel::setDrawerLabelHighContrast,
+                                            colorHex = preferences.drawerLabelColorHex,
+                                            onSelectColorHex = viewModel::setDrawerLabelColorHex,
+                                            tagPrefix = "drawer_text",
+                                            showThemeOption = true,
+                                            useTheme = preferences.drawerLabelUseTheme,
+                                            onSelectTheme = { viewModel.setDrawerLabelUseTheme(true) }
                                         )
-                                        if (!preferences.drawerUseHomeTextStyle) {
-                                            Spacer(modifier = Modifier.height(6.dp))
-                                            LabelTextSettingsControls(
-                                                fontPreset = preferences.drawerLabelFontPreset,
-                                                onSelectFontPreset = viewModel::setDrawerLabelFontPreset,
-                                                sizeSp = preferences.drawerLabelSizeSp,
-                                                onSelectSizeSp = viewModel::setDrawerLabelSizeSp,
-                                                bold = preferences.drawerLabelBold,
-                                                onSelectBold = viewModel::setDrawerLabelBold,
-                                                shadowEnabled = preferences.drawerLabelShadowEnabled,
-                                                onSelectShadowEnabled = viewModel::setDrawerLabelShadowEnabled,
-                                                highContrast = preferences.drawerLabelHighContrast,
-                                                onSelectHighContrast = viewModel::setDrawerLabelHighContrast,
-                                                colorHex = preferences.drawerLabelColorHex,
-                                                onSelectColorHex = viewModel::setDrawerLabelColorHex,
-                                                tagPrefix = "drawer_text"
-                                            )
-                                        }
                                     }
                                 }
                             }
                         }
 
-                        item {
+                        item(key = "drawer_folder_style_header") {
                             Surface(
                                 shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2089,7 +2480,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        item {
+                        item(key = "drawer_folder_style_sliders") {
                             val folderSolidMiddle = preferences.drawerFolderBackgroundEnabled &&
                                 preferences.drawerFolderBackgroundBlurDp <= 0.5f
                             val folderFrostedMiddle = preferences.drawerFolderBackgroundEnabled &&
@@ -2141,7 +2532,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        item {
+                        item(key = "drawer_folder_style_border") {
                             Surface(
                                 shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2380,6 +2771,56 @@ fun SettingsScreen(
                                             modifier = Modifier.testTag("drawer_category_bg_preset_wallpaper")
                                         )
                                     }
+
+                                    if (catUseWallpaper) {
+                                        val hasCustomCatPhoto = !preferences.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = if (hasCustomCatPhoto) {
+                                                "Custom wallpaper photo active for opened category folders"
+                                            } else {
+                                                "Choose a custom photo wallpaper for opened category folders"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    categoryBgPhotoPickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("drawer_category_bg_pick_wallpaper_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.PhotoLibrary,
+                                                    contentDescription = "Choose custom category wallpaper",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    if (hasCustomCatPhoto) {
+                                                        "Change Custom Wallpaper"
+                                                    } else {
+                                                        "Choose Custom Wallpaper"
+                                                    }
+                                                )
+                                            }
+                                            if (hasCustomCatPhoto) {
+                                                TextButton(
+                                                    onClick = { viewModel.setDrawerCategoryBgCustomWallpaperUri(null) },
+                                                    modifier = Modifier.testTag("drawer_category_bg_clear_wallpaper_button")
+                                                ) {
+                                                    Text("Clear")
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2487,7 +2928,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        item {
+                        item(key = "drawer_bg_header") {
                             Surface(
                                 shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2577,7 +3018,7 @@ fun SettingsScreen(
                             }
                         }
 
-                        item {
+                        item(key = "drawer_bg_controls") {
                             val drawerSolid = preferences.drawerBackgroundEnabled &&
                                 preferences.drawerBackgroundBlurDp <= 0.5f
                             val drawerFrosted = preferences.drawerBackgroundEnabled &&
@@ -4133,4 +4574,61 @@ private fun CompactIconPackTile(
         }
     }
 }
+
+@Composable
+private fun PreviewSyncBackgroundsPill(
+    label: String,
+    synced: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (synced) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+        },
+        contentColor = if (synced) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (synced) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+            }
+        ),
+        shadowElevation = 3.dp,
+        modifier = modifier.testTag("preview_sync_backgrounds_button")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        ) {
+            Icon(
+                imageVector = if (synced) Icons.Outlined.Check else Icons.Outlined.Sync,
+                contentDescription = label,
+                tint = if (synced) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.primary
+                },
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
+    }
+}
+
 

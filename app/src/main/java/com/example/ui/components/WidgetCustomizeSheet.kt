@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Sync
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -151,7 +150,6 @@ fun WidgetCustomizeSheet(
     target: CustomizeTarget,
     preferences: LauncherPreferences,
     viewModel: LauncherViewModel,
-    onConfigureWidget: ((HomeWidgetItem) -> Unit)? = null,
     onDissolveHomeFolder: ((String) -> Unit)? = null,
     onDeleteHomeFolder: ((String) -> Unit)? = null,
     onDismiss: () -> Unit
@@ -790,27 +788,6 @@ fun WidgetCustomizeSheet(
                                     label = { Text(HomeFolderOpenStyle.WINDOW_POPUP.displayName) },
                                     modifier = Modifier.testTag("customize_folder_open_window")
                                 )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(10.dp))
-                        }
-
-                        // Widget Configure button at the top of the Widget Design page
-                        if (target is CustomizeTarget.Widget && widgetItem != null && onConfigureWidget != null) {
-                            OutlinedButton(
-                                onClick = { onConfigureWidget(widgetItem) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("customize_widget_configure_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Tune,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text("Configure")
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))

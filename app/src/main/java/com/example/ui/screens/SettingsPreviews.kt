@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Explore
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,13 +84,207 @@ import com.example.ui.components.drawerSearchBarContentColor
 import com.example.ui.components.iconLabelTextStyle
 import com.example.ui.components.resolveExternalIcon
 import com.example.ui.components.searchBarContentColor
+import com.example.ui.components.themePreviewTextStyle
 import com.example.ui.components.widgetContentColor
 import com.example.ui.components.widgetFontFamily
+
+@Composable
+internal fun AppearanceLivePreviewCard(
+    preferences: LauncherPreferences
+) {
+    val themeModeIcon = when (preferences.themeMode) {
+        ThemeMode.LIGHT -> Icons.Outlined.LightMode
+        ThemeMode.DARK -> Icons.Outlined.DarkMode
+        ThemeMode.SYSTEM -> Icons.Outlined.SettingsBrightness
+    }
+    val sampleTextStyle = themePreviewTextStyle(preferences, scaleFactor = 1.05f)
+    val pageDotsColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
+        MaterialTheme.colorScheme.onBackground
+    } else {
+        Color(preferences.navAndPageDotsColorHex)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(176.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(22.dp)
+            )
+            .testTag("appearance_live_preview_card")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            WallpaperBackground(
+                style = preferences.wallpaperStyle,
+                customWallpaperUri = preferences.customWallpaperUri,
+                isPreview = true
+            )
+
+            Column(
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                // Top: Theme Mode + Accent Palette + Wallpaper live summary surface
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("appearance_preview_theme_bar")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = themeModeIcon,
+                                contentDescription = preferences.themeMode.displayName,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = preferences.themeMode.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                    Text(
+                                        text = preferences.accentPalette.displayName,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ) {
+                                Text(
+                                    text = preferences.wallpaperStyle.displayName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Middle: Live Text & Font sample over wallpaper
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.testTag("appearance_preview_text_sample")
+                ) {
+                    AppLabelText(
+                        text = "Still Launcher · ${preferences.typographyPreset.displayName}",
+                        style = sampleTextStyle,
+                        highContrast = preferences.themeTextHighContrast,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                    AppLabelText(
+                        text = "${preferences.themeTextSizeSp} sp${if (preferences.themeTextBold) " · Bold" else ""}",
+                        style = themePreviewTextStyle(preferences, scaleFactor = 0.85f),
+                        highContrast = preferences.themeTextHighContrast,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Bottom: Live Page Dots preview over wallpaper
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    if (preferences.showDrawerArrow) {
+                        Icon(
+                            imageVector = Icons.Outlined.KeyboardArrowUp,
+                            contentDescription = null,
+                            tint = pageDotsColor.copy(alpha = 0.88f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.testTag("appearance_preview_page_dots")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(18.dp)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(pageDotsColor.copy(alpha = 0.96f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(pageDotsColor.copy(alpha = 0.45f))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(pageDotsColor.copy(alpha = 0.45f))
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 enum class AppearancePreviewFocus(val label: String) {
     THEME("Theme"),
     WALLPAPER("Wallpaper"),
-    NAV_AND_DOTS("Nav & Dots")
+    NAV_AND_DOTS("Page Dots")
 }
 
 @Composable
@@ -526,22 +722,6 @@ internal fun LiveStylePreviewCard(
                     ) {
                         previewSearchBar("preview_search_bar_under_dock")
                     }
-
-                    // Preview of system navigation bar indicator matching Navigation & Page Dots color
-                    val navBarIndicatorColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        Color(preferences.navAndPageDotsColorHex)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .width(68.dp)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(navBarIndicatorColor.copy(alpha = 0.78f))
-                            .testTag("preview_system_nav_pill")
-                    )
                 }
             }
         }
@@ -552,7 +732,8 @@ internal fun LiveStylePreviewCard(
 internal fun AppDrawerPreviewCard(
     preferences: LauncherPreferences,
     drawerApps: List<LauncherAppInfo>,
-    externalIconMap: Map<String, Drawable>
+    externalIconMap: Map<String, Drawable>,
+    showCategoryFolderBgPreview: Boolean = false
 ) {
     // True-to-scale viewport showing the exact sizes, columns, folders, and typography of AppDrawerScreen
     val previewHeight = 284.dp
@@ -714,7 +895,7 @@ internal fun AppDrawerPreviewCard(
                                                     AppLabelText(
                                                         text = displayLabel,
                                                         style = listLabelStyle,
-                                                        highContrast = preferences.drawerLabelHighContrast,
+                                                        highContrast = preferences.effectiveDrawerLabelHighContrast,
                                                         textAlign = TextAlign.Start
                                                     )
                                                 }
@@ -869,7 +1050,7 @@ internal fun AppDrawerPreviewCard(
                                             AppLabelText(
                                                 text = "${folder.name} (${folder.apps.size})",
                                                 style = gridLabelStyle,
-                                                highContrast = preferences.drawerLabelHighContrast,
+                                                highContrast = preferences.effectiveDrawerLabelHighContrast,
                                                 maxLines = 1
                                             )
                                         }
@@ -887,7 +1068,7 @@ internal fun AppDrawerPreviewCard(
                                         .testTag("preview_drawer_grid")
                                 ) {
                                     val gridIconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
-                                    val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.drawerLabelSizeSp * 2 + 6) else 8
+                                    val labelExtra = if (preferences.showAppLabelsDrawer) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
                                     val minCellHeight = (gridIconDp + labelExtra + 12).dp
                                     val rowsToShow = (maxHeight / minCellHeight).toInt().coerceIn(1, 3)
                                     val rows = drawerApps.take(cols * rowsToShow).chunked(cols)
@@ -933,7 +1114,7 @@ internal fun AppDrawerPreviewCard(
                                                             AppLabelText(
                                                                 text = displayLabel,
                                                                 style = gridLabelStyle,
-                                                                highContrast = preferences.drawerLabelHighContrast,
+                                                                highContrast = preferences.effectiveDrawerLabelHighContrast,
                                                                 maxLines = 1
                                                             )
                                                         }
@@ -977,6 +1158,198 @@ internal fun AppDrawerPreviewCard(
 
                     if (preferences.drawerSearchAtBottom) {
                         searchPill()
+                    }
+                }
+            }
+
+            if (showCategoryFolderBgPreview) {
+                val useWallpaper = preferences.drawerCategoryBgUseWallpaper
+                val bgEnabled = preferences.drawerCategoryBgEnabled
+                val categoryOpacity = preferences.drawerCategoryBgOpacity.coerceIn(0f, 1f)
+                val categoryBlurDp = preferences.drawerCategoryBgBlurDp.coerceIn(0f, 24f)
+                val categoryColorHex = preferences.drawerCategoryBgColorHex
+                val hasCustomCategoryWallpaper = !preferences.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()
+                val effectiveCategoryWallpaperStyle = if (hasCustomCategoryWallpaper) {
+                    com.example.model.WallpaperStyle.CUSTOM_PHOTO
+                } else {
+                    preferences.wallpaperStyle
+                }
+                val effectiveCategoryWallpaperUri = if (hasCustomCategoryWallpaper) {
+                    preferences.drawerCategoryBgCustomWallpaperUri
+                } else {
+                    preferences.customWallpaperUri
+                }
+                val baseOverlayColor = categoryColorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
+                val wallpaperIsLight = com.example.ui.components.rememberAdaptiveWallpaperIsLight(
+                    style = effectiveCategoryWallpaperStyle,
+                    customWallpaperUri = effectiveCategoryWallpaperUri
+                )
+                val underlyingIsDark = contentTint.luminance() > 0.5f
+                val overlayContentColor = if (useWallpaper) {
+                    val tintAlpha = if (categoryColorHex != null) (categoryOpacity * 0.45f).coerceIn(0f, 0.72f) else 0f
+                    val wpLum = if (wallpaperIsLight) 0.88f else 0.10f
+                    val blended = baseOverlayColor.luminance() * tintAlpha + wpLum * (1f - tintAlpha)
+                    if (blended < 0.48f) Color.White else Color(0xFF1A1C19)
+                } else {
+                    val effectiveAlpha = if (bgEnabled) categoryOpacity else 0f
+                    val blendedLuminance = baseOverlayColor.luminance() * effectiveAlpha +
+                        (if (underlyingIsDark) 0.08f else 0.88f) * (1f - effectiveAlpha)
+                    if (blendedLuminance < 0.48f) Color.White else Color(0xFF1A1C19)
+                }
+                val sampleFolder = remember(
+                    drawerApps,
+                    preferences.drawerFolders,
+                    preferences.drawerFoldersCustomized,
+                    preferences.drawerRecentCategoryHidden
+                ) {
+                    resolveEffectiveDrawerFolders(
+                        apps = drawerApps,
+                        preferences = preferences
+                    ).first.firstOrNull()
+                }
+                val folderTitle = sampleFolder?.name ?: "Essentials"
+                val folderApps = (sampleFolder?.apps?.takeIf { it.isNotEmpty() } ?: drawerApps).take(8)
+                val folderLabelStyle = drawerLabelTextStyle(
+                    preferences = preferences,
+                    colorOverride = overlayContentColor
+                )
+                val bgModeBadge = when {
+                    useWallpaper && hasCustomCategoryWallpaper -> "Custom Wallpaper"
+                    useWallpaper -> "Wallpaper"
+                    !bgEnabled || categoryOpacity <= 0.01f -> "Clear"
+                    categoryBlurDp > 0.5f -> "Frosted"
+                    else -> "Solid"
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("drawer_preview_open_folder")
+                ) {
+                    if (useWallpaper) {
+                        WallpaperBackground(
+                            style = effectiveCategoryWallpaperStyle,
+                            customWallpaperUri = effectiveCategoryWallpaperUri,
+                            blurDp = categoryBlurDp,
+                            isPreview = true,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (categoryColorHex != null && categoryOpacity > 0.01f) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        baseOverlayColor.copy(
+                                            alpha = (categoryOpacity * 0.45f).coerceIn(0f, 0.72f)
+                                        )
+                                    )
+                            )
+                        }
+                    } else {
+                        FrostedFolderContainer(
+                            preferences = preferences,
+                            colorHex = categoryColorHex,
+                            backgroundEnabled = bgEnabled,
+                            opacity = categoryOpacity,
+                            blurDp = categoryBlurDp,
+                            shape = RoundedCornerShape(24.dp),
+                            showBorder = false,
+                            isPreview = true,
+                            modifier = Modifier.fillMaxSize()
+                        ) {}
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 14.dp, end = 14.dp, top = 44.dp, bottom = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = null,
+                                tint = overlayContentColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = folderTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = overlayContentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = overlayContentColor.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = bgModeBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = overlayContentColor,
+                                    modifier = Modifier
+                                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                                        .testTag("drawer_preview_folder_bg_badge")
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(color = overlayContentColor.copy(alpha = 0.18f))
+
+                        val openCols = 4
+                        val previewRows = folderApps.chunked(openCols).take(2)
+                        val iconSize = preferences.drawerIconSizeDp.coerceIn(36, 54).dp
+                        Column(
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                        ) {
+                            previewRows.forEach { rowApps ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    rowApps.forEach { app ->
+                                        val override = preferences.appOverrides[app.key.serialized()]
+                                        val displayLabel = override?.customLabel ?: app.label
+                                        val ext = externalIconMap.resolveExternalIcon(app)
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            ThemedAppIcon(
+                                                app = app,
+                                                iconPackStyle = preferences.iconPackStyle,
+                                                size = iconSize,
+                                                override = override,
+                                                externalDrawable = ext
+                                            )
+                                            if (preferences.showAppLabelsDrawer) {
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                AppLabelText(
+                                                    text = displayLabel,
+                                                    style = folderLabelStyle,
+                                                    highContrast = preferences.effectiveDrawerLabelHighContrast,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(openCols - rowApps.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

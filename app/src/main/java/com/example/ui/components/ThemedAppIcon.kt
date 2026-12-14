@@ -411,6 +411,27 @@ fun iconLabelTextStyle(
 }
 
 @Composable
+fun themePreviewTextStyle(
+    preferences: LauncherPreferences,
+    scaleFactor: Float = 1f
+): TextStyle {
+    val adaptiveDefault = adaptiveWallpaperContentColor(
+        style = preferences.wallpaperStyle,
+        customWallpaperUri = preferences.customWallpaperUri
+    )
+    return buildLabelTextStyle(
+        preset = preferences.typographyPreset,
+        baseSizeSp = preferences.themeTextSizeSp,
+        bold = preferences.themeTextBold,
+        shadowEnabled = preferences.themeTextShadowEnabled,
+        customColorHex = preferences.themeTextColorHex,
+        highContrast = preferences.themeTextHighContrast,
+        defaultColor = adaptiveDefault,
+        scaleFactor = scaleFactor
+    )
+}
+
+@Composable
 fun drawerLabelTextStyle(
     preferences: LauncherPreferences,
     scaleFactor: Float = 1f,
@@ -418,12 +439,12 @@ fun drawerLabelTextStyle(
     colorOverride: Color? = null
 ): TextStyle {
     return buildLabelTextStyle(
-        preset = preferences.drawerLabelFontPreset,
-        baseSizeSp = preferences.drawerLabelSizeSp,
-        bold = preferences.drawerLabelBold,
-        shadowEnabled = preferences.drawerLabelShadowEnabled,
-        customColorHex = if (colorOverride != null) null else preferences.drawerLabelColorHex,
-        highContrast = preferences.drawerLabelHighContrast,
+        preset = preferences.effectiveDrawerLabelFontPreset,
+        baseSizeSp = preferences.effectiveDrawerLabelSizeSp,
+        bold = preferences.effectiveDrawerLabelBold,
+        shadowEnabled = preferences.effectiveDrawerLabelShadowEnabled,
+        customColorHex = if (colorOverride != null) null else preferences.effectiveDrawerLabelColorHex,
+        highContrast = preferences.effectiveDrawerLabelHighContrast,
         defaultColor = colorOverride ?: drawerContentColor(preferences),
         scaleFactor = scaleFactor,
         textAlign = textAlign
