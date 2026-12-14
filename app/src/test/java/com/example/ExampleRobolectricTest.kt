@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -74,16 +75,21 @@ class ExampleRobolectricTest {
     @Test
     fun defaultPreferences_matchRequestedFolderAndDrawerDefaults() {
         val defaults = com.example.model.LauncherPreferences()
-        // Default folder background: white frosted 34% with 10dp blur
+        // Default category card background: white frosted 34% with 10dp blur
         assertEquals(0xFFFFFFFFL, defaults.drawerFolderColorHex)
         assertTrue(defaults.drawerFolderBackgroundEnabled)
         assertEquals(0.34f, defaults.drawerFolderBackgroundOpacity, 0.001f)
         assertEquals(10f, defaults.drawerFolderBackgroundBlurDp, 0.001f)
-        // Default app drawer background: frosted 25% with 10dp blur
-        assertTrue(defaults.drawerBackgroundEnabled)
+        // Default app drawer background: Clear (disabled, 0% opacity, 0dp blur)
+        assertFalse(defaults.drawerBackgroundEnabled)
         assertNull(defaults.drawerBackgroundColorHex)
-        assertEquals(0.25f, defaults.drawerBackgroundOpacity, 0.001f)
-        assertEquals(10f, defaults.drawerBackgroundBlurDp, 0.001f)
+        assertEquals(0f, defaults.drawerBackgroundOpacity, 0.001f)
+        assertEquals(0f, defaults.drawerBackgroundBlurDp, 0.001f)
+        // Default category folder background: Solid (enabled, no wallpaper, 94% opacity, 0dp blur)
+        assertTrue(defaults.drawerCategoryBgEnabled)
+        assertFalse(defaults.drawerCategoryBgUseWallpaper)
+        assertEquals(0.94f, defaults.drawerCategoryBgOpacity, 0.001f)
+        assertEquals(0f, defaults.drawerCategoryBgBlurDp, 0.001f)
         // Dock, Persistent Search Bar & Drawer Search Bar use Frosted preset defaults (34% / 10dp blur / 22dp radius)
         assertTrue(defaults.searchBarBackgroundEnabled)
         assertEquals(0.34f, defaults.searchBarOpacity, 0.001f)
@@ -3783,26 +3789,16 @@ class ExampleRobolectricTest {
             runBlocking { repo.preferencesFlow.first().dockBackgroundEnabled }
         }
 
-        // 2. Preview Sync button syncs all backgrounds to the current section (Dock) without re-enabling auto-sync
-        composeTestRule.onNodeWithTag("preview_sync_backgrounds_button").assertIsDisplayed().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val prefs = runBlocking { repo.preferencesFlow.first() }
-            prefs.searchBarColorHex == 0xFF3E684EL && !prefs.syncAllWidgetBackgrounds
-        }
+        // 2. Preview Sync button has been removed from settings previews
+        composeTestRule.onNodeWithTag("preview_sync_backgrounds_button").assertDoesNotExist()
 
-        // 3. Scrolling to Persistent Search Bar switches the preview Sync button to Search Bar,
-        // and editing Search Bar stays independent from Dock
+        // 3. Editing Persistent Search Bar stays independent from Dock
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("search_bar_background_toggle"))
         composeTestRule.onNodeWithTag("search_bar_background_toggle").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             !prefs.searchBarBackgroundEnabled && prefs.dockBackgroundEnabled
-        }
-        composeTestRule.onNodeWithTag("preview_sync_backgrounds_button").assertIsDisplayed().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val prefs = runBlocking { repo.preferencesFlow.first() }
-            !prefs.dockBackgroundEnabled && !prefs.searchBarBackgroundEnabled
         }
 
         // 4. Appearance tab displays pinned live preview and "Page Dots" card (no Navigation bar reference)
@@ -3830,6 +3826,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
 
+        // Preview Sync button removed from App Drawer preview as well
+        composeTestRule.onNodeWithTag("preview_sync_backgrounds_button").assertDoesNotExist()
+
         // 1. Toggle drawer preview manually to Folder Bg and back to Drawer
         composeTestRule.onNodeWithTag("drawer_preview_mode_toggle").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
@@ -3838,17 +3837,24 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertDoesNotExist()
 
-        // 2. Scrolling to Category Folder Background & choosing Wallpaper reveals custom wallpaper picker button
+        // 2. Scrolling to Category Folder Background & choosing Custom Wallpaper reveals custom wallpaper picker button
         //    and automatically shows the folder background in the drawer preview
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("drawer_category_bg_preset_wallpaper"))
-        composeTestRule.onNodeWithTag("drawer_category_bg_preset_wallpaper").performClick()
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_wallpaper")
+            .assertIsDisplayed()
+            .assertTextEquals("Custom Wallpaper")
+            .performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().drawerCategoryBgUseWallpaper }
         }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_category_bg_pick_wallpaper_button"))
         composeTestRule.onNodeWithTag("drawer_category_bg_pick_wallpaper_button").assertIsDisplayed()
         composeTestRule.onNodeWithText("Choose Custom Wallpaper").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_preview_folder_bg_badge")
+            .assertTextEquals("Custom Wallpaper")
 
         // 3. Setting a custom wallpaper URI persists, updates button label & Clear action, and updates preview badge
         runBlocking {
@@ -3863,7 +3869,8 @@ class ExampleRobolectricTest {
             runCatching {
                 composeTestRule.onNodeWithText("Change Custom Wallpaper").assertExists()
                 composeTestRule.onNodeWithTag("drawer_category_bg_clear_wallpaper_button").assertExists()
-                composeTestRule.onNodeWithText("Custom Wallpaper").assertExists()
+                composeTestRule.onNodeWithTag("drawer_preview_folder_bg_badge")
+                    .assertTextEquals("Custom Wallpaper")
                 true
             }.getOrDefault(false)
         }
@@ -3872,6 +3879,79 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("drawer_category_bg_clear_wallpaper_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().drawerCategoryBgCustomWallpaperUri == null }
+        }
+    }
+
+    @Test
+    fun themeDynamicColor_unifiedTextFont_drawerBgOrder_andHorizontalSwipeDownClose_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Open Settings -> Appearance
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        // 1. Dynamic Color toggle inside Theme enables dynamicColorEnabled and shows "Dynamic" in Appearance preview
+        composeTestRule.onNodeWithTag("settings_theme_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("theme_dynamic_color_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dynamicColorEnabled }
+        }
+        composeTestRule.onNodeWithText("Dynamic").assertIsDisplayed()
+
+        // 2. Text & Font sits seamlessly inside Theme card with no redundant "Font" label
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_text_font_section"))
+        composeTestRule.onNodeWithTag("appearance_text_font_section").assertIsDisplayed()
+        assertEquals(
+            0,
+            composeTestRule.onAllNodesWithText("Font").fetchSemanticsNodes().size
+        )
+
+        // 3. App Drawer tab places Drawer Background ABOVE Category Folder Background
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_background_card"))
+        val drawerBgTop = composeTestRule.onNodeWithTag("drawer_background_card")
+            .fetchSemanticsNode().boundsInRoot.top
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_category_bg_card"))
+        val categoryBgNode = composeTestRule.onNodeWithTag("drawer_category_bg_card").fetchSemanticsNode()
+        val drawerBgAfterScroll = composeTestRule.onAllNodesWithTag("drawer_background_card").fetchSemanticsNodes()
+        if (drawerBgAfterScroll.isNotEmpty()) {
+            assertTrue(drawerBgAfterScroll.first().boundsInRoot.top < categoryBgNode.boundsInRoot.top)
+        } else {
+            assertTrue(drawerBgTop >= 0f)
+        }
+
+        // 4. Horizontal Clean Grid drawer closes reliably on downward swipe anywhere over the drawer
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID,
+                    drawerScrollDirection = com.example.model.DrawerScrollDirection.HORIZONTAL
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("app_drawer_root").performTouchInput {
+            swipeDown(
+                startY = centerY,
+                endY = bottom - 20f,
+                durationMillis = 220L
+            )
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithTag("app_drawer_root").fetchSemanticsNodes().isEmpty()
         }
     }
 }

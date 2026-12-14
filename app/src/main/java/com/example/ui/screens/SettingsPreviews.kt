@@ -51,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -191,7 +192,7 @@ internal fun AppearanceLivePreviewCard(
                                             .background(MaterialTheme.colorScheme.primary)
                                     )
                                     Text(
-                                        text = preferences.accentPalette.displayName,
+                                        text = if (preferences.dynamicColorEnabled) "Dynamic" else preferences.accentPalette.displayName,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1
@@ -815,8 +816,20 @@ internal fun AppDrawerPreviewCard(
                 customWallpaperUri = preferences.customWallpaperUri,
                 isPreview = true
             )
+            val catUseWallpaperPreview = preferences.drawerCategoryBgUseWallpaper
+            val catEnabledPreview = preferences.drawerCategoryBgEnabled
+            val catOpacityPreview = preferences.drawerCategoryBgOpacity.coerceIn(0f, 1f)
+            val catBlurPreview = preferences.drawerCategoryBgBlurDp.coerceIn(0f, 24f)
+            val isCategoryClearPreview = !catUseWallpaperPreview && (!catEnabledPreview || catOpacityPreview <= 0.01f)
+            val isCategorySolidPreview = !catUseWallpaperPreview && catEnabledPreview && catOpacityPreview > 0.01f && catBlurPreview <= 0.5f
+            val hideDrawerBgBehindFolderPreview = showCategoryFolderBgPreview && (isCategorySolidPreview || isCategoryClearPreview)
+            val effectiveDrawerBgPrefs = if (hideDrawerBgBehindFolderPreview) {
+                preferences.copy(drawerBackgroundEnabled = false)
+            } else {
+                preferences
+            }
             FrostedDrawerContainer(
-                preferences = preferences,
+                preferences = effectiveDrawerBgPrefs,
                 shape = RoundedCornerShape(24.dp),
                 isPreview = true,
                 modifier = Modifier.fillMaxSize()
@@ -827,7 +840,8 @@ internal fun AppDrawerPreviewCard(
                         .padding(
                             horizontal = if (isGridMode) 8.dp else 16.dp,
                             vertical = 8.dp
-                        ),
+                        )
+                        .graphicsLayer { alpha = if (showCategoryFolderBgPreview) 0f else 1f },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -1184,7 +1198,13 @@ internal fun AppDrawerPreviewCard(
                     style = effectiveCategoryWallpaperStyle,
                     customWallpaperUri = effectiveCategoryWallpaperUri
                 )
-                val underlyingIsDark = contentTint.luminance() > 0.5f
+                val isCategoryClear = !useWallpaper && (!bgEnabled || categoryOpacity <= 0.01f)
+                val isCategorySolid = !useWallpaper && bgEnabled && categoryOpacity > 0.01f && categoryBlurDp <= 0.5f
+                val underlyingIsDark = if (isCategoryClear || isCategorySolid) {
+                    !wallpaperIsLight
+                } else {
+                    contentTint.luminance() > 0.5f
+                }
                 val overlayContentColor = if (useWallpaper) {
                     val tintAlpha = if (categoryColorHex != null) (categoryOpacity * 0.45f).coerceIn(0f, 0.72f) else 0f
                     val wpLum = if (wallpaperIsLight) 0.88f else 0.10f
@@ -1214,8 +1234,7 @@ internal fun AppDrawerPreviewCard(
                     colorOverride = overlayContentColor
                 )
                 val bgModeBadge = when {
-                    useWallpaper && hasCustomCategoryWallpaper -> "Custom Wallpaper"
-                    useWallpaper -> "Wallpaper"
+                    useWallpaper -> "Custom Wallpaper"
                     !bgEnabled || categoryOpacity <= 0.01f -> "Clear"
                     categoryBlurDp > 0.5f -> "Frosted"
                     else -> "Solid"

@@ -149,14 +149,6 @@ enum class SettingsTab(val label: String) {
     GESTURES("Gestures")
 }
 
-private enum class SyncableBackgroundSection(val buttonLabel: String) {
-    DOCK("Sync Dock"),
-    SEARCH_BAR("Sync Search Bar"),
-    DRAWER_CATEGORY_BAR("Sync Category & Bar"),
-    DRAWER_OPEN_CATEGORY("Sync Open Category"),
-    DRAWER_BACKGROUND("Sync Drawer")
-}
-
 private enum class GestureSettingTarget(val title: String, val tag: String) {
     SWIPE_UP("Swipe Up", "gesture_row_swipe_up"),
     SWIPE_DOWN("Swipe Down", "gesture_row_swipe_down"),
@@ -504,74 +496,6 @@ fun SettingsScreen(
                 }
             }
 
-            var lastHomeSyncSection by remember { mutableStateOf(SyncableBackgroundSection.DOCK) }
-            var lastDrawerSyncSection by remember { mutableStateOf(SyncableBackgroundSection.DRAWER_CATEGORY_BAR) }
-            var interactedSyncSection by remember(selectedTab) { mutableStateOf<SyncableBackgroundSection?>(null) }
-            var suppressNextSnapshotSyncSection by remember { mutableStateOf(false) }
-
-            val dockBgSnapshot = remember(
-                preferences.dockBackgroundEnabled,
-                preferences.dockBackgroundColorHex,
-                preferences.dockBackgroundOpacity,
-                preferences.dockBackgroundBlurDp,
-                preferences.dockCornerRadiusDp,
-                preferences.dockShowBorder,
-                preferences.dockBorderColorHex,
-                preferences.dockBorderWidthDp
-            ) {
-                listOf(
-                    preferences.dockBackgroundEnabled,
-                    preferences.dockBackgroundColorHex,
-                    preferences.dockBackgroundOpacity,
-                    preferences.dockBackgroundBlurDp,
-                    preferences.dockCornerRadiusDp,
-                    preferences.dockShowBorder,
-                    preferences.dockBorderColorHex,
-                    preferences.dockBorderWidthDp
-                )
-            }
-            val searchBarBgSnapshot = remember(
-                preferences.searchBarBackgroundEnabled,
-                preferences.searchBarColorHex,
-                preferences.searchBarOpacity,
-                preferences.searchBarBlurDp,
-                preferences.searchBarCornerRadiusDp,
-                preferences.searchBarShowBorder,
-                preferences.searchBarBorderColorHex,
-                preferences.searchBarBorderWidthDp
-            ) {
-                listOf(
-                    preferences.searchBarBackgroundEnabled,
-                    preferences.searchBarColorHex,
-                    preferences.searchBarOpacity,
-                    preferences.searchBarBlurDp,
-                    preferences.searchBarCornerRadiusDp,
-                    preferences.searchBarShowBorder,
-                    preferences.searchBarBorderColorHex,
-                    preferences.searchBarBorderWidthDp
-                )
-            }
-            val drawerFolderBgSnapshot = remember(
-                preferences.drawerFolderBackgroundEnabled,
-                preferences.drawerFolderColorHex,
-                preferences.drawerFolderBackgroundOpacity,
-                preferences.drawerFolderBackgroundBlurDp,
-                preferences.drawerFolderCornerRadiusDp,
-                preferences.drawerFolderShowBorder,
-                preferences.drawerFolderBorderColorHex,
-                preferences.drawerFolderBorderWidthDp
-            ) {
-                listOf(
-                    preferences.drawerFolderBackgroundEnabled,
-                    preferences.drawerFolderColorHex,
-                    preferences.drawerFolderBackgroundOpacity,
-                    preferences.drawerFolderBackgroundBlurDp,
-                    preferences.drawerFolderCornerRadiusDp,
-                    preferences.drawerFolderShowBorder,
-                    preferences.drawerFolderBorderColorHex,
-                    preferences.drawerFolderBorderWidthDp
-                )
-            }
             val drawerCategoryBgSnapshot = remember(
                 preferences.drawerCategoryBgEnabled,
                 preferences.drawerCategoryBgUseWallpaper,
@@ -589,208 +513,61 @@ fun SettingsScreen(
                     preferences.drawerCategoryBgBlurDp
                 )
             }
-            val drawerBgSnapshot = remember(
-                preferences.drawerBackgroundEnabled,
-                preferences.drawerBackgroundColorHex,
-                preferences.drawerBackgroundOpacity,
-                preferences.drawerBackgroundBlurDp
-            ) {
-                listOf(
-                    preferences.drawerBackgroundEnabled,
-                    preferences.drawerBackgroundColorHex,
-                    preferences.drawerBackgroundOpacity,
-                    preferences.drawerBackgroundBlurDp
-                )
-            }
-
-            var prevDockSnap by remember(selectedTab) { mutableStateOf(dockBgSnapshot) }
-            var prevSearchSnap by remember(selectedTab) { mutableStateOf(searchBarBgSnapshot) }
-            var prevFolderSnap by remember(selectedTab) { mutableStateOf(drawerFolderBgSnapshot) }
             var prevCategorySnap by remember(selectedTab) { mutableStateOf(drawerCategoryBgSnapshot) }
-            var prevDrawerSnap by remember(selectedTab) { mutableStateOf(drawerBgSnapshot) }
+            var interactedCategoryBg by remember(selectedTab) { mutableStateOf(false) }
 
-            LaunchedEffect(
-                selectedTab,
-                dockBgSnapshot,
-                searchBarBgSnapshot,
-                drawerFolderBgSnapshot,
-                drawerCategoryBgSnapshot,
-                drawerBgSnapshot
-            ) {
-                val changed = mutableListOf<SyncableBackgroundSection>()
-                if (dockBgSnapshot != prevDockSnap) {
-                    prevDockSnap = dockBgSnapshot
-                    if (selectedTab == SettingsTab.HOME) changed.add(SyncableBackgroundSection.DOCK)
-                }
-                if (searchBarBgSnapshot != prevSearchSnap) {
-                    prevSearchSnap = searchBarBgSnapshot
-                    if (selectedTab == SettingsTab.HOME) changed.add(SyncableBackgroundSection.SEARCH_BAR)
-                }
-                if (drawerFolderBgSnapshot != prevFolderSnap) {
-                    prevFolderSnap = drawerFolderBgSnapshot
-                    if (selectedTab == SettingsTab.APP_DRAWER) changed.add(SyncableBackgroundSection.DRAWER_CATEGORY_BAR)
-                }
+            LaunchedEffect(selectedTab, drawerCategoryBgSnapshot) {
                 if (drawerCategoryBgSnapshot != prevCategorySnap) {
                     prevCategorySnap = drawerCategoryBgSnapshot
-                    if (selectedTab == SettingsTab.APP_DRAWER) changed.add(SyncableBackgroundSection.DRAWER_OPEN_CATEGORY)
-                }
-                if (drawerBgSnapshot != prevDrawerSnap) {
-                    prevDrawerSnap = drawerBgSnapshot
-                    if (selectedTab == SettingsTab.APP_DRAWER) changed.add(SyncableBackgroundSection.DRAWER_BACKGROUND)
-                }
-                if (suppressNextSnapshotSyncSection) {
-                    suppressNextSnapshotSyncSection = false
-                } else if (changed.size == 1) {
-                    interactedSyncSection = changed.first()
-                }
-            }
-
-            val visibleSectionOverlap by remember(selectedTab, listState) {
-                derivedStateOf {
-                    val layoutInfo = listState.layoutInfo
-                    val vpStart = layoutInfo.viewportStartOffset
-                    val vpEnd = layoutInfo.viewportEndOffset
-                    val scores = mutableMapOf<SyncableBackgroundSection, Int>()
-                    layoutInfo.visibleItemsInfo.forEach { item ->
-                        val key = item.key as? String ?: return@forEach
-                        val section = when (selectedTab) {
-                            SettingsTab.HOME -> when {
-                                key.startsWith("search_bar_bg") ||
-                                    key == "home_search_bar_section" ||
-                                    key == "home_search_bar_position" -> SyncableBackgroundSection.SEARCH_BAR
-                                key.startsWith("dock_bg") ||
-                                    key == "home_dock_section" -> SyncableBackgroundSection.DOCK
-                                else -> null
-                            }
-                            SettingsTab.APP_DRAWER -> when {
-                                key.startsWith("drawer_bg_") -> SyncableBackgroundSection.DRAWER_BACKGROUND
-                                key.startsWith("drawer_category_bg_") -> SyncableBackgroundSection.DRAWER_OPEN_CATEGORY
-                                key.startsWith("drawer_folder_style_") -> SyncableBackgroundSection.DRAWER_CATEGORY_BAR
-                                else -> null
-                            }
-                            else -> null
-                        } ?: return@forEach
-                        val itemStart = maxOf(item.offset, vpStart)
-                        val itemEnd = minOf(item.offset + item.size, vpEnd)
-                        val visiblePx = (itemEnd - itemStart).coerceAtLeast(0)
-                        if (visiblePx > 0) {
-                            scores[section] = (scores[section] ?: 0) + visiblePx
-                        }
+                    if (selectedTab == SettingsTab.APP_DRAWER) {
+                        interactedCategoryBg = true
                     }
-                    scores
                 }
             }
 
-            LaunchedEffect(visibleSectionOverlap) {
-                val activeInteracted = interactedSyncSection
-                if (activeInteracted != null && activeInteracted !in visibleSectionOverlap.keys) {
-                    interactedSyncSection = null
+            val visibleDrawerSectionOverlap by remember(selectedTab, listState) {
+                derivedStateOf {
+                    if (selectedTab != SettingsTab.APP_DRAWER) {
+                        emptyMap<String, Int>()
+                    } else {
+                        val layoutInfo = listState.layoutInfo
+                        val vpStart = layoutInfo.viewportStartOffset
+                        val vpEnd = layoutInfo.viewportEndOffset
+                        val scores = mutableMapOf<String, Int>()
+                        layoutInfo.visibleItemsInfo.forEach { item ->
+                            val key = item.key as? String ?: return@forEach
+                            val section = when {
+                                key.startsWith("drawer_bg_") -> "drawer_bg"
+                                key.startsWith("drawer_category_bg_") -> "category_bg"
+                                key.startsWith("drawer_folder_style_") -> "folder_style"
+                                else -> null
+                            } ?: return@forEach
+                            val itemStart = maxOf(item.offset, vpStart)
+                            val itemEnd = minOf(item.offset + item.size, vpEnd)
+                            val visiblePx = (itemEnd - itemStart).coerceAtLeast(0)
+                            if (visiblePx > 0) {
+                                scores[section] = (scores[section] ?: 0) + visiblePx
+                            }
+                        }
+                        scores
+                    }
                 }
             }
 
-            val visibleSyncSection: SyncableBackgroundSection? =
-                if (interactedSyncSection != null && interactedSyncSection in visibleSectionOverlap.keys) {
-                    interactedSyncSection
-                } else {
-                    visibleSectionOverlap.maxByOrNull { it.value }?.key
+            LaunchedEffect(visibleDrawerSectionOverlap) {
+                if (interactedCategoryBg && "category_bg" !in visibleDrawerSectionOverlap.keys) {
+                    interactedCategoryBg = false
                 }
+            }
 
-            LaunchedEffect(visibleSyncSection, selectedTab) {
-                when (selectedTab) {
-                    SettingsTab.HOME -> visibleSyncSection?.let { lastHomeSyncSection = it }
-                    SettingsTab.APP_DRAWER -> visibleSyncSection?.let { lastDrawerSyncSection = it }
-                    else -> Unit
-                }
-            }
-            val currentSyncSection: SyncableBackgroundSection? = when (selectedTab) {
-                SettingsTab.HOME -> visibleSyncSection ?: lastHomeSyncSection
-                SettingsTab.APP_DRAWER -> visibleSyncSection ?: lastDrawerSyncSection
-                else -> null
-            }
+            val isCategoryBgFocused = (interactedCategoryBg && "category_bg" in visibleDrawerSectionOverlap.keys) ||
+                (visibleDrawerSectionOverlap.maxByOrNull { it.value }?.key == "category_bg")
 
             var drawerPreviewFolderBgOverride by remember(selectedTab) { mutableStateOf<Boolean?>(null) }
-            LaunchedEffect(visibleSyncSection) {
+            LaunchedEffect(isCategoryBgFocused) {
                 drawerPreviewFolderBgOverride = null
             }
-            val showCategoryFolderBgInDrawerPreview = drawerPreviewFolderBgOverride
-                ?: (visibleSyncSection == SyncableBackgroundSection.DRAWER_OPEN_CATEGORY)
-
-            var previewJustSynced by remember(selectedTab) { mutableStateOf(false) }
-            LaunchedEffect(previewJustSynced) {
-                if (previewJustSynced) {
-                    delay(1_800L)
-                    previewJustSynced = false
-                }
-            }
-
-            fun syncBackgroundsToSection(section: SyncableBackgroundSection) {
-                suppressNextSnapshotSyncSection = true
-                when (section) {
-                    SyncableBackgroundSection.DOCK -> {
-                        viewModel.syncAllFromDesign(
-                            backgroundEnabled = preferences.dockBackgroundEnabled,
-                            backgroundColorHex = preferences.dockBackgroundColorHex,
-                            backgroundOpacity = preferences.dockBackgroundOpacity,
-                            backgroundBlurDp = preferences.dockBackgroundBlurDp,
-                            cornerRadiusDp = preferences.dockCornerRadiusDp,
-                            showBorder = preferences.dockShowBorder,
-                            borderColorHex = preferences.dockBorderColorHex,
-                            borderWidthDp = preferences.dockBorderWidthDp
-                        )
-                    }
-                    SyncableBackgroundSection.SEARCH_BAR -> {
-                        viewModel.syncAllFromDesign(
-                            backgroundEnabled = preferences.searchBarBackgroundEnabled,
-                            backgroundColorHex = preferences.searchBarColorHex,
-                            backgroundOpacity = preferences.searchBarOpacity,
-                            backgroundBlurDp = preferences.searchBarBlurDp,
-                            cornerRadiusDp = preferences.searchBarCornerRadiusDp,
-                            showBorder = preferences.searchBarShowBorder,
-                            borderColorHex = preferences.searchBarBorderColorHex,
-                            borderWidthDp = preferences.searchBarBorderWidthDp
-                        )
-                    }
-                    SyncableBackgroundSection.DRAWER_CATEGORY_BAR -> {
-                        val mappedRadius = (preferences.drawerFolderCornerRadiusDp * 0.65f).roundToInt().coerceIn(0, 36)
-                        viewModel.syncAllFromDesign(
-                            backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
-                            backgroundColorHex = preferences.drawerFolderColorHex,
-                            backgroundOpacity = preferences.drawerFolderBackgroundOpacity,
-                            backgroundBlurDp = preferences.drawerFolderBackgroundBlurDp,
-                            cornerRadiusDp = mappedRadius,
-                            showBorder = preferences.drawerFolderShowBorder,
-                            borderColorHex = preferences.drawerFolderBorderColorHex,
-                            borderWidthDp = preferences.drawerFolderBorderWidthDp
-                        )
-                    }
-                    SyncableBackgroundSection.DRAWER_OPEN_CATEGORY -> {
-                        val openCatEnabled = preferences.drawerCategoryBgEnabled && !preferences.drawerCategoryBgUseWallpaper
-                        viewModel.syncAllFromDesign(
-                            backgroundEnabled = openCatEnabled,
-                            backgroundColorHex = preferences.drawerCategoryBgColorHex,
-                            backgroundOpacity = preferences.drawerCategoryBgOpacity,
-                            backgroundBlurDp = preferences.drawerCategoryBgBlurDp,
-                            cornerRadiusDp = preferences.dockCornerRadiusDp,
-                            showBorder = preferences.dockShowBorder,
-                            borderColorHex = preferences.dockBorderColorHex,
-                            borderWidthDp = preferences.dockBorderWidthDp
-                        )
-                    }
-                    SyncableBackgroundSection.DRAWER_BACKGROUND -> {
-                        viewModel.syncAllFromDesign(
-                            backgroundEnabled = preferences.drawerBackgroundEnabled,
-                            backgroundColorHex = preferences.drawerBackgroundColorHex,
-                            backgroundOpacity = preferences.drawerBackgroundOpacity,
-                            backgroundBlurDp = preferences.drawerBackgroundBlurDp,
-                            cornerRadiusDp = preferences.dockCornerRadiusDp,
-                            showBorder = preferences.dockShowBorder,
-                            borderColorHex = preferences.dockBorderColorHex,
-                            borderWidthDp = preferences.dockBorderWidthDp
-                        )
-                    }
-                }
-                previewJustSynced = true
-            }
+            val showCategoryFolderBgInDrawerPreview = drawerPreviewFolderBgOverride ?: isCategoryBgFocused
 
             if (selectedTab == SettingsTab.HOME) {
                 Box(
@@ -806,16 +583,6 @@ fun SettingsScreen(
                         dockApps = previewDockApps,
                         externalIconMap = externalIconMap
                     )
-                    currentSyncSection?.let { section ->
-                        PreviewSyncBackgroundsPill(
-                            label = if (previewJustSynced) "Synced" else section.buttonLabel,
-                            synced = previewJustSynced,
-                            onClick = { syncBackgroundsToSection(section) },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                        )
-                    }
                 }
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
@@ -901,16 +668,6 @@ fun SettingsScreen(
                                 maxLines = 1
                             )
                         }
-                    }
-                    currentSyncSection?.let { section ->
-                        PreviewSyncBackgroundsPill(
-                            label = if (previewJustSynced) "Synced" else section.buttonLabel,
-                            synced = previewJustSynced,
-                            onClick = { syncBackgroundsToSection(section) },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                        )
                     }
                 }
                 HorizontalDivider(
@@ -1771,12 +1528,38 @@ fun SettingsScreen(
 
                     SettingsTab.APPEARANCE -> {
 
-                        item {
-                            Box(modifier = Modifier.testTag("settings_theme_section")) {
-                                SettingsSectionCard(
-                                    title = "Theme",
-                                    subtitle = "Choose Light, Dark, or follow your device's system theme"
+                        item(key = "appearance_theme_top") {
+                            Surface(
+                                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                tonalElevation = 1.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_theme_section")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 18.dp,
+                                        bottom = 12.dp
+                                    )
                                 ) {
+                                    Text(
+                                        text = "Theme",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Mode, dynamic color, accent palette, and default text styling",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+
                                     FlowRow(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1803,14 +1586,29 @@ fun SettingsScreen(
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(12.dp))
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    ToggleRow(
+                                        title = "Dynamic Color",
+                                        subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            "Adapt theme colors from your device wallpaper (Material You)"
+                                        } else {
+                                            "Available on Android 12 and newer — falls back to Accent Palette"
+                                        },
+                                        checked = preferences.dynamicColorEnabled,
+                                        onCheckedChange = viewModel::setDynamicColorEnabled,
+                                        modifier = Modifier.testTag("theme_dynamic_color_toggle")
+                                    )
+
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     SettingGroupLabel("Accent Palette")
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        modifier = Modifier.testTag("appearance_accent_palette_row")
+                                        modifier = Modifier
+                                            .alpha(if (preferences.dynamicColorEnabled) 0.55f else 1f)
+                                            .testTag("appearance_accent_palette_row")
                                     ) {
                                         items(AccentPalette.entries) { palette ->
-                                            val selected = preferences.accentPalette == palette
+                                            val selected = !preferences.dynamicColorEnabled && preferences.accentPalette == palette
                                             val swatchColor = Color(palette.swatchHex)
                                             Column(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1855,16 +1653,35 @@ fun SettingsScreen(
                                             }
                                         }
                                     }
+
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(top = 14.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    )
                                 }
                             }
                         }
 
-                        item {
-                            Box(modifier = Modifier.testTag("appearance_text_font_section")) {
-                                SettingsSectionCard(
-                                    title = "Text & Font",
-                                    subtitle = "Set your theme typeface and default text styling"
+                        item(key = "appearance_theme_text_font") {
+                            Surface(
+                                shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                tonalElevation = 1.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 16.dp)
+                                    .testTag("appearance_text_font_section")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 4.dp,
+                                        bottom = 18.dp
+                                    )
                                 ) {
+                                    SettingGroupLabel("Text & Font")
                                     LabelTextSettingsControls(
                                         fontPreset = preferences.typographyPreset,
                                         onSelectFontPreset = viewModel::setTypographyPreset,
@@ -1878,7 +1695,8 @@ fun SettingsScreen(
                                         onSelectHighContrast = viewModel::setThemeTextHighContrast,
                                         colorHex = preferences.themeTextColorHex,
                                         onSelectColorHex = viewModel::setThemeTextColorHex,
-                                        tagPrefix = "theme_text"
+                                        tagPrefix = "theme_text",
+                                        showFontLabel = false
                                     )
                                 }
                             }
@@ -2318,7 +2136,8 @@ fun SettingsScreen(
                                             tagPrefix = "drawer_text",
                                             showThemeOption = true,
                                             useTheme = preferences.drawerLabelUseTheme,
-                                            onSelectTheme = { viewModel.setDrawerLabelUseTheme(true) }
+                                            onSelectTheme = { viewModel.setDrawerLabelUseTheme(true) },
+                                            showFontLabel = false
                                         )
                                     }
                                 }
@@ -2666,268 +2485,6 @@ fun SettingsScreen(
                             }
                         }
 
-                        // Category Folder Background (opened category overlay)
-                        item(key = "drawer_category_bg_header") {
-                            val catUseWallpaper = preferences.drawerCategoryBgUseWallpaper
-                            val catEnabled = preferences.drawerCategoryBgEnabled
-                            val catOpacity = preferences.drawerCategoryBgOpacity
-                            val catBlur = preferences.drawerCategoryBgBlurDp
-                            val catClear = !catUseWallpaper && (!catEnabled || catOpacity <= 0.01f)
-                            val catSolid = !catUseWallpaper && catEnabled && catOpacity > 0.01f && catBlur <= 0.5f
-                            val catFrosted = !catUseWallpaper && catEnabled && catOpacity > 0.01f && catBlur > 0.5f
-
-                            Surface(
-                                shape = RoundedCornerShape(
-                                    topStart = 22.dp,
-                                    topEnd = 22.dp,
-                                    bottomStart = 0.dp,
-                                    bottomEnd = 0.dp
-                                ),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                tonalElevation = 1.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("drawer_category_bg_card")
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(
-                                        start = 18.dp,
-                                        end = 18.dp,
-                                        top = 18.dp,
-                                        bottom = 6.dp
-                                    )
-                                ) {
-                                    Text(
-                                        text = "Category Folder Background",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "Backdrop behind apps when a category folder is opened",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-                                        modifier = Modifier.padding(top = 2.dp)
-                                    )
-                                    Spacer(modifier = Modifier.height(14.dp))
-
-                                    SettingGroupLabel("Style Preset")
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                                        modifier = Modifier.testTag("drawer_category_bg_preset_row")
-                                    ) {
-                                        FilterChip(
-                                            selected = catFrosted,
-                                            onClick = {
-                                                viewModel.applyDrawerCategoryBgPreset(
-                                                    backgroundEnabled = true,
-                                                    useWallpaper = false,
-                                                    opacity = 0.85f,
-                                                    blurDp = 12f
-                                                )
-                                            },
-                                            label = { Text("Frosted") },
-                                            modifier = Modifier.testTag("drawer_category_bg_preset_frosted")
-                                        )
-                                        FilterChip(
-                                            selected = catSolid,
-                                            onClick = {
-                                                viewModel.applyDrawerCategoryBgPreset(
-                                                    backgroundEnabled = true,
-                                                    useWallpaper = false,
-                                                    opacity = 0.94f,
-                                                    blurDp = 0f
-                                                )
-                                            },
-                                            label = { Text("Solid") },
-                                            modifier = Modifier.testTag("drawer_category_bg_preset_solid")
-                                        )
-                                        FilterChip(
-                                            selected = catClear,
-                                            onClick = {
-                                                viewModel.applyDrawerCategoryBgPreset(
-                                                    backgroundEnabled = false,
-                                                    useWallpaper = false,
-                                                    opacity = 0f,
-                                                    blurDp = 0f
-                                                )
-                                            },
-                                            label = { Text("Clear") },
-                                            modifier = Modifier.testTag("drawer_category_bg_preset_clear")
-                                        )
-                                        FilterChip(
-                                            selected = catUseWallpaper,
-                                            onClick = {
-                                                viewModel.applyDrawerCategoryBgPreset(
-                                                    backgroundEnabled = true,
-                                                    useWallpaper = true,
-                                                    opacity = 0.25f,
-                                                    blurDp = 10f
-                                                )
-                                            },
-                                            label = { Text("Wallpaper") },
-                                            modifier = Modifier.testTag("drawer_category_bg_preset_wallpaper")
-                                        )
-                                    }
-
-                                    if (catUseWallpaper) {
-                                        val hasCustomCatPhoto = !preferences.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        Text(
-                                            text = if (hasCustomCatPhoto) {
-                                                "Custom wallpaper photo active for opened category folders"
-                                            } else {
-                                                "Choose a custom photo wallpaper for opened category folders"
-                                            },
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    categoryBgPhotoPickerLauncher.launch(
-                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                    )
-                                                },
-                                                modifier = Modifier.testTag("drawer_category_bg_pick_wallpaper_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.PhotoLibrary,
-                                                    contentDescription = "Choose custom category wallpaper",
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text(
-                                                    if (hasCustomCatPhoto) {
-                                                        "Change Custom Wallpaper"
-                                                    } else {
-                                                        "Choose Custom Wallpaper"
-                                                    }
-                                                )
-                                            }
-                                            if (hasCustomCatPhoto) {
-                                                TextButton(
-                                                    onClick = { viewModel.setDrawerCategoryBgCustomWallpaperUri(null) },
-                                                    modifier = Modifier.testTag("drawer_category_bg_clear_wallpaper_button")
-                                                ) {
-                                                    Text("Clear")
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        if (preferences.drawerCategoryBgEnabled || preferences.drawerCategoryBgUseWallpaper) {
-                            item(key = "drawer_category_bg_color") {
-                                Surface(
-                                    shape = RoundedCornerShape(0.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    tonalElevation = 1.dp,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(
-                                            start = 18.dp,
-                                            end = 18.dp,
-                                            top = 6.dp,
-                                            bottom = 4.dp
-                                        )
-                                    ) {
-                                        SettingGroupLabel(
-                                            if (preferences.drawerCategoryBgUseWallpaper) {
-                                                "Tint Overlay"
-                                            } else {
-                                                "Background Color"
-                                            }
-                                        )
-                                        SurfaceColorSwatchRow(
-                                            selectedHex = preferences.drawerCategoryBgColorHex,
-                                            defaultSwatchColor = MaterialTheme.colorScheme.surface,
-                                            rowTag = "drawer_category_bg_color_row",
-                                            itemTagPrefix = "drawer_category_bg_color",
-                                            onSelectHex = viewModel::setDrawerCategoryBgColorHex
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        item(key = "drawer_category_bg_sliders_and_reset") {
-                            val catUseWallpaper = preferences.drawerCategoryBgUseWallpaper
-                            val catEnabled = preferences.drawerCategoryBgEnabled
-                            val catOpacity = preferences.drawerCategoryBgOpacity
-                            val catBlur = preferences.drawerCategoryBgBlurDp
-                            val catClear = !catUseWallpaper && (!catEnabled || catOpacity <= 0.01f)
-                            val showBlurSlider = !catClear && (catBlur > 0.5f || catUseWallpaper)
-
-                            Surface(
-                                shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                tonalElevation = 1.dp,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = 16.dp)
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(
-                                        start = 18.dp,
-                                        end = 18.dp,
-                                        top = 6.dp,
-                                        bottom = 14.dp
-                                    )
-                                ) {
-                                    if (!catClear) {
-                                        SettingsSliderHeader(
-                                            label = if (catUseWallpaper) "Tint Opacity" else "Background Opacity",
-                                            valueText = "${(catOpacity.coerceIn(0f, 1f) * 100).roundToInt()}%"
-                                        )
-                                        Slider(
-                                            value = catOpacity.coerceIn(0f, 1f),
-                                            onValueChange = viewModel::setDrawerCategoryBgOpacity,
-                                            valueRange = 0f..1f,
-                                            modifier = Modifier.testTag("drawer_category_bg_opacity_slider")
-                                        )
-                                    }
-
-                                    if (showBlurSlider) {
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        SettingsSliderHeader(
-                                            label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                                "Background Blur"
-                                            } else {
-                                                "Background Blur (Soft frost on Android 12+)"
-                                            },
-                                            valueText = "${catBlur.roundToInt()} dp"
-                                        )
-                                        Slider(
-                                            value = catBlur.coerceIn(0f, 24f),
-                                            onValueChange = { viewModel.setDrawerCategoryBgBlurDp(it.coerceIn(0f, 24f)) },
-                                            valueRange = if (catUseWallpaper) 0f..24f else 1f..24f,
-                                            modifier = Modifier.testTag("drawer_category_bg_blur_slider")
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    TextButton(
-                                        onClick = viewModel::resetDrawerCategoryBgStyle,
-                                        modifier = Modifier.testTag("drawer_category_bg_reset_button")
-                                    ) {
-                                        Text("Reset Style")
-                                    }
-                                }
-                            }
-                        }
-
                         item(key = "drawer_bg_header") {
                             Surface(
                                 shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
@@ -3125,6 +2682,268 @@ fun SettingsScreen(
                                             valueRange = 1f..24f,
                                             modifier = Modifier.testTag("drawer_bg_blur_slider")
                                         )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Category Folder Background (opened category overlay)
+                        item(key = "drawer_category_bg_header") {
+                            val catUseWallpaper = preferences.drawerCategoryBgUseWallpaper
+                            val catEnabled = preferences.drawerCategoryBgEnabled
+                            val catOpacity = preferences.drawerCategoryBgOpacity
+                            val catBlur = preferences.drawerCategoryBgBlurDp
+                            val catClear = !catUseWallpaper && (!catEnabled || catOpacity <= 0.01f)
+                            val catSolid = !catUseWallpaper && catEnabled && catOpacity > 0.01f && catBlur <= 0.5f
+                            val catFrosted = !catUseWallpaper && catEnabled && catOpacity > 0.01f && catBlur > 0.5f
+
+                            Surface(
+                                shape = RoundedCornerShape(
+                                    topStart = 22.dp,
+                                    topEnd = 22.dp,
+                                    bottomStart = 0.dp,
+                                    bottomEnd = 0.dp
+                                ),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                tonalElevation = 1.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("drawer_category_bg_card")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 18.dp,
+                                        bottom = 6.dp
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Category Folder Background",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text(
+                                        text = "Backdrop behind apps when a category folder is opened",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(14.dp))
+
+                                    SettingGroupLabel("Style Preset")
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("drawer_category_bg_preset_row")
+                                    ) {
+                                        FilterChip(
+                                            selected = catFrosted,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = false,
+                                                    opacity = 0.85f,
+                                                    blurDp = 12f
+                                                )
+                                            },
+                                            label = { Text("Frosted") },
+                                            modifier = Modifier.testTag("drawer_category_bg_preset_frosted")
+                                        )
+                                        FilterChip(
+                                            selected = catSolid,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = false,
+                                                    opacity = 0.94f,
+                                                    blurDp = 0f
+                                                )
+                                            },
+                                            label = { Text("Solid") },
+                                            modifier = Modifier.testTag("drawer_category_bg_preset_solid")
+                                        )
+                                        FilterChip(
+                                            selected = catClear,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = false,
+                                                    useWallpaper = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f
+                                                )
+                                            },
+                                            label = { Text("Clear") },
+                                            modifier = Modifier.testTag("drawer_category_bg_preset_clear")
+                                        )
+                                        FilterChip(
+                                            selected = catUseWallpaper,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = true,
+                                                    opacity = 0.25f,
+                                                    blurDp = 10f
+                                                )
+                                            },
+                                            label = { Text("Custom Wallpaper") },
+                                            modifier = Modifier.testTag("drawer_category_bg_preset_wallpaper")
+                                        )
+                                    }
+
+                                    if (catUseWallpaper) {
+                                        val hasCustomCatPhoto = !preferences.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = if (hasCustomCatPhoto) {
+                                                "Custom wallpaper photo active for opened category folders"
+                                            } else {
+                                                "Choose a custom photo wallpaper for opened category folders"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    categoryBgPhotoPickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                },
+                                                modifier = Modifier.testTag("drawer_category_bg_pick_wallpaper_button")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.PhotoLibrary,
+                                                    contentDescription = "Choose custom category wallpaper",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    if (hasCustomCatPhoto) {
+                                                        "Change Custom Wallpaper"
+                                                    } else {
+                                                        "Choose Custom Wallpaper"
+                                                    }
+                                                )
+                                            }
+                                            if (hasCustomCatPhoto) {
+                                                TextButton(
+                                                    onClick = { viewModel.setDrawerCategoryBgCustomWallpaperUri(null) },
+                                                    modifier = Modifier.testTag("drawer_category_bg_clear_wallpaper_button")
+                                                ) {
+                                                    Text("Clear")
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (preferences.drawerCategoryBgEnabled || preferences.drawerCategoryBgUseWallpaper) {
+                            item(key = "drawer_category_bg_color") {
+                                Surface(
+                                    shape = RoundedCornerShape(0.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    tonalElevation = 1.dp,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(
+                                            start = 18.dp,
+                                            end = 18.dp,
+                                            top = 6.dp,
+                                            bottom = 4.dp
+                                        )
+                                    ) {
+                                        SettingGroupLabel(
+                                            if (preferences.drawerCategoryBgUseWallpaper) {
+                                                "Tint Overlay"
+                                            } else {
+                                                "Background Color"
+                                            }
+                                        )
+                                        SurfaceColorSwatchRow(
+                                            selectedHex = preferences.drawerCategoryBgColorHex,
+                                            defaultSwatchColor = MaterialTheme.colorScheme.surface,
+                                            rowTag = "drawer_category_bg_color_row",
+                                            itemTagPrefix = "drawer_category_bg_color",
+                                            onSelectHex = viewModel::setDrawerCategoryBgColorHex
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        item(key = "drawer_category_bg_sliders_and_reset") {
+                            val catUseWallpaper = preferences.drawerCategoryBgUseWallpaper
+                            val catEnabled = preferences.drawerCategoryBgEnabled
+                            val catOpacity = preferences.drawerCategoryBgOpacity
+                            val catBlur = preferences.drawerCategoryBgBlurDp
+                            val catClear = !catUseWallpaper && (!catEnabled || catOpacity <= 0.01f)
+                            val showBlurSlider = !catClear && (catBlur > 0.5f || catUseWallpaper)
+
+                            Surface(
+                                shape = RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                tonalElevation = 1.dp,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 16.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(
+                                        start = 18.dp,
+                                        end = 18.dp,
+                                        top = 6.dp,
+                                        bottom = 14.dp
+                                    )
+                                ) {
+                                    if (!catClear) {
+                                        SettingsSliderHeader(
+                                            label = if (catUseWallpaper) "Tint Opacity" else "Background Opacity",
+                                            valueText = "${(catOpacity.coerceIn(0f, 1f) * 100).roundToInt()}%"
+                                        )
+                                        Slider(
+                                            value = catOpacity.coerceIn(0f, 1f),
+                                            onValueChange = viewModel::setDrawerCategoryBgOpacity,
+                                            valueRange = 0f..1f,
+                                            modifier = Modifier.testTag("drawer_category_bg_opacity_slider")
+                                        )
+                                    }
+
+                                    if (showBlurSlider) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        SettingsSliderHeader(
+                                            label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                "Background Blur"
+                                            } else {
+                                                "Background Blur (Soft frost on Android 12+)"
+                                            },
+                                            valueText = "${catBlur.roundToInt()} dp"
+                                        )
+                                        Slider(
+                                            value = catBlur.coerceIn(0f, 24f),
+                                            onValueChange = { viewModel.setDrawerCategoryBgBlurDp(it.coerceIn(0f, 24f)) },
+                                            valueRange = if (catUseWallpaper) 0f..24f else 1f..24f,
+                                            modifier = Modifier.testTag("drawer_category_bg_blur_slider")
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    TextButton(
+                                        onClick = viewModel::resetDrawerCategoryBgStyle,
+                                        modifier = Modifier.testTag("drawer_category_bg_reset_button")
+                                    ) {
+                                        Text("Reset Style")
                                     }
                                 }
                             }
@@ -3749,9 +3568,12 @@ private fun LabelTextSettingsControls(
     tagPrefix: String,
     showThemeOption: Boolean = false,
     useTheme: Boolean = false,
-    onSelectTheme: (() -> Unit)? = null
+    onSelectTheme: (() -> Unit)? = null,
+    showFontLabel: Boolean = true
 ) {
-    SettingGroupLabel("Font")
+    if (showFontLabel) {
+        SettingGroupLabel("Font")
+    }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -4574,61 +4396,3 @@ private fun CompactIconPackTile(
         }
     }
 }
-
-@Composable
-private fun PreviewSyncBackgroundsPill(
-    label: String,
-    synced: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = if (synced) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
-        },
-        contentColor = if (synced) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurface
-        },
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (synced) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
-            } else {
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-            }
-        ),
-        shadowElevation = 3.dp,
-        modifier = modifier.testTag("preview_sync_backgrounds_button")
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-        ) {
-            Icon(
-                imageVector = if (synced) Icons.Outlined.Check else Icons.Outlined.Sync,
-                contentDescription = label,
-                tint = if (synced) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.primary
-                },
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-        }
-    }
-}
-
-

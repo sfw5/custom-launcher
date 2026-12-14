@@ -67,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -80,8 +81,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -534,8 +537,10 @@ private fun LauncherPagerHome(
     }
 
     val drawerProgress = remember { Animatable(0f) } // 0 = closed, 1 = open
+    val liveDrawerDragProgress = remember { mutableFloatStateOf(0f) }
     var isDrawerDragInProgress by remember { mutableStateOf(false) }
     var drawerAnimJob by remember { mutableStateOf<Job?>(null) }
+    var latestDrawerContainerHeightPx by remember { mutableFloatStateOf(1000f) }
     val drawerListState = rememberLazyListState()
     val drawerGridState = rememberLazyGridState()
     val drawerFolderGridState = rememberLazyGridState()
@@ -711,36 +716,83 @@ private fun LauncherPagerHome(
         }
     }
 
+    fun currentDrawerProgress(): Float =
+        if (isDrawerDragInProgress) liveDrawerDragProgress.floatValue else drawerProgress.value
+
     fun snapDrawerProgress(target: Float) {
-        isDrawerDragInProgress = true
         val clamped = target.coerceIn(0f, 1f)
-        drawerAnimJob?.cancel()
-        drawerAnimJob = coroutineScope.launch {
-            drawerProgress.snapTo(clamped)
+        if (!isDrawerDragInProgress) {
+            drawerAnimJob?.cancel()
+            drawerAnimJob = null
+            isDrawerDragInProgress = true
         }
+        liveDrawerDragProgress.floatValue = clamped
     }
 
-    fun openDrawer() {
+    fun snapDrawerClosedImmediately() {
         isDrawerDragInProgress = false
+        liveDrawerDragProgress.floatValue = 0f
         drawerAnimJob?.cancel()
         drawerAnimJob = coroutineScope.launch {
-            drawerProgress.animateTo(
-                1f,
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
-            )
-            drawerProgress.snapTo(1f)
-        }
-    }
-
-    fun closeDrawer() {
-        isDrawerDragInProgress = false
-        drawerAnimJob?.cancel()
-        drawerAnimJob = coroutineScope.launch {
-            drawerProgress.animateTo(
-                0f,
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
-            )
             drawerProgress.snapTo(0f)
+        }
+    }
+
+    fun openDrawerWithVelocity(initialVelocityPxPerSec: Float) {
+        val startProgress = currentDrawerProgress().coerceIn(0f, 1f)
+        isDrawerDragInProgress = false
+        liveDrawerDragProgress.floatValue = startProgress
+        drawerAnimJob?.cancel()
+        val distancePx = (latestDrawerContainerHeightPx * 0.45f).coerceAtLeast(240f)
+        val initialVelocity = if (initialVelocityPxPerSec < 0f) {
+            (-initialVelocityPxPerSec / distancePx).coerceIn(0f, 6.5f)
+        } else {
+            0f
+        }
+        drawerAnimJob = coroutineScope.launch {
+            drawerProgress.snapTo(startProgress)
+            if (startProgress < 0.999f) {
+                drawerProgress.animateTo(
+                    targetValue = 1f,
+                    initialVelocity = initialVelocity,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            }
+            drawerProgress.snapTo(1f)
+            liveDrawerDragProgress.floatValue = 1f
+        }
+    }
+
+    fun openDrawer() = openDrawerWithVelocity(0f)
+
+    fun closeDrawerWithVelocity(initialVelocityPxPerSec: Float) {
+        val startProgress = currentDrawerProgress().coerceIn(0f, 1f)
+        isDrawerDragInProgress = false
+        liveDrawerDragProgress.floatValue = startProgress
+        drawerAnimJob?.cancel()
+        val distancePx = (latestDrawerContainerHeightPx * 0.45f).coerceAtLeast(240f)
+        val initialVelocity = if (initialVelocityPxPerSec > 0f) {
+            (-initialVelocityPxPerSec / distancePx).coerceIn(-6.5f, 0f)
+        } else {
+            0f
+        }
+        drawerAnimJob = coroutineScope.launch {
+            drawerProgress.snapTo(startProgress)
+            if (startProgress > 0.001f) {
+                drawerProgress.animateTo(
+                    targetValue = 0f,
+                    initialVelocity = initialVelocity,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            }
+            drawerProgress.snapTo(0f)
+            liveDrawerDragProgress.floatValue = 0f
             if (!preferences.drawerRememberPosition) {
                 drawerListState.scrollToItem(0)
                 drawerGridState.scrollToItem(0)
@@ -751,18 +803,19 @@ private fun LauncherPagerHome(
         }
     }
 
+    fun closeDrawer() = closeDrawerWithVelocity(0f)
+
     // Failsafe settlement: guarantees the App Drawer never stays stranded partway open
     LaunchedEffect(
         isDrawerDragInProgress,
         drawerProgress.isRunning,
-        drawerProgress.value,
         draggingApp,
         draggingFolder,
         draggingWidget
     ) {
         val draggingItem = draggingApp != null || draggingFolder != null || draggingWidget != null
-        if (!isDrawerDragInProgress && !drawerProgress.isRunning && !draggingItem) {
-            val v = drawerProgress.value
+        if (!isDrawerDragInProgress && !drawerProgress.isRunning && drawerAnimJob?.isActive != true && !draggingItem) {
+            val v = currentDrawerProgress()
             if (v > 0.005f && v < 0.995f) {
                 if (v >= 0.25f) openDrawer() else closeDrawer()
             }
@@ -973,7 +1026,7 @@ private fun LauncherPagerHome(
             editAppTarget = null
             anyWidgetEditing = false
             clearContextMenu()
-            if (drawerProgress.value > 0.01f) {
+            if (currentDrawerProgress() > 0.01f) {
                 closeDrawer()
             }
             if (feedOverlayProgress > 0.01f || isAnyFeedOverlayConnected) {
@@ -1073,6 +1126,10 @@ private fun LauncherPagerHome(
             }
         }
 
+        val isDrawerOpenForBack by remember {
+            derivedStateOf { currentDrawerProgress() > 0.1f }
+        }
+
         // Back button closes active popups/folders/drawer/feed, cancels active drag, or returns to default Home page
         BackHandler(
             enabled = customizeTarget == null && (
@@ -1083,7 +1140,7 @@ private fun LauncherPagerHome(
                     folderPopupTarget != null ||
                     activeHomeFolderId != null ||
                     showQuickSearch ||
-                    drawerProgress.value > 0.1f ||
+                    isDrawerOpenForBack ||
                     feedOverlayProgress > 0.05f ||
                     pagerState.currentPage != defaultPagerIndex
                 )
@@ -1097,21 +1154,19 @@ private fun LauncherPagerHome(
                     draggingFromDrawer = false
                     draggingFromHomeFolderId = null
                     hoveredDropTarget = null
-                    coroutineScope.launch { drawerProgress.snapTo(0f) }
+                    snapDrawerClosedImmediately()
                 }
                 contextMenuApp != null -> clearContextMenu()
                 folderPopupTarget != null -> folderPopupTarget = null
                 activeHomeFolderId != null -> activeHomeFolderId = null
                 showQuickSearch -> showQuickSearch = false
-                drawerProgress.value > 0.1f -> closeDrawer()
+                isDrawerOpenForBack -> closeDrawer()
                 feedOverlayProgress > 0.05f -> closeFeedOverlay()
                 pagerState.currentPage != defaultPagerIndex -> {
                     coroutineScope.launch { pagerState.animateScrollToPage(defaultPagerIndex) }
                 }
             }
         }
-
-        val drawerDim = drawerProgress.value * 0.25f
 
         fun finishActiveDrag(cancelled: Boolean) {
             val droppedApp = draggingApp
@@ -1253,7 +1308,7 @@ private fun LauncherPagerHome(
                 }
             }
             if (fromDrawer) {
-                coroutineScope.launch { drawerProgress.snapTo(0f) }
+                snapDrawerClosedImmediately()
             }
         }
 
@@ -1409,10 +1464,24 @@ private fun LauncherPagerHome(
                 }
             }
 
+            latestDrawerContainerHeightPx = containerHeightPx.coerceAtLeast(1f)
+
             WallpaperBackground(
                 style = preferences.wallpaperStyle,
                 customWallpaperUri = preferences.customWallpaperUri,
-                extraDimAlpha = drawerDim.coerceIn(0f, 0.5f)
+                extraDimAlpha = 0f
+            )
+
+            // Draw-only wallpaper dim scrim driven by drawer progress (zero recomposition per animation frame)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val dim = (currentDrawerProgress() * 0.25f).coerceIn(0f, 0.5f)
+                        if (dim > 0.001f) {
+                            drawRect(Color.Black.copy(alpha = dim))
+                        }
+                    }
             )
 
             // Solid 100% opaque theme-colored backdrop sliding in lockstep behind Google Discover
@@ -1434,12 +1503,14 @@ private fun LauncherPagerHome(
                 preferences.fullscreenFolderUseWallpaper &&
                 !isDraggingAny &&
                 draggingFromHomeFolderId == null
-            val effectiveDrawerProgress = if (isDraggingAny) 0f else drawerProgress.value
-            // Fade home screen icons, widgets, and dock completely away (0f) so apps never bleed behind App Drawer or Fullscreen Wallpaper folder
-            val homeContentAlpha = if (isFullscreenWallpaperFolderOpen) {
-                0f
-            } else {
-                (1f - (effectiveDrawerProgress * 1.45f)).coerceIn(0f, 1f)
+            val isDrawerClosedForHome by remember {
+                derivedStateOf { currentDrawerProgress() < 0.05f }
+            }
+            val isHomeBottomBarMounted by remember(isFullscreenWallpaperFolderOpen, isDraggingAny) {
+                derivedStateOf {
+                    !isFullscreenWallpaperFolderOpen &&
+                        (isDraggingAny || isDrawerDragInProgress || currentDrawerProgress() < 0.68f)
+                }
             }
             val handleSearchBarClick: () -> Unit = {
                 when (preferences.searchBarMode) {
@@ -1477,10 +1548,16 @@ private fun LauncherPagerHome(
                 .coerceIn(120f, with(density) { 210.dp.toPx() })
             val upwardSlopPx = with(density) { 5.dp.toPx() }
             val downwardSlopPx = with(density) { 12.dp.toPx() }
-            val horizontalYieldSlopPx = with(density) { 16.dp.toPx() }
+            val horizontalYieldSlopPx = with(density) { 20.dp.toPx() }
             val swipeUpTriggerDistancePx = with(density) { 12.dp.toPx() }
             val swipeDownThresholdPx = with(density) { 32.dp.toPx() }
             val multiTouchPanThresholdPx = with(density) { 72.dp.toPx() }
+            val latestDragDistanceToOpenPx by rememberUpdatedState(dragDistanceToOpenPx)
+            val latestUpwardSlopPx by rememberUpdatedState(upwardSlopPx)
+            val latestDownwardSlopPx by rememberUpdatedState(downwardSlopPx)
+            val latestHorizontalYieldSlopPx by rememberUpdatedState(horizontalYieldSlopPx)
+            val latestSwipeUpTriggerDistancePx by rememberUpdatedState(swipeUpTriggerDistancePx)
+            val latestSwipeDownThresholdPx by rememberUpdatedState(swipeDownThresholdPx)
 
             val hasBlockingFeedOverlayModal = activeHomeFolderId != null ||
                 showQuickSearch ||
@@ -1494,7 +1571,7 @@ private fun LauncherPagerHome(
                     hasFeedPage = hasFeedPage,
                     currentPage = pagerState.currentPage,
                     currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
-                    effectiveDrawerProgress = effectiveDrawerProgress,
+                    effectiveDrawerProgress = if (isDraggingAny) 0f else if (isDrawerClosedForHome) 0f else 1f,
                     isDraggingAny = isDraggingAny,
                     anyWidgetEditing = anyWidgetEditing,
                     hasBlockingModalOrOverlay = hasBlockingFeedOverlayModal
@@ -1623,7 +1700,7 @@ private fun LauncherPagerHome(
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 0,
-                userScrollEnabled = effectiveDrawerProgress < 0.05f &&
+                userScrollEnabled = isDrawerClosedForHome &&
                     !isFeedDragging &&
                     !showQuickSearch &&
                     !isDraggingAny &&
@@ -1632,10 +1709,15 @@ private fun LauncherPagerHome(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val scale = 1f - (effectiveDrawerProgress * 0.04f)
+                        val p = if (isDraggingAny) 0f else currentDrawerProgress().coerceIn(0f, 1f)
+                        val scale = 1f - (p * 0.04f)
                         scaleX = scale
                         scaleY = scale
-                        alpha = homeContentAlpha
+                        alpha = if (isFullscreenWallpaperFolderOpen) {
+                            0f
+                        } else {
+                            (1f - (p * 1.45f)).coerceIn(0f, 1f)
+                        }
                         translationX = feedOverlayProgress * containerWidthPx
                     }
             ) { page ->
@@ -1647,28 +1729,22 @@ private fun LauncherPagerHome(
 
                     val nestedScrollState = remember {
                         object {
-                            var liveDrawerProgress: Float = 0f
                             var upwardDragPx: Float = 0f
                             var downwardDragPx: Float = 0f
                         }
                     }
 
-                    val homeNestedScrollConnection = remember(
-                        dragDistanceToOpenPx,
-                        swipeUpTriggerDistancePx,
-                        swipeDownThresholdPx
-                    ) {
+                    val homeNestedScrollConnection = remember {
                         object : NestedScrollConnection {
                             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                                 if (latestAnyWidgetEditing) return Offset.Zero
-                                val currentProgress = maxOf(drawerProgress.value, nestedScrollState.liveDrawerProgress)
+                                val currentProgress = currentDrawerProgress()
                                 if (source == NestedScrollSource.UserInput && currentProgress > 0f) {
                                     nestedScrollState.downwardDragPx = 0f
                                     nestedScrollState.upwardDragPx =
                                         (nestedScrollState.upwardDragPx - available.y).coerceAtLeast(0f)
-                                    val deltaProgress = -available.y / dragDistanceToOpenPx
+                                    val deltaProgress = -available.y / latestDragDistanceToOpenPx
                                     val target = (currentProgress + deltaProgress).coerceIn(0f, 1f)
-                                    nestedScrollState.liveDrawerProgress = target
                                     snapDrawerProgress(target)
                                     return Offset(0f, available.y)
                                 }
@@ -1687,13 +1763,9 @@ private fun LauncherPagerHome(
                                             nestedScrollState.downwardDragPx =
                                                 (nestedScrollState.downwardDragPx + available.y).coerceAtLeast(0f)
                                         } else if (latestSwipeUpAction.action == GestureAction.OPEN_DRAWER) {
-                                            val currentProgress = maxOf(
-                                                drawerProgress.value,
-                                                nestedScrollState.liveDrawerProgress
-                                            )
-                                            val deltaProgress = -available.y / dragDistanceToOpenPx
+                                            val currentProgress = currentDrawerProgress()
+                                            val deltaProgress = -available.y / latestDragDistanceToOpenPx
                                             val target = (currentProgress + deltaProgress).coerceIn(0f, 1f)
-                                            nestedScrollState.liveDrawerProgress = target
                                             nestedScrollState.upwardDragPx += -available.y
                                             snapDrawerProgress(target)
                                         } else {
@@ -1701,9 +1773,7 @@ private fun LauncherPagerHome(
                                         }
                                         Offset(0f, available.y)
                                     }
-                                    available.y > 0f &&
-                                        drawerProgress.value == 0f &&
-                                        nestedScrollState.liveDrawerProgress == 0f -> {
+                                    available.y > 0f && currentDrawerProgress() == 0f -> {
                                         if (nestedScrollState.upwardDragPx > 0f) {
                                             nestedScrollState.upwardDragPx =
                                                 (nestedScrollState.upwardDragPx - available.y).coerceAtLeast(0f)
@@ -1717,33 +1787,32 @@ private fun LauncherPagerHome(
                             }
 
                             override suspend fun onPreFling(available: Velocity): Velocity {
-                                val progress = maxOf(drawerProgress.value, nestedScrollState.liveDrawerProgress)
+                                val progress = currentDrawerProgress()
                                 val upPx = nestedScrollState.upwardDragPx
                                 val downPx = nestedScrollState.downwardDragPx
-                                nestedScrollState.liveDrawerProgress = 0f
                                 nestedScrollState.upwardDragPx = 0f
                                 nestedScrollState.downwardDragPx = 0f
-                                isDrawerDragInProgress = false
                                 if (progress > 0f) {
                                     val endedMovingDown = available.y > 260f
                                     if (!endedMovingDown &&
                                         (progress >= 0.055f ||
-                                            (upPx >= swipeUpTriggerDistancePx && progress > 0.01f) ||
+                                            (upPx >= latestSwipeUpTriggerDistancePx && progress > 0.01f) ||
                                             available.y < -110f)
                                     ) {
-                                        openDrawer()
+                                        openDrawerWithVelocity(available.y)
                                     } else {
-                                        closeDrawer()
+                                        closeDrawerWithVelocity(available.y)
                                     }
                                     return available
                                 }
+                                isDrawerDragInProgress = false
                                 if (latestSwipeUpAction.action != GestureAction.OPEN_DRAWER &&
-                                    (upPx >= swipeUpTriggerDistancePx || (available.y < -110f && upPx > 6f))
+                                    (upPx >= latestSwipeUpTriggerDistancePx || (available.y < -110f && upPx > 6f))
                                 ) {
                                     latestExecuteGestureAction(latestSwipeUpAction)
                                     return available
                                 }
-                                if (downPx >= swipeDownThresholdPx || (available.y > 400f && downPx > 12f)) {
+                                if (downPx >= latestSwipeDownThresholdPx || (available.y > 400f && downPx > 12f)) {
                                     latestExecuteGestureAction(latestSwipeDownAction)
                                     return available
                                 }
@@ -1798,23 +1867,21 @@ private fun LauncherPagerHome(
                             }
                             .nestedScroll(homeNestedScrollConnection)
                             .homeVerticalSwipeGesture(
-                                key1 = dragDistanceToOpenPx,
-                                key2 = swipeUpTriggerDistancePx,
-                                dragDistanceToOpenPx = dragDistanceToOpenPx,
-                                upwardSlopPx = upwardSlopPx,
-                                downwardSlopPx = downwardSlopPx,
-                                horizontalYieldSlopPx = horizontalYieldSlopPx,
-                                swipeUpTriggerDistancePx = swipeUpTriggerDistancePx,
-                                swipeDownThresholdPx = swipeDownThresholdPx,
                                 allowSwipeDown = true,
+                                getDragDistanceToOpenPx = { latestDragDistanceToOpenPx },
+                                getUpwardSlopPx = { latestUpwardSlopPx },
+                                getDownwardSlopPx = { latestDownwardSlopPx },
+                                getHorizontalYieldSlopPx = { latestHorizontalYieldSlopPx },
+                                getSwipeUpTriggerDistancePx = { latestSwipeUpTriggerDistancePx },
+                                getSwipeDownThresholdPx = { latestSwipeDownThresholdPx },
                                 isEnabled = { latestHomePageSwipeEnabled },
                                 getSwipeUpAction = { latestSwipeUpAction },
                                 getSwipeDownAction = { latestSwipeDownAction },
-                                drawerProgress = drawerProgress,
+                                getCurrentDrawerProgress = ::currentDrawerProgress,
                                 onSnapDrawerProgress = ::snapDrawerProgress,
                                 onDragStateChanged = { active -> isDrawerDragInProgress = active },
-                                onOpenDrawer = ::openDrawer,
-                                onCloseDrawer = ::closeDrawer,
+                                onOpenDrawer = ::openDrawerWithVelocity,
+                                onCloseDrawer = ::closeDrawerWithVelocity,
                                 onExecuteGestureAction = { binding -> latestExecuteGestureAction(binding) }
                             )
                     ) {
@@ -1962,7 +2029,7 @@ private fun LauncherPagerHome(
             }
 
             // Stationary Dock + Page Dots + Bottom Search Bar (slides cleanly in 1:1 lockstep with Home when Google Discover opens)
-            if (homeContentAlpha > 0.02f || isDrawerDragInProgress) {
+            if (isHomeBottomBarMounted) {
                 StationaryHomeBottomBar(
                     activeHomePageIndex = if (hasFeedPage && feedOverlayProgress > 0.5f) -1 else activeHomePageIndex,
                     homePageCount = homePages.size,
@@ -2056,40 +2123,45 @@ private fun LauncherPagerHome(
                             }
                         }
                         .homeVerticalSwipeGesture(
-                            key1 = dragDistanceToOpenPx,
-                            key2 = swipeUpTriggerDistancePx,
-                            dragDistanceToOpenPx = dragDistanceToOpenPx,
-                            upwardSlopPx = upwardSlopPx,
-                            downwardSlopPx = downwardSlopPx,
-                            horizontalYieldSlopPx = horizontalYieldSlopPx,
-                            swipeUpTriggerDistancePx = swipeUpTriggerDistancePx,
-                            swipeDownThresholdPx = swipeDownThresholdPx,
                             allowSwipeDown = false,
+                            getDragDistanceToOpenPx = { latestDragDistanceToOpenPx },
+                            getUpwardSlopPx = { latestUpwardSlopPx },
+                            getDownwardSlopPx = { latestDownwardSlopPx },
+                            getHorizontalYieldSlopPx = { latestHorizontalYieldSlopPx },
+                            getSwipeUpTriggerDistancePx = { latestSwipeUpTriggerDistancePx },
+                            getSwipeDownThresholdPx = { latestSwipeDownThresholdPx },
                             isEnabled = { latestBottomBarSwipeEnabled },
                             getSwipeUpAction = { latestSwipeUpAction },
                             getSwipeDownAction = { latestSwipeDownAction },
-                            drawerProgress = drawerProgress,
+                            getCurrentDrawerProgress = ::currentDrawerProgress,
                             onSnapDrawerProgress = ::snapDrawerProgress,
                             onDragStateChanged = { active -> isDrawerDragInProgress = active },
-                            onOpenDrawer = ::openDrawer,
-                            onCloseDrawer = ::closeDrawer,
+                            onOpenDrawer = ::openDrawerWithVelocity,
+                            onCloseDrawer = ::closeDrawerWithVelocity,
                             onExecuteGestureAction = { binding -> latestExecuteGestureAction(binding) }
                         )
                         .graphicsLayer {
-                            val scale = 1f - (effectiveDrawerProgress * 0.04f)
+                            val p = if (isDraggingAny) 0f else currentDrawerProgress().coerceIn(0f, 1f)
+                            val scale = 1f - (p * 0.04f)
                             scaleX = scale
                             scaleY = scale
-                            alpha = homeContentAlpha
+                            alpha = if (isFullscreenWallpaperFolderOpen) {
+                                0f
+                            } else {
+                                (1f - (p * 1.45f)).coerceIn(0f, 1f)
+                            }
                             translationX = feedOverlayProgress * containerWidthPx
                         }
                 )
             }
             }
 
-            // Minimalist App Drawer overlay driven smoothly by drawerProgress (0f..1f)
+            // Minimalist App Drawer overlay driven smoothly by drawerProgress (0f..1f) without per-frame recomposition
             val isDraggingAppFromDrawer = draggingApp != null && draggingFromDrawer
-            if (drawerProgress.value > 0.01f || isDraggingAppFromDrawer) {
-                val offsetY = if (isDraggingAppFromDrawer) 0 else ((1f - drawerProgress.value) * containerHeightPx).roundToInt()
+            val isDrawerMounted by remember(isDraggingAppFromDrawer) {
+                derivedStateOf { currentDrawerProgress() > 0.002f || isDraggingAppFromDrawer }
+            }
+            if (isDrawerMounted) {
                 val drawerDragDistancePx = (containerHeightPx * 0.45f).coerceAtLeast(180f)
                 AppDrawerScreen(
                     apps = installedApps,
@@ -2102,20 +2174,23 @@ private fun LauncherPagerHome(
                     onHorizontalPageChanged = { drawerHorizontalPage = it },
                     activeFolderId = drawerActiveFolderId,
                     onActiveFolderIdChange = { drawerActiveFolderId = it },
-                    isDrawerBeingPulled = { !isDraggingAppFromDrawer && isDrawerDragInProgress && drawerProgress.value < 0.999f },
+                    isDrawerBeingPulled = {
+                        !isDraggingAppFromDrawer && isDrawerDragInProgress && currentDrawerProgress() < 0.999f
+                    },
                     onDragDrawerDelta = { deltaY ->
                         if (!isDraggingAppFromDrawer) {
-                            val next = (drawerProgress.value - (deltaY / drawerDragDistancePx)).coerceIn(0f, 1f)
+                            val next = (currentDrawerProgress() - (deltaY / drawerDragDistancePx)).coerceIn(0f, 1f)
                             snapDrawerProgress(next)
                         }
                     },
                     onSettleDrawerAfterDrag = { velocityY ->
                         if (!isDraggingAppFromDrawer) {
-                            isDrawerDragInProgress = false
-                            if (drawerProgress.value < 0.85f || velocityY > 180f) {
-                                closeDrawer()
+                            val current = currentDrawerProgress()
+                            val shouldClose = (current < 0.82f && velocityY >= -180f) || velocityY > 220f
+                            if (shouldClose) {
+                                closeDrawerWithVelocity(velocityY)
                             } else {
-                                openDrawer()
+                                openDrawerWithVelocity(velocityY)
                             }
                         }
                     },
@@ -2135,11 +2210,7 @@ private fun LauncherPagerHome(
                         draggingApp = app
                         dragPositionInRoot = globalPos
                         hoveredDropTarget = null
-                        isDrawerDragInProgress = false
-                        drawerAnimJob?.cancel()
-                        drawerAnimJob = coroutineScope.launch {
-                            drawerProgress.snapTo(0f)
-                        }
+                        snapDrawerClosedImmediately()
                     },
                     onUpdateAppDrag = { globalPos ->
                         dragPositionInRoot = globalPos
@@ -2167,11 +2238,11 @@ private fun LauncherPagerHome(
                         onOpenSettings(SettingsTab.APP_DRAWER)
                     },
                     isDraggingApp = isDraggingAppFromDrawer,
-                    modifier = Modifier
-                        .offset { IntOffset(0, offsetY) }
-                        .graphicsLayer {
-                            alpha = if (isDraggingAppFromDrawer) 0f else drawerProgress.value.coerceIn(0f, 1f)
-                        }
+                    modifier = Modifier.graphicsLayer {
+                        val p = if (isDraggingAppFromDrawer) 1f else currentDrawerProgress().coerceIn(0f, 1f)
+                        translationY = if (isDraggingAppFromDrawer) 0f else (1f - p) * containerHeightPx
+                        alpha = if (isDraggingAppFromDrawer) 0f else (p * 1.35f).coerceIn(0f, 1f)
+                    }
                 )
             }
 
@@ -3073,35 +3144,40 @@ private fun dispatchMediaPlayPause(context: Context) {
 }
 
 private fun Modifier.homeVerticalSwipeGesture(
-    key1: Any?,
-    key2: Any?,
-    dragDistanceToOpenPx: Float,
-    upwardSlopPx: Float,
-    downwardSlopPx: Float,
-    horizontalYieldSlopPx: Float,
-    swipeUpTriggerDistancePx: Float,
-    swipeDownThresholdPx: Float,
     allowSwipeDown: Boolean = true,
+    getDragDistanceToOpenPx: () -> Float,
+    getUpwardSlopPx: () -> Float,
+    getDownwardSlopPx: () -> Float,
+    getHorizontalYieldSlopPx: () -> Float,
+    getSwipeUpTriggerDistancePx: () -> Float,
+    getSwipeDownThresholdPx: () -> Float,
     isEnabled: () -> Boolean,
     getSwipeUpAction: () -> GestureBinding,
     getSwipeDownAction: () -> GestureBinding,
-    drawerProgress: Animatable<Float, AnimationVector1D>,
+    getCurrentDrawerProgress: () -> Float,
     onSnapDrawerProgress: (Float) -> Unit,
     onDragStateChanged: (Boolean) -> Unit,
-    onOpenDrawer: () -> Unit,
-    onCloseDrawer: () -> Unit,
+    onOpenDrawer: (Float) -> Unit,
+    onCloseDrawer: (Float) -> Unit,
     onExecuteGestureAction: (GestureBinding) -> Unit
-): Modifier = this.pointerInput(key1, key2, allowSwipeDown) {
+): Modifier = this.pointerInput(allowSwipeDown) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (!isEnabled()) return@awaitEachGesture
+
+        val dragDistanceToOpenPx = getDragDistanceToOpenPx().coerceAtLeast(120f)
+        val upwardSlopPx = getUpwardSlopPx()
+        val downwardSlopPx = getDownwardSlopPx()
+        val horizontalYieldSlopPx = getHorizontalYieldSlopPx()
+        val swipeUpTriggerDistancePx = getSwipeUpTriggerDistancePx()
+        val swipeDownThresholdPx = getSwipeDownThresholdPx()
 
         val velocityTracker = VelocityTracker()
         velocityTracker.addPosition(down.uptimeMillis, down.position)
         val startPos = down.position
         var lastPos = down.position
         var verticalLocked = false
-        var liveDrawerProgress = drawerProgress.value
+        var liveDrawerProgress = getCurrentDrawerProgress()
         var upwardDragPx = 0f
         var downwardDragPx = 0f
         var sawUpwardMove = false
@@ -3114,7 +3190,7 @@ private fun Modifier.homeVerticalSwipeGesture(
                 if (pressedCount > 1) {
                     if (verticalLocked && liveDrawerProgress > 0f) {
                         settled = true
-                        onCloseDrawer()
+                        onCloseDrawer(0f)
                     }
                     return@awaitEachGesture
                 }
@@ -3139,7 +3215,7 @@ private fun Modifier.homeVerticalSwipeGesture(
                         isEnabled() &&
                         !change.isConsumed &&
                         releaseDy <= -upwardSlopPx &&
-                        abs(releaseDy) >= abs(releaseDx) * 0.65f
+                        abs(releaseDy) >= abs(releaseDx) * 0.55f
                     ) {
                         // Fast short upward flick completed in 1-2 pointer events before lock
                         verticalLocked = true
@@ -3156,7 +3232,7 @@ private fun Modifier.homeVerticalSwipeGesture(
                 if (!isEnabled() || (!verticalLocked && change.isConsumed)) {
                     if (verticalLocked && liveDrawerProgress > 0f) {
                         settled = true
-                        onCloseDrawer()
+                        onCloseDrawer(0f)
                     }
                     return@awaitEachGesture
                 }
@@ -3171,7 +3247,7 @@ private fun Modifier.homeVerticalSwipeGesture(
                         return@awaitEachGesture
                     }
 
-                    val lockUp = totalDy <= -upwardSlopPx && abs(totalDy) >= abs(totalDx) * 0.65f
+                    val lockUp = totalDy <= -upwardSlopPx && abs(totalDy) >= abs(totalDx) * 0.55f
                     val lockDown = allowSwipeDown && totalDy >= downwardSlopPx && abs(totalDy) >= abs(totalDx) * 1.0f
 
                     if (lockUp || lockDown) {
@@ -3230,10 +3306,10 @@ private fun Modifier.homeVerticalSwipeGesture(
                         (vy < -110f && sawUpwardMove)
                     )
                 if (shouldOpen) {
-                    onOpenDrawer()
+                    onOpenDrawer(vy)
                 } else {
                     if (liveDrawerProgress > 0f) {
-                        onCloseDrawer()
+                        onCloseDrawer(vy)
                     }
                     if (allowSwipeDown && (downwardDragPx >= swipeDownThresholdPx || (vy > 400f && downwardDragPx > 12f))) {
                         onExecuteGestureAction(swipeDownAction)
@@ -3241,7 +3317,7 @@ private fun Modifier.homeVerticalSwipeGesture(
                 }
             } else {
                 if (liveDrawerProgress > 0f) {
-                    onCloseDrawer()
+                    onCloseDrawer(vy)
                 }
                 if (!endedMovingDown && (upwardDragPx >= swipeUpTriggerDistancePx || (vy < -110f && sawUpwardMove))) {
                     onExecuteGestureAction(swipeUpAction)
@@ -3250,12 +3326,14 @@ private fun Modifier.homeVerticalSwipeGesture(
                 }
             }
         } finally {
-            onDragStateChanged(false)
-            if (verticalLocked && !settled && liveDrawerProgress > 0f && liveDrawerProgress < 1f) {
-                if (liveDrawerProgress >= 0.055f) {
-                    onOpenDrawer()
-                } else {
-                    onCloseDrawer()
+            if (!settled) {
+                onDragStateChanged(false)
+                if (verticalLocked && liveDrawerProgress > 0f && liveDrawerProgress < 1f) {
+                    if (liveDrawerProgress >= 0.055f) {
+                        onOpenDrawer(0f)
+                    } else {
+                        onCloseDrawer(0f)
+                    }
                 }
             }
         }

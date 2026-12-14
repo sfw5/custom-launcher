@@ -44,6 +44,7 @@ class PreferencesRepository(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
+        val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
         val TYPOGRAPHY_PRESET = stringPreferencesKey("typography_preset")
         val WALLPAPER_STYLE = stringPreferencesKey("wallpaper_style")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
@@ -197,6 +198,7 @@ class PreferencesRepository(private val context: Context) {
             val pageZero = normalizedPages.firstOrNull().orEmpty()
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.ACCENT_PALETTE] = next.accentPalette.name
+            prefs[Keys.DYNAMIC_COLOR_ENABLED] = next.dynamicColorEnabled
             prefs[Keys.TYPOGRAPHY_PRESET] = next.typographyPreset.name
             prefs[Keys.THEME_TEXT_SIZE_SP] = next.themeTextSizeSp
             prefs[Keys.THEME_TEXT_BOLD] = next.themeTextBold
@@ -443,6 +445,7 @@ class PreferencesRepository(private val context: Context) {
         return LauncherPreferences(
             themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
             accentPalette = enumOrDefault(prefs[Keys.ACCENT_PALETTE], AccentPalette.SAGE),
+            dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: false,
             typographyPreset = enumOrDefault(prefs[Keys.TYPOGRAPHY_PRESET], TypographyPreset.GEOMETRIC_SANS),
             themeTextSizeSp = (prefs[Keys.THEME_TEXT_SIZE_SP] ?: 12).coerceIn(9, 16),
             themeTextBold = prefs[Keys.THEME_TEXT_BOLD] ?: false,
@@ -515,11 +518,11 @@ class PreferencesRepository(private val context: Context) {
             drawerSearchBarBorderColorHex = prefs[Keys.DRAWER_SEARCH_BAR_BORDER_COLOR_HEX]?.toLongOrNull(),
             drawerSearchBarBorderWidthDp = (prefs[Keys.DRAWER_SEARCH_BAR_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             drawerRememberPosition = prefs[Keys.DRAWER_REMEMBER_POSITION] ?: false,
-            drawerBackgroundEnabled = prefs[Keys.DRAWER_BG_ENABLED] ?: true,
+            drawerBackgroundEnabled = prefs[Keys.DRAWER_BG_ENABLED] ?: false,
             drawerCustomBackground = prefs[Keys.DRAWER_CUSTOM_BG] ?: false,
             drawerBackgroundColorHex = prefs[Keys.DRAWER_BG_COLOR_HEX]?.toLongOrNull(),
-            drawerBackgroundOpacity = prefs[Keys.DRAWER_BG_OPACITY] ?: 0.25f,
-            drawerBackgroundBlurDp = prefs[Keys.DRAWER_BG_BLUR_DP] ?: 10f,
+            drawerBackgroundOpacity = prefs[Keys.DRAWER_BG_OPACITY] ?: 0f,
+            drawerBackgroundBlurDp = prefs[Keys.DRAWER_BG_BLUR_DP] ?: 0f,
             drawerBackgroundShowBorder = prefs[Keys.DRAWER_BG_SHOW_BORDER] ?: false,
             drawerBackgroundBorderWidthDp = (prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             drawerLabelUseTheme = prefs[Keys.DRAWER_LABEL_USE_THEME] ?: false,
@@ -548,8 +551,8 @@ class PreferencesRepository(private val context: Context) {
             drawerCategoryBgUseWallpaper = prefs[Keys.DRAWER_CATEGORY_BG_USE_WALLPAPER] ?: false,
             drawerCategoryBgCustomWallpaperUri = prefs[Keys.DRAWER_CATEGORY_BG_CUSTOM_WALLPAPER_URI],
             drawerCategoryBgColorHex = prefs[Keys.DRAWER_CATEGORY_BG_COLOR_HEX]?.toLongOrNull(),
-            drawerCategoryBgOpacity = (prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] ?: 0.85f).coerceIn(0f, 1f),
-            drawerCategoryBgBlurDp = (prefs[Keys.DRAWER_CATEGORY_BG_BLUR_DP] ?: 12f).coerceIn(0f, 24f),
+            drawerCategoryBgOpacity = (prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] ?: 0.94f).coerceIn(0f, 1f),
+            drawerCategoryBgBlurDp = (prefs[Keys.DRAWER_CATEGORY_BG_BLUR_DP] ?: 0f).coerceIn(0f, 24f),
             fullscreenFolderBackgroundEnabled = prefs[Keys.FULLSCREEN_FOLDER_BG_ENABLED] ?: true,
             fullscreenFolderUseWallpaper = prefs[Keys.FULLSCREEN_FOLDER_USE_WALLPAPER] ?: false,
             fullscreenFolderColorHex = prefs[Keys.FULLSCREEN_FOLDER_COLOR_HEX]?.toLongOrNull(),

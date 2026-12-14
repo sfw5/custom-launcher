@@ -218,15 +218,50 @@ fun AppDrawerScreen(
         runCatching { context.startActivity(intent) }
     }
 
+    val (resolvedFolders, autoFolderSeed) = remember(
+        visibleApps,
+        preferences.drawerFolders,
+        preferences.drawerFoldersCustomized,
+        preferences.drawerRecentCategoryHidden
+    ) {
+        resolveEffectiveDrawerFolders(visibleApps, preferences)
+    }
+    val openFolder = currentActiveFolderId?.let { id -> resolvedFolders.firstOrNull { it.id == id } }
+
+    val catUseWallpaper = preferences.drawerCategoryBgUseWallpaper
+    val catEnabled = preferences.drawerCategoryBgEnabled
+    val catOpacity = preferences.drawerCategoryBgOpacity.coerceIn(0f, 1f)
+    val catBlur = preferences.drawerCategoryBgBlurDp.coerceIn(0f, 24f)
+    val isCategoryClear = !catUseWallpaper && (!catEnabled || catOpacity <= 0.01f)
+    val isCategorySolid = !catUseWallpaper && catEnabled && catOpacity > 0.01f && catBlur <= 0.5f
+    val hideDrawerBgBehindFolder = openFolder != null && !isDraggingApp && (isCategorySolid || isCategoryClear)
+    val effectiveDrawerBgPreferences = if (hideDrawerBgBehindFolder) {
+        preferences.copy(drawerBackgroundEnabled = false)
+    } else {
+        preferences
+    }
+
+    val latestIsDrawerBeingPulled by rememberUpdatedState(isDrawerBeingPulled)
+    val latestOnDragDrawerDelta by rememberUpdatedState(onDragDrawerDelta)
+    val latestOnSettleDrawerAfterDrag by rememberUpdatedState(onSettleDrawerAfterDrag)
+    val latestAllowFallbackSwipeDown by rememberUpdatedState(
+        openFolder == null &&
+            !isDraggingApp &&
+            !showCategoriesEditor &&
+            !creatingDrawerFolder &&
+            editingDrawerFolder == null &&
+            !showFolderStylePopup
+    )
+
     val drawerNestedScrollConnection = remember {
         object : NestedScrollConnection {
             private var childConsumedVerticalScroll = false
             private var activePullSession = false
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && (activePullSession || isDrawerBeingPulled())) {
+                if (source == NestedScrollSource.UserInput && (activePullSession || latestIsDrawerBeingPulled())) {
                     activePullSession = true
-                    onDragDrawerDelta(available.y)
+                    latestOnDragDrawerDelta(available.y)
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
@@ -242,7 +277,7 @@ fun AppDrawerScreen(
                         childConsumedVerticalScroll = true
                     } else if (available.y > 0f && !childConsumedVerticalScroll) {
                         activePullSession = true
-                        onDragDrawerDelta(available.y)
+                        latestOnDragDrawerDelta(available.y)
                         return Offset(0f, available.y)
                     }
                 }
@@ -250,11 +285,11 @@ fun AppDrawerScreen(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                val shouldSettle = activePullSession || isDrawerBeingPulled()
+                val shouldSettle = activePullSession || latestIsDrawerBeingPulled()
                 childConsumedVerticalScroll = false
                 activePullSession = false
                 if (shouldSettle) {
-                    onSettleDrawerAfterDrag(available.y)
+                    latestOnSettleDrawerAfterDrag(available.y)
                     return available
                 }
                 return Velocity.Zero
@@ -273,20 +308,102 @@ fun AppDrawerScreen(
         detectVerticalDragGestures(
             onDragStart = { velocityTracker.resetTracking() },
             onDragEnd = {
-                val vy = velocityTracker.calculateVelocity().y
-                onSettleDrawerAfterDrag(vy)
+                val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+                latestOnSettleDrawerAfterDrag(vy)
             },
-            onDragCancel = { onSettleDrawerAfterDrag(0f) },
+            onDragCancel = { latestOnSettleDrawerAfterDrag(0f) },
             onVerticalDrag = { change, dragAmount ->
                 change.consume()
                 velocityTracker.addPosition(change.uptimeMillis, change.position)
-                onDragDrawerDelta(dragAmount)
+                latestOnDragDrawerDelta(dragAmount)
             }
         )
     }
 
+    val drawerFallbackSwipeDownSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val drawerFallbackSwipeDownModifier = Modifier.pointerInput(drawerFallbackSwipeDownSlopPx) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (!latestAllowFallbackSwipeDown) return@awaitEachGesture
+
+            val velocityTracker = VelocityTracker()
+            velocityTracker.addPosition(down.uptimeMillis, down.position)
+            val startPos = down.position
+            var lastPos = down.position
+            var pullingDown = false
+            var settled = false
+
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val pressedCount = event.changes.count { it.pressed }
+                    if (pressedCount > 1) {
+                        if (pullingDown) {
+                            settled = true
+                            latestOnSettleDrawerAfterDrag(0f)
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                    if (!change.pressed) {
+                        if (pullingDown) {
+                            change.consume()
+                        }
+                        break
+                    }
+
+                    if (!latestAllowFallbackSwipeDown || (!pullingDown && change.isConsumed)) {
+                        if (pullingDown) {
+                            settled = true
+                            latestOnSettleDrawerAfterDrag(0f)
+                        }
+                        return@awaitEachGesture
+                    }
+
+                    val totalDx = change.position.x - startPos.x
+                    val totalDy = change.position.y - startPos.y
+                    val dy = change.position.y - lastPos.y
+                    lastPos = change.position
+
+                    if (!pullingDown) {
+                        if (kotlin.math.abs(totalDx) > drawerFallbackSwipeDownSlopPx &&
+                            kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.15f
+                        ) {
+                            return@awaitEachGesture
+                        }
+                        if (totalDy >= drawerFallbackSwipeDownSlopPx &&
+                            totalDy >= kotlin.math.abs(totalDx) * 1.2f
+                        ) {
+                            pullingDown = true
+                            change.consume()
+                            latestOnDragDrawerDelta(totalDy)
+                        }
+                    } else {
+                        change.consume()
+                        if (dy != 0f) {
+                            latestOnDragDrawerDelta(dy)
+                        }
+                    }
+                }
+
+                if (pullingDown) {
+                    val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+                    settled = true
+                    latestOnSettleDrawerAfterDrag(vy)
+                }
+            } finally {
+                if (pullingDown && !settled) {
+                    latestOnSettleDrawerAfterDrag(0f)
+                }
+            }
+        }
+    }
+
     FrostedDrawerContainer(
-        preferences = preferences,
+        preferences = effectiveDrawerBgPreferences,
         shape = RoundedCornerShape(0.dp),
         modifier = modifier
             .fillMaxSize()
@@ -296,20 +413,12 @@ fun AppDrawerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .nestedScroll(drawerNestedScrollConnection)
+                .then(drawerFallbackSwipeDownModifier)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
-            val (resolvedFolders, autoFolderSeed) = remember(
-                visibleApps,
-                preferences.drawerFolders,
-                preferences.drawerFoldersCustomized,
-                preferences.drawerRecentCategoryHidden
-            ) {
-                resolveEffectiveDrawerFolders(visibleApps, preferences)
-            }
-            val openFolder = currentActiveFolderId?.let { id -> resolvedFolders.firstOrNull { it.id == id } }
             val isGridMode = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID
             Column(
                 modifier = Modifier

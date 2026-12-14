@@ -1026,7 +1026,13 @@ fun CategoryFolderModalOverlay(
         customWallpaperUri = effectiveCategoryWallpaperUri
     )
     val underlyingContentColor = com.example.ui.components.drawerContentColor(preferences)
-    val underlyingIsDark = underlyingContentColor.luminance() > 0.5f
+    val isCategoryClear = !useWallpaper && (!bgEnabled || categoryOpacity <= 0.01f)
+    val isCategorySolid = !useWallpaper && bgEnabled && categoryOpacity > 0.01f && categoryBlurDp <= 0.5f
+    val underlyingIsDark = if (isCategoryClear || isCategorySolid) {
+        !wallpaperIsLight
+    } else {
+        underlyingContentColor.luminance() > 0.5f
+    }
     val overlayContentColor = if (useWallpaper) {
         val tintAlpha = if (categoryColorHex != null) (categoryOpacity * 0.45f).coerceIn(0f, 0.72f) else 0f
         val wpLum = if (wallpaperIsLight) 0.88f else 0.10f

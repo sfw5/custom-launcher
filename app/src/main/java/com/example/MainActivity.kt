@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
             StillTheme(
                 themeMode = preferences.themeMode,
                 accentPalette = preferences.accentPalette,
+                dynamicColorEnabled = preferences.dynamicColorEnabled,
                 typographyPreset = preferences.typographyPreset
             ) {
                 val wallpaperIsLight = rememberAdaptiveWallpaperIsLight(

@@ -2541,7 +2541,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // --- Settings mutations ---
     fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
-    fun setAccentPalette(palette: AccentPalette) = updatePref { it.copy(accentPalette = palette) }
+    fun setAccentPalette(palette: AccentPalette) = updatePref {
+        it.copy(accentPalette = palette, dynamicColorEnabled = false)
+    }
+    fun setDynamicColorEnabled(enabled: Boolean) = updatePref {
+        it.copy(dynamicColorEnabled = enabled)
+    }
     fun setTypographyPreset(preset: TypographyPreset) = updatePref {
         it.copy(typographyPreset = preset)
     }
@@ -2918,13 +2923,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBackgroundOpacity = if (prefs.drawerBackgroundOpacity < 0.05f) 0.25f else prefs.drawerBackgroundOpacity
             )
         } else {
+            val d = LauncherPreferences()
             prefs.copy(
                 drawerCustomBackground = false,
-                drawerBackgroundEnabled = true,
-                drawerBackgroundColorHex = null,
-                drawerBackgroundOpacity = 0.25f,
-                drawerBackgroundBlurDp = 10f,
-                drawerBackgroundShowBorder = false
+                drawerBackgroundEnabled = d.drawerBackgroundEnabled,
+                drawerBackgroundColorHex = d.drawerBackgroundColorHex,
+                drawerBackgroundOpacity = d.drawerBackgroundOpacity,
+                drawerBackgroundBlurDp = d.drawerBackgroundBlurDp,
+                drawerBackgroundShowBorder = d.drawerBackgroundShowBorder
             )
         }
     }
