@@ -1886,6 +1886,14 @@ private fun LauncherPagerHome(
                             onOpenWidgetBackground = { widget, bounds ->
                                 customizeTarget = CustomizeTarget.Widget(widget.id, bounds)
                             },
+                            onRemoveWidgetBackground = { widget ->
+                                viewModel.updateWidgetItem(widget.id) {
+                                    it.copy(
+                                        backgroundEnabled = false,
+                                        showBorder = false
+                                    )
+                                }
+                            },
                             onSyncBackgrounds = {
                                 viewModel.syncAllBackgrounds()
                             },
@@ -2530,7 +2538,7 @@ private fun LauncherPagerHome(
                         viewModel.refreshSystemWidgets()
                         showWidgetPicker = true
                     },
-                    onOpenSettings = { onOpenSettings(null) }
+                    onOpenSettings = { onOpenSettings(SettingsTab.HOME) }
                 )
             }
 

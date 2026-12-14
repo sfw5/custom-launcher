@@ -2607,7 +2607,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("manage_badges_done_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 5. Settings remembers last tab (Appearance) after closing and reopening Still Settings
+        // 5. Selecting Settings from Page Manager always opens directly to the Home tab
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_back_button").performClick()
@@ -2621,8 +2621,8 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("page_manager_settings_button").performClick()
         composeTestRule.waitForIdle()
-        // Should reopen directly on Appearance tab where we left off!
-        composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsSelected()
+        // Page Manager -> Settings opens directly to Home tab
+        composeTestRule.onNodeWithTag("settings_tab_home").assertIsSelected()
     }
 
     @Test
@@ -3139,35 +3139,22 @@ class ExampleRobolectricTest {
             runBlocking { repo.preferencesFlow.first().navAndPageDotsColorHex == 0xFF3E684EL }
         }
 
-        // Home tab: Verify Google Discover Feed starts enabled, toggles cleanly with fallback settings, and opens -1 page
+        // Home tab: Verify Google Discover Feed starts enabled without Status/Fallback buttons and toggles cleanly
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
         assertTrue(runBlocking { repo.preferencesFlow.first().feedPluginEnabled })
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_still_feed_plugin_toggle"))
-        composeTestRule.onNodeWithTag("settings_feed_fallback_controls").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_feed_fallback_controls").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_feed_status_text").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_feed_bridge_status_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_still_feed_plugin_toggle").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { !repo.preferencesFlow.first().feedPluginEnabled }
         }
-        composeTestRule.onNodeWithTag("settings_feed_fallback_controls").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_still_feed_plugin_toggle").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().feedPluginEnabled }
-        }
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("feed_connection_mode_companion_bridge"))
-        composeTestRule.onNodeWithTag("feed_connection_mode_companion_bridge").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking {
-                repo.preferencesFlow.first().feedConnectionMode == com.example.model.FeedConnectionMode.COMPANION_BRIDGE
-            }
-        }
-        composeTestRule.onNodeWithTag("feed_connection_mode_auto").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking {
-                repo.preferencesFlow.first().feedConnectionMode == com.example.model.FeedConnectionMode.AUTO
-            }
         }
         composeTestRule.onNodeWithTag("settings_back_button").performClick()
         composeTestRule.waitForIdle()
@@ -3614,8 +3601,24 @@ class ExampleRobolectricTest {
             "Expected widget dropdown (${menuBounds.top}..${menuBounds.bottom}) not to overlap widget (${widgetBounds.top}..${widgetBounds.bottom})",
             clearsAbove || clearsBelow
         )
-        composeTestRule.onNodeWithTag("widget_done_button").performClick()
+        // Verify Background sheet has no Clear preset, and Remove Background clears background/border
+        composeTestRule.onNodeWithTag("widget_background_button").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("customize_widget_preset_frosted").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("customize_widget_preset_clear").assertDoesNotExist()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.id == midClock.id }?.backgroundEnabled == true }
+        }
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_remove_background_button").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.id == midClock.id } }
+            w != null && !w.backgroundEnabled && !w.showBorder
+        }
 
         // 2. Short swipe-up stroke (~24dp) on Home opens App Drawer reliably
         val strokePx = 24f * context.resources.displayMetrics.density
@@ -3644,7 +3647,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("page_manager_settings_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 3. Persistent Search Bar toggle is labeled "Search Bar Background"
+        // 3. Page Manager -> Settings opens on Home tab, Search Bar Background renamed, Discover has no Status/Fallback
+        composeTestRule.onNodeWithTag("settings_tab_home").assertIsSelected()
+        composeTestRule.onNodeWithTag("settings_feed_fallback_controls").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("search_bar_background_toggle"))
         composeTestRule.onNodeWithText("Search Bar Background").assertIsDisplayed()

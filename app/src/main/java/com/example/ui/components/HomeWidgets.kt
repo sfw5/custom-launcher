@@ -55,6 +55,7 @@ import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.LayersClear
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Refresh
@@ -868,6 +869,7 @@ fun WidgetEditActionBar(
     isResizing: Boolean,
     onToggleResize: () -> Unit,
     onOpenBackgroundSettings: () -> Unit = {},
+    onRemoveBackground: () -> Unit = {},
     onToggleBackground: () -> Unit = {},
     onSyncBackgrounds: () -> Unit = {},
     onMovePage: () -> Unit = {},
@@ -915,6 +917,13 @@ fun WidgetEditActionBar(
                 style = WidgetActionStyle.TONAL,
                 onClick = onOpenBackgroundSettings,
                 modifier = Modifier.testTag("widget_background_button")
+            )
+            WidgetDropdownMenuRow(
+                label = "Remove Background",
+                icon = Icons.Outlined.LayersClear,
+                style = WidgetActionStyle.TONAL,
+                onClick = onRemoveBackground,
+                modifier = Modifier.testTag("widget_remove_background_button")
             )
             WidgetDropdownMenuRow(
                 label = "Sync Backgrounds",

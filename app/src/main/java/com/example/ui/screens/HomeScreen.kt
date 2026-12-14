@@ -211,6 +211,7 @@ fun HomeScreen(
     onSetWidgetGridBounds: (widgetId: String, pageIndex: Int, cellCol: Int, cellRow: Int, colSpan: Int, rowSpan: Int) -> Unit,
     onToggleWidgetBackground: (HomeWidgetItem) -> Unit,
     onOpenWidgetBackground: (HomeWidgetItem, Rect?) -> Unit = { _, _ -> },
+    onRemoveWidgetBackground: (HomeWidgetItem) -> Unit = {},
     onSyncBackgrounds: () -> Unit = {},
     onOpenWidgetSettings: (HomeWidgetItem) -> Unit,
     onRemoveWidget: (HomeWidgetItem) -> Unit,
@@ -957,6 +958,11 @@ fun HomeScreen(
                                 editingWidgetId = null
                                 resizingWidgetId = null
                                 onOpenWidgetBackground(editingWidget, widgetBoundsMap[editingWidget.id])
+                            },
+                            onRemoveBackground = {
+                                editingWidgetId = null
+                                resizingWidgetId = null
+                                onRemoveWidgetBackground(editingWidget)
                             },
                             onToggleBackground = {
                                 onToggleWidgetBackground(editingWidget)
