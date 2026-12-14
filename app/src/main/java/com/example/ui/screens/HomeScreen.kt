@@ -1106,6 +1106,7 @@ fun StationaryHomeBottomBar(
     } else {
         Color(preferences.navAndPageDotsColorHex)
     }
+    val haptic = LocalHapticFeedback.current
     var dockBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
 
     Column(
@@ -1215,10 +1216,16 @@ fun StationaryHomeBottomBar(
                             onDockContainerBoundsChanged(rect)
                         }
                     }
-                    .clickable(
+                    .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = {}
+                        onClick = {},
+                        onLongClick = if (!preferences.appearanceHomeSyncEnabled) {
+                            {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onCustomizeDock(dockBoundsInRoot)
+                            }
+                        } else null
                     )
                     .testTag("home_dock_container")
             ) {
@@ -1345,6 +1352,7 @@ private fun PersistentGoogleSearchBar(
     val isGoogleMode = preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH
     val contentTint = searchBarContentColor(preferences)
     val promptLabel = if (isGoogleMode) "Search Google" else "Search apps & web"
+    val haptic = LocalHapticFeedback.current
     var barBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
     val barRadiusDp = (if (preferences.searchBarMatchDock) {
         preferences.dockCornerRadiusDp
@@ -1370,8 +1378,14 @@ private fun PersistentGoogleSearchBar(
                         barBoundsInRoot = coords.boundsInRoot()
                     }
                 }
-                .clickable(
-                    onClick = onClick
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = if (!preferences.appearanceHomeSyncEnabled) {
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongClick(barBoundsInRoot)
+                        }
+                    } else null
                 )
                 .testTag("home_persistent_search_bar")
         ) {
@@ -1434,7 +1448,7 @@ private fun PersistentGoogleSearchBar(
                     val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
                         Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
                     } else null
-                    val searchPromptColor = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+                    val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
 
                     Text(
                         text = promptLabel,

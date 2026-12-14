@@ -1753,6 +1753,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun toggleWidgetBackground(widgetId: String) {
+        _lastFocusedSurface.value = SyncSource.WIDGET
+        _lastFocusedWidgetId = widgetId
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
                 prefs.copy(
@@ -2051,6 +2053,140 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    private fun applyBackgroundToHomescreenElements(
+        prefs: LauncherPreferences,
+        backgroundEnabled: Boolean,
+        backgroundColorHex: Long?,
+        backgroundOpacity: Float,
+        backgroundBlurDp: Float,
+        cornerRadiusDp: Int? = null,
+        showBorder: Boolean? = null,
+        borderColorHex: Long? = null,
+        updateBorderColor: Boolean = false,
+        borderWidthDp: Float? = null
+    ): LauncherPreferences {
+        val clampedOpacity = backgroundOpacity.coerceIn(0f, 1f)
+        val clampedBlur = backgroundBlurDp.coerceIn(0f, 24f)
+        val clampedRadius = cornerRadiusDp?.coerceIn(0, 36)
+        val clampedBorderWidth = borderWidthDp?.coerceIn(0.5f, 5f)
+        return prefs.copy(
+            syncAllWidgetBackgrounds = false,
+            widgets = prefs.widgets.map { w ->
+                w.copy(
+                    backgroundEnabled = backgroundEnabled,
+                    backgroundColorHex = backgroundColorHex,
+                    backgroundOpacity = clampedOpacity,
+                    backgroundBlurDp = clampedBlur,
+                    cornerRadiusDp = clampedRadius ?: w.cornerRadiusDp,
+                    showBorder = showBorder ?: w.showBorder,
+                    borderColorHex = if (updateBorderColor) borderColorHex else w.borderColorHex,
+                    borderWidthDp = clampedBorderWidth ?: w.borderWidthDp
+                )
+            },
+            clockBackgroundEnabled = backgroundEnabled,
+            clockBackgroundColorHex = backgroundColorHex,
+            clockBackgroundOpacity = clampedOpacity,
+            clockBackgroundBlurDp = clampedBlur,
+            dockBackgroundEnabled = backgroundEnabled,
+            dockBackgroundColorHex = backgroundColorHex,
+            dockBackgroundOpacity = clampedOpacity,
+            dockBackgroundBlurDp = clampedBlur,
+            dockCornerRadiusDp = clampedRadius ?: prefs.dockCornerRadiusDp,
+            dockShowBorder = showBorder ?: prefs.dockShowBorder,
+            dockBorderColorHex = if (updateBorderColor) borderColorHex else prefs.dockBorderColorHex,
+            dockBorderWidthDp = clampedBorderWidth ?: prefs.dockBorderWidthDp,
+            searchBarBackgroundEnabled = backgroundEnabled,
+            searchBarMatchDock = false,
+            searchBarColorHex = backgroundColorHex,
+            searchBarOpacity = clampedOpacity,
+            searchBarBlurDp = clampedBlur,
+            searchBarCornerRadiusDp = clampedRadius ?: prefs.searchBarCornerRadiusDp,
+            searchBarShowBorder = showBorder ?: prefs.searchBarShowBorder,
+            searchBarBorderColorHex = if (updateBorderColor) borderColorHex else prefs.searchBarBorderColorHex,
+            searchBarBorderWidthDp = clampedBorderWidth ?: prefs.searchBarBorderWidthDp
+        )
+    }
+
+    private fun applySyncedBackgroundState(
+        prefs: LauncherPreferences,
+        backgroundEnabled: Boolean = prefs.dockBackgroundEnabled,
+        backgroundColorHex: Long? = prefs.dockBackgroundColorHex,
+        backgroundOpacity: Float = prefs.dockBackgroundOpacity,
+        backgroundBlurDp: Float = prefs.dockBackgroundBlurDp,
+        cornerRadiusDp: Int = prefs.dockCornerRadiusDp,
+        showBorder: Boolean = prefs.dockShowBorder,
+        borderColorHex: Long? = prefs.dockBorderColorHex,
+        borderWidthDp: Float = prefs.dockBorderWidthDp,
+        syncDrawerCategoriesAndSearch: Boolean = prefs.drawerCategorySearchSyncEnabled
+    ): LauncherPreferences {
+        val clampedOpacity = backgroundOpacity.coerceIn(0f, 1f)
+        val clampedBlur = backgroundBlurDp.coerceIn(0f, 24f)
+        val clampedRadius = cornerRadiusDp.coerceIn(0, 36)
+        val clampedBorderWidth = borderWidthDp.coerceIn(0.5f, 5f)
+        val isOutline = showBorder && (!backgroundEnabled || (clampedOpacity <= 0.01f && clampedBlur <= 0.5f))
+        val folderRadiusPct = ((clampedRadius / 36f) * 44f + 6f).roundToInt().coerceIn(6, 50)
+
+        val updatedHomeAndWidgets = prefs.copy(
+            dockBackgroundEnabled = backgroundEnabled,
+            dockBackgroundColorHex = backgroundColorHex,
+            dockBackgroundOpacity = clampedOpacity,
+            dockBackgroundBlurDp = clampedBlur,
+            dockCornerRadiusDp = clampedRadius,
+            dockShowBorder = showBorder,
+            dockBorderColorHex = borderColorHex,
+            dockBorderWidthDp = clampedBorderWidth,
+            searchBarMatchDock = false,
+            searchBarBackgroundEnabled = backgroundEnabled,
+            searchBarColorHex = backgroundColorHex,
+            searchBarOpacity = clampedOpacity,
+            searchBarBlurDp = clampedBlur,
+            searchBarCornerRadiusDp = clampedRadius,
+            searchBarShowBorder = showBorder,
+            searchBarBorderColorHex = borderColorHex,
+            searchBarBorderWidthDp = clampedBorderWidth,
+            clockBackgroundEnabled = backgroundEnabled,
+            clockBackgroundColorHex = backgroundColorHex,
+            clockBackgroundOpacity = clampedOpacity,
+            clockBackgroundBlurDp = clampedBlur,
+            widgets = prefs.widgets.map { w ->
+                w.copy(
+                    backgroundEnabled = backgroundEnabled,
+                    backgroundColorHex = backgroundColorHex,
+                    backgroundOpacity = clampedOpacity,
+                    backgroundBlurDp = clampedBlur,
+                    cornerRadiusDp = clampedRadius,
+                    showBorder = showBorder,
+                    borderColorHex = borderColorHex,
+                    borderWidthDp = clampedBorderWidth
+                )
+            }
+        )
+
+        return if (syncDrawerCategoriesAndSearch) {
+            updatedHomeAndWidgets.copy(
+                drawerFolderCustomBackground = false,
+                drawerFolderBackgroundEnabled = if (isOutline) false else backgroundEnabled,
+                drawerFolderColorHex = backgroundColorHex,
+                drawerFolderBackgroundOpacity = if (isOutline) 0f else clampedOpacity,
+                drawerFolderBackgroundBlurDp = if (isOutline) 0f else clampedBlur,
+                drawerFolderCornerRadiusDp = folderRadiusPct,
+                drawerFolderShowBorder = showBorder,
+                drawerFolderBorderColorHex = borderColorHex,
+                drawerFolderBorderWidthDp = clampedBorderWidth,
+                drawerSearchBarBackgroundEnabled = backgroundEnabled,
+                drawerSearchBarColorHex = backgroundColorHex,
+                drawerSearchBarOpacity = clampedOpacity,
+                drawerSearchBarBlurDp = clampedBlur,
+                drawerSearchBarCornerRadiusDp = clampedRadius,
+                drawerSearchBarShowBorder = showBorder,
+                drawerSearchBarBorderColorHex = borderColorHex,
+                drawerSearchBarBorderWidthDp = clampedBorderWidth
+            )
+        } else {
+            updatedHomeAndWidgets
+        }
+    }
+
     enum class SyncSource {
         DOCK,
         SEARCH_BAR,
@@ -2060,8 +2196,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _lastFocusedSurface = MutableStateFlow<SyncSource?>(null)
     val lastFocusedSurface: StateFlow<SyncSource?> = _lastFocusedSurface.asStateFlow()
 
-    fun setFocusedSurface(source: SyncSource) {
+    @Volatile
+    private var _lastFocusedWidgetId: String? = null
+
+    fun setFocusedSurface(source: SyncSource, widgetId: String? = null) {
         _lastFocusedSurface.value = source
+        if (source == SyncSource.WIDGET && widgetId != null) {
+            _lastFocusedWidgetId = widgetId
+        }
     }
 
     fun syncAllFromDesign(
@@ -2124,7 +2266,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun syncAllElse(explicitSource: SyncSource? = null) {
+    fun syncHomescreenBackgrounds(explicitSource: SyncSource? = null) {
         updatePref { prefs ->
             val source = explicitSource ?: _lastFocusedSurface.value ?: when {
                 prefs.dockBackgroundEnabled -> SyncSource.DOCK
@@ -2134,34 +2276,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
 
             when (source) {
-                SyncSource.DOCK -> {
-                    val synced = applyBackgroundToAllElements(
-                        prefs = prefs,
-                        backgroundEnabled = prefs.dockBackgroundEnabled,
-                        backgroundColorHex = prefs.dockBackgroundColorHex,
-                        backgroundOpacity = prefs.dockBackgroundOpacity,
-                        backgroundBlurDp = prefs.dockBackgroundBlurDp,
-                        cornerRadiusDp = prefs.dockCornerRadiusDp,
-                        showBorder = prefs.dockShowBorder,
-                        borderColorHex = prefs.dockBorderColorHex,
-                        updateBorderColor = true,
-                        borderWidthDp = prefs.dockBorderWidthDp
-                    )
-                    val syncedWidgetFontPreset = if (prefs.iconLabelUseTheme) null else prefs.iconLabelFontPreset
-                    synced.copy(
-                        searchBarAppIconColorHex = prefs.effectiveHomeLabelColorHex,
-                        widgets = synced.widgets.map { w ->
-                            w.copy(
-                                fontPreset = syncedWidgetFontPreset,
-                                textColorHex = prefs.effectiveHomeLabelColorHex,
-                                textSizeScale = (prefs.effectiveHomeLabelSizeSp / 12f).coerceIn(0.7f, 1.5f),
-                                textBold = prefs.effectiveHomeLabelBold,
-                                textShadowEnabled = prefs.effectiveHomeLabelShadowEnabled,
-                                textHighContrast = prefs.effectiveHomeLabelHighContrast
-                            )
-                        }
-                    )
-                }
+                SyncSource.DOCK -> applyBackgroundToHomescreenElements(
+                    prefs = prefs,
+                    backgroundEnabled = prefs.dockBackgroundEnabled,
+                    backgroundColorHex = prefs.dockBackgroundColorHex,
+                    backgroundOpacity = prefs.dockBackgroundOpacity,
+                    backgroundBlurDp = prefs.dockBackgroundBlurDp,
+                    cornerRadiusDp = prefs.dockCornerRadiusDp,
+                    showBorder = prefs.dockShowBorder,
+                    borderColorHex = prefs.dockBorderColorHex,
+                    updateBorderColor = true,
+                    borderWidthDp = prefs.dockBorderWidthDp
+                )
                 SyncSource.SEARCH_BAR -> {
                     val bgEnabled = if (prefs.searchBarMatchDock) prefs.dockBackgroundEnabled else prefs.searchBarBackgroundEnabled
                     val colorHex = if (prefs.searchBarMatchDock) prefs.dockBackgroundColorHex else prefs.searchBarColorHex
@@ -2172,7 +2298,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     val borderColor = if (prefs.searchBarMatchDock) prefs.dockBorderColorHex else prefs.searchBarBorderColorHex
                     val borderWidth = if (prefs.searchBarMatchDock) prefs.dockBorderWidthDp else prefs.searchBarBorderWidthDp
 
-                    val synced = applyBackgroundToAllElements(
+                    applyBackgroundToHomescreenElements(
                         prefs = prefs,
                         backgroundEnabled = bgEnabled,
                         backgroundColorHex = colorHex,
@@ -2184,20 +2310,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         updateBorderColor = true,
                         borderWidthDp = borderWidth
                     )
-                    synced.copy(
-                        iconLabelColorHex = prefs.searchBarAppIconColorHex ?: synced.iconLabelColorHex,
-                        widgets = synced.widgets.map { w ->
-                            w.copy(
-                                textColorHex = prefs.searchBarAppIconColorHex ?: w.textColorHex
-                            )
-                        }
-                    )
                 }
                 SyncSource.WIDGET -> {
-                    val widgetSource = prefs.widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK }
+                    val widgetSource = _lastFocusedWidgetId?.let { targetId ->
+                        prefs.widgets.firstOrNull { it.id == targetId }
+                    }
+                        ?: prefs.widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK }
                         ?: prefs.widgets.firstOrNull()
                     if (widgetSource != null) {
-                        val synced = applyBackgroundToAllElements(
+                        applyBackgroundToHomescreenElements(
                             prefs = prefs,
                             backgroundEnabled = widgetSource.backgroundEnabled,
                             backgroundColorHex = widgetSource.backgroundColorHex,
@@ -2209,32 +2330,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             updateBorderColor = true,
                             borderWidthDp = widgetSource.borderWidthDp
                         )
-                        synced.copy(
-                            searchBarAppIconColorHex = widgetSource.textColorHex,
-                            iconLabelUseTheme = (widgetSource.fontPreset == null),
-                            iconLabelFontPreset = widgetSource.fontPreset ?: prefs.typographyPreset,
-                            iconLabelSizeSp = (12f * widgetSource.textSizeScale).roundToInt().coerceIn(9, 16),
-                            iconLabelBold = widgetSource.textBold,
-                            iconLabelShadowEnabled = widgetSource.textShadowEnabled,
-                            iconLabelColorHex = widgetSource.textColorHex,
-                            iconLabelHighContrast = widgetSource.textHighContrast,
-                            widgets = synced.widgets.map { w ->
-                                w.copy(
-                                    fontPreset = widgetSource.fontPreset,
-                                    textColorHex = widgetSource.textColorHex,
-                                    textSizeScale = widgetSource.textSizeScale,
-                                    textBold = widgetSource.textBold,
-                                    textShadowEnabled = widgetSource.textShadowEnabled,
-                                    textHighContrast = widgetSource.textHighContrast
-                                )
-                            }
-                        )
                     } else {
                         prefs
                     }
                 }
             }
         }
+    }
+
+    fun syncAllElse(explicitSource: SyncSource? = null) {
+        syncHomescreenBackgrounds(explicitSource)
     }
 
     fun setSyncAllWidgetBackgrounds(enabled: Boolean) {
@@ -2407,8 +2512,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private fun mutateWidgetAtomically(
         widgetId: String,
         syncClockPrefs: Boolean = false,
+        trackBackgroundFocus: Boolean = false,
         transform: (HomeWidgetItem) -> HomeWidgetItem
     ) {
+        if (trackBackgroundFocus) {
+            _lastFocusedSurface.value = SyncSource.WIDGET
+            _lastFocusedWidgetId = widgetId
+        }
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
                 var updatedClockWidget: HomeWidgetItem? = null
@@ -2440,7 +2550,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setWidgetItemBackgroundEnabled(widgetId: String, enabled: Boolean) {
-        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true, trackBackgroundFocus = true) { w ->
             if (!enabled) {
                 w.copy(backgroundEnabled = false, showBorder = false)
             } else {
@@ -2450,47 +2560,47 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setWidgetItemBackgroundColorHex(widgetId: String, hex: Long?) {
-        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true, trackBackgroundFocus = true) { w ->
             w.copy(backgroundColorHex = hex)
         }
     }
 
     fun setWidgetItemBackgroundOpacity(widgetId: String, opacity: Float) {
         val clamped = opacity.coerceIn(0f, 1f)
-        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true, trackBackgroundFocus = true) { w ->
             w.copy(backgroundOpacity = clamped)
         }
     }
 
     fun setWidgetItemBackgroundBlurDp(widgetId: String, blurDp: Float) {
         val clamped = blurDp.coerceIn(0f, 24f)
-        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true, trackBackgroundFocus = true) { w ->
             w.copy(backgroundBlurDp = clamped)
         }
     }
 
     fun setWidgetItemCornerRadiusDp(widgetId: String, cornerRadiusDp: Int) {
         val clamped = cornerRadiusDp.coerceIn(0, 36)
-        mutateWidgetAtomically(widgetId) { w ->
+        mutateWidgetAtomically(widgetId, trackBackgroundFocus = true) { w ->
             w.copy(cornerRadiusDp = clamped)
         }
     }
 
     fun setWidgetItemShowBorder(widgetId: String, showBorder: Boolean) {
-        mutateWidgetAtomically(widgetId) { w ->
+        mutateWidgetAtomically(widgetId, trackBackgroundFocus = true) { w ->
             w.copy(showBorder = showBorder)
         }
     }
 
     fun setWidgetItemBorderColorHex(widgetId: String, hex: Long?) {
-        mutateWidgetAtomically(widgetId) { w ->
+        mutateWidgetAtomically(widgetId, trackBackgroundFocus = true) { w ->
             w.copy(borderColorHex = hex)
         }
     }
 
     fun setWidgetItemBorderWidthDp(widgetId: String, widthDp: Float) {
         val clamped = widthDp.coerceIn(0.5f, 5f)
-        mutateWidgetAtomically(widgetId) { w ->
+        mutateWidgetAtomically(widgetId, trackBackgroundFocus = true) { w ->
             w.copy(borderWidthDp = clamped)
         }
     }
@@ -2506,7 +2616,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clampedOpacity = opacity.coerceIn(0f, 1f)
         val clampedBlur = blurDp.coerceIn(0f, 24f)
         val clampedRadius = cornerRadiusDp.coerceIn(0, 36)
-        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true, trackBackgroundFocus = true) { w ->
             w.copy(
                 backgroundEnabled = backgroundEnabled,
                 backgroundOpacity = clampedOpacity,
@@ -2598,7 +2708,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun resetWidgetStyle(widgetId: String) {
-        mutateWidgetAtomically(widgetId, syncClockPrefs = true) { w ->
+        mutateWidgetAtomically(widgetId, syncClockPrefs = true, trackBackgroundFocus = true) { w ->
             val isClock = w.builtInType == BuiltInWidgetType.CLOCK
             w.copy(
                 backgroundEnabled = true,
@@ -2626,6 +2736,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         backgroundOpacity: Float,
         backgroundBlurDp: Float
     ) {
+        _lastFocusedSurface.value = SyncSource.WIDGET
+        _lastFocusedWidgetId = widgetId
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
                 if (prefs.syncAllWidgetBackgrounds) {
@@ -2707,6 +2819,215 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // --- Settings mutations ---
     fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
+    fun setAppearanceHomeSyncEnabled(enabled: Boolean) = updatePref { prefs ->
+        if (enabled) {
+            val synced = applySyncedBackgroundState(prefs)
+            synced.copy(
+                appearanceHomeSyncEnabled = true,
+                iconLabelUseTheme = true,
+                widgets = synced.widgets.map { it.copy(fontPreset = null) }
+            )
+        } else {
+            prefs.copy(appearanceHomeSyncEnabled = false)
+        }
+    }
+    fun setDrawerCategorySearchSyncEnabled(enabled: Boolean) = updatePref { prefs ->
+        if (enabled) {
+            val synced = applySyncedBackgroundState(
+                prefs = prefs,
+                syncDrawerCategoriesAndSearch = true
+            )
+            synced.copy(
+                appearanceHomeSyncEnabled = true,
+                drawerCategorySearchSyncEnabled = true
+            )
+        } else {
+            prefs.copy(drawerCategorySearchSyncEnabled = false)
+        }
+    }
+    fun setSyncedBackgroundEnabled(enabled: Boolean) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            if (!enabled) {
+                applySyncedBackgroundState(
+                    prefs = prefs,
+                    backgroundEnabled = false,
+                    backgroundOpacity = 0f,
+                    backgroundBlurDp = 0f,
+                    showBorder = false
+                )
+            } else {
+                val needsFrostedRestore = !prefs.dockBackgroundEnabled ||
+                    (prefs.dockBackgroundOpacity <= 0.01f && prefs.dockBackgroundBlurDp <= 0.5f)
+                applySyncedBackgroundState(
+                    prefs = prefs,
+                    backgroundEnabled = true,
+                    backgroundOpacity = if (needsFrostedRestore) 0.34f else prefs.dockBackgroundOpacity,
+                    backgroundBlurDp = if (needsFrostedRestore) 10f else prefs.dockBackgroundBlurDp,
+                    showBorder = if (!prefs.dockBackgroundEnabled && !prefs.dockShowBorder) true else prefs.dockShowBorder
+                )
+            }
+        }
+    }
+    fun setSyncedBackgroundColorHex(hex: Long?) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            val isOutline = prefs.dockShowBorder &&
+                (!prefs.dockBackgroundEnabled ||
+                    (prefs.dockBackgroundOpacity <= 0.01f && prefs.dockBackgroundBlurDp <= 0.5f))
+            if (isOutline) {
+                applySyncedBackgroundState(
+                    prefs = prefs,
+                    backgroundColorHex = hex,
+                    borderColorHex = hex
+                )
+            } else {
+                val isSolid = prefs.dockBackgroundEnabled &&
+                    prefs.dockBackgroundOpacity > 0.01f &&
+                    prefs.dockBackgroundBlurDp <= 0.5f
+                val nextBorderHex = if (isSolid && prefs.dockShowBorder && hex != null && prefs.dockBorderColorHex == hex) {
+                    pickContrastingFolderBorderHex(hex)
+                } else {
+                    prefs.dockBorderColorHex
+                }
+                applySyncedBackgroundState(
+                    prefs = prefs,
+                    backgroundEnabled = true,
+                    backgroundColorHex = hex,
+                    borderColorHex = nextBorderHex
+                )
+            }
+        }
+    }
+    fun setSyncedBackgroundOpacity(opacity: Float) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            applySyncedBackgroundState(
+                prefs = prefs,
+                backgroundEnabled = true,
+                backgroundOpacity = opacity.coerceIn(0f, 1f)
+            )
+        }
+    }
+    fun setSyncedBackgroundBlurDp(blur: Float) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            applySyncedBackgroundState(
+                prefs = prefs,
+                backgroundEnabled = true,
+                backgroundBlurDp = blur.coerceIn(0f, 24f)
+            )
+        }
+    }
+    fun setSyncedCornerRadiusDp(radiusDp: Int) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            applySyncedBackgroundState(
+                prefs = prefs,
+                cornerRadiusDp = radiusDp.coerceIn(0, 36)
+            )
+        }
+    }
+    fun setSyncedShowBorder(showBorder: Boolean) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            val isSolid = prefs.dockBackgroundEnabled &&
+                prefs.dockBackgroundOpacity > 0.01f &&
+                prefs.dockBackgroundBlurDp <= 0.5f
+            val nextBorderHex = if (showBorder && isSolid &&
+                (prefs.dockBorderColorHex == null || prefs.dockBorderColorHex == prefs.dockBackgroundColorHex)
+            ) {
+                pickContrastingFolderBorderHex(prefs.dockBackgroundColorHex)
+            } else {
+                prefs.dockBorderColorHex
+            }
+            applySyncedBackgroundState(
+                prefs = prefs,
+                showBorder = showBorder,
+                borderColorHex = nextBorderHex
+            )
+        }
+    }
+    fun setSyncedBorderColorHex(hex: Long?) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            val isSolid = prefs.dockBackgroundEnabled &&
+                prefs.dockBackgroundOpacity > 0.01f &&
+                prefs.dockBackgroundBlurDp <= 0.5f
+            if (isSolid && hex != null && hex == prefs.dockBackgroundColorHex) {
+                prefs
+            } else {
+                applySyncedBackgroundState(
+                    prefs = prefs,
+                    borderColorHex = hex
+                )
+            }
+        }
+    }
+    fun setSyncedBorderWidthDp(widthDp: Float) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            applySyncedBackgroundState(
+                prefs = prefs,
+                borderWidthDp = widthDp.coerceIn(0.5f, 5f)
+            )
+        }
+    }
+    fun applySyncedDesignPreset(
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        cornerRadiusDp: Int? = null,
+        showBorder: Boolean,
+        colorHex: Long? = null,
+        updateColor: Boolean = false
+    ) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            val nextColorHex = if (updateColor) colorHex else prefs.dockBackgroundColorHex
+            val isSolid = backgroundEnabled && opacity > 0.01f && blurDp <= 0.5f
+            val nextBorderHex = if (isSolid && showBorder &&
+                (prefs.dockBorderColorHex == null || prefs.dockBorderColorHex == nextColorHex)
+            ) {
+                pickContrastingFolderBorderHex(nextColorHex)
+            } else {
+                prefs.dockBorderColorHex
+            }
+            applySyncedBackgroundState(
+                prefs = prefs,
+                backgroundEnabled = backgroundEnabled,
+                backgroundColorHex = nextColorHex,
+                backgroundOpacity = opacity,
+                backgroundBlurDp = blurDp,
+                cornerRadiusDp = cornerRadiusDp ?: prefs.dockCornerRadiusDp,
+                showBorder = showBorder,
+                borderColorHex = nextBorderHex
+            )
+        }
+    }
+    fun resetSyncedStyle() {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            val d = LauncherPreferences()
+            applySyncedBackgroundState(
+                prefs = prefs,
+                backgroundEnabled = d.dockBackgroundEnabled,
+                backgroundColorHex = d.dockBackgroundColorHex,
+                backgroundOpacity = d.dockBackgroundOpacity,
+                backgroundBlurDp = d.dockBackgroundBlurDp,
+                cornerRadiusDp = d.dockCornerRadiusDp,
+                showBorder = d.dockShowBorder,
+                borderColorHex = d.dockBorderColorHex,
+                borderWidthDp = d.dockBorderWidthDp
+            )
+        }
+    }
+    fun setAppearanceThemeSyncEnabled(enabled: Boolean) = updatePref { it.copy(appearanceThemeSyncEnabled = enabled) }
+    fun setAppearanceTextSyncEnabled(enabled: Boolean) = updatePref { it.copy(appearanceTextSyncEnabled = enabled) }
+    fun setAppearanceDockSyncEnabled(enabled: Boolean) = updatePref { it.copy(appearanceDockSyncEnabled = enabled) }
+    fun setAppearanceSearchSyncEnabled(enabled: Boolean) = updatePref { it.copy(appearanceSearchSyncEnabled = enabled) }
+    fun setAppearanceWallpaperSyncEnabled(enabled: Boolean) = updatePref { it.copy(appearanceWallpaperSyncEnabled = enabled) }
+    fun setAppearancePageDotsSyncEnabled(enabled: Boolean) = updatePref { it.copy(appearancePageDotsSyncEnabled = enabled) }
     fun setAccentPalette(palette: AccentPalette) = updatePref {
         it.copy(accentPalette = palette, dynamicColorEnabled = false)
     }
@@ -2856,48 +3177,72 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setSearchBarAppIconColorHex(hex: Long?) =
         updatePref { it.copy(searchBarAppIconColorHex = hex) }
     fun setSearchBarPosition(position: SearchBarPosition) = updatePref { it.copy(searchBarPosition = position) }
-    fun setSearchBarBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
-        prefs.copy(
-            searchBarBackgroundEnabled = enabled,
-            searchBarMatchDock = false,
-            syncAllWidgetBackgrounds = false
-        )
+    fun setSearchBarBackgroundEnabled(enabled: Boolean) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref { prefs ->
+            prefs.copy(
+                searchBarBackgroundEnabled = enabled,
+                searchBarMatchDock = false,
+                syncAllWidgetBackgrounds = false
+            )
+        }
     }
     fun setSearchBarMatchDock(match: Boolean) = updatePref { it.copy(searchBarMatchDock = match) }
-    fun setSearchBarColorHex(hex: Long?) = updatePref { prefs ->
-        prefs.copy(
-            searchBarMatchDock = false,
-            syncAllWidgetBackgrounds = false,
-            searchBarColorHex = hex
-        )
+    fun setSearchBarColorHex(hex: Long?) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref { prefs ->
+            prefs.copy(
+                searchBarMatchDock = false,
+                syncAllWidgetBackgrounds = false,
+                searchBarColorHex = hex
+            )
+        }
     }
-    fun setSearchBarOpacity(opacity: Float) = updatePref { prefs ->
-        val clamped = opacity.coerceIn(0f, 1f)
-        prefs.copy(
-            searchBarMatchDock = false,
-            syncAllWidgetBackgrounds = false,
-            searchBarOpacity = clamped
-        )
+    fun setSearchBarOpacity(opacity: Float) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref { prefs ->
+            val clamped = opacity.coerceIn(0f, 1f)
+            prefs.copy(
+                searchBarMatchDock = false,
+                syncAllWidgetBackgrounds = false,
+                searchBarOpacity = clamped
+            )
+        }
     }
-    fun setSearchBarBlurDp(blur: Float) = updatePref { prefs ->
-        val clamped = blur.coerceIn(0f, 24f)
-        prefs.copy(
-            searchBarMatchDock = false,
-            syncAllWidgetBackgrounds = false,
-            searchBarBlurDp = clamped
-        )
+    fun setSearchBarBlurDp(blur: Float) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref { prefs ->
+            val clamped = blur.coerceIn(0f, 24f)
+            prefs.copy(
+                searchBarMatchDock = false,
+                syncAllWidgetBackgrounds = false,
+                searchBarBlurDp = clamped
+            )
+        }
     }
-    fun setSearchBarCornerRadiusDp(radiusDp: Int) = updatePref {
-        it.copy(searchBarMatchDock = false, searchBarCornerRadiusDp = radiusDp.coerceIn(0, 36))
+    fun setSearchBarCornerRadiusDp(radiusDp: Int) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref {
+            it.copy(searchBarMatchDock = false, searchBarCornerRadiusDp = radiusDp.coerceIn(0, 36))
+        }
     }
-    fun setSearchBarShowBorder(showBorder: Boolean) = updatePref {
-        it.copy(searchBarMatchDock = false, searchBarShowBorder = showBorder)
+    fun setSearchBarShowBorder(showBorder: Boolean) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref {
+            it.copy(searchBarMatchDock = false, searchBarShowBorder = showBorder)
+        }
     }
-    fun setSearchBarBorderColorHex(hex: Long?) = updatePref {
-        it.copy(searchBarMatchDock = false, searchBarBorderColorHex = hex)
+    fun setSearchBarBorderColorHex(hex: Long?) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref {
+            it.copy(searchBarMatchDock = false, searchBarBorderColorHex = hex)
+        }
     }
-    fun setSearchBarBorderWidthDp(widthDp: Float) = updatePref {
-        it.copy(searchBarMatchDock = false, searchBarBorderWidthDp = widthDp.coerceIn(0.5f, 5f))
+    fun setSearchBarBorderWidthDp(widthDp: Float) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref {
+            it.copy(searchBarMatchDock = false, searchBarBorderWidthDp = widthDp.coerceIn(0.5f, 5f))
+        }
     }
     fun applySearchBarDesignPreset(
         backgroundEnabled: Boolean,
@@ -2905,29 +3250,35 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         blurDp: Float,
         cornerRadiusDp: Int,
         showBorder: Boolean
-    ) = updatePref {
-        it.copy(
-            searchBarMatchDock = false,
-            searchBarBackgroundEnabled = backgroundEnabled,
-            searchBarOpacity = opacity.coerceIn(0f, 1f),
-            searchBarBlurDp = blurDp.coerceIn(0f, 24f),
-            searchBarCornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
-            searchBarShowBorder = showBorder
-        )
+    ) {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref {
+            it.copy(
+                searchBarMatchDock = false,
+                searchBarBackgroundEnabled = backgroundEnabled,
+                searchBarOpacity = opacity.coerceIn(0f, 1f),
+                searchBarBlurDp = blurDp.coerceIn(0f, 24f),
+                searchBarCornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+                searchBarShowBorder = showBorder
+            )
+        }
     }
-    fun resetSearchBarStyle() = updatePref { prefs ->
-        val d = LauncherPreferences()
-        prefs.copy(
-            searchBarBackgroundEnabled = d.searchBarBackgroundEnabled,
-            searchBarMatchDock = d.searchBarMatchDock,
-            searchBarColorHex = d.searchBarColorHex,
-            searchBarOpacity = d.searchBarOpacity,
-            searchBarBlurDp = d.searchBarBlurDp,
-            searchBarCornerRadiusDp = d.searchBarCornerRadiusDp,
-            searchBarShowBorder = d.searchBarShowBorder,
-            searchBarBorderColorHex = d.searchBarBorderColorHex,
-            searchBarBorderWidthDp = d.searchBarBorderWidthDp
-        )
+    fun resetSearchBarStyle() {
+        _lastFocusedSurface.value = SyncSource.SEARCH_BAR
+        updatePref { prefs ->
+            val d = LauncherPreferences()
+            prefs.copy(
+                searchBarBackgroundEnabled = d.searchBarBackgroundEnabled,
+                searchBarMatchDock = d.searchBarMatchDock,
+                searchBarColorHex = d.searchBarColorHex,
+                searchBarOpacity = d.searchBarOpacity,
+                searchBarBlurDp = d.searchBarBlurDp,
+                searchBarCornerRadiusDp = d.searchBarCornerRadiusDp,
+                searchBarShowBorder = d.searchBarShowBorder,
+                searchBarBorderColorHex = d.searchBarBorderColorHex,
+                searchBarBorderWidthDp = d.searchBarBorderWidthDp
+            )
+        }
     }
     fun setShowDrawerArrow(show: Boolean) = updatePref { it.copy(showDrawerArrow = show) }
     fun setShowDock(show: Boolean) = updatePref { it.copy(showDock = show) }
@@ -2935,43 +3286,67 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clamped = cols.coerceIn(3, 7)
         prefs.copy(dockColumns = clamped)
     }
-    fun setDockBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
-        prefs.copy(
-            dockBackgroundEnabled = enabled,
-            syncAllWidgetBackgrounds = false
-        )
+    fun setDockBackgroundEnabled(enabled: Boolean) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            prefs.copy(
+                dockBackgroundEnabled = enabled,
+                syncAllWidgetBackgrounds = false
+            )
+        }
     }
-    fun setDockBackgroundColorHex(hex: Long?) = updatePref { prefs ->
-        prefs.copy(
-            dockBackgroundColorHex = hex,
-            syncAllWidgetBackgrounds = false
-        )
+    fun setDockBackgroundColorHex(hex: Long?) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            prefs.copy(
+                dockBackgroundColorHex = hex,
+                syncAllWidgetBackgrounds = false
+            )
+        }
     }
-    fun setDockBackgroundOpacity(opacity: Float) = updatePref { prefs ->
-        val clamped = opacity.coerceIn(0f, 1f)
-        prefs.copy(
-            dockBackgroundOpacity = clamped,
-            syncAllWidgetBackgrounds = false
-        )
+    fun setDockBackgroundOpacity(opacity: Float) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            val clamped = opacity.coerceIn(0f, 1f)
+            prefs.copy(
+                dockBackgroundOpacity = clamped,
+                syncAllWidgetBackgrounds = false
+            )
+        }
     }
-    fun setDockBackgroundBlurDp(blur: Float) = updatePref { prefs ->
-        val clamped = blur.coerceIn(0f, 24f)
-        prefs.copy(
-            dockBackgroundBlurDp = clamped,
-            syncAllWidgetBackgrounds = false
-        )
+    fun setDockBackgroundBlurDp(blur: Float) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            val clamped = blur.coerceIn(0f, 24f)
+            prefs.copy(
+                dockBackgroundBlurDp = clamped,
+                syncAllWidgetBackgrounds = false
+            )
+        }
     }
-    fun setDockCornerRadiusDp(radiusDp: Int) = updatePref {
-        it.copy(dockCornerRadiusDp = radiusDp.coerceIn(0, 36))
+    fun setDockCornerRadiusDp(radiusDp: Int) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref {
+            it.copy(dockCornerRadiusDp = radiusDp.coerceIn(0, 36))
+        }
     }
-    fun setDockShowBorder(showBorder: Boolean) = updatePref {
-        it.copy(dockShowBorder = showBorder)
+    fun setDockShowBorder(showBorder: Boolean) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref {
+            it.copy(dockShowBorder = showBorder)
+        }
     }
-    fun setDockBorderColorHex(hex: Long?) = updatePref {
-        it.copy(dockBorderColorHex = hex)
+    fun setDockBorderColorHex(hex: Long?) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref {
+            it.copy(dockBorderColorHex = hex)
+        }
     }
-    fun setDockBorderWidthDp(widthDp: Float) = updatePref {
-        it.copy(dockBorderWidthDp = widthDp.coerceIn(0.5f, 5f))
+    fun setDockBorderWidthDp(widthDp: Float) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref {
+            it.copy(dockBorderWidthDp = widthDp.coerceIn(0.5f, 5f))
+        }
     }
     fun applyDockDesignPreset(
         backgroundEnabled: Boolean,
@@ -2979,101 +3354,119 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         blurDp: Float,
         cornerRadiusDp: Int,
         showBorder: Boolean
-    ) = updatePref {
-        it.copy(
-            dockBackgroundEnabled = backgroundEnabled,
-            dockBackgroundOpacity = opacity.coerceIn(0f, 1f),
-            dockBackgroundBlurDp = blurDp.coerceIn(0f, 24f),
-            dockCornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
-            dockShowBorder = showBorder
-        )
+    ) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref {
+            it.copy(
+                dockBackgroundEnabled = backgroundEnabled,
+                dockBackgroundOpacity = opacity.coerceIn(0f, 1f),
+                dockBackgroundBlurDp = blurDp.coerceIn(0f, 24f),
+                dockCornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+                dockShowBorder = showBorder
+            )
+        }
     }
-    fun resetDockStyle() = updatePref { prefs ->
-        val d = LauncherPreferences()
-        prefs.copy(
-            dockBackgroundEnabled = d.dockBackgroundEnabled,
-            dockBackgroundColorHex = d.dockBackgroundColorHex,
-            dockBackgroundOpacity = d.dockBackgroundOpacity,
-            dockBackgroundBlurDp = d.dockBackgroundBlurDp,
-            dockCornerRadiusDp = d.dockCornerRadiusDp,
-            dockShowBorder = d.dockShowBorder,
-            dockBorderColorHex = d.dockBorderColorHex,
-            dockBorderWidthDp = d.dockBorderWidthDp
-        )
+    fun resetDockStyle() {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { prefs ->
+            val d = LauncherPreferences()
+            prefs.copy(
+                dockBackgroundEnabled = d.dockBackgroundEnabled,
+                dockBackgroundColorHex = d.dockBackgroundColorHex,
+                dockBackgroundOpacity = d.dockBackgroundOpacity,
+                dockBackgroundBlurDp = d.dockBackgroundBlurDp,
+                dockCornerRadiusDp = d.dockCornerRadiusDp,
+                dockShowBorder = d.dockShowBorder,
+                dockBorderColorHex = d.dockBorderColorHex,
+                dockBorderWidthDp = d.dockBorderWidthDp
+            )
+        }
     }
 
     // Global Widget Background settings (Appearance tab)
-    fun setWidgetBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = enabled,
-                backgroundColorHex = prefs.clockBackgroundColorHex,
-                backgroundOpacity = prefs.clockBackgroundOpacity,
-                backgroundBlurDp = prefs.clockBackgroundBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(
-                clockBackgroundEnabled = enabled,
-                widgets = prefs.widgets.map { it.copy(backgroundEnabled = enabled) }
-            )
+    fun setWidgetBackgroundEnabled(enabled: Boolean) {
+        _lastFocusedSurface.value = SyncSource.WIDGET
+        updatePref { prefs ->
+            if (prefs.syncAllWidgetBackgrounds) {
+                applyBackgroundToAllElements(
+                    prefs = prefs,
+                    backgroundEnabled = enabled,
+                    backgroundColorHex = prefs.clockBackgroundColorHex,
+                    backgroundOpacity = prefs.clockBackgroundOpacity,
+                    backgroundBlurDp = prefs.clockBackgroundBlurDp,
+                    syncEnabled = true
+                )
+            } else {
+                prefs.copy(
+                    clockBackgroundEnabled = enabled,
+                    widgets = prefs.widgets.map { it.copy(backgroundEnabled = enabled) }
+                )
+            }
         }
     }
 
-    fun setWidgetBackgroundColorHex(hex: Long?) = updatePref { prefs ->
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = prefs.clockBackgroundEnabled,
-                backgroundColorHex = hex,
-                backgroundOpacity = prefs.clockBackgroundOpacity,
-                backgroundBlurDp = prefs.clockBackgroundBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(
-                clockBackgroundColorHex = hex,
-                widgets = prefs.widgets.map { it.copy(backgroundColorHex = hex) }
-            )
+    fun setWidgetBackgroundColorHex(hex: Long?) {
+        _lastFocusedSurface.value = SyncSource.WIDGET
+        updatePref { prefs ->
+            if (prefs.syncAllWidgetBackgrounds) {
+                applyBackgroundToAllElements(
+                    prefs = prefs,
+                    backgroundEnabled = prefs.clockBackgroundEnabled,
+                    backgroundColorHex = hex,
+                    backgroundOpacity = prefs.clockBackgroundOpacity,
+                    backgroundBlurDp = prefs.clockBackgroundBlurDp,
+                    syncEnabled = true
+                )
+            } else {
+                prefs.copy(
+                    clockBackgroundColorHex = hex,
+                    widgets = prefs.widgets.map { it.copy(backgroundColorHex = hex) }
+                )
+            }
         }
     }
 
-    fun setWidgetBackgroundOpacity(opacity: Float) = updatePref { prefs ->
-        val clamped = opacity.coerceIn(0f, 1f)
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = prefs.clockBackgroundEnabled,
-                backgroundColorHex = prefs.clockBackgroundColorHex,
-                backgroundOpacity = clamped,
-                backgroundBlurDp = prefs.clockBackgroundBlurDp,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(
-                clockBackgroundOpacity = clamped,
-                widgets = prefs.widgets.map { it.copy(backgroundOpacity = clamped) }
-            )
+    fun setWidgetBackgroundOpacity(opacity: Float) {
+        _lastFocusedSurface.value = SyncSource.WIDGET
+        updatePref { prefs ->
+            val clamped = opacity.coerceIn(0f, 1f)
+            if (prefs.syncAllWidgetBackgrounds) {
+                applyBackgroundToAllElements(
+                    prefs = prefs,
+                    backgroundEnabled = prefs.clockBackgroundEnabled,
+                    backgroundColorHex = prefs.clockBackgroundColorHex,
+                    backgroundOpacity = clamped,
+                    backgroundBlurDp = prefs.clockBackgroundBlurDp,
+                    syncEnabled = true
+                )
+            } else {
+                prefs.copy(
+                    clockBackgroundOpacity = clamped,
+                    widgets = prefs.widgets.map { it.copy(backgroundOpacity = clamped) }
+                )
+            }
         }
     }
 
-    fun setWidgetBackgroundBlurDp(blur: Float) = updatePref { prefs ->
-        val clamped = blur.coerceIn(0f, 24f)
-        if (prefs.syncAllWidgetBackgrounds) {
-            applyBackgroundToAllElements(
-                prefs = prefs,
-                backgroundEnabled = prefs.clockBackgroundEnabled,
-                backgroundColorHex = prefs.clockBackgroundColorHex,
-                backgroundOpacity = prefs.clockBackgroundOpacity,
-                backgroundBlurDp = clamped,
-                syncEnabled = true
-            )
-        } else {
-            prefs.copy(
-                clockBackgroundBlurDp = clamped,
-                widgets = prefs.widgets.map { it.copy(backgroundBlurDp = clamped) }
-            )
+    fun setWidgetBackgroundBlurDp(blur: Float) {
+        _lastFocusedSurface.value = SyncSource.WIDGET
+        updatePref { prefs ->
+            val clamped = blur.coerceIn(0f, 24f)
+            if (prefs.syncAllWidgetBackgrounds) {
+                applyBackgroundToAllElements(
+                    prefs = prefs,
+                    backgroundEnabled = prefs.clockBackgroundEnabled,
+                    backgroundColorHex = prefs.clockBackgroundColorHex,
+                    backgroundOpacity = prefs.clockBackgroundOpacity,
+                    backgroundBlurDp = clamped,
+                    syncEnabled = true
+                )
+            } else {
+                prefs.copy(
+                    clockBackgroundBlurDp = clamped,
+                    widgets = prefs.widgets.map { it.copy(backgroundBlurDp = clamped) }
+                )
+            }
         }
     }
 
@@ -3183,23 +3576,36 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefs.drawerFolderBorderColorHex
         }
         prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
             drawerFolderColorHex = hex,
             drawerFolderBorderColorHex = nextBorderHex
         )
     }
     fun setDrawerFolderSizeScale(scale: Float) = updatePref { it.copy(drawerFolderSizeScale = scale.coerceIn(0.65f, 1.10f)) }
     fun setDrawerFolderPaddingDp(paddingDp: Int) = updatePref { it.copy(drawerFolderPaddingDp = paddingDp.coerceIn(6, 24)) }
-    fun setDrawerFolderCornerRadiusDp(radiusDp: Int) = updatePref { it.copy(drawerFolderCornerRadiusDp = radiusDp.coerceIn(6, 50)) }
-    fun setDrawerFolderBackgroundEnabled(enabled: Boolean) = updatePref { it.copy(drawerFolderBackgroundEnabled = enabled) }
+    fun setDrawerFolderCornerRadiusDp(radiusDp: Int) = updatePref {
+        it.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerFolderCornerRadiusDp = radiusDp.coerceIn(6, 50)
+        )
+    }
+    fun setDrawerFolderBackgroundEnabled(enabled: Boolean) = updatePref {
+        it.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerFolderBackgroundEnabled = enabled
+        )
+    }
     fun setDrawerFolderCustomBackground(enabled: Boolean) = updatePref { prefs ->
         if (enabled) {
             prefs.copy(
+                drawerCategorySearchSyncEnabled = false,
                 drawerFolderCustomBackground = true,
                 drawerFolderBackgroundEnabled = true,
                 drawerFolderBackgroundOpacity = if (prefs.drawerFolderBackgroundOpacity < 0.05f) 0.35f else prefs.drawerFolderBackgroundOpacity
             )
         } else {
             prefs.copy(
+                drawerCategorySearchSyncEnabled = false,
                 drawerFolderCustomBackground = false,
                 drawerFolderBackgroundEnabled = true,
                 drawerFolderBackgroundOpacity = 0.35f,
@@ -3210,6 +3616,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setDrawerFolderBackgroundOpacity(opacity: Float, activateCustom: Boolean = false) = updatePref {
         it.copy(
+            drawerCategorySearchSyncEnabled = false,
             drawerFolderBackgroundOpacity = opacity.coerceIn(0f, 1f),
             drawerFolderCustomBackground = if (activateCustom) true else false,
             drawerFolderBackgroundEnabled = true
@@ -3217,6 +3624,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setDrawerFolderBackgroundBlurDp(blur: Float, activateCustom: Boolean = false) = updatePref {
         it.copy(
+            drawerCategorySearchSyncEnabled = false,
             drawerFolderBackgroundBlurDp = blur.coerceIn(0f, 24f),
             drawerFolderCustomBackground = if (activateCustom) true else false,
             drawerFolderBackgroundEnabled = true
@@ -3237,6 +3645,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefs.drawerFolderBorderColorHex
         }
         prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
             drawerFolderShowBorder = showBorder,
             drawerFolderBorderColorHex = nextBorderHex
         )
@@ -3248,10 +3657,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (isSolid && hex != null && hex == prefs.drawerFolderColorHex) {
             prefs
         } else {
-            prefs.copy(drawerFolderBorderColorHex = hex)
+            prefs.copy(
+                drawerCategorySearchSyncEnabled = false,
+                drawerFolderBorderColorHex = hex
+            )
         }
     }
-    fun setDrawerFolderBorderWidthDp(widthDp: Float) = updatePref { it.copy(drawerFolderBorderWidthDp = widthDp.coerceIn(0.5f, 5f)) }
+    fun setDrawerFolderBorderWidthDp(widthDp: Float) = updatePref {
+        it.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerFolderBorderWidthDp = widthDp.coerceIn(0.5f, 5f)
+        )
+    }
     fun applyDrawerFolderStylePreset(
         backgroundEnabled: Boolean,
         opacity: Float,
@@ -3273,6 +3690,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefs.drawerFolderBorderColorHex
         }
         prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
             drawerFolderCustomBackground = false,
             drawerFolderBackgroundEnabled = backgroundEnabled,
             drawerFolderColorHex = nextColorHex,
@@ -3304,6 +3722,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefs.drawerFolderBorderColorHex
         }
         prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
             drawerFolderCustomBackground = false,
             drawerFolderBackgroundEnabled = backgroundEnabled,
             drawerFolderColorHex = nextColorHex,
@@ -3329,6 +3748,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun resetDrawerFolderStyle() = updatePref {
         val d = LauncherPreferences()
         it.copy(
+            drawerCategorySearchSyncEnabled = false,
             drawerFolderColorHex = d.drawerFolderColorHex,
             drawerFolderSizeScale = d.drawerFolderSizeScale,
             drawerFolderPaddingDp = d.drawerFolderPaddingDp,

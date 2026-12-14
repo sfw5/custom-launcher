@@ -42,6 +42,8 @@ private val Context.launcherDataStore: DataStore<Preferences> by preferencesData
 class PreferencesRepository(private val context: Context) {
 
     private object Keys {
+        val APPEARANCE_HOME_SYNC_ENABLED = booleanPreferencesKey("appearance_home_sync_enabled")
+        val DRAWER_CATEGORY_SEARCH_SYNC_ENABLED = booleanPreferencesKey("drawer_category_search_sync_enabled")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
         val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
@@ -196,6 +198,8 @@ class PreferencesRepository(private val context: Context) {
             val next = transform(current)
             val normalizedPages = next.effectiveHomePages
             val pageZero = normalizedPages.firstOrNull().orEmpty()
+            prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] = next.appearanceHomeSyncEnabled
+            prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] = next.drawerCategorySearchSyncEnabled
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.ACCENT_PALETTE] = next.accentPalette.name
             prefs[Keys.DYNAMIC_COLOR_ENABLED] = next.dynamicColorEnabled
@@ -443,6 +447,8 @@ class PreferencesRepository(private val context: Context) {
         val defaultPageIdx = (prefs[Keys.DEFAULT_HOME_PAGE_INDEX] ?: 0).coerceIn(0, safePages.lastIndex)
 
         return LauncherPreferences(
+            appearanceHomeSyncEnabled = prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] ?: true,
+            drawerCategorySearchSyncEnabled = prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] ?: false,
             themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
             accentPalette = enumOrDefault(prefs[Keys.ACCENT_PALETTE], AccentPalette.SAGE),
             dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: false,
@@ -458,7 +464,7 @@ class PreferencesRepository(private val context: Context) {
             externalIconPackPackage = prefs[Keys.EXTERNAL_ICON_PACK],
             iconSizeDp = (prefs[Keys.ICON_SIZE_DP] ?: 52).coerceIn(40, 84),
             showAppLabelsHome = prefs[Keys.SHOW_LABELS_HOME] ?: true,
-            iconLabelUseTheme = prefs[Keys.ICON_LABEL_USE_THEME] ?: false,
+            iconLabelUseTheme = prefs[Keys.ICON_LABEL_USE_THEME] ?: true,
             iconLabelFontPreset = enumOrDefault(prefs[Keys.ICON_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
             iconLabelSizeSp = (prefs[Keys.ICON_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
             iconLabelBold = prefs[Keys.ICON_LABEL_BOLD] ?: false,

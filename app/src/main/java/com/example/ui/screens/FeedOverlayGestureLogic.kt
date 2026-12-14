@@ -31,6 +31,8 @@ internal object FeedOverlayGestureLogic {
     const val OPEN_PROGRESS_THRESHOLD = 0.28f
     const val OPEN_FLICK_VELOCITY_PX = 320f
     const val OPEN_FLICK_MIN_PROGRESS = 0.06f
+    const val OPEN_FAST_FLICK_VELOCITY_PX = 700f
+    const val OPEN_FAST_FLICK_MIN_PROGRESS = 0.025f
     const val CANCEL_FLICK_VELOCITY_PX = -260f
     const val GOOGLE_NATIVE_END_SCROLL_OPEN_THRESHOLD = 0.52f
     const val GOOGLE_NATIVE_END_SCROLL_CLOSE_THRESHOLD = 0.45f
@@ -79,7 +81,8 @@ internal object FeedOverlayGestureLogic {
         val explicitCancelFlick = velocityXPxPerSec < CANCEL_FLICK_VELOCITY_PX
         val shouldOpen = !explicitCancelFlick && (
             effectiveProgress >= OPEN_PROGRESS_THRESHOLD ||
-                (velocityXPxPerSec > OPEN_FLICK_VELOCITY_PX && effectiveProgress >= OPEN_FLICK_MIN_PROGRESS)
+                (velocityXPxPerSec > OPEN_FLICK_VELOCITY_PX && effectiveProgress >= OPEN_FLICK_MIN_PROGRESS) ||
+                (velocityXPxPerSec > OPEN_FAST_FLICK_VELOCITY_PX && effectiveProgress >= OPEN_FAST_FLICK_MIN_PROGRESS)
             )
 
         if (shouldOpen) {

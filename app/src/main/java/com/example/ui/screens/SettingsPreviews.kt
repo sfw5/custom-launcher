@@ -91,18 +91,108 @@ import com.example.ui.components.widgetFontFamily
 
 @Composable
 internal fun AppearanceLivePreviewCard(
-    preferences: LauncherPreferences
+    preferences: LauncherPreferences,
+    dockApps: List<LauncherAppInfo> = emptyList(),
+    externalIconMap: Map<String, Drawable> = emptyMap()
 ) {
     val themeModeIcon = when (preferences.themeMode) {
         ThemeMode.LIGHT -> Icons.Outlined.LightMode
         ThemeMode.DARK -> Icons.Outlined.DarkMode
         ThemeMode.SYSTEM -> Icons.Outlined.SettingsBrightness
     }
-    val sampleTextStyle = themePreviewTextStyle(preferences, scaleFactor = 1.05f)
+    val sampleTextStyle = themePreviewTextStyle(preferences, scaleFactor = 1.0f)
     val pageDotsColor = if (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) {
         MaterialTheme.colorScheme.onBackground
     } else {
         Color(preferences.navAndPageDotsColorHex)
+    }
+    val previewHeight = when {
+        preferences.persistentSearchBarEnabled && preferences.showDock -> 244.dp
+        preferences.persistentSearchBarEnabled || preferences.showDock -> 212.dp
+        else -> 176.dp
+    }
+
+    val appearancePreviewSearchBar: @Composable (String) -> Unit = { positionTag ->
+        val contentTint = searchBarContentColor(preferences)
+        val effectiveSearchRadius = (
+            if (preferences.searchBarMatchDock) preferences.dockCornerRadiusDp else preferences.searchBarCornerRadiusDp
+        ).coerceIn(0, 36).dp
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(positionTag)
+        ) {
+            FrostedSearchBarContainer(
+                preferences = preferences,
+                shape = RoundedCornerShape(effectiveSearchRadius),
+                isPreview = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp)
+                    .testTag("appearance_preview_search_bar")
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                contentDescription = "Google",
+                                colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
+                                    ColorFilter.tint(contentTint)
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier.size(12.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = null,
+                                tint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                        val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
+                        val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
+                        val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
+                            Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
+                        } else {
+                            null
+                        }
+                        val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+                        Text(
+                            text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                "Search Google"
+                            } else {
+                                "Search apps & web"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = searchPromptFamily,
+                                fontWeight = searchPromptWeight,
+                                shadow = searchPromptShadow
+                            ),
+                            color = searchPromptColor,
+                            maxLines = 1
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Search,
+                        contentDescription = null,
+                        tint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
     }
 
     Surface(
@@ -110,7 +200,7 @@ internal fun AppearanceLivePreviewCard(
         tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(176.dp)
+            .height(previewHeight)
             .clip(RoundedCornerShape(22.dp))
             .border(
                 width = 1.dp,
@@ -131,89 +221,100 @@ internal fun AppearanceLivePreviewCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                // Top: Theme Mode + Accent Palette + Wallpaper live summary surface
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 122.dp)
-                        .testTag("appearance_preview_theme_bar")
+                // Top: Theme summary bar + optional TOP Persistent Search Bar
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("appearance_preview_theme_bar")
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
                         ) {
-                            Icon(
-                                imageVector = themeModeIcon,
-                                contentDescription = preferences.themeMode.displayName,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = preferences.themeMode.displayName,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                Icon(
+                                    imageVector = themeModeIcon,
+                                    contentDescription = preferences.themeMode.displayName,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = preferences.themeMode.displayName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                        Text(
+                                            text = if (preferences.dynamicColorEnabled) "Dynamic" else preferences.accentPalette.displayName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                ) {
                                     Text(
-                                        text = if (preferences.dynamicColorEnabled) "Dynamic" else preferences.accentPalette.displayName,
+                                        text = preferences.wallpaperStyle.displayName,
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            ) {
-                                Text(
-                                    text = preferences.wallpaperStyle.displayName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                )
-                            }
                         }
+                    }
+
+                    if (preferences.persistentSearchBarEnabled &&
+                        preferences.searchBarPosition == SearchBarPosition.TOP
+                    ) {
+                        appearancePreviewSearchBar("appearance_preview_search_bar_top")
                     }
                 }
 
@@ -239,17 +340,18 @@ internal fun AppearanceLivePreviewCard(
                     )
                 }
 
-                // Bottom: Live Page Dots preview over wallpaper
+                // Bottom: Page Dots + Dynamic Persistent Search Bar & Dock
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     if (preferences.showDrawerArrow) {
                         Icon(
                             imageVector = Icons.Outlined.KeyboardArrowUp,
                             contentDescription = null,
                             tint = pageDotsColor.copy(alpha = 0.88f),
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                     Row(
@@ -260,22 +362,85 @@ internal fun AppearanceLivePreviewCard(
                         Box(
                             modifier = Modifier
                                 .width(18.dp)
-                                .height(6.dp)
+                                .height(5.dp)
                                 .clip(CircleShape)
                                 .background(pageDotsColor.copy(alpha = 0.96f))
                         )
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(5.dp)
                                 .clip(CircleShape)
                                 .background(pageDotsColor.copy(alpha = 0.45f))
                         )
                         Box(
                             modifier = Modifier
-                                .size(6.dp)
+                                .size(5.dp)
                                 .clip(CircleShape)
                                 .background(pageDotsColor.copy(alpha = 0.45f))
                         )
+                    }
+
+                    if (preferences.persistentSearchBarEnabled &&
+                        preferences.searchBarPosition == SearchBarPosition.ABOVE_DOCK
+                    ) {
+                        appearancePreviewSearchBar("appearance_preview_search_bar_above_dock")
+                    }
+
+                    if (preferences.showDock) {
+                        val previewDockCols = preferences.dockColumns.coerceIn(3, 7)
+                        val baseIconSize = (22f + ((preferences.iconSizeDp.coerceIn(40, 84) - 40f) / 44f) * 10f).dp
+                        val dockPreviewIconSize = when {
+                            previewDockCols >= 7 -> baseIconSize * 0.75f
+                            previewDockCols == 6 -> baseIconSize * 0.85f
+                            else -> baseIconSize
+                        }
+                        val visibleDockApps = dockApps.take(previewDockCols)
+                        FrostedDockContainer(
+                            preferences = preferences,
+                            shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
+                            isPreview = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("appearance_preview_dock")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (visibleDockApps.isNotEmpty()) {
+                                    visibleDockApps.forEach { app ->
+                                        val ext = externalIconMap.resolveExternalIcon(app)
+                                        ThemedAppIcon(
+                                            app = app,
+                                            iconPackStyle = preferences.iconPackStyle,
+                                            size = dockPreviewIconSize,
+                                            override = preferences.appOverrides[app.key.serialized()],
+                                            externalDrawable = ext
+                                        )
+                                    }
+                                } else {
+                                    repeat(previewDockCols.coerceAtMost(4)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(dockPreviewIconSize)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                                )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (preferences.persistentSearchBarEnabled &&
+                        preferences.searchBarPosition == SearchBarPosition.UNDER_DOCK
+                    ) {
+                        appearancePreviewSearchBar("appearance_preview_search_bar_under_dock")
                     }
                 }
             }
@@ -502,7 +667,7 @@ internal fun LiveStylePreviewCard(
                         val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
                             Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
                         } else null
-                        val searchPromptColor = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+                        val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
 
                         Text(
                             text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {

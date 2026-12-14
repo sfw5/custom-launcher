@@ -909,6 +909,16 @@ fun WidgetCustomizeSheet(
                                     modifier = Modifier.testTag("customize_widget_preset_wallpaper")
                                 )
                             }
+                            if (target is CustomizeTarget.Widget) {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = {
+                                        viewModel.syncAllFromWidget(target.widgetId)
+                                    },
+                                    label = { Text("Theme") },
+                                    modifier = Modifier.testTag("customize_widget_preset_theme")
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1152,24 +1162,21 @@ fun WidgetCustomizeSheet(
                                     label = { Text("Theme") },
                                     modifier = Modifier.testTag("customize_widget_font_theme")
                                 )
-                                if (onOpenAppearanceTheme != null) {
-                                    AssistChip(
-                                        onClick = {
-                                            onDismiss()
-                                            onOpenAppearanceTheme()
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Palette,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        },
-                                        label = { Text("Change Theme") },
-                                        modifier = Modifier.testTag("customize_widget_change_theme_button")
-                                    )
-                                }
-                                TypographyPreset.entries.forEach { preset ->
+                                 if (onOpenAppearanceTheme != null) {
+                                     Text(
+                                         text = "Change Theme Settings in the Appearance Tab.",
+                                         style = MaterialTheme.typography.bodySmall,
+                                         color = MaterialTheme.colorScheme.primary,
+                                         modifier = Modifier
+                                             .padding(top = 4.dp, bottom = 6.dp)
+                                             .clickable {
+                                                 onDismiss()
+                                                 onOpenAppearanceTheme()
+                                             }
+                                             .testTag("customize_widget_change_theme_link")
+                                     )
+                                 }
+                                 TypographyPreset.entries.forEach { preset ->
                                     FilterChip(
                                         selected = w.fontPreset == preset,
                                         onClick = {

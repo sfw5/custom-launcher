@@ -328,6 +328,15 @@ data class DrawerFolderItem(
 )
 
 data class LauncherPreferences(
+    val appearanceHomeSyncEnabled: Boolean = true,
+    val appearanceThemeSyncEnabled: Boolean = true,
+    val appearanceTextSyncEnabled: Boolean = true,
+    val appearanceDockSyncEnabled: Boolean = true,
+    val appearanceSearchSyncEnabled: Boolean = true,
+    val appearanceWallpaperSyncEnabled: Boolean = true,
+    val appearancePageDotsSyncEnabled: Boolean = true,
+    val drawerCategorySearchSyncEnabled: Boolean = false,
+
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPalette: AccentPalette = AccentPalette.SAGE,
     val dynamicColorEnabled: Boolean = false,
@@ -343,7 +352,7 @@ data class LauncherPreferences(
     val externalIconPackPackage: String? = null,
     val iconSizeDp: Int = 52,
     val showAppLabelsHome: Boolean = true,
-    val iconLabelUseTheme: Boolean = false,
+    val iconLabelUseTheme: Boolean = true,
     val iconLabelFontPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
     val iconLabelSizeSp: Int = 12,
     val iconLabelBold: Boolean = false,

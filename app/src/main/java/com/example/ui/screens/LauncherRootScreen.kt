@@ -311,6 +311,16 @@ fun LauncherRoot(
         }
     }
 
+    // Auto-retry binding if feed is enabled but not connected/connecting on initial start
+    LaunchedEffect(preferences.feedPluginEnabled, preferences.feedConnectionMode, preferencesLoaded) {
+        if (preferencesLoaded && preferences.feedPluginEnabled) {
+            delay(1500L)
+            if (preferences.feedPluginEnabled && !feedBridge.isServiceConnected && !feedBridge.isConnecting) {
+                bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
+            }
+        }
+    }
+
     // Only tear down the Binder session when LauncherRoot leaves composition (Activity destroy).
     DisposableEffect(context) {
         onDispose {
@@ -470,6 +480,9 @@ fun LauncherRoot(
                 onReconnectFeed = {
                     bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
                 },
+                onSyncFeedOverlayState = {
+                    syncFeedOverlayState()
+                },
                 onOpenNativeFeedOverlay = {
                     if (feedBridge.isServiceConnected) {
                         hostActivity?.let {
@@ -478,6 +491,7 @@ fun LauncherRoot(
                                 syncFeedOverlayState()
                             }
                         }
+                        feedBridge.onResume()
                         feedBridge.openOverlay(flags = 1)
                     } else {
                         if (!feedBridge.isConnecting) {
@@ -541,6 +555,7 @@ private fun LauncherPagerHome(
     feedOverlayState: FeedOverlayUiState,
     onRegisterOverlayScrollCallback: (((Float) -> Unit)?) -> Unit,
     onReconnectFeed: () -> Unit,
+    onSyncFeedOverlayState: () -> Unit = {},
     onOpenNativeFeedOverlay: () -> Boolean,
     onOpenSettings: (SettingsTab?) -> Unit,
     onOpenAppearanceTheme: () -> Unit = { onOpenSettings(SettingsTab.APPEARANCE) }
@@ -1588,7 +1603,7 @@ private fun LauncherPagerHome(
                     hasFeedPage = hasFeedPage,
                     currentPage = pagerState.currentPage,
                     currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
-                    effectiveDrawerProgress = if (isDraggingAny) 0f else if (isDrawerClosedForHome) 0f else 1f,
+                    effectiveDrawerProgress = if (isDraggingAny) 0f else currentDrawerProgress().coerceIn(0f, 1f),
                     isDraggingAny = isDraggingAny,
                     anyWidgetEditing = anyWidgetEditing,
                     hasBlockingModalOrOverlay = hasBlockingFeedOverlayModal
@@ -1600,8 +1615,8 @@ private fun LauncherPagerHome(
             val latestContainerWidthPx by rememberUpdatedState(containerWidthPx)
             val latestFeedOverlayProgress by rememberUpdatedState(feedOverlayProgress)
             val latestOpenNativeFeedOverlay by rememberUpdatedState(onOpenNativeFeedOverlay)
-            val feedHorizontalLockSlopPx = with(density) { 6.dp.toPx() }
-            val feedVerticalYieldSlopPx = with(density) { 8.dp.toPx() }
+            val feedHorizontalLockSlopPx = with(density) { 5.dp.toPx() }
+            val feedVerticalYieldSlopPx = with(density) { 18.dp.toPx() }
 
             // Interactive -1 Google Discover overlay wrapper:
             // Translates Home + Dock right in 1:1 edge-to-edge lockstep with Google Discover's WINDOW_OVERLAY.
@@ -1626,12 +1641,15 @@ private fun LauncherPagerHome(
                             activeFeedOpenAttemptId++
                             receivedOverlayScrollDuringDrag = false
                             isFeedDragging = true
-                            if (latestIsAnyFeedOverlayConnected) {
+                            val connected = latestIsAnyFeedOverlayConnected || feedBridge.isServiceConnected
+                            if (connected) {
                                 hostActivity?.let { activity ->
                                     if (!feedBridge.isWindowAttached) {
                                         feedBridge.attachWindow(activity, forceReattach = false)
+                                        onSyncFeedOverlayState()
                                     }
                                 }
+                                feedBridge.onResume()
                                 feedBridge.startScroll()
                             } else if (preferences.feedPluginEnabled && !feedBridge.isConnecting) {
                                 onReconnectFeed()
@@ -1641,7 +1659,7 @@ private fun LauncherPagerHome(
                             // Forward live finger progress to Google App; Google App drives Home's
                             // translationX back via overlayScrollChanged so Home never shifts into
                             // an empty wallpaper gap if Discover isn't actually moving.
-                            if (latestIsAnyFeedOverlayConnected) {
+                            if (latestIsAnyFeedOverlayConnected || feedBridge.isServiceConnected) {
                                 feedBridge.onScroll(progress)
                             }
                         },
@@ -1974,12 +1992,7 @@ private fun LauncherPagerHome(
                                 customizeTarget = CustomizeTarget.Widget(widget.id, bounds)
                             },
                             onRemoveWidgetBackground = { widget ->
-                                viewModel.updateWidgetItem(widget.id) {
-                                    it.copy(
-                                        backgroundEnabled = false,
-                                        showBorder = false
-                                    )
-                                }
+                                viewModel.setWidgetItemBackgroundEnabled(widget.id, false)
                             },
                             onSyncBackgrounds = {
                                 viewModel.syncAllBackgrounds()
@@ -2787,7 +2800,7 @@ private fun LauncherPagerHome(
             onAddBuiltInWidget = { type ->
                 val defaultCols = preferences.gridColumns.coerceIn(4, 5)
                 val defaultRows = if (type == BuiltInWidgetType.CLOCK) 2 else 1
-                val synced = preferences.syncAllWidgetBackgrounds
+                val synced = preferences.appearanceHomeSyncEnabled || preferences.syncAllWidgetBackgrounds
                 val draft = HomeWidgetItem(
                     id = "draft_${type.name.lowercase()}_${System.currentTimeMillis()}",
                     builtInType = type,
@@ -2811,7 +2824,7 @@ private fun LauncherPagerHome(
                 val maxRows = preferences.gridRows.coerceIn(4, 6)
                 val estCols = ((provider.providerInfo.minWidth + 30) / 70).coerceIn(1, maxCols)
                 val estRows = ((provider.minHeightDp + 30) / 80).coerceIn(1, maxRows)
-                val synced = preferences.syncAllWidgetBackgrounds
+                val synced = preferences.appearanceHomeSyncEnabled || preferences.syncAllWidgetBackgrounds
                 val draft = HomeWidgetItem(
                     id = "draft_sys_${System.currentTimeMillis()}",
                     builtInType = null,
@@ -3417,6 +3430,23 @@ private fun Modifier.homeFeedSwipeGesture(
                 if (!change.pressed) {
                     if (horizontalLocked) {
                         change.consume()
+                    } else if (isEnabled() && !change.isConsumed) {
+                        val releaseDx = change.position.x - startPos.x
+                        val releaseDy = change.position.y - startPos.y
+                        val vx = runCatching { velocityTracker.calculateVelocity().x }.getOrDefault(0f)
+                        if (releaseDx >= horizontalLockSlopPx &&
+                            releaseDx >= abs(releaseDy) * 0.95f &&
+                            (releaseDx >= horizontalLockSlopPx * 2f || vx > 240f)
+                        ) {
+                            horizontalLocked = true
+                            dragOriginX = startPos.x + horizontalLockSlopPx
+                            change.consume()
+                            onStartFeedDrag()
+                            val width = getWidthPx().coerceAtLeast(1f)
+                            val rawProgress = ((change.position.x - dragOriginX) / width).coerceIn(0f, 1f)
+                            lastProgress = if (vx > 240f) rawProgress.coerceAtLeast(0.06f) else rawProgress
+                            onUpdateFeedDrag(lastProgress)
+                        }
                     }
                     break
                 }
@@ -3430,11 +3460,11 @@ private fun Modifier.homeFeedSwipeGesture(
                     if (totalDx < -horizontalLockSlopPx && abs(totalDx) > abs(totalDy)) {
                         return@awaitEachGesture
                     }
-                    // Swiping up or down -> yield cleanly to App Drawer / Notification gestures.
-                    if (abs(totalDy) > verticalYieldSlopPx && abs(totalDy) > abs(totalDx)) {
+                    // Swiping strictly vertically -> yield cleanly to App Drawer / Notification gestures.
+                    if (abs(totalDy) > verticalYieldSlopPx && abs(totalDy) > abs(totalDx) * 1.35f) {
                         return@awaitEachGesture
                     }
-                    if (totalDx > horizontalLockSlopPx && totalDx > abs(totalDy) * 1.15f) {
+                    if (totalDx >= horizontalLockSlopPx && totalDx >= abs(totalDy) * 0.95f) {
                         horizontalLocked = true
                         dragOriginX = startPos.x + horizontalLockSlopPx
                         change.consume()

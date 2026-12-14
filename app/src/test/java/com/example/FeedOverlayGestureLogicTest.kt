@@ -64,6 +64,17 @@ class FeedOverlayGestureLogicTest {
         )
         assertTrue(noEchoDrag.shouldOpen)
         assertTrue(noEchoDrag.shouldCallImmediateOpenOverlay)
+
+        // Snappy fast rightward flick right after passing touch slop (3% progress, 850 px/s) -> still opens
+        val snappyFlick = FeedOverlayGestureLogic.evaluateFeedSwipeRelease(
+            finalGestureProgress = 0.03f,
+            velocityXPxPerSec = 850f,
+            receivedOverlayScrollDuringDrag = false,
+            lastOverlayProgress = 0f
+        )
+        assertTrue(snappyFlick.shouldOpen)
+        assertTrue(snappyFlick.shouldCallImmediateOpenOverlay)
+        assertTrue(snappyFlick.shouldVerifyOpenAfterSettle)
     }
 
     @Test
@@ -87,6 +98,14 @@ class FeedOverlayGestureLogicTest {
         )
         assertFalse(tinyAbort.shouldOpen)
         assertFalse(tinyAbort.shouldCallImmediateCloseOverlay)
+
+        val microJitterEvenFast = FeedOverlayGestureLogic.evaluateFeedSwipeRelease(
+            finalGestureProgress = 0.01f,
+            velocityXPxPerSec = 900f,
+            receivedOverlayScrollDuringDrag = false,
+            lastOverlayProgress = 0f
+        )
+        assertFalse(microJitterEvenFast.shouldOpen)
     }
 
     @Test
