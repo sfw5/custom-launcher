@@ -271,7 +271,8 @@ data class LauncherAppInfo(
     val firstInstallTimeMs: Long = 0L,
     val lastUpdateTimeMs: Long = 0L,
     val isSystemApp: Boolean = false,
-    val isUpdatedSystemApp: Boolean = false
+    val isUpdatedSystemApp: Boolean = false,
+    val appCategory: Int = -1
 )
 
 data class AppOverride(
@@ -328,7 +329,9 @@ data class DrawerFolderItem(
 )
 
 data class LauncherPreferences(
-    val appearanceHomeSyncEnabled: Boolean = true,
+    val appearanceHomeSyncEnabled: Boolean = false,
+    val universalBackgroundsEnabled: Boolean = false,
+    val widgetStyleEnabled: Boolean = false,
     val appearanceThemeSyncEnabled: Boolean = true,
     val appearanceTextSyncEnabled: Boolean = true,
     val appearanceDockSyncEnabled: Boolean = true,
@@ -336,6 +339,7 @@ data class LauncherPreferences(
     val appearanceWallpaperSyncEnabled: Boolean = true,
     val appearancePageDotsSyncEnabled: Boolean = true,
     val drawerCategorySearchSyncEnabled: Boolean = false,
+    val installNewAppsToHomeScreen: Boolean = true,
 
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPalette: AccentPalette = AccentPalette.SAGE,
@@ -401,6 +405,10 @@ data class LauncherPreferences(
     val clockBackgroundColorHex: Long? = null,
     val clockBackgroundOpacity: Float = 0.34f,
     val clockBackgroundBlurDp: Float = 10f,
+    val widgetCornerRadiusDp: Int = 22,
+    val widgetShowBorder: Boolean = false,
+    val widgetBorderColorHex: Long? = null,
+    val widgetBorderWidthDp: Float = 1.5f,
     val syncAllWidgetBackgrounds: Boolean = false,
     val drawerLayoutMode: DrawerLayoutMode = DrawerLayoutMode.CATEGORY_FOLDERS,
     val drawerScrollDirection: DrawerScrollDirection = DrawerScrollDirection.VERTICAL,

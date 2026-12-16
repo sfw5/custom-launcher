@@ -332,16 +332,11 @@ fun HomeScreen(
                     rect.contains(dragPositionInRoot)
                 }?.key
                 if (isDraggingFromDrawer) {
-                    when (exactHomeHit) {
-                        is HomeDropTarget.HomeSlot -> {
-                            if (slotTokens.getOrNull(exactHomeHit.index) == null) {
-                                exactHomeHit
-                            } else {
-                                HomeDropTarget.HomeSlot(pageIndex, firstEmptyHomeSlot)
-                            }
-                        }
-                        else -> HomeDropTarget.HomeSlot(pageIndex, firstEmptyHomeSlot)
-                    }
+                    exactHomeHit ?: validSlots.minByOrNull { (_, rect) ->
+                        val dx = rect.center.x - dragPositionInRoot.x
+                        val dy = rect.center.y - dragPositionInRoot.y
+                        dx * dx + dy * dy
+                    }?.key ?: HomeDropTarget.HomeSlot(pageIndex, firstEmptyHomeSlot)
                 } else {
                     exactHomeHit ?: validSlots.minByOrNull { (_, rect) ->
                         val dx = rect.center.x - dragPositionInRoot.x

@@ -65,6 +65,50 @@ class ExampleRobolectricTest {
         PreferencesRepository(context).clearAll()
     }
 
+    private fun scrollSettingsToTag(tag: String) {
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag(tag))
+        composeTestRule.waitForIdle()
+        // If the target lives near the bottom of a tall dropdown card, drag smoothly inside the
+        // left margin of settings_list with zero fling velocity until the target is fully visible.
+        // Use unclipped positionInRoot + size (boundsInRoot collapses to Rect.Zero when clipped off-screen).
+        repeat(14) {
+            val isVisible = runCatching {
+                composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+            if (isVisible) return
+            val listBounds = composeTestRule.onNodeWithTag("settings_list").fetchSemanticsNode().boundsInRoot
+            val targetNode = runCatching {
+                composeTestRule.onNodeWithTag(tag).fetchSemanticsNode()
+            }.getOrNull() ?: return
+            val nodeTop = targetNode.positionInRoot.y
+            val nodeBottom = nodeTop + targetNode.size.height
+            val viewportHeight = (listBounds.bottom - listBounds.top).coerceAtLeast(100f)
+            val deltaY = when {
+                nodeBottom > listBounds.bottom - 8f ->
+                    -((nodeBottom - listBounds.bottom + 48f).coerceAtMost(viewportHeight * 0.65f))
+                nodeTop < listBounds.top + 8f ->
+                    ((listBounds.top - nodeTop + 48f).coerceAtMost(viewportHeight * 0.65f))
+                else -> 0f
+            }
+            if (deltaY == 0f) return
+            composeTestRule.onNodeWithTag("settings_list").performTouchInput {
+                val x = left + 6f
+                val startY = if (deltaY < 0f) bottom - 12f else top + 12f
+                down(Offset(x, startY))
+                val steps = 8
+                val stepDy = deltaY / steps
+                repeat(steps) {
+                    moveBy(Offset(0f, stepDy), delayMillis = 20L)
+                }
+                advanceEventTime(180L)
+                up()
+            }
+            composeTestRule.waitForIdle()
+        }
+    }
+
     @Test
     fun appName_isStill() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -376,42 +420,38 @@ class ExampleRobolectricTest {
             }.getOrDefault(false)
         }
         composeTestRule.onNodeWithTag("drawer_remember_position_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_preset_row"))
+        scrollSettingsToTag("settings_folder_preset_row")
         composeTestRule.onNodeWithTag("settings_folder_preset_frosted").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_folder_preset_solid").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_folder_preset_clear").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_folder_preset_outline").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_color_row"))
+        scrollSettingsToTag("settings_folder_color_row")
         composeTestRule.onNodeWithTag("settings_folder_color_1").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_folder_bg_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_bg_opacity_slider"))
+        scrollSettingsToTag("settings_folder_bg_opacity_slider")
         composeTestRule.onNodeWithTag("settings_folder_bg_opacity_slider").assertIsDisplayed()
+        scrollSettingsToTag("settings_folder_bg_blur_slider")
         composeTestRule.onNodeWithTag("settings_folder_bg_blur_slider").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_size_slider"))
+        scrollSettingsToTag("settings_folder_size_slider")
         composeTestRule.onNodeWithTag("settings_folder_size_slider").assertIsDisplayed()
+        scrollSettingsToTag("settings_folder_roundness_slider")
         composeTestRule.onNodeWithTag("settings_folder_roundness_slider").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_border_toggle"))
+        scrollSettingsToTag("settings_folder_border_toggle")
         composeTestRule.onNodeWithTag("settings_folder_border_toggle").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_background_card"))
+        scrollSettingsToTag("drawer_background_card")
         composeTestRule.onNodeWithText("Drawer Background").assertIsDisplayed()
         composeTestRule.onNodeWithText("App Drawer Background").assertDoesNotExist()
+        scrollSettingsToTag("drawer_bg_preset_frosted")
         composeTestRule.onNodeWithTag("drawer_bg_preset_frosted").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_bg_preset_solid").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_bg_preset_clear").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_bg_preset_outline").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_bg_border_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_bg_enabled_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("show_drawer_labels_toggle"))
+        scrollSettingsToTag("show_drawer_labels_toggle")
         composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsEnabled()
 
-        // Home tab: Wallpaper is in Appearance tab; Home Layout is at the top and Icons + Home Text live in Home tab
+        // Home tab: Wallpaper is in Appearance tab; Home Layout, Dock, Persistent Search Bar, Widget Style, Icons & Labels live in Home tab
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_settings_pinned_preview").assertIsDisplayed()
@@ -424,26 +464,21 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Home Layout").assertIsDisplayed()
         composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("show_dock_toggle"))
+        scrollSettingsToTag("show_dock_toggle")
         composeTestRule.onNodeWithTag("show_dock_toggle").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("dock_grid_size_row"))
+        scrollSettingsToTag("dock_grid_size_row")
         composeTestRule.onNodeWithTag("dock_grid_size_6").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("show_drawer_arrow_toggle"))
+        scrollSettingsToTag("show_drawer_arrow_toggle")
         composeTestRule.onNodeWithTag("show_drawer_arrow_toggle").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("preview_search_bar_above_dock").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("search_bar_mode_row"))
+        scrollSettingsToTag("search_bar_mode_row")
         composeTestRule.onNodeWithTag("search_bar_mode_google_search").assertIsDisplayed()
         composeTestRule.onNodeWithTag("search_bar_mode_app_search").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("search_bar_pos_top"))
+        scrollSettingsToTag("search_bar_pos_top")
         composeTestRule.onNodeWithTag("search_bar_pos_top").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
@@ -452,29 +487,25 @@ class ExampleRobolectricTest {
             }.getOrDefault(false)
         }
 
-        // Icons section & collapsible Home Text settings live in Home tab
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_icons_section"))
+        // Icons section & grouped Labels & Text live in Home tab
+        scrollSettingsToTag("settings_icons_section")
         composeTestRule.onNodeWithTag("settings_icons_section").assertIsDisplayed()
         composeTestRule.onNodeWithTag("icon_pack_chip_system").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_icon_shape_circle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("icon_size_slider"))
+        scrollSettingsToTag("icon_size_slider")
         composeTestRule.onNodeWithTag("icon_size_slider").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("show_home_labels_toggle"))
+        scrollSettingsToTag("show_home_labels_toggle")
         composeTestRule.onNodeWithTag("show_home_labels_toggle").assertIsDisplayed()
 
         // Notification Badges live at the bottom of Icons section; in-app Feed section is removed
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_notification_badges_section"))
+        scrollSettingsToTag("settings_notification_badges_section")
         composeTestRule.onNodeWithTag("settings_notification_badges_section").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_feed_enabled_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_google_feed_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_feed_bridge_row").assertDoesNotExist()
 
-        // Appearance tab: Live pinned preview is shown at top; Icons & Global Text removed
+        // Appearance tab: Live pinned preview is shown at top; Theme, Universal Backgrounds toggle, and Wallpaper
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertIsDisplayed()
@@ -495,20 +526,20 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertIsDisplayed()
 
-        // Accent Palette is inside Theme card, followed by Text & Font, then Wallpaper
+        // Accent Palette is inside Theme card, followed by Universal Backgrounds toggle, then Wallpaper
         composeTestRule.onNodeWithTag("appearance_accent_palette_row").assertExists()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithTag("appearance_text_font_section").assertIsDisplayed()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed()
 
-        // Wallpaper section sits below Text & Font
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_wallpaper_section"))
+        // Wallpaper section sits below Universal Backgrounds
+        scrollSettingsToTag("settings_wallpaper_section")
         composeTestRule.onNodeWithTag("settings_wallpaper_section").assertIsDisplayed()
+        scrollSettingsToTag("settings_wallpaper_system_live")
         composeTestRule.onNodeWithTag("settings_wallpaper_system_live").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_wallpaper_zen_dunes").performClick()
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_backgrounds_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_dock_bg_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_search_bar_bg_toggle").assertDoesNotExist()
@@ -516,14 +547,12 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("appearance_dynamic_theme_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_dynamic_theme_toggle").assertDoesNotExist()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_nav_dots_section"))
+        scrollSettingsToTag("appearance_nav_dots_section")
         composeTestRule.onNodeWithTag("appearance_nav_dots_section").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Page Dots").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Navigation & Page Dots").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Page Dots", ignoreCase = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Navigation & Page Dots", ignoreCase = true).assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_nav_dots_color_row"))
+        scrollSettingsToTag("appearance_nav_dots_color_row")
         composeTestRule.onNodeWithTag("appearance_nav_dots_color_row").assertIsDisplayed()
         composeTestRule.onNodeWithTag("nav_dots_color_theme").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_preview_switcher").assertDoesNotExist()
@@ -572,19 +601,16 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
 
-        // Universal Synced Backgrounds live in Appearance when Sync is enabled
+        // Persistent Search Bar toggle & inline Background settings live inside Home tab
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_customize_search_bar_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("synced_bg_preset_row"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_clear").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_background_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("search_bar_background_toggle").assertDoesNotExist()
+        scrollSettingsToTag("search_bar_bg_preset_row")
+        composeTestRule.onNodeWithTag("search_bar_bg_preset_clear").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_back_button").performClick()
         composeTestRule.waitForIdle()
 
@@ -898,20 +924,17 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
 
-        // Universal Synced Backgrounds toggle & preset controls live in Appearance
+        // Dock toggle & inline Background settings live in Home tab
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_customize_dock_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("synced_bg_preset_row"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_row").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_bg_preset_clear").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_background_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("dock_background_toggle").assertDoesNotExist()
+        scrollSettingsToTag("dock_bg_preset_row")
+        composeTestRule.onNodeWithTag("dock_bg_preset_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertIsDisplayed()
     }
 
     @Test
@@ -1545,13 +1568,12 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("notification_dots_toggle"))
+        scrollSettingsToTag("notification_dots_toggle")
         composeTestRule.onNodeWithTag("notification_dots_toggle").assertIsDisplayed()
+        scrollSettingsToTag("badge_style_dot")
         composeTestRule.onNodeWithTag("badge_style_dot").assertIsDisplayed()
         composeTestRule.onNodeWithTag("badge_style_number").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("clear_all_badges_button"))
+        scrollSettingsToTag("clear_all_badges_button")
         composeTestRule.onNodeWithTag("clear_all_badges_button").assertIsDisplayed()
 
         // Tap Clear All and verify persisted badge counts are cleared
@@ -1621,8 +1643,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_border_toggle"))
+        scrollSettingsToTag("settings_folder_border_toggle")
         composeTestRule.onNodeWithTag("settings_folder_bg_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithText("Custom Folder Background").assertDoesNotExist()
 
@@ -1630,27 +1651,24 @@ class ExampleRobolectricTest {
         runBlocking { repo.update { it.copy(drawerFolderShowBorder = true, drawerBackgroundShowBorder = true) } }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_border_width_slider"))
+        scrollSettingsToTag("settings_folder_border_width_slider")
         composeTestRule.onNodeWithTag("settings_folder_border_width_slider").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_background_card"))
+        scrollSettingsToTag("drawer_background_card")
         composeTestRule.onNodeWithTag("drawer_bg_enabled_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithText("Custom Drawer Background").assertDoesNotExist()
         composeTestRule.onNodeWithText("Show Drawer Background").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_bg_border_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_bg_border_width_slider").assertDoesNotExist()
 
-        // Verify universal Synced Backgrounds card in Appearance (with unified presets/border controls)
+        // Verify Universal Backgrounds toggle in Appearance reveals Universal Background Settings
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("synced_bg_preset_row"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_row").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_background_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_search_bar_background_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_dock_background_section").assertDoesNotExist()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_bg_preset_row")
+        composeTestRule.onNodeWithTag("universal_bg_preset_row").assertIsDisplayed()
     }
 
     @Test
@@ -2036,11 +2054,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
 
-        // 1. App Drawer "Text & Font" section defaults to "Sync" inheriting Synchronize Text & Font settings
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_text_settings_section"))
+        // 1. App Drawer "Labels & Text" section groups Labels + Text & Font with NO Sync font button
+        scrollSettingsToTag("drawer_text_settings_section")
         composeTestRule.onNodeWithTag("drawer_text_settings_section").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertIsDisplayed().assertIsSelected()
+        composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_use_home_text_style_toggle").assertDoesNotExist()
         val p = runBlocking { repo.preferencesFlow.first() }
         assertEquals(com.example.model.TypographyPreset.EDITORIAL_SERIF, p.effectiveDrawerLabelFontPreset)
@@ -2050,21 +2068,18 @@ class ExampleRobolectricTest {
         assertTrue(p.effectiveDrawerLabelHighContrast)
         assertEquals(0xFF548264L, p.effectiveDrawerLabelColorHex)
 
-        // 2. Border, Border Color, and Border Width appear AFTER Roundness in Category & Popup Style
+        // 2. Border, Border Color, and Border Width appear AFTER Roundness in Category & Search Bar
         runBlocking { repo.update { it.copy(drawerFolderShowBorder = true) } }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_roundness_slider"))
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_folder_border_width_slider"))
-        val roundnessBottom = composeTestRule.onNodeWithTag("settings_folder_roundness_slider")
-            .fetchSemanticsNode().boundsInRoot.bottom
+        scrollSettingsToTag("settings_folder_border_width_slider")
+        val roundnessNode = composeTestRule.onNodeWithTag("settings_folder_roundness_slider").fetchSemanticsNode()
+        val roundnessBottom = roundnessNode.positionInRoot.y + roundnessNode.size.height
         val borderTop = composeTestRule.onNodeWithTag("settings_folder_border_toggle")
-            .fetchSemanticsNode().boundsInRoot.top
+            .fetchSemanticsNode().positionInRoot.y
         val borderColorTop = composeTestRule.onNodeWithTag("settings_folder_border_color_row")
-            .fetchSemanticsNode().boundsInRoot.top
+            .fetchSemanticsNode().positionInRoot.y
         val borderWidthTop = composeTestRule.onNodeWithTag("settings_folder_border_width_slider")
-            .fetchSemanticsNode().boundsInRoot.top
+            .fetchSemanticsNode().positionInRoot.y
         assertTrue("Expected Border ($borderTop) below Roundness ($roundnessBottom)", borderTop >= roundnessBottom - 2f)
         assertTrue("Expected Border Color ($borderColorTop) below Border ($borderTop)", borderColorTop > borderTop)
         assertTrue("Expected Border Width ($borderWidthTop) below Border Color ($borderColorTop)", borderWidthTop > borderColorTop)
@@ -2159,14 +2174,14 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("pre_place_widget_sheet").assertDoesNotExist()
         composeTestRule.onNodeWithTag("pre_place_widget_confirm_button").assertDoesNotExist()
 
-        // Verify At a Glance widget was placed with its default grid size and synced background ON
+        // Verify At a Glance widget was placed with its default grid size
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val glance = runBlocking {
                 repo.preferencesFlow.first().widgets.firstOrNull {
                     it.builtInType == com.example.model.BuiltInWidgetType.AT_A_GLANCE
                 }
             }
-            glance != null && glance.colSpan == 4 && glance.rowSpan == 1 && glance.backgroundEnabled
+            glance != null && glance.colSpan == 4 && glance.rowSpan == 1
         }
 
         val placedGlance = runBlocking {
@@ -2526,12 +2541,10 @@ class ExampleRobolectricTest {
 
 
         // Notification Badges section sits at bottom of Icons section with Manage Badges dialog
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("notification_dots_toggle"))
+        scrollSettingsToTag("notification_dots_toggle")
         composeTestRule.onNodeWithTag("notification_dots_toggle").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("manage_app_badges_button"))
+        scrollSettingsToTag("manage_app_badges_button")
         composeTestRule.onNodeWithTag("manage_app_badges_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("manage_app_badges_dialog").assertIsDisplayed()
@@ -3138,24 +3151,25 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("dock_icon_size_slider"))
         composeTestRule.onNodeWithTag("dock_icon_size_slider").assertIsDisplayed()
 
-        // Universal Synced Backgrounds controls all Synced surfaces in Appearance tab
+        // Universal Backgrounds toggle in Appearance controls Dock, Search Bars, Widgets, and Categories together
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("synced_bg_preset_row"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_clear").assertIsDisplayed().performClick()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_bg_preset_row")
+        composeTestRule.onNodeWithTag("universal_bg_preset_clear").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             !prefs.dockBackgroundEnabled && !prefs.searchBarBackgroundEnabled && prefs.widgets.all { !it.backgroundEnabled }
         }
-        composeTestRule.onNodeWithTag("synced_bg_preset_frosted").performClick()
+        composeTestRule.onNodeWithTag("universal_bg_preset_frosted").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             prefs.dockBackgroundEnabled && prefs.searchBarBackgroundEnabled && prefs.widgets.all { it.backgroundEnabled }
         }
-        composeTestRule.onNodeWithTag("settings_dock_background_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_search_bar_background_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
 
         // 3. Icons section only has icon_size_slider (second dock_icon_size_slider_icons_tab removed)
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
@@ -3231,20 +3245,20 @@ class ExampleRobolectricTest {
             prefs.drawerCategoryBgEnabled && !prefs.drawerCategoryBgUseWallpaper && prefs.drawerCategoryBgBlurDp <= 0.5f
         }
 
-        // Switch to Appearance tab -> universal Synced Backgrounds group is displayed,
+        // Switch to Appearance tab -> Universal Backgrounds toggle reveals Universal Background Settings,
         // and Appearance preview dynamically displays both Dock and Search Bar.
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_preview_search_bar").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("synced_bg_preset_row"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_clear").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_bg_preset_outline").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_background_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_dock_background_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_search_bar_background_section").assertDoesNotExist()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_bg_preset_row")
+        composeTestRule.onNodeWithTag("universal_bg_preset_clear").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_bg_preset_outline").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
     }
 
     @Test
@@ -3600,21 +3614,22 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("page_manager_settings_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 3. Page Manager -> Settings opens on Home tab, universal Synced Backgrounds in Appearance
+        // 3. Page Manager -> Settings opens on Home tab, Universal Backgrounds toggle in Appearance
         composeTestRule.onNodeWithTag("settings_tab_home").assertIsSelected()
         composeTestRule.onNodeWithTag("settings_feed_fallback_controls").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("synced_bg_preset_row"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_row").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_background_toggle").assertDoesNotExist()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_bg_preset_row")
+        composeTestRule.onNodeWithTag("universal_bg_preset_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
 
         // 4. Compact Icon Pack UI is displayed in Home -> Icons
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("detected_icon_packs_list"))
+        scrollSettingsToTag("detected_icon_packs_list")
         composeTestRule.onNodeWithTag("detected_icon_packs_list").assertIsDisplayed()
         composeTestRule.onNodeWithTag("icon_pack_chip_system").assertIsDisplayed()
 
@@ -3661,41 +3676,37 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("show_dock_toggle"))
+        scrollSettingsToTag("show_dock_toggle")
         composeTestRule.onNodeWithText("Dock").assertIsDisplayed()
         composeTestRule.onNodeWithText("Show Bottom Dock").assertDoesNotExist()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("icon_size_slider"))
+        scrollSettingsToTag("icon_size_slider")
         composeTestRule.onNodeWithTag("reset_all_custom_icons_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("home_text_settings_section"))
+        scrollSettingsToTag("home_text_settings_section")
         composeTestRule.onNodeWithTag("home_text_settings_section").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("icon_text_font_sync").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("show_home_labels_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_text_font_sync").assertDoesNotExist()
+        scrollSettingsToTag("icon_text_font_editorial_serif")
+        composeTestRule.onNodeWithTag("icon_text_font_editorial_serif").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().effectiveHomeLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF }
+        }
 
-        // 3. Appearance tab: "Text & Font" sits right under "Theme", and Auto-Contrast button is replaced by "Theme" swatch
+        // 3. Appearance tab: Page Dots inside Theme card with "Theme" swatch, no Synchronize section
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithText("Text & Font").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("theme_text_font_editorial_serif").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().typographyPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF }
-        }
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_nav_dots_section"))
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
+        scrollSettingsToTag("appearance_nav_dots_section")
         composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("nav_dots_color_theme").assertIsDisplayed()
 
-        // 4. App Drawer tab: "Category & Popup Style" is renamed to "Category & Search Bar"
+        // 4. App Drawer tab: "Category & Popup Style" is renamed to "Category & Search Bar" with no Sync button
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_folder_style_card"))
+        scrollSettingsToTag("drawer_folder_style_card")
         composeTestRule.onNodeWithText("Category & Search Bar").assertIsDisplayed()
         composeTestRule.onNodeWithText("Category & Popup Style").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_category_search_sync_button").assertDoesNotExist()
     }
 
     @Test
@@ -3722,15 +3733,17 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        // 2. Universal Synced Backgrounds Clear/Frosted toggles Dock, Search Bar, and Widgets together
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("synced_bg_preset_row"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_clear").performClick()
+        // 2. Universal Backgrounds toggle in Appearance shows unified Clear/Frosted controls for Dock, Search Bars, Widgets & Categories
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_bg_preset_row")
+        composeTestRule.onNodeWithTag("universal_bg_preset_clear").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             !prefs.dockBackgroundEnabled && !prefs.searchBarBackgroundEnabled && prefs.widgets.all { !it.backgroundEnabled }
         }
-        composeTestRule.onNodeWithTag("synced_bg_preset_frosted").performClick()
+        composeTestRule.onNodeWithTag("universal_bg_preset_frosted").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             prefs.dockBackgroundEnabled && prefs.searchBarBackgroundEnabled && prefs.widgets.all { it.backgroundEnabled }
@@ -3745,10 +3758,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("appearance_preview_page_dots").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_preview_search_bar").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_nav_dots_section"))
-        composeTestRule.onNodeWithText("Page Dots").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Navigation & Page Dots").assertDoesNotExist()
+        scrollSettingsToTag("appearance_nav_dots_section")
+        composeTestRule.onNodeWithText("Page Dots", ignoreCase = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Navigation & Page Dots", ignoreCase = true).assertDoesNotExist()
     }
 
     @Test
@@ -3840,24 +3852,18 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onAllNodesWithText("Dynamic").onFirst().assertIsDisplayed()
 
-        // 2. Text & Font sits seamlessly inside Theme card with no redundant "Font" label
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithTag("appearance_text_font_section").assertIsDisplayed()
-        assertEquals(
-            0,
-            composeTestRule.onAllNodesWithText("Font").fetchSemanticsNodes().size
-        )
+        // 2. Universal Backgrounds toggle sits right under Theme in Appearance tab (Synchronize section removed)
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
 
         // 3. App Drawer tab places Drawer Background ABOVE Category Folder Background
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_background_card"))
+        scrollSettingsToTag("drawer_background_card")
         val drawerBgTop = composeTestRule.onNodeWithTag("drawer_background_card")
             .fetchSemanticsNode().boundsInRoot.top
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_category_bg_card"))
+        scrollSettingsToTag("drawer_category_bg_card")
         val categoryBgNode = composeTestRule.onNodeWithTag("drawer_category_bg_card").fetchSemanticsNode()
         val drawerBgAfterScroll = composeTestRule.onAllNodesWithTag("drawer_background_card").fetchSemanticsNodes()
         if (drawerBgAfterScroll.isNotEmpty()) {
@@ -3897,7 +3903,7 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = PreferencesRepository(context)
 
-        // 1. Open Settings -> Appearance tab
+        // 1. Open Settings -> Appearance tab: Universal Backgrounds toggle shows Universal Background Settings
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
@@ -3905,26 +3911,24 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        // Verify universal Synced Backgrounds group is in Appearance tab and before Text & Font
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_synced_backgrounds_section"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_row").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_background_toggle").assertDoesNotExist()
-        val bgTop = composeTestRule.onNodeWithTag("appearance_synced_backgrounds_section")
-            .fetchSemanticsNode().boundsInRoot.top
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithTag("appearance_text_font_section").assertIsDisplayed()
-        val textTop = composeTestRule.onNodeWithTag("appearance_text_font_section")
-            .fetchSemanticsNode().boundsInRoot.top
-        assertTrue(bgTop < textTop)
+        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_backgrounds_section")
+        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertIsDisplayed()
+        scrollSettingsToTag("universal_bg_preset_row")
+        composeTestRule.onNodeWithTag("universal_bg_preset_row").assertIsDisplayed()
 
+        // 2. Home tab contains Dock, Persistent Search Bar, and Widget Style toggle sections with their backgrounds inside
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
-
-        // Verify Dock Background and Search Bar Background are NOT in Home tab
-        composeTestRule.onNodeWithTag("settings_dock_background_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_search_bar_background_section").assertDoesNotExist()
+        scrollSettingsToTag("dock_bg_preset_row")
+        composeTestRule.onNodeWithTag("dock_bg_preset_row").assertIsDisplayed()
+        scrollSettingsToTag("search_bar_bg_preset_row")
+        composeTestRule.onNodeWithTag("search_bar_bg_preset_row").assertIsDisplayed()
+        scrollSettingsToTag("widget_style_toggle")
+        composeTestRule.onNodeWithTag("widget_style_toggle").assertIsDisplayed()
     }
 
     @Test
@@ -4014,10 +4018,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsSelected()
         composeTestRule.onNodeWithTag("settings_theme_section").assertIsDisplayed()
 
-        // 6. Appearance Synchronize header has a single "Synchronize" line
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_home_sync_toggle"))
-        assertEquals(1, composeTestRule.onAllNodesWithText("Synchronize").fetchSemanticsNodes().size)
+        // 6. Synchronize section is removed from Appearance; Universal Backgrounds toggle is shown instead
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
     }
 
     @Test
@@ -4108,13 +4112,12 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("customize_widget_using_theme_hint").performScrollTo().assertIsDisplayed()
 
-        // 4. "Change Theme" opens Appearance tab and displays the Text & Font Sync explanation
+        // 4. "Change Theme" opens Appearance tab cleanly (no Synchronize section)
         composeTestRule.onNodeWithTag("customize_widget_change_theme_link").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsSelected()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithTag("appearance_text_font_sync_note").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_theme_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
 
         // 5. Home & Drawer labels follow Appearance Text & Font when Theme is selected, and diverge when custom preset is selected
         val customHomePrefs = runBlocking { repo.preferencesFlow.first() }
@@ -4227,10 +4230,12 @@ class ExampleRobolectricTest {
         assertEquals(0xFF3E684EL, afterWidgetSync.drawerFolderColorHex)
         assertEquals(0xFFB55D45L, afterWidgetSync.homeFolders[folderId]?.colorHex)
 
-        // Most recent surface becomes Dock when universal Clear preset is selected ->
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("synced_bg_preset_clear"))
-        composeTestRule.onNodeWithTag("synced_bg_preset_clear").performClick()
+        // Turning on Universal Backgrounds and choosing Clear updates Dock, Search Bar, and Widgets together
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_bg_preset_clear")
+        composeTestRule.onNodeWithTag("universal_bg_preset_clear").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             !p.dockBackgroundEnabled && !p.searchBarBackgroundEnabled && p.widgets.all { !it.backgroundEnabled }
@@ -4268,17 +4273,16 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 1. Home tab uses "Dock" and no longer has the Font section
+        // 1. Home tab uses "Dock" toggle card and grouped "Labels & Text" (no Sync font button)
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("show_dock_toggle"))
+        scrollSettingsToTag("show_dock_toggle")
         composeTestRule.onNodeWithText("Dock").assertIsDisplayed()
         composeTestRule.onNodeWithText("Show Bottom Dock").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("home_text_settings_section"))
+        scrollSettingsToTag("home_text_settings_section")
         composeTestRule.onNodeWithTag("home_text_settings_section").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("icon_text_font_sync").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("show_home_labels_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_text_font_sync").assertDoesNotExist()
 
         // 2. App Drawer preview shows "Live Preview" above it and omits "Drawer" text
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
@@ -4287,33 +4291,22 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Live Preview").assertIsDisplayed()
         composeTestRule.onNodeWithText("Drawer").assertDoesNotExist()
 
-        // 3. Category & Search Bar has a Sync button linking to Appearance Sync
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_category_search_sync_button"))
-        composeTestRule.onNodeWithTag("drawer_category_search_sync_button").assertIsDisplayed().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().drawerCategorySearchSyncEnabled }
-        }
-        composeTestRule.onNodeWithTag("drawer_category_search_sync_note").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("drawer_category_search_appearance_link")
-            .assertIsDisplayed()
-            .performClick()
+        // 3. Category & Search Bar has NO Sync button
+        scrollSettingsToTag("drawer_folder_style_card")
+        composeTestRule.onNodeWithTag("drawer_category_search_sync_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsSelected()
 
-        // 4. Appearance tab has a single Sync header line listing Widgets, universal Backgrounds BEFORE Text & Font
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_home_sync_section"))
-        composeTestRule.onNodeWithTag("appearance_home_sync_toggle").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("appearance_home_sync_disabled_note").assertDoesNotExist()
-        assertEquals(1, composeTestRule.onAllNodesWithText("Synchronize").fetchSemanticsNodes().size)
-        composeTestRule.onNodeWithText("Apply Background settings and Text & Font to All widgets, Persistent Search Bar, Dock, and Drawer")
-            .assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_synced_backgrounds_section"))
-        composeTestRule.onNodeWithTag("appearance_synced_backgrounds_section").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("synced_bg_preset_solid").performClick()
+        // 4. Appearance tab removes Synchronize section and adds "Universal Backgrounds" toggle revealing unified controls
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().universalBackgroundsEnabled }
+        }
+        scrollSettingsToTag("universal_bg_preset_solid")
+        composeTestRule.onNodeWithTag("universal_bg_preset_solid").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.dockBackgroundOpacity >= 0.99f &&
@@ -4322,26 +4315,14 @@ class ExampleRobolectricTest {
                 p.drawerFolderBackgroundOpacity >= 0.99f &&
                 p.drawerSearchBarOpacity >= 0.99f
         }
-        val bgTop = composeTestRule.onNodeWithTag("appearance_synced_backgrounds_section")
-            .fetchSemanticsNode().boundsInRoot.top
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithTag("appearance_text_font_section").assertIsDisplayed()
-        val textTop = composeTestRule.onNodeWithTag("appearance_text_font_section")
-            .fetchSemanticsNode().boundsInRoot.top
-        assertTrue(bgTop < textTop)
 
-        // 5. Disabling Sync hides universal Backgrounds & Text & Font, shows note, and enables customization popups on Home
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_home_sync_toggle"))
-        composeTestRule.onNodeWithTag("appearance_home_sync_toggle").performClick()
+        // 5. Disabling Universal Backgrounds hides the Universal Background Settings section; touch-and-hold customization still works
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            !runBlocking { repo.preferencesFlow.first().appearanceHomeSyncEnabled }
+            !runBlocking { repo.preferencesFlow.first().universalBackgroundsEnabled }
         }
-        composeTestRule.onNodeWithTag("appearance_home_sync_disabled_note").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Edit Home Screen and App Drawer by touching and holding.").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("appearance_synced_backgrounds_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("appearance_text_font_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
 
         // Navigate back to Home -> long-pressing Persistent Search Bar, Dock, and Widget Design all open customization popup
         composeTestRule.onNodeWithTag("settings_back_button").performClick()
@@ -4375,27 +4356,6 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithText("Customize Clock").assertIsDisplayed()
         composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
-
-        // 6. Re-enabling Sync brings back universal Backgrounds and Text & Font
-        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_home_sync_toggle"))
-        composeTestRule.onNodeWithTag("appearance_home_sync_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().appearanceHomeSyncEnabled }
-        }
-        composeTestRule.onNodeWithTag("appearance_home_sync_disabled_note").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_synced_backgrounds_section"))
-        composeTestRule.onNodeWithTag("appearance_synced_backgrounds_section").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithTag("appearance_text_font_section").assertIsDisplayed()
     }
 
     @Test
@@ -4437,7 +4397,7 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // 1. Long-pressing Persistent Search Bar when Sync is off shows "Synchronize", and tapping it enables Sync
+        // 1. Long-pressing Persistent Search Bar shows "Synchronize" (the one Synchronize feature kept)
         composeTestRule.onNodeWithTag("home_persistent_search_bar").performTouchInput {
             longClick()
         }
@@ -4458,7 +4418,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 2. Appearance tab: Page Dots inside Theme with Dynamic label, Background Preset (no Style Preset), Clear preset, and Hide Text
+        // 2. Appearance tab: Page Dots inside Theme with Dynamic label & Universal Backgrounds Clear preset
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
@@ -4466,8 +4426,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_nav_dots_section"))
+        scrollSettingsToTag("appearance_nav_dots_section")
         composeTestRule.onNodeWithTag("appearance_nav_dots_section").assertIsDisplayed()
         composeTestRule.onNodeWithTag("nav_dots_color_theme").assertIsDisplayed()
         composeTestRule.onNode(
@@ -4475,41 +4434,28 @@ class ExampleRobolectricTest {
                 androidx.compose.ui.test.hasText("Dynamic")
         ).assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_synced_backgrounds_section"))
-        composeTestRule.onNodeWithTag("synced_background_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("appearance_synced_backgrounds_parts_note").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Background Preset").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Style Preset").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("synced_bg_preset_clear").assertIsDisplayed().performClick()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_bg_preset_clear")
+        composeTestRule.onNodeWithTag("universal_bg_preset_clear").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             !p.dockBackgroundEnabled && !p.searchBarBackgroundEnabled && p.widgets.all { !it.backgroundEnabled }
         }
 
-        // Hide Text preset hides app labels and search bar text
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("theme_text_hide_text"))
-        composeTestRule.onNodeWithTag("theme_text_hide_text").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.themeHideText && !p.showAppLabelsHome && !p.showAppLabelsDrawer
-        }
-        composeTestRule.onNodeWithTag("theme_text_hide_text_hint").assertIsDisplayed()
-
-        // 3. App Drawer tab has Text & Font section with Sync preset
+        // 3. App Drawer tab has grouped Labels & Text with NO Sync preset
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_text_settings_section"))
+        scrollSettingsToTag("drawer_text_settings_section")
         composeTestRule.onNodeWithTag("drawer_text_settings_section").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertDoesNotExist()
 
         // 4. Home tab has Lock Home Layout toggle -> enabling it disables Home popups and drag while keeping taps working
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("home_layout_locked_toggle"))
+        scrollSettingsToTag("home_layout_locked_toggle")
         composeTestRule.onNodeWithTag("home_layout_locked_toggle").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().homeLayoutLocked }
@@ -4574,7 +4520,6 @@ class ExampleRobolectricTest {
                     widgets = listOf(clockWidget),
                     clockWidgetSeeded = true,
                     drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS,
-                    appearanceHomeSyncEnabled = true,
                     homeLayoutLocked = false,
                     showDockLabels = false,
                     showSearchBarLabels = true
@@ -4583,7 +4528,7 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // 1. Even with Synchronize enabled, when Lock is OFF, touch-and-hold opens customization on Home Widget, Dock, and Persistent Search Bar
+        // 1. When Lock is OFF, touch-and-hold opens customization on Home Widget, Dock, and Persistent Search Bar
         composeTestRule.onNodeWithTag("home_persistent_search_bar").performTouchInput { longClick() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
@@ -4633,91 +4578,54 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 3. Open Settings -> Appearance: verify Synchronize title/subtitle, no Dock/Search Background sections, no Text & Font description
+        // 3. Open Settings -> Appearance: Synchronize section removed; Universal Backgrounds toggle present
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Dock Background").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Search Background").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_home_sync_section"))
-        composeTestRule.onNodeWithText("Synchronize").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Apply Background settings and Text & Font to All widgets, Persistent Search Bar, Dock, and Drawer")
-            .assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithTag("appearance_text_font_sync_note").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed()
 
-        // Changing Synchronize Text & Font updates both Home and Drawer when they are set to "Sync"
-        composeTestRule.onNodeWithTag("theme_text_font_editorial_serif").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.typographyPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
-                p.effectiveHomeLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
-                p.effectiveDrawerLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF
-        }
-
-        // Disabling Synchronize displays the exact touch-and-hold helper message
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("appearance_home_sync_toggle"))
-        composeTestRule.onNodeWithTag("appearance_home_sync_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            !runBlocking { repo.preferencesFlow.first().appearanceHomeSyncEnabled }
-        }
-        composeTestRule.onNodeWithText("Edit Home Screen and App Drawer by touching and holding.").assertIsDisplayed()
-
-        // 4. Home tab: Dock Labels, Search Bar Labels, and Text & Font "Sync" preset
+        // 4. Home tab: Dock Labels (inside Dock), Search Bar Labels (inside Persistent Search Bar), and grouped Labels & Text (no Sync font)
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("show_dock_labels_toggle"))
+        scrollSettingsToTag("show_dock_labels_toggle")
         composeTestRule.onNodeWithTag("show_dock_labels_toggle").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().showDockLabels }
         }
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("show_search_bar_labels_toggle"))
+        scrollSettingsToTag("show_search_bar_labels_toggle")
         composeTestRule.onNodeWithTag("show_search_bar_labels_toggle").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             !runBlocking { repo.preferencesFlow.first().showSearchBarLabels }
         }
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("home_text_settings_section"))
-        composeTestRule.onNodeWithTag("icon_text_font_sync").assertIsDisplayed().assertIsSelected()
+        scrollSettingsToTag("home_text_settings_section")
+        composeTestRule.onNodeWithTag("icon_text_font_sync").assertDoesNotExist()
+        scrollSettingsToTag("icon_text_font_technical_mono")
         composeTestRule.onNodeWithTag("icon_text_font_technical_mono").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             !p.iconLabelUseTheme && p.effectiveHomeLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO
         }
-        composeTestRule.onNodeWithTag("icon_text_font_sync").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.iconLabelUseTheme && p.effectiveHomeLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF
-        }
 
-        // 5. App Drawer tab: Text & Font "Sync" preset
+        // 5. App Drawer tab: grouped Labels & Text with NO Sync font preset
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_text_settings_section"))
-        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertIsDisplayed().assertIsSelected()
+        scrollSettingsToTag("drawer_text_settings_section")
+        composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertDoesNotExist()
+        scrollSettingsToTag("drawer_text_font_technical_mono")
         composeTestRule.onNodeWithTag("drawer_text_font_technical_mono").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             !p.drawerLabelUseTheme && p.effectiveDrawerLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO
         }
-        composeTestRule.onNodeWithTag("drawer_text_font_sync").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.drawerLabelUseTheme && p.effectiveDrawerLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF
-        }
 
         // 6. Enable Lock Home Layout -> Drawer Categories & Drawer Search Bar touch-and-hold are also disabled
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("home_layout_locked_toggle"))
+        scrollSettingsToTag("home_layout_locked_toggle")
         composeTestRule.onNodeWithTag("home_layout_locked_toggle").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().homeLayoutLocked }
@@ -4747,5 +4655,150 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun drawerFolderDropToHomeFolder_expandedCategories_dropdownSections_andUniversalBackgrounds_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillKey = AppKey.STILL_SETTINGS
+        val otherAppKey = AppKey("com.example.demo.calendar", "CalendarActivity")
+        val homeFolderId = "home_target_folder"
+        val folderToken = com.example.model.HomeFolderItem.folderSlotToken(homeFolderId)
+
+        // 1. Drawer Search Bar defaults match Dock defaults (no blue default tint)
+        val defaults = com.example.model.LauncherPreferences()
+        assertEquals(defaults.dockBackgroundEnabled, defaults.drawerSearchBarBackgroundEnabled)
+        assertEquals(defaults.dockBackgroundColorHex, defaults.drawerSearchBarColorHex)
+        assertEquals(defaults.dockBackgroundOpacity, defaults.drawerSearchBarOpacity, 0.001f)
+        assertEquals(defaults.dockBackgroundBlurDp, defaults.drawerSearchBarBlurDp, 0.001f)
+        assertEquals(defaults.dockCornerRadiusDp, defaults.drawerSearchBarCornerRadiusDp)
+        assertEquals(defaults.dockShowBorder, defaults.drawerSearchBarShowBorder)
+        assertEquals(defaults.dockBorderColorHex, defaults.drawerSearchBarBorderColorHex)
+        assertEquals(defaults.dockBorderWidthDp, defaults.drawerSearchBarBorderWidthDp, 0.001f)
+
+        // 2. Expanded auto-categorization fills many distinct categories cleanly
+        val sampleApps = listOf(
+            com.example.model.LauncherAppInfo(AppKey("com.whatsapp", "Main"), "WhatsApp"),
+            com.example.model.LauncherAppInfo(AppKey("com.instagram.android", "Main"), "Instagram"),
+            com.example.model.LauncherAppInfo(AppKey("com.android.chrome", "Main"), "Chrome"),
+            com.example.model.LauncherAppInfo(AppKey("com.google.android.apps.photos", "Main"), "Photos"),
+            com.example.model.LauncherAppInfo(AppKey("com.spotify.music", "Main"), "Spotify"),
+            com.example.model.LauncherAppInfo(AppKey("com.google.android.apps.docs", "Main"), "Docs"),
+            com.example.model.LauncherAppInfo(AppKey("com.amazon.mShop.android.shopping", "Main"), "Amazon"),
+            com.example.model.LauncherAppInfo(AppKey("com.google.android.apps.maps", "Main"), "Maps"),
+            com.example.model.LauncherAppInfo(AppKey("com.strava", "Main"), "Strava"),
+            com.example.model.LauncherAppInfo(AppKey("com.amazon.kindle", "Main"), "Kindle"),
+            com.example.model.LauncherAppInfo(AppKey("com.supercell.clashroyale", "Main"), "Clash Royale"),
+            com.example.model.LauncherAppInfo(AppKey("com.android.settings", "Main"), "Settings")
+        )
+        val categories = com.example.ui.screens.categorizeDrawerApps(
+            apps = sampleApps
+        ).associateBy { it.name }
+        assertTrue("Expected at least 10 populated categories, got ${categories.keys}", categories.size >= 10)
+        assertTrue(categories.containsKey("Communication"))
+        assertTrue(categories.containsKey("Social"))
+        assertTrue(categories.containsKey("Google & Web"))
+        assertTrue(categories.containsKey("Photography & Video"))
+        assertTrue(categories.containsKey("Music & Entertainment"))
+        assertTrue(categories.containsKey("Productivity"))
+        assertTrue(categories.containsKey("Finance & Shopping"))
+        assertTrue(categories.containsKey("Travel & Navigation"))
+        assertTrue(categories.containsKey("Health & Fitness"))
+        assertTrue(categories.containsKey("News & Reading"))
+        assertTrue(categories.containsKey("Games"))
+        assertTrue(categories.containsKey("Tools & System"))
+
+        // 3. Dropping an app from a Drawer folder onto a Home screen folder merges it into the Home folder
+        //    AND leaves the app untouched in its App Drawer category folder
+        runBlocking {
+            val slots = MutableList(20) { "" }
+            slots[8] = folderToken
+            repo.update {
+                it.copy(
+                    homePages = listOf(slots),
+                    pinnedHomeKeys = slots,
+                    homeFolders = mapOf(
+                        homeFolderId to com.example.model.HomeFolderItem(
+                            id = homeFolderId,
+                            name = "Daily",
+                            appKeys = listOf(otherAppKey.serialized())
+                        )
+                    ),
+                    drawerFolders = listOf(
+                        com.example.model.DrawerFolderItem(
+                            id = "tools_folder",
+                            name = "Tools & System",
+                            appKeys = listOf(stillKey.serialized())
+                        )
+                    )
+                )
+            }
+        }
+        val vm = com.example.viewmodel.LauncherViewModel(
+            ApplicationProvider.getApplicationContext()
+        )
+        vm.pinAppFromDrawerToHome(
+            appKey = stillKey,
+            pageIndex = 0,
+            targetIndex = 8,
+            allowMergeAtTarget = true
+        )
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.homeFolders[homeFolderId]?.appKeys?.contains(stillKey.serialized()) == true
+        }
+        val afterDrop = runBlocking { repo.preferencesFlow.first() }
+        assertTrue(
+            "Expected dropped app to be added to Home folder",
+            afterDrop.homeFolders[homeFolderId]?.appKeys?.contains(stillKey.serialized()) == true
+        )
+        assertTrue(
+            "Expected dropped app to remain in its App Drawer folder",
+            afterDrop.drawerFolders.firstOrNull { it.id == "tools_folder" }?.appKeys?.contains(stillKey.serialized()) == true
+        )
+
+        // 4. Settings dropdown cards collapse/expand cleanly, Home tab has Dock/Search Bar/Widget Style toggles with backgrounds inside,
+        //    and Appearance has Universal Backgrounds toggle (no Synchronize section or extra Sync buttons)
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        // Collapsible Home Layout dropdown collapses and expands
+        composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_home_layout_section_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("grid_size_4x5").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_home_layout_section_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
+
+        // Widget Style toggle enables and reveals Widget Background controls inside Home tab
+        scrollSettingsToTag("widget_style_toggle")
+        composeTestRule.onNodeWithTag("widget_style_preset_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_style_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().widgetStyleEnabled }
+        }
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("widget_style_preset_solid")
+        composeTestRule.onNodeWithTag("widget_style_preset_solid").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.clockBackgroundEnabled && p.clockBackgroundOpacity >= 0.99f
+        }
+
+        // No "Sync" button in Home, Appearance, or App Drawer settings
+        composeTestRule.onNodeWithText("Sync").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Sync").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Synchronize").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Sync").assertDoesNotExist()
     }
 }

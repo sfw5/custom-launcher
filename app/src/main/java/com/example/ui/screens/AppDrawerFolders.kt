@@ -202,12 +202,111 @@ fun categorizeDrawerApps(
 ): List<DrawerCategoryFolder> {
     val recentApps = findRecentlyUpdatedApps(apps, nowMs = nowMs)
     val buckets = linkedMapOf<String, MutableList<LauncherAppInfo>>(
-        "Google & Web" to mutableListOf(),
         "Communication" to mutableListOf(),
-        "Media & Photos" to mutableListOf(),
+        "Social" to mutableListOf(),
+        "Google & Web" to mutableListOf(),
+        "Photography & Video" to mutableListOf(),
+        "Music & Entertainment" to mutableListOf(),
         "Productivity" to mutableListOf(),
+        "Finance & Shopping" to mutableListOf(),
+        "Travel & Navigation" to mutableListOf(),
+        "Health & Fitness" to mutableListOf(),
+        "News & Reading" to mutableListOf(),
+        "Games" to mutableListOf(),
         "Tools & System" to mutableListOf(),
         "Other" to mutableListOf()
+    )
+
+    fun matchesAny(pkg: String, label: String, keywords: List<String>): Boolean =
+        keywords.any { kw -> kw in pkg || kw in label }
+
+    val communicationKeywords = listOf(
+        "dialer", "phone", "messaging", "mms", "sms", "contacts", "mail", "gmail", "outlook",
+        "yahoo", "proton", "whatsapp", "telegram", "signal", "slack", "discord", "chat",
+        "meet", "zoom", "teams", "skype", "viber", "wechat", "messenger", "voice", "voicemail",
+        "facetime", "call", "inbox", "textnow", "groupme", "threema", "element"
+    )
+    val socialKeywords = listOf(
+        "instagram", "facebook", "threads", "twitter", "tiktok", "snapchat", "reddit",
+        "pinterest", "linkedin", "tumblr", "mastodon", "bluesky", "bereal", "nextdoor",
+        "quora", "twitch", "bumble", "hinge", "tinder", "social", "clubhouse", "lemon8",
+        "goodreads", "letterboxd", "meetup", "x.com"
+    )
+    val googleWebKeywords = listOf(
+        "chrome", "browser", "firefox", "opera", "brave", "duckduckgo", "vivaldi", "edge",
+        "sbrowser", "kiwi", "torbrowser", "webview", "googlequicksearchbox", "assistant",
+        "gemini", "translate", "earth", "search", "lens", "google.android.apps.bard"
+    )
+    val photoVideoKeywords = listOf(
+        "camera", "gallery", "photos", "lightroom", "snapseed", "vsco", "pixlr", "canva",
+        "capcut", "inshot", "filmora", "photoshop", "photo", "selfie", "collage", "camscanner",
+        "retouch", "lensa", "facetune", "gcam", "opencamera", "imgur", "giphy", "wallpaper"
+    )
+    val mediaEntertainmentKeywords = listOf(
+        "music", "spotify", "youtube", "video", "netflix", "hulu", "disney", "primevideo",
+        "avod", "hbo", "peacock", "paramount", "applemusic", "tidal", "deezer", "soundcloud",
+        "pandora", "shazam", "podcast", "vlc", "plex", "mxplayer", "radio", "audio", "media",
+        "recorder", "tv", "cinema", "movie", "imdb", "ticketmaster", "fandango", "crunchyroll",
+        "tubi", "pluto", "roku", "chromecast", "sonos", "audiobook", "audible", "bandcamp"
+    )
+    val productivityKeywords = listOf(
+        "calendar", "docs", "sheets", "slides", "drive", "keep", "notes", "notion", "evernote",
+        "onenote", "todo", "tasks", "ticktick", "trello", "asana", "jira", "office", "word",
+        "excel", "powerpoint", "dropbox", "onedrive", "pdf", "acrobat", "files", "documents",
+        "filemanager", "zarchiver", "zip", "scan", "docusign", "classroom", "canvas",
+        "blackboard", "quizlet", "duolingo", "anki", "study", "work", "business", "forms",
+        "obsidian", "logseq", "craft", "miro", "figma", "github", "gitlab", "term", "code",
+        "editor", "notebook", "planner", "schedule", "remind", "habit", "focus", "pomodoro"
+    )
+    val financeShoppingKeywords = listOf(
+        "amazon", "ebay", "walmart", "target", "etsy", "shopify", "shop", "aliexpress", "temu",
+        "shein", "bestbuy", "costco", "homedepot", "lowes", "ikea", "instacart", "doordash",
+        "ubereats", "grubhub", "postmates", "starbucks", "mcdonalds", "chipotle", "yelp",
+        "opentable", "bank", "chase", "wellsfargo", "citi", "capitalone", "amex", "discover",
+        "paypal", "venmo", "cashapp", "zelle", "robinhood", "coinbase", "fidelity", "schwab",
+        "vanguard", "mint", "creditkarma", "wallet", "pay", "finance", "money", "budget",
+        "invest", "stock", "crypto", "market", "deal", "coupon", "cart", "grocery", "food",
+        "delivery", "store", "order", "receipt", "invoice", "tax", "turbotax", "klarna", "affirm"
+    )
+    val travelNavigationKeywords = listOf(
+        "maps", "waze", "uber", "lyft", "transit", "moovit", "citymapper", "airbnb", "vrbo",
+        "booking", "expedia", "kayak", "hopper", "tripadvisor", "delta", "united", "southwest",
+        "flight", "airline", "hotel", "marriott", "hilton", "hyatt", "parking", "gasbuddy",
+        "plugshare", "tesla", "ford", "toyota", "androidauto", "nav", "gps", "alltrails",
+        "komoot", "trip", "travel", "rail", "train", "bus", "metro", "scooter", "lime", "bird"
+    )
+    val healthFitnessKeywords = listOf(
+        "health", "fitness", "fit", "workout", "gym", "strava", "peloton", "fitbit", "garmin",
+        "whoop", "oura", "myfitnesspal", "loseit", "calm", "headspace", "sleep", "meditate",
+        "yoga", "period", "flo", "clue", "medical", "doctor", "mychart", "pharmacy", "cvs",
+        "walgreens", "pedometer", "step", "nutrition", "fasting", "wellness", "run", "cycling",
+        "swim", "nike.plus", "adidas", "allergy", "heart", "blood", "therapy", "betterhelp"
+    )
+    val newsReadingKeywords = listOf(
+        "news", "nytimes", "wsj", "washingtonpost", "bbc", "cnn", "reuters", "apnews",
+        "guardian", "flipboard", "feedly", "pocket", "substack", "medium", "kindle", "books",
+        "libby", "overdrive", "wattpad", "comic", "manga", "webtoon", "wikipedia", "dictionary",
+        "bible", "reader", "epub", "magazine", "journal", "blog", "rss", "audible", "scribd",
+        "kobo", "nook", "story", "article", "press", "times", "post", "daily"
+    )
+    val gamesKeywords = listOf(
+        "game", "roblox", "minecraft", "pubg", "fortnite", "clash", "candy", "chess", "sudoku",
+        "solitaire", "wordle", "puzzle", "arcade", "casino", "poker", "trivia", "pokemon",
+        "nintendo", "xbox", "playstation", "steam", "epicgames", "supercell", "zynga",
+        "niantic", "hoyoverse", "genshin", "brawl", "royale", "racer", "racing", "quest",
+        "saga", "crush", "blast", "shooter", "sniper", "zombie", "dragon", "empire", "kingdom",
+        "craft", "simcity", "amongus", "tetris", "crossword", "mahjong", "billiards", "golf"
+    )
+    val toolsSystemKeywords = listOf(
+        "settings", "clock", "deskclock", "alarm", "timer", "calculator", "weather", "play",
+        "vending", "security", "antivirus", "vpn", "authenticator", "1password", "bitwarden",
+        "lastpass", "dashlane", "keepass", "system", "toolkit", "compass", "flashlight",
+        "terminal", "termux", "shizuku", "backup", "transfer", "smartswitch", "bluetooth",
+        "wifi", "network", "speedtest", "qrcode", "barcode", "measure", "ruler", "remote",
+        "nest", "alexa", "smartthings", "hue", "ring", "wyze", "printer", "keyboard", "gboard",
+        "swiftkey", "launcher", "widget", "theme", "icon", "carrier", "support", "tips",
+        "feedback", "setup", "device", "battery", "storage", "cleaner", "utility", "tool",
+        "home", "smart", "control", "manager", "monitor", "info", "diagnos", "mirror"
     )
 
     apps.forEach { app ->
@@ -215,11 +314,29 @@ fun categorizeDrawerApps(
         val label = app.label.lowercase()
         val category = when {
             app.isInternalSettings -> "Tools & System"
-            listOf("chrome", "browser", "firefox", "opera", "brave", "googlequicksearchbox", "maps", "earth", "translate").any { it in pkg || it in label } -> "Google & Web"
-            listOf("dialer", "phone", "messaging", "mms", "sms", "contacts", "mail", "gmail", "whatsapp", "telegram", "signal", "slack", "discord", "chat", "meet", "zoom", "teams").any { it in pkg || it in label } -> "Communication"
-            listOf("camera", "gallery", "photos", "music", "spotify", "youtube", "video", "netflix", "podcast", "audio", "media", "recorder", "tv").any { it in pkg || it in label } -> "Media & Photos"
-            listOf("calendar", "docs", "sheets", "slides", "drive", "keep", "notes", "notion", "todo", "tasks", "office", "word", "excel", "pdf", "files", "documents").any { it in pkg || it in label } -> "Productivity"
-            listOf("settings", "clock", "deskclock", "calculator", "weather", "play", "vending", "security", "system", "toolkit", "compass", "flashlight", "terminal").any { it in pkg || it in label } -> "Tools & System"
+            app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_GAME ||
+                matchesAny(pkg, label, gamesKeywords) -> "Games"
+            matchesAny(pkg, label, communicationKeywords) -> "Communication"
+            app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_SOCIAL ||
+                matchesAny(pkg, label, socialKeywords) -> "Social"
+            app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_MAPS ||
+                matchesAny(pkg, label, travelNavigationKeywords) -> "Travel & Navigation"
+            matchesAny(pkg, label, googleWebKeywords) -> "Google & Web"
+            app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_IMAGE ||
+                matchesAny(pkg, label, photoVideoKeywords) -> "Photography & Video"
+            app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_AUDIO ||
+                app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_VIDEO ||
+                matchesAny(pkg, label, mediaEntertainmentKeywords) -> "Music & Entertainment"
+            app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_NEWS ||
+                matchesAny(pkg, label, newsReadingKeywords) -> "News & Reading"
+            matchesAny(pkg, label, financeShoppingKeywords) -> "Finance & Shopping"
+            matchesAny(pkg, label, healthFitnessKeywords) -> "Health & Fitness"
+            app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_PRODUCTIVITY ||
+                matchesAny(pkg, label, productivityKeywords) -> "Productivity"
+            app.appCategory == android.content.pm.ApplicationInfo.CATEGORY_ACCESSIBILITY ||
+                matchesAny(pkg, label, toolsSystemKeywords) -> "Tools & System"
+            pkg.startsWith("com.google.") -> "Google & Web"
+            pkg.startsWith("com.android.") || pkg.startsWith("android.") -> "Tools & System"
             else -> "Other"
         }
         buckets.getValue(category).add(app)
@@ -1296,8 +1413,8 @@ fun CategoryFolderModalOverlay(
                                 },
                                 onUpdateAppDrag = onUpdateAppDrag,
                                 onEndAppDrag = { cancelled ->
-                                    onDismiss()
                                     onEndAppDrag(cancelled)
+                                    onDismiss()
                                 },
                                 labelColorOverride = overlayContentColor
                             )

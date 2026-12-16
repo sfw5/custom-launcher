@@ -405,7 +405,7 @@ fun FrostedFolderContainer(
         return
     }
     val baseColor = colorHex?.let { Color(it) }
-        ?: MaterialTheme.colorScheme.surfaceContainerHigh
+        ?: MaterialTheme.colorScheme.surfaceContainer
     FrostedSurfaceContainer(
         wallpaperStyle = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri,
@@ -724,7 +724,7 @@ fun FrostedSearchBarContainer(
     }
 
     val baseColor = preferences.searchBarColorHex?.let { Color(it) }
-        ?: MaterialTheme.colorScheme.surfaceContainerHigh
+        ?: MaterialTheme.colorScheme.surfaceContainer
     FrostedSurfaceContainer(
         wallpaperStyle = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri,
@@ -771,7 +771,7 @@ fun FrostedDrawerSearchBarContainer(
         return
     }
     val baseColor = preferences.drawerSearchBarColorHex?.let { Color(it) }
-        ?: MaterialTheme.colorScheme.surfaceContainerHigh
+        ?: MaterialTheme.colorScheme.surfaceContainer
     FrostedSurfaceContainer(
         wallpaperStyle = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri,
@@ -779,7 +779,7 @@ fun FrostedDrawerSearchBarContainer(
         opacity = preferences.drawerSearchBarOpacity.coerceIn(0f, 1f),
         blurDp = preferences.drawerSearchBarBlurDp.coerceIn(0f, 24f),
         shape = shape,
-        wallpaperAlignment = Alignment.TopCenter,
+        wallpaperAlignment = Alignment.BottomCenter,
         showBorder = preferences.drawerSearchBarShowBorder,
         borderColor = customBorder,
         borderWidthDp = drawerSearchBorderWidth,

@@ -151,6 +151,13 @@ class InstalledAppsRepository(private val context: Context) {
                 val appFlags = pkgInfo?.applicationInfo?.flags ?: activityInfo.applicationInfo?.flags ?: 0
                 val isSystem = (appFlags and ApplicationInfo.FLAG_SYSTEM) != 0
                 val isUpdatedSystem = (appFlags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                val appCategory = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    pkgInfo?.applicationInfo?.category
+                        ?: activityInfo.applicationInfo?.category
+                        ?: ApplicationInfo.CATEGORY_UNDEFINED
+                } else {
+                    ApplicationInfo.CATEGORY_UNDEFINED
+                }
                 LauncherAppInfo(
                     key = AppKey(pkg, activityInfo.name),
                     label = label,
@@ -159,7 +166,8 @@ class InstalledAppsRepository(private val context: Context) {
                     firstInstallTimeMs = pkgInfo?.firstInstallTime ?: 0L,
                     lastUpdateTimeMs = pkgInfo?.lastUpdateTime ?: 0L,
                     isSystemApp = isSystem,
-                    isUpdatedSystemApp = isUpdatedSystem
+                    isUpdatedSystemApp = isUpdatedSystem,
+                    appCategory = appCategory
                 )
             }
             .distinctBy { it.key }

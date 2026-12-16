@@ -43,7 +43,10 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val APPEARANCE_HOME_SYNC_ENABLED = booleanPreferencesKey("appearance_home_sync_enabled")
+        val UNIVERSAL_BACKGROUNDS_ENABLED = booleanPreferencesKey("universal_backgrounds_enabled")
+        val WIDGET_STYLE_ENABLED = booleanPreferencesKey("widget_style_enabled")
         val DRAWER_CATEGORY_SEARCH_SYNC_ENABLED = booleanPreferencesKey("drawer_category_search_sync_enabled")
+        val INSTALL_NEW_APPS_TO_HOME_SCREEN = booleanPreferencesKey("install_new_apps_to_home_screen")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT_PALETTE = stringPreferencesKey("accent_palette")
         val DYNAMIC_COLOR_ENABLED = booleanPreferencesKey("dynamic_color_enabled")
@@ -108,6 +111,10 @@ class PreferencesRepository(private val context: Context) {
         val CLOCK_BG_COLOR_HEX = stringPreferencesKey("clock_bg_color_hex")
         val CLOCK_BG_OPACITY = floatPreferencesKey("clock_bg_opacity")
         val CLOCK_BG_BLUR_DP = floatPreferencesKey("clock_bg_blur_dp")
+        val WIDGET_CORNER_RADIUS_DP = intPreferencesKey("widget_corner_radius_dp")
+        val WIDGET_SHOW_BORDER = booleanPreferencesKey("widget_show_border")
+        val WIDGET_BORDER_COLOR_HEX = stringPreferencesKey("widget_border_color_hex")
+        val WIDGET_BORDER_WIDTH_DP = floatPreferencesKey("widget_border_width_dp")
         val SYNC_ALL_WIDGET_BACKGROUNDS = booleanPreferencesKey("sync_all_widget_backgrounds")
         val DRAWER_LAYOUT_MODE = stringPreferencesKey("drawer_layout_mode")
         val DRAWER_SCROLL_DIRECTION = stringPreferencesKey("drawer_scroll_direction")
@@ -203,7 +210,10 @@ class PreferencesRepository(private val context: Context) {
             val normalizedPages = next.effectiveHomePages
             val pageZero = normalizedPages.firstOrNull().orEmpty()
             prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] = next.appearanceHomeSyncEnabled
+            prefs[Keys.UNIVERSAL_BACKGROUNDS_ENABLED] = next.universalBackgroundsEnabled
+            prefs[Keys.WIDGET_STYLE_ENABLED] = next.widgetStyleEnabled
             prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] = next.drawerCategorySearchSyncEnabled
+            prefs[Keys.INSTALL_NEW_APPS_TO_HOME_SCREEN] = next.installNewAppsToHomeScreen
             prefs[Keys.THEME_MODE] = next.themeMode.name
             prefs[Keys.ACCENT_PALETTE] = next.accentPalette.name
             prefs[Keys.DYNAMIC_COLOR_ENABLED] = next.dynamicColorEnabled
@@ -312,6 +322,14 @@ class PreferencesRepository(private val context: Context) {
             }
             prefs[Keys.CLOCK_BG_OPACITY] = next.clockBackgroundOpacity
             prefs[Keys.CLOCK_BG_BLUR_DP] = next.clockBackgroundBlurDp
+            prefs[Keys.WIDGET_CORNER_RADIUS_DP] = next.widgetCornerRadiusDp.coerceIn(0, 36)
+            prefs[Keys.WIDGET_SHOW_BORDER] = next.widgetShowBorder
+            if (next.widgetBorderColorHex != null) {
+                prefs[Keys.WIDGET_BORDER_COLOR_HEX] = next.widgetBorderColorHex.toString()
+            } else {
+                prefs.remove(Keys.WIDGET_BORDER_COLOR_HEX)
+            }
+            prefs[Keys.WIDGET_BORDER_WIDTH_DP] = next.widgetBorderWidthDp.coerceIn(0.5f, 5f)
             prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] = next.syncAllWidgetBackgrounds
             prefs[Keys.DRAWER_LAYOUT_MODE] = next.drawerLayoutMode.name
             prefs[Keys.DRAWER_SCROLL_DIRECTION] = next.drawerScrollDirection.name
@@ -455,8 +473,11 @@ class PreferencesRepository(private val context: Context) {
         val defaultPageIdx = (prefs[Keys.DEFAULT_HOME_PAGE_INDEX] ?: 0).coerceIn(0, safePages.lastIndex)
 
         return LauncherPreferences(
-            appearanceHomeSyncEnabled = prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] ?: true,
+            appearanceHomeSyncEnabled = prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] ?: false,
+            universalBackgroundsEnabled = prefs[Keys.UNIVERSAL_BACKGROUNDS_ENABLED] ?: false,
+            widgetStyleEnabled = prefs[Keys.WIDGET_STYLE_ENABLED] ?: false,
             drawerCategorySearchSyncEnabled = prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] ?: false,
+            installNewAppsToHomeScreen = prefs[Keys.INSTALL_NEW_APPS_TO_HOME_SCREEN] ?: true,
             themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
             accentPalette = enumOrDefault(prefs[Keys.ACCENT_PALETTE], AccentPalette.SAGE),
             dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: false,
@@ -521,6 +542,10 @@ class PreferencesRepository(private val context: Context) {
             clockBackgroundColorHex = prefs[Keys.CLOCK_BG_COLOR_HEX]?.toLongOrNull(),
             clockBackgroundOpacity = prefs[Keys.CLOCK_BG_OPACITY] ?: 0.34f,
             clockBackgroundBlurDp = prefs[Keys.CLOCK_BG_BLUR_DP] ?: 10f,
+            widgetCornerRadiusDp = (prefs[Keys.WIDGET_CORNER_RADIUS_DP] ?: 22).coerceIn(0, 36),
+            widgetShowBorder = prefs[Keys.WIDGET_SHOW_BORDER] ?: false,
+            widgetBorderColorHex = prefs[Keys.WIDGET_BORDER_COLOR_HEX]?.toLongOrNull(),
+            widgetBorderWidthDp = (prefs[Keys.WIDGET_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             syncAllWidgetBackgrounds = prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] ?: false,
             drawerLayoutMode = enumOrDefault(prefs[Keys.DRAWER_LAYOUT_MODE], DrawerLayoutMode.CATEGORY_FOLDERS),
             drawerScrollDirection = enumOrDefault(prefs[Keys.DRAWER_SCROLL_DIRECTION], DrawerScrollDirection.VERTICAL),

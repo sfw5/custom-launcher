@@ -1318,7 +1318,7 @@ private fun LauncherPagerHome(
                                 appKey = droppedApp.key,
                                 pageIndex = dropPage,
                                 targetIndex = matchingSlot,
-                                allowMergeAtTarget = false
+                                allowMergeAtTarget = matchingSlot != null
                             )
                         }
                         null -> {
@@ -2933,21 +2933,56 @@ private fun LauncherPagerHome(
             onAddBuiltInWidget = { type ->
                 val defaultCols = preferences.gridColumns.coerceIn(4, 5)
                 val defaultRows = if (type == BuiltInWidgetType.CLOCK) 2 else 1
-                val synced = preferences.appearanceHomeSyncEnabled || preferences.syncAllWidgetBackgrounds
+                val useUniversal = preferences.universalBackgroundsEnabled ||
+                    preferences.appearanceHomeSyncEnabled ||
+                    preferences.syncAllWidgetBackgrounds
+                val useWidgetStyle = preferences.widgetStyleEnabled
                 val draft = HomeWidgetItem(
                     id = "draft_${type.name.lowercase()}_${System.currentTimeMillis()}",
                     builtInType = type,
                     pageIndex = activeHomePageIndex,
                     colSpan = defaultCols,
                     rowSpan = defaultRows,
-                    backgroundEnabled = if (synced) preferences.dockBackgroundEnabled else false,
-                    backgroundColorHex = if (synced) preferences.dockBackgroundColorHex else null,
-                    backgroundOpacity = if (synced) preferences.dockBackgroundOpacity else 0.34f,
-                    backgroundBlurDp = if (synced) preferences.dockBackgroundBlurDp else 10f,
-                    cornerRadiusDp = if (synced) preferences.dockCornerRadiusDp else 22,
-                    showBorder = if (synced) preferences.dockShowBorder else false,
-                    borderColorHex = if (synced) preferences.dockBorderColorHex else null,
-                    borderWidthDp = if (synced) preferences.dockBorderWidthDp else 1f,
+                    backgroundEnabled = when {
+                        useUniversal -> preferences.dockBackgroundEnabled
+                        useWidgetStyle -> preferences.clockBackgroundEnabled
+                        else -> false
+                    },
+                    backgroundColorHex = when {
+                        useUniversal -> preferences.dockBackgroundColorHex
+                        useWidgetStyle -> preferences.clockBackgroundColorHex
+                        else -> null
+                    },
+                    backgroundOpacity = when {
+                        useUniversal -> preferences.dockBackgroundOpacity
+                        useWidgetStyle -> preferences.clockBackgroundOpacity
+                        else -> 0.34f
+                    },
+                    backgroundBlurDp = when {
+                        useUniversal -> preferences.dockBackgroundBlurDp
+                        useWidgetStyle -> preferences.clockBackgroundBlurDp
+                        else -> 10f
+                    },
+                    cornerRadiusDp = when {
+                        useUniversal -> preferences.dockCornerRadiusDp
+                        useWidgetStyle -> preferences.widgetCornerRadiusDp
+                        else -> 22
+                    },
+                    showBorder = when {
+                        useUniversal -> preferences.dockShowBorder
+                        useWidgetStyle -> preferences.widgetShowBorder
+                        else -> false
+                    },
+                    borderColorHex = when {
+                        useUniversal -> preferences.dockBorderColorHex
+                        useWidgetStyle -> preferences.widgetBorderColorHex
+                        else -> null
+                    },
+                    borderWidthDp = when {
+                        useUniversal -> preferences.dockBorderWidthDp
+                        useWidgetStyle -> preferences.widgetBorderWidthDp
+                        else -> 1f
+                    },
                     fontPreset = null
                 )
                 viewModel.addCustomizedBuiltInWidget(draft)
@@ -2957,7 +2992,10 @@ private fun LauncherPagerHome(
                 val maxRows = preferences.gridRows.coerceIn(4, 6)
                 val estCols = ((provider.providerInfo.minWidth + 30) / 70).coerceIn(1, maxCols)
                 val estRows = ((provider.minHeightDp + 30) / 80).coerceIn(1, maxRows)
-                val synced = preferences.appearanceHomeSyncEnabled || preferences.syncAllWidgetBackgrounds
+                val useUniversal = preferences.universalBackgroundsEnabled ||
+                    preferences.appearanceHomeSyncEnabled ||
+                    preferences.syncAllWidgetBackgrounds
+                val useWidgetStyle = preferences.widgetStyleEnabled
                 val draft = HomeWidgetItem(
                     id = "draft_sys_${System.currentTimeMillis()}",
                     builtInType = null,
@@ -2965,14 +3003,46 @@ private fun LauncherPagerHome(
                     pageIndex = activeHomePageIndex,
                     colSpan = estCols,
                     rowSpan = estRows,
-                    backgroundEnabled = if (synced) preferences.dockBackgroundEnabled else false,
-                    backgroundColorHex = if (synced) preferences.dockBackgroundColorHex else null,
-                    backgroundOpacity = if (synced) preferences.dockBackgroundOpacity else 0.34f,
-                    backgroundBlurDp = if (synced) preferences.dockBackgroundBlurDp else 10f,
-                    cornerRadiusDp = if (synced) preferences.dockCornerRadiusDp else 22,
-                    showBorder = if (synced) preferences.dockShowBorder else false,
-                    borderColorHex = if (synced) preferences.dockBorderColorHex else null,
-                    borderWidthDp = if (synced) preferences.dockBorderWidthDp else 1f
+                    backgroundEnabled = when {
+                        useUniversal -> preferences.dockBackgroundEnabled
+                        useWidgetStyle -> preferences.clockBackgroundEnabled
+                        else -> false
+                    },
+                    backgroundColorHex = when {
+                        useUniversal -> preferences.dockBackgroundColorHex
+                        useWidgetStyle -> preferences.clockBackgroundColorHex
+                        else -> null
+                    },
+                    backgroundOpacity = when {
+                        useUniversal -> preferences.dockBackgroundOpacity
+                        useWidgetStyle -> preferences.clockBackgroundOpacity
+                        else -> 0.34f
+                    },
+                    backgroundBlurDp = when {
+                        useUniversal -> preferences.dockBackgroundBlurDp
+                        useWidgetStyle -> preferences.clockBackgroundBlurDp
+                        else -> 10f
+                    },
+                    cornerRadiusDp = when {
+                        useUniversal -> preferences.dockCornerRadiusDp
+                        useWidgetStyle -> preferences.widgetCornerRadiusDp
+                        else -> 22
+                    },
+                    showBorder = when {
+                        useUniversal -> preferences.dockShowBorder
+                        useWidgetStyle -> preferences.widgetShowBorder
+                        else -> false
+                    },
+                    borderColorHex = when {
+                        useUniversal -> preferences.dockBorderColorHex
+                        useWidgetStyle -> preferences.widgetBorderColorHex
+                        else -> null
+                    },
+                    borderWidthDp = when {
+                        useUniversal -> preferences.dockBorderWidthDp
+                        useWidgetStyle -> preferences.widgetBorderWidthDp
+                        else -> 1f
+                    }
                 )
                 requestAddSystemWidget(
                     provider = provider,
