@@ -60,6 +60,8 @@ class PreferencesRepository(private val context: Context) {
         val EXTERNAL_ICON_PACK = stringPreferencesKey("external_icon_pack")
         val ICON_SIZE_DP = intPreferencesKey("icon_size_dp")
         val SHOW_LABELS_HOME = booleanPreferencesKey("show_labels_home")
+        val SHOW_DOCK_LABELS = booleanPreferencesKey("show_dock_labels")
+        val SHOW_SEARCH_BAR_LABELS = booleanPreferencesKey("show_search_bar_labels")
         val ICON_LABEL_USE_THEME = booleanPreferencesKey("icon_label_use_theme")
         val ICON_LABEL_FONT_PRESET = stringPreferencesKey("icon_label_font_preset")
         val ICON_LABEL_SIZE_SP = intPreferencesKey("icon_label_size_sp")
@@ -230,6 +232,8 @@ class PreferencesRepository(private val context: Context) {
             }
             prefs[Keys.ICON_SIZE_DP] = next.iconSizeDp
             prefs[Keys.SHOW_LABELS_HOME] = next.showAppLabelsHome
+            prefs[Keys.SHOW_DOCK_LABELS] = next.showDockLabels
+            prefs[Keys.SHOW_SEARCH_BAR_LABELS] = next.showSearchBarLabels
             prefs[Keys.ICON_LABEL_USE_THEME] = next.iconLabelUseTheme
             prefs[Keys.ICON_LABEL_FONT_PRESET] = next.iconLabelFontPreset.name
             prefs[Keys.ICON_LABEL_SIZE_SP] = next.iconLabelSizeSp
@@ -469,6 +473,8 @@ class PreferencesRepository(private val context: Context) {
             externalIconPackPackage = prefs[Keys.EXTERNAL_ICON_PACK],
             iconSizeDp = (prefs[Keys.ICON_SIZE_DP] ?: 52).coerceIn(40, 84),
             showAppLabelsHome = prefs[Keys.SHOW_LABELS_HOME] ?: true,
+            showDockLabels = prefs[Keys.SHOW_DOCK_LABELS] ?: false,
+            showSearchBarLabels = prefs[Keys.SHOW_SEARCH_BAR_LABELS] ?: true,
             iconLabelUseTheme = prefs[Keys.ICON_LABEL_USE_THEME] ?: true,
             iconLabelFontPreset = enumOrDefault(prefs[Keys.ICON_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
             iconLabelSizeSp = (prefs[Keys.ICON_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),

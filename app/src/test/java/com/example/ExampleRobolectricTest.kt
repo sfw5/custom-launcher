@@ -562,10 +562,13 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("home_persistent_search_bar").assertIsDisplayed()
 
-        // Long-pressing the Persistent Search Bar does not open an inline customize popup on Home
+        // Long-pressing the Persistent Search Bar opens the inline customize sheet when Lock is disabled
         composeTestRule.onNodeWithTag("home_persistent_search_bar").performTouchInput {
             longClick()
         }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
 
@@ -885,10 +888,13 @@ class ExampleRobolectricTest {
                 true
             }.getOrDefault(false)
         }
-        // Long-pressing empty space in the Dock does not open the customization popup directly
+        // Long-pressing empty space in the Dock opens the customization popup when Lock is disabled
         composeTestRule.onNodeWithTag("home_dock_container").performTouchInput {
             longClick(position = Offset(width * 0.9f, centerY))
         }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
 
@@ -1152,13 +1158,16 @@ class ExampleRobolectricTest {
             }.getOrDefault(false)
         }
 
-        // Touch holding / long pressing a drawer folder does NOT open the Settings popup
+        // Touch holding / long pressing a drawer category folder opens the customization sheet when unlocked
         composeTestRule.onNodeWithTag("drawer_folder_style_edit_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_settings_button").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performTouchInput {
             longClick()
         }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
 
@@ -2027,9 +2036,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
 
-        // 1. App Drawer "Font + Text" section is removed and App Drawer uses Sync Text & Font settings
-        composeTestRule.onNodeWithTag("drawer_text_settings_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("drawer_text_font_row").assertDoesNotExist()
+        // 1. App Drawer "Text & Font" section defaults to "Sync" inheriting Synchronize Text & Font settings
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_text_settings_section"))
+        composeTestRule.onNodeWithTag("drawer_text_settings_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertIsDisplayed().assertIsSelected()
         composeTestRule.onNodeWithTag("drawer_use_home_text_style_toggle").assertDoesNotExist()
         val p = runBlocking { repo.preferencesFlow.first() }
         assertEquals(com.example.model.TypographyPreset.EDITORIAL_SERIF, p.effectiveDrawerLabelFontPreset)
@@ -3658,8 +3669,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("icon_size_slider"))
         composeTestRule.onNodeWithTag("reset_all_custom_icons_button").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("home_text_settings_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("icon_text_font_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("home_text_settings_section"))
+        composeTestRule.onNodeWithTag("home_text_settings_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_text_font_sync").assertIsDisplayed()
 
         // 3. Appearance tab: "Text & Font" sits right under "Theme", and Auto-Contrast button is replaced by "Theme" swatch
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
@@ -3990,9 +4003,10 @@ class ExampleRobolectricTest {
             p.dockBackgroundEnabled && p.dockBackgroundOpacity >= 0.99f
         }
         val prefsAfterSync = runBlocking { repo.preferencesFlow.first() }
-        assertEquals(0xFF3E684EL, prefsAfterSync.drawerFolderColorHex)
-        assertEquals(0.42f, prefsAfterSync.drawerFolderBackgroundOpacity, 0.01f)
-        assertEquals(12f, prefsAfterSync.drawerFolderBackgroundBlurDp, 0.1f)
+        assertTrue(prefsAfterSync.drawerFolderBackgroundEnabled)
+        assertEquals(1.0f, prefsAfterSync.drawerFolderBackgroundOpacity, 0.02f)
+        assertTrue(prefsAfterSync.drawerSearchBarBackgroundEnabled)
+        assertEquals(1.0f, prefsAfterSync.drawerSearchBarOpacity, 0.02f)
 
         // 5. "Change Theme" button in Widget Text presets navigates to Appearance -> Theme
         composeTestRule.onNodeWithTag("customize_widget_change_theme_link").performScrollTo().performClick()
@@ -4000,10 +4014,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsSelected()
         composeTestRule.onNodeWithTag("settings_theme_section").assertIsDisplayed()
 
-        // 6. Appearance Sync header has a single "Sync" line (no duplicate "Sync" title)
+        // 6. Appearance Synchronize header has a single "Synchronize" line
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("appearance_home_sync_toggle"))
-        assertEquals(1, composeTestRule.onAllNodesWithText("Sync").fetchSemanticsNodes().size)
+        assertEquals(1, composeTestRule.onAllNodesWithText("Synchronize").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -4100,7 +4114,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsSelected()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("appearance_text_font_section"))
-        composeTestRule.onNodeWithTag("appearance_text_font_sync_note").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_text_font_sync_note").assertDoesNotExist()
 
         // 5. Home & Drawer labels follow Appearance Text & Font when Theme is selected, and diverge when custom preset is selected
         val customHomePrefs = runBlocking { repo.preferencesFlow.first() }
@@ -4261,7 +4275,10 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("show_dock_toggle"))
         composeTestRule.onNodeWithText("Dock").assertIsDisplayed()
         composeTestRule.onNodeWithText("Show Bottom Dock").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("home_text_settings_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("home_text_settings_section"))
+        composeTestRule.onNodeWithTag("home_text_settings_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_text_font_sync").assertIsDisplayed()
 
         // 2. App Drawer preview shows "Live Preview" above it and omits "Drawer" text
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
@@ -4289,8 +4306,8 @@ class ExampleRobolectricTest {
             .performScrollToNode(hasTestTag("appearance_home_sync_section"))
         composeTestRule.onNodeWithTag("appearance_home_sync_toggle").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_home_sync_disabled_note").assertDoesNotExist()
-        assertEquals(1, composeTestRule.onAllNodesWithText("Sync").fetchSemanticsNodes().size)
-        composeTestRule.onNodeWithText("Control Backgrounds and Text for Dock, Persistent Search Bar, Widgets, and Category & Search Bar")
+        assertEquals(1, composeTestRule.onAllNodesWithText("Synchronize").fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithText("Apply Background settings and Text & Font to All widgets, Persistent Search Bar, Dock, and Drawer")
             .assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("settings_list")
@@ -4322,7 +4339,7 @@ class ExampleRobolectricTest {
             !runBlocking { repo.preferencesFlow.first().appearanceHomeSyncEnabled }
         }
         composeTestRule.onNodeWithTag("appearance_home_sync_disabled_note").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Edit individual parts on Home Screen").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Edit Home Screen and App Drawer by touching and holding.").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_synced_backgrounds_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_text_font_section").assertDoesNotExist()
 
@@ -4480,10 +4497,13 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("theme_text_hide_text_hint").assertIsDisplayed()
 
-        // 3. App Drawer tab has no Font + Text section
+        // 3. App Drawer tab has Text & Font section with Sync preset
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("drawer_text_settings_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_text_settings_section"))
+        composeTestRule.onNodeWithTag("drawer_text_settings_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertIsDisplayed()
 
         // 4. Home tab has Lock Home Layout toggle -> enabling it disables Home popups and drag while keeping taps working
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
@@ -4533,5 +4553,199 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("home_folder_customize_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("home_folder_close_button").performClick()
         composeTestRule.waitForIdle()
+    }
+
+    @Test
+    fun synchronizeToggle_dockAndSearchBarLabels_syncFontPreset_andUnlockedTouchHoldCustomization_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        val clockWidget = com.example.model.defaultClockWidgetItem(pageIndex = 0).copy(
+            id = "sync_touch_hold_clock",
+            cellCol = 0,
+            cellRow = 0,
+            colSpan = 4,
+            rowSpan = 1
+        )
+        runBlocking {
+            repo.update {
+                it.copy(
+                    dockKeys = listOf(stillSettingsKey),
+                    widgets = listOf(clockWidget),
+                    clockWidgetSeeded = true,
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS,
+                    appearanceHomeSyncEnabled = true,
+                    homeLayoutLocked = false,
+                    showDockLabels = false,
+                    showSearchBarLabels = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. Even with Synchronize enabled, when Lock is OFF, touch-and-hold opens customization on Home Widget, Dock, and Persistent Search Bar
+        composeTestRule.onNodeWithTag("home_persistent_search_bar").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Customize Search Bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("home_dock_container").performTouchInput {
+            longClick(position = Offset(width * 0.9f, centerY))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Customize Dock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_background_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Customize Clock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 2. Open App Drawer (unlocked): touch-and-hold on Drawer Category and Drawer Search Bar both open customization
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("drawer_search_container").performTouchInput {
+            longClick(position = Offset(width * 0.25f, centerY))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Customize Drawer Search Bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 3. Open Settings -> Appearance: verify Synchronize title/subtitle, no Dock/Search Background sections, no Text & Font description
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Dock Background").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Search Background").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_home_sync_section"))
+        composeTestRule.onNodeWithText("Synchronize").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Apply Background settings and Text & Font to All widgets, Persistent Search Bar, Dock, and Drawer")
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_text_font_section"))
+        composeTestRule.onNodeWithTag("appearance_text_font_sync_note").assertDoesNotExist()
+
+        // Changing Synchronize Text & Font updates both Home and Drawer when they are set to "Sync"
+        composeTestRule.onNodeWithTag("theme_text_font_editorial_serif").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.typographyPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
+                p.effectiveHomeLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
+                p.effectiveDrawerLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF
+        }
+
+        // Disabling Synchronize displays the exact touch-and-hold helper message
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("appearance_home_sync_toggle"))
+        composeTestRule.onNodeWithTag("appearance_home_sync_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().appearanceHomeSyncEnabled }
+        }
+        composeTestRule.onNodeWithText("Edit Home Screen and App Drawer by touching and holding.").assertIsDisplayed()
+
+        // 4. Home tab: Dock Labels, Search Bar Labels, and Text & Font "Sync" preset
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("show_dock_labels_toggle"))
+        composeTestRule.onNodeWithTag("show_dock_labels_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().showDockLabels }
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("show_search_bar_labels_toggle"))
+        composeTestRule.onNodeWithTag("show_search_bar_labels_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().showSearchBarLabels }
+        }
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("home_text_settings_section"))
+        composeTestRule.onNodeWithTag("icon_text_font_sync").assertIsDisplayed().assertIsSelected()
+        composeTestRule.onNodeWithTag("icon_text_font_technical_mono").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            !p.iconLabelUseTheme && p.effectiveHomeLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO
+        }
+        composeTestRule.onNodeWithTag("icon_text_font_sync").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.iconLabelUseTheme && p.effectiveHomeLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF
+        }
+
+        // 5. App Drawer tab: Text & Font "Sync" preset
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("drawer_text_settings_section"))
+        composeTestRule.onNodeWithTag("drawer_text_font_sync").assertIsDisplayed().assertIsSelected()
+        composeTestRule.onNodeWithTag("drawer_text_font_technical_mono").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            !p.drawerLabelUseTheme && p.effectiveDrawerLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO
+        }
+        composeTestRule.onNodeWithTag("drawer_text_font_sync").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.drawerLabelUseTheme && p.effectiveDrawerLabelFontPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF
+        }
+
+        // 6. Enable Lock Home Layout -> Drawer Categories & Drawer Search Bar touch-and-hold are also disabled
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("home_layout_locked_toggle"))
+        composeTestRule.onNodeWithTag("home_layout_locked_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().homeLayoutLocked }
+        }
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Search Bar label is hidden on Home when Search Bar Labels is OFF
+        composeTestRule.onNodeWithText("Search Google").assertDoesNotExist()
+        // Dock app label is visible on Home when Dock Labels is ON
+        composeTestRule.onAllNodesWithText("Still Settings")[0].assertIsDisplayed()
+
+        // Open App Drawer (locked) -> touch-and-hold on Category and Drawer Search Bar must NOT open customize sheet
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("drawer_search_container").performTouchInput {
+            longClick(position = Offset(width * 0.25f, centerY))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
     }
 }

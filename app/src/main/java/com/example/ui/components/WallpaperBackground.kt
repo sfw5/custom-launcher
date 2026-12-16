@@ -744,19 +744,19 @@ fun FrostedSearchBarContainer(
 @Composable
 fun FrostedDrawerSearchBarContainer(
     preferences: LauncherPreferences,
-    shape: Shape = RoundedCornerShape(percent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)),
+    shape: Shape = RoundedCornerShape(preferences.drawerSearchBarCornerRadiusDp.coerceIn(0, 36).dp),
     isPreview: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val customBorder = preferences.drawerFolderBorderColorHex?.let { Color(it) }
-    val drawerSearchBorderWidth = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f)
-    if (!preferences.drawerFolderBackgroundEnabled) {
+    val customBorder = preferences.drawerSearchBarBorderColorHex?.let { Color(it) }
+    val drawerSearchBorderWidth = preferences.drawerSearchBarBorderWidthDp.coerceIn(0.5f, 5f)
+    if (!preferences.drawerSearchBarBackgroundEnabled) {
         Box(
             modifier = modifier
                 .clip(shape)
                 .then(
-                    if (preferences.drawerFolderShowBorder) {
+                    if (preferences.drawerSearchBarShowBorder) {
                         Modifier.border(
                             width = drawerSearchBorderWidth.dp,
                             color = customBorder ?: drawerContentColor(preferences).copy(alpha = 0.26f),
@@ -770,17 +770,17 @@ fun FrostedDrawerSearchBarContainer(
         )
         return
     }
-    val baseColor = preferences.drawerFolderColorHex?.let { Color(it) }
+    val baseColor = preferences.drawerSearchBarColorHex?.let { Color(it) }
         ?: MaterialTheme.colorScheme.surfaceContainerHigh
     FrostedSurfaceContainer(
         wallpaperStyle = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri,
         baseColor = baseColor,
-        opacity = preferences.drawerFolderBackgroundOpacity.coerceIn(0f, 1f),
-        blurDp = preferences.drawerFolderBackgroundBlurDp.coerceIn(0f, 24f),
+        opacity = preferences.drawerSearchBarOpacity.coerceIn(0f, 1f),
+        blurDp = preferences.drawerSearchBarBlurDp.coerceIn(0f, 24f),
         shape = shape,
         wallpaperAlignment = Alignment.TopCenter,
-        showBorder = preferences.drawerFolderShowBorder,
+        showBorder = preferences.drawerSearchBarShowBorder,
         borderColor = customBorder,
         borderWidthDp = drawerSearchBorderWidth,
         isPreview = isPreview,
@@ -791,10 +791,10 @@ fun FrostedDrawerSearchBarContainer(
 
 @Composable
 fun drawerSearchBarContentColor(preferences: LauncherPreferences): Color {
-    if (!preferences.drawerFolderBackgroundEnabled || preferences.drawerFolderBackgroundOpacity < 0.35f) {
+    if (!preferences.drawerSearchBarBackgroundEnabled || preferences.drawerSearchBarOpacity < 0.35f) {
         return drawerContentColor(preferences)
     }
-    val hex = preferences.drawerFolderColorHex ?: return MaterialTheme.colorScheme.onSurface
+    val hex = preferences.drawerSearchBarColorHex ?: return MaterialTheme.colorScheme.onSurface
     return if (Color(hex).luminance() < 0.45f) {
         Color.White
     } else {

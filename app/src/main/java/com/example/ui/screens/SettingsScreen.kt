@@ -814,6 +814,14 @@ fun SettingsScreen(
                                             valueRange = 36f..84f,
                                             modifier = Modifier.testTag("dock_icon_size_slider")
                                         )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        ToggleRow(
+                                            title = "Dock Labels",
+                                            subtitle = "Show app names below Dock icons",
+                                            checked = preferences.showDockLabels,
+                                            onCheckedChange = viewModel::setShowDockLabels,
+                                            modifier = Modifier.testTag("show_dock_labels_toggle")
+                                        )
                                     } else {
                                         Spacer(modifier = Modifier.height(8.dp))
                                     }
@@ -969,6 +977,14 @@ fun SettingsScreen(
                                             }
                                         }
 
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        ToggleRow(
+                                            title = "Search Bar Labels",
+                                            subtitle = "Show prompt text inside the persistent search bar",
+                                            checked = preferences.showSearchBarLabels,
+                                            onCheckedChange = viewModel::setShowSearchBarLabels,
+                                            modifier = Modifier.testTag("show_search_bar_labels_toggle")
+                                        )
                                     }
                                 }
                             }
@@ -1400,6 +1416,34 @@ fun SettingsScreen(
                                 }
                             }
                         }
+
+                        item(key = "home_text_settings_section") {
+                            Box(modifier = Modifier.testTag("home_text_settings_section")) {
+                                SettingsSectionCard(
+                                    title = "Text & Font",
+                                    subtitle = "Font style, size, weight, shadow, and color for Home labels"
+                                ) {
+                                    LabelTextSettingsControls(
+                                        fontPreset = preferences.iconLabelFontPreset,
+                                        onSelectFontPreset = viewModel::setIconLabelFontPreset,
+                                        sizeSp = preferences.iconLabelSizeSp,
+                                        onSelectSizeSp = viewModel::setIconLabelSizeSp,
+                                        bold = preferences.iconLabelBold,
+                                        onSelectBold = viewModel::setIconLabelBold,
+                                        shadowEnabled = preferences.iconLabelShadowEnabled,
+                                        onSelectShadowEnabled = viewModel::setIconLabelShadowEnabled,
+                                        highContrast = preferences.iconLabelHighContrast,
+                                        onSelectHighContrast = viewModel::setIconLabelHighContrast,
+                                        colorHex = preferences.iconLabelColorHex,
+                                        onSelectColorHex = viewModel::setIconLabelColorHex,
+                                        tagPrefix = "icon_text",
+                                        showThemeOption = true,
+                                        useTheme = preferences.iconLabelUseTheme,
+                                        onSelectTheme = { viewModel.setIconLabelUseTheme(true) }
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     SettingsTab.APPEARANCE -> {
@@ -1646,11 +1690,6 @@ fun SettingsScreen(
                         }
 
                         item(key = "appearance_home_sync_section") {
-                            val syncedPartsLabel = if (preferences.drawerCategorySearchSyncEnabled) {
-                                "Dock, Persistent Search Bar, Widgets, and Category & Search Bar"
-                            } else {
-                                "Dock, Persistent Search Bar, and Widgets"
-                            }
                             Surface(
                                 shape = if (preferences.appearanceHomeSyncEnabled) {
                                     RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
@@ -1695,14 +1734,14 @@ fun SettingsScreen(
                                     ) {
                                         Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
                                             Text(
-                                                text = "Sync",
+                                                text = "Synchronize",
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
                                             Spacer(modifier = Modifier.height(2.dp))
                                             Text(
-                                                text = "Control Backgrounds and Text for $syncedPartsLabel",
+                                                text = "Apply Background settings and Text & Font to All widgets, Persistent Search Bar, Dock, and Drawer",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                                                 lineHeight = 18.sp
@@ -1716,7 +1755,7 @@ fun SettingsScreen(
                                     if (!preferences.appearanceHomeSyncEnabled) {
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
-                                            text = "Edit individual parts on Home Screen",
+                                            text = "Edit Home Screen and App Drawer by touching and holding.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.testTag("appearance_home_sync_disabled_note")
@@ -2032,14 +2071,6 @@ fun SettingsScreen(
                                         )
                                     ) {
                                         SettingGroupLabel("Text & Font")
-                                        Text(
-                                            text = "Text & Font is Synced across Home, Persistent Search Bar, App Drawer, and Widgets whose Text preset is set to Theme, unless Sync is disabled by picking a custom preset.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier
-                                                .padding(bottom = 8.dp)
-                                                .testTag("appearance_text_font_sync_note")
-                                        )
                                         LabelTextSettingsControls(
                                             fontPreset = preferences.typographyPreset,
                                             onSelectFontPreset = viewModel::setTypographyPreset,
@@ -2312,7 +2343,7 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                     Text(
-                                        text = "Icon size and label visibility (text & font follow Sync)",
+                                        text = "Icon size and label visibility",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
                                         modifier = Modifier.padding(top = 2.dp)
@@ -2340,6 +2371,34 @@ fun SettingsScreen(
                                         enabled = !isMinimalList,
                                         onCheckedChange = viewModel::setShowAppLabelsDrawer,
                                         modifier = Modifier.testTag("show_drawer_labels_toggle")
+                                    )
+                                }
+                            }
+                        }
+
+                        item(key = "drawer_text_settings_section") {
+                            Box(modifier = Modifier.testTag("drawer_text_settings_section")) {
+                                SettingsSectionCard(
+                                    title = "Text & Font",
+                                    subtitle = "Font style, size, weight, shadow, and color for App Drawer labels"
+                                ) {
+                                    LabelTextSettingsControls(
+                                        fontPreset = preferences.drawerLabelFontPreset,
+                                        onSelectFontPreset = viewModel::setDrawerLabelFontPreset,
+                                        sizeSp = preferences.drawerLabelSizeSp,
+                                        onSelectSizeSp = viewModel::setDrawerLabelSizeSp,
+                                        bold = preferences.drawerLabelBold,
+                                        onSelectBold = viewModel::setDrawerLabelBold,
+                                        shadowEnabled = preferences.drawerLabelShadowEnabled,
+                                        onSelectShadowEnabled = viewModel::setDrawerLabelShadowEnabled,
+                                        highContrast = preferences.drawerLabelHighContrast,
+                                        onSelectHighContrast = viewModel::setDrawerLabelHighContrast,
+                                        colorHex = preferences.drawerLabelColorHex,
+                                        onSelectColorHex = viewModel::setDrawerLabelColorHex,
+                                        tagPrefix = "drawer_text",
+                                        showThemeOption = true,
+                                        useTheme = preferences.drawerLabelUseTheme,
+                                        onSelectTheme = { viewModel.setDrawerLabelUseTheme(true) }
                                     )
                                 }
                             }
@@ -2497,7 +2556,7 @@ fun SettingsScreen(
                                             )
                                             Slider(
                                                 value = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f),
-                                                onValueChange = viewModel::setDrawerFolderBorderWidthDp,
+                                                onValueChange = { viewModel.setDrawerFolderBorderWidthDp(it, syncDrawerSearchBar = true) },
                                                 valueRange = 0.5f..5f,
                                                 modifier = Modifier.testTag("settings_folder_border_width_slider")
                                             )
@@ -2532,10 +2591,10 @@ fun SettingsScreen(
                                                         )
                                                         .clickable {
                                                             if (folderOutline) {
-                                                                viewModel.setDrawerFolderBorderColorHex(hex)
-                                                                viewModel.setDrawerFolderColorHex(hex)
+                                                                viewModel.setDrawerFolderBorderColorHex(hex, syncDrawerSearchBar = true)
+                                                                viewModel.setDrawerFolderColorHex(hex, syncDrawerSearchBar = true)
                                                             } else {
-                                                                viewModel.setDrawerFolderColorHex(hex)
+                                                                viewModel.setDrawerFolderColorHex(hex, syncDrawerSearchBar = true)
                                                             }
                                                         }
                                                         .testTag("settings_folder_color_$idx")
@@ -2586,7 +2645,7 @@ fun SettingsScreen(
                                             )
                                             Slider(
                                                 value = preferences.drawerFolderBackgroundOpacity,
-                                                onValueChange = { viewModel.setDrawerFolderBackgroundOpacity(it, activateCustom = false) },
+                                                onValueChange = { viewModel.setDrawerFolderBackgroundOpacity(it, activateCustom = false, syncDrawerSearchBar = true) },
                                                 valueRange = 0f..1f,
                                                 modifier = Modifier.testTag("settings_folder_bg_opacity_slider")
                                             )
@@ -2600,7 +2659,7 @@ fun SettingsScreen(
                                             )
                                             Slider(
                                                 value = preferences.drawerFolderBackgroundBlurDp.coerceIn(1f, 24f),
-                                                onValueChange = { viewModel.setDrawerFolderBackgroundBlurDp(it.coerceIn(1f, 24f), activateCustom = false) },
+                                                onValueChange = { viewModel.setDrawerFolderBackgroundBlurDp(it.coerceIn(1f, 24f), activateCustom = false, syncDrawerSearchBar = true) },
                                                 valueRange = 1f..24f,
                                                 modifier = Modifier.testTag("settings_folder_bg_blur_slider")
                                             )
@@ -2648,7 +2707,7 @@ fun SettingsScreen(
                                         )
                                         Slider(
                                             value = folderRoundness.toFloat(),
-                                            onValueChange = { viewModel.setDrawerFolderCornerRadiusDp(it.roundToInt()) },
+                                            onValueChange = { viewModel.setDrawerFolderCornerRadiusDp(it.roundToInt(), syncDrawerSearchBar = true) },
                                             valueRange = 6f..50f,
                                             modifier = Modifier.testTag("settings_folder_roundness_slider")
                                         )
@@ -2665,7 +2724,7 @@ fun SettingsScreen(
                                                 title = "Border",
                                                 subtitle = "Draw a crisp outline around tiles",
                                                 checked = preferences.drawerFolderShowBorder,
-                                                onCheckedChange = viewModel::setDrawerFolderShowBorder,
+                                                onCheckedChange = { viewModel.setDrawerFolderShowBorder(it, syncDrawerSearchBar = true) },
                                                 modifier = Modifier.testTag("settings_folder_border_toggle")
                                             )
                                             if (preferences.drawerFolderShowBorder) {
@@ -2705,7 +2764,7 @@ fun SettingsScreen(
                                                                     shape = CircleShape
                                                                 )
                                                                 .clickable(enabled = !isSameAsFill) {
-                                                                    viewModel.setDrawerFolderBorderColorHex(hex)
+                                                                    viewModel.setDrawerFolderBorderColorHex(hex, syncDrawerSearchBar = true)
                                                                 }
                                                                 .testTag("settings_folder_border_color_${name.lowercase()}")
                                                         ) {
@@ -2727,7 +2786,7 @@ fun SettingsScreen(
                                                 )
                                                 Slider(
                                                     value = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f),
-                                                    onValueChange = viewModel::setDrawerFolderBorderWidthDp,
+                                                    onValueChange = { viewModel.setDrawerFolderBorderWidthDp(it, syncDrawerSearchBar = true) },
                                                     valueRange = 0.5f..5f,
                                                     modifier = Modifier.testTag("settings_folder_border_width_slider")
                                                 )
@@ -2736,7 +2795,7 @@ fun SettingsScreen(
 
                                         Spacer(modifier = Modifier.height(4.dp))
                                         TextButton(
-                                            onClick = viewModel::resetDrawerFolderStyle,
+                                            onClick = { viewModel.resetDrawerFolderStyle(syncDrawerSearchBar = true) },
                                             modifier = Modifier.testTag("settings_folder_style_reset_button")
                                         ) {
                                             Text("Reset Style")
@@ -3844,19 +3903,12 @@ private fun LabelTextSettingsControls(
         modifier = Modifier.testTag("${tagPrefix}_font_row")
     ) {
         if (showThemeOption) {
-            ToggleRow(
-                title = "Sync",
-                subtitle = "Match appearance settings for text and typography",
-                checked = useTheme,
-                onCheckedChange = { checked ->
-                    onSelectTheme?.invoke()
-                    if (!checked) {
-                        onSelectFontPreset(TypographyPreset.entries.first())
-                    }
-                },
-                modifier = Modifier.testTag("${tagPrefix}_font_theme")
+            FilterChip(
+                selected = useTheme && !hideTextSelected,
+                onClick = { onSelectTheme?.invoke() },
+                label = { Text("Sync") },
+                modifier = Modifier.testTag("${tagPrefix}_font_sync")
             )
-            Spacer(modifier = Modifier.height(8.dp))
         }
         TypographyPreset.entries.forEach { preset ->
             FilterChip(
@@ -3878,7 +3930,7 @@ private fun LabelTextSettingsControls(
 
     if (useTheme) {
         Text(
-            text = "Following Appearance Text & Font settings",
+            text = "Following Appearance Synchronize Text & Font settings",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier

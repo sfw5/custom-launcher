@@ -171,7 +171,7 @@ internal fun AppearanceLivePreviewCard(
                             null
                         }
                         val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-                        if (!preferences.themeHideText) {
+                        if (preferences.showSearchBarLabels && !preferences.themeHideText) {
                             Text(
                                 text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
                                     "Search Google"
@@ -425,15 +425,31 @@ internal fun AppearanceLivePreviewCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (visibleDockApps.isNotEmpty()) {
+                                    val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                                    val dockLabelStyle = iconLabelTextStyle(preferences, scaleFactor = 0.68f)
                                     visibleDockApps.forEach { app ->
                                         val ext = externalIconMap.resolveExternalIcon(app)
-                                        ThemedAppIcon(
-                                            app = app,
-                                            iconPackStyle = preferences.iconPackStyle,
-                                            size = dockPreviewIconSize,
-                                            override = preferences.appOverrides[app.key.serialized()],
-                                            externalDrawable = ext
-                                        )
+                                        val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            ThemedAppIcon(
+                                                app = app,
+                                                iconPackStyle = preferences.iconPackStyle,
+                                                size = dockPreviewIconSize,
+                                                override = preferences.appOverrides[app.key.serialized()],
+                                                externalDrawable = ext
+                                            )
+                                            if (showPreviewDockLabels) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                AppLabelText(
+                                                    text = displayLabel,
+                                                    style = dockLabelStyle,
+                                                    highContrast = preferences.effectiveHomeLabelHighContrast
+                                                )
+                                            }
+                                        }
                                     }
                                 } else {
                                     repeat(previewDockCols.coerceAtMost(4)) {
@@ -685,7 +701,7 @@ internal fun LiveStylePreviewCard(
                         } else null
                         val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
 
-                        if (!preferences.themeHideText) {
+                        if (preferences.showSearchBarLabels && !preferences.themeHideText) {
                             Text(
                                 text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
                                     "Search Google"
@@ -897,19 +913,34 @@ internal fun LiveStylePreviewCard(
                                 horizontalArrangement = Arrangement.SpaceEvenly,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
                                 dockApps.forEachIndexed { idx, app ->
                                     val ext = externalIconMap.resolveExternalIcon(app)
-                                    ThemedAppIcon(
-                                        app = app,
-                                        iconPackStyle = preferences.iconPackStyle,
-                                        size = dockPreviewIconSize,
-                                        override = preferences.appOverrides[app.key.serialized()],
-                                        externalDrawable = ext,
-                                        showNotificationDot = preferences.notificationDotsEnabled && idx == 1,
-                                        notificationCount = if (preferences.notificationDotsEnabled && idx == 1) 2 else 0,
-                                        badgeStyle = preferences.notificationBadgeStyle,
-                                        badgeColorHex = preferences.notificationBadgeColorHex
-                                    )
+                                    val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        ThemedAppIcon(
+                                            app = app,
+                                            iconPackStyle = preferences.iconPackStyle,
+                                            size = dockPreviewIconSize,
+                                            override = preferences.appOverrides[app.key.serialized()],
+                                            externalDrawable = ext,
+                                            showNotificationDot = preferences.notificationDotsEnabled && idx == 1,
+                                            notificationCount = if (preferences.notificationDotsEnabled && idx == 1) 2 else 0,
+                                            badgeStyle = preferences.notificationBadgeStyle,
+                                            badgeColorHex = preferences.notificationBadgeColorHex
+                                        )
+                                        if (showPreviewDockLabels) {
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            AppLabelText(
+                                                text = displayLabel,
+                                                style = labelStyle,
+                                                highContrast = preferences.effectiveHomeLabelHighContrast
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -946,7 +977,7 @@ internal fun AppDrawerPreviewCard(
     )
 
     val searchPill = @Composable {
-        val searchShape = RoundedCornerShape(percent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50))
+        val searchShape = RoundedCornerShape(preferences.drawerSearchBarCornerRadiusDp.coerceIn(0, 36).dp)
         val searchTint = drawerSearchBarContentColor(preferences)
         FrostedDrawerSearchBarContainer(
             preferences = preferences,

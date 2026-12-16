@@ -1214,6 +1214,7 @@ fun StationaryHomeBottomBar(
             }
             val dockHorizontalPadding = if (dockCols >= 6) 8.dp else 12.dp
             val dockShape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp)
+            var dockChildTouchActive by remember { mutableStateOf(false) }
             FrostedDockContainer(
                 preferences = preferences,
                 shape = dockShape,
@@ -1230,10 +1231,12 @@ fun StationaryHomeBottomBar(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {},
-                        onLongClick = if (!preferences.homeLayoutLocked && !preferences.appearanceHomeSyncEnabled) {
+                        onLongClick = if (!preferences.homeLayoutLocked) {
                             {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onCustomizeDock(dockBoundsInRoot)
+                                if (!dockChildTouchActive && !isDraggingApp) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onCustomizeDock(dockBoundsInRoot)
+                                }
                             }
                         } else null
                     )
@@ -1251,11 +1254,17 @@ fun StationaryHomeBottomBar(
                         val target = HomeDropTarget.DockSlot(dockIdx)
                         val app = dockApps.getOrNull(dockIdx)
                         val isHovered = isDraggingApp && hoveredDropTarget == target
+                        val showDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                        val dockSlotHeight = if (showDockLabels) {
+                            (dockIconSizeDp + preferences.effectiveHomeLabelSizeSp + 16).dp
+                        } else {
+                            (dockIconSizeDp + 8).dp
+                        }
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .height((dockIconSizeDp + 8).dp)
+                                .height(dockSlotHeight)
                                 .testTag("home_dock_slot_$dockIdx")
                                 .onGloballyPositioned { coords ->
                                     onDockSlotBoundsChanged(target, coords.boundsInRoot())
@@ -1297,7 +1306,7 @@ fun StationaryHomeBottomBar(
                                     preferences = preferences,
                                     override = override,
                                     externalDrawable = externalDrawable,
-                                    showLabel = false,
+                                    showLabel = showDockLabels,
                                     showRemoveButton = !preferences.homeLayoutLocked && contextMenuAppKey == app.key && onRemoveContextApp != null,
                                     allowEditAndDrag = !preferences.homeLayoutLocked,
                                     onRemoveClick = { onRemoveContextApp?.invoke(app) },
@@ -1310,6 +1319,7 @@ fun StationaryHomeBottomBar(
                                     onStartDrag = onStartAppDrag,
                                     onUpdateDrag = onUpdateAppDrag,
                                     onEndDrag = onEndAppDrag,
+                                    onChildTouchChanged = { active -> dockChildTouchActive = active },
                                     iconSizeDpOverride = dockIconSizeDp,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1391,7 +1401,7 @@ private fun PersistentGoogleSearchBar(
                 }
                 .combinedClickable(
                     onClick = onClick,
-                    onLongClick = if (!preferences.homeLayoutLocked && !preferences.appearanceHomeSyncEnabled) {
+                    onLongClick = if (!preferences.homeLayoutLocked) {
                         {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onLongClick(barBoundsInRoot)
@@ -1452,7 +1462,7 @@ private fun PersistentGoogleSearchBar(
                             )
                         }
                     }
-                    if (!preferences.themeHideText) {
+                    if (preferences.showSearchBarLabels && !preferences.themeHideText) {
                         Spacer(modifier = Modifier.width(12.dp))
                         val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
                         val searchPromptSize = (preferences.effectiveHomeLabelSizeSp + 2).coerceIn(12, 18).sp

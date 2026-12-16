@@ -123,6 +123,11 @@ sealed interface CustomizeTarget {
         val folderId: String? = null,
         override val targetBoundsInRoot: Rect? = null
     ) : CustomizeTarget
+
+    data class DrawerSearchBar(
+        val searchAtBottom: Boolean,
+        override val targetBoundsInRoot: Rect? = null
+    ) : CustomizeTarget
 }
 
 private data class SurfaceStyleSnapshot(
@@ -310,6 +315,20 @@ fun WidgetCustomizeSheet(
                 borderWidthDp = preferences.drawerFolderBorderWidthDp
             )
         }
+        is CustomizeTarget.DrawerSearchBar -> SurfaceStyleSnapshot(
+            key = "drawer_search_bar",
+            title = "Customize Drawer Search Bar",
+            sectionHeading = "Search Bar Design",
+            resetButtonLabel = "Reset Bar",
+            backgroundEnabled = preferences.drawerSearchBarBackgroundEnabled,
+            backgroundColorHex = preferences.drawerSearchBarColorHex,
+            backgroundOpacity = preferences.drawerSearchBarOpacity,
+            backgroundBlurDp = preferences.drawerSearchBarBlurDp,
+            cornerRadiusDp = preferences.drawerSearchBarCornerRadiusDp,
+            showBorder = preferences.drawerSearchBarShowBorder,
+            borderColorHex = preferences.drawerSearchBarBorderColorHex,
+            borderWidthDp = preferences.drawerSearchBarBorderWidthDp
+        )
     }
 
     // Smooth local slider drafts so continuous drags never snap backward during async DataStore writes
@@ -365,6 +384,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBackgroundEnabled(enabled)
+            is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBackgroundEnabled(enabled)
         }
     }
 
@@ -383,6 +403,7 @@ fun WidgetCustomizeSheet(
                 viewModel.setHomeFolderColor(target.folderId, null)
             }
             is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderColorHex(hex)
+            is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarColorHex(hex)
         }
     }
 
@@ -400,6 +421,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBackgroundOpacity(opacity)
+            is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarOpacity(opacity)
         }
     }
 
@@ -417,6 +439,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBackgroundBlurDp(blurDp)
+            is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBlurDp(blurDp)
         }
     }
 
@@ -439,6 +462,7 @@ fun WidgetCustomizeSheet(
                 val pct = ((clamped / 36f) * 44f + 6f).roundToInt().coerceIn(6, 50)
                 viewModel.setDrawerFolderCornerRadiusDp(pct)
             }
+            is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarCornerRadiusDp(clamped)
         }
     }
 
@@ -456,6 +480,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderShowBorder(show)
+            is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarShowBorder(show)
         }
     }
 
@@ -473,6 +498,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBorderColorHex(hex)
+            is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBorderColorHex(hex)
         }
     }
 
@@ -491,6 +517,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBorderWidthDp(clamped)
+            is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBorderWidthDp(clamped)
         }
     }
 
@@ -583,6 +610,18 @@ fun WidgetCustomizeSheet(
                     updateColor = updateColor
                 )
             }
+            is CustomizeTarget.DrawerSearchBar -> {
+                viewModel.applyDrawerSearchBarDesignPreset(
+                    backgroundEnabled = backgroundEnabled,
+                    opacity = opacity,
+                    blurDp = blurDp,
+                    cornerRadiusDp = cornerRadiusDp,
+                    showBorder = showBorder
+                )
+                if (updateColor) {
+                    viewModel.setDrawerSearchBarColorHex(colorHex)
+                }
+            }
         }
     }
 
@@ -600,6 +639,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerFolder -> viewModel.resetDrawerFolderStyle()
+            is CustomizeTarget.DrawerSearchBar -> viewModel.resetDrawerSearchBarStyle()
         }
     }
 
@@ -622,6 +662,23 @@ fun WidgetCustomizeSheet(
                 }
                 is CustomizeTarget.SearchBar -> {
                     if (target.position == SearchBarPosition.TOP) {
+                        val clearance = if (bounds != null && bounds.bottom > 0f) {
+                            screenHeightDp - with(density) { bounds.bottom.toDp() } - 36.dp
+                        } else {
+                            screenHeightDp * 0.62f
+                        }
+                        false to clearance.coerceIn(240.dp, 440.dp)
+                    } else {
+                        val clearance = if (bounds != null && bounds.top > 0f) {
+                            with(density) { bounds.top.toDp() } - 36.dp
+                        } else {
+                            screenHeightDp * 0.54f
+                        }
+                        true to clearance.coerceIn(220.dp, 400.dp)
+                    }
+                }
+                is CustomizeTarget.DrawerSearchBar -> {
+                    if (!target.searchAtBottom) {
                         val clearance = if (bounds != null && bounds.bottom > 0f) {
                             screenHeightDp - with(density) { bounds.bottom.toDp() } - 36.dp
                         } else {

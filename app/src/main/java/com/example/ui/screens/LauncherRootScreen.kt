@@ -2359,15 +2359,25 @@ private fun LauncherPagerHome(
                     onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
                     onResetDrawerFolders = viewModel::resetDrawerFoldersToAuto,
                     onCustomizeDrawerFolder = { folderId, bounds ->
-                        customizeTarget = CustomizeTarget.DrawerFolder(folderId, bounds)
+                        if (!preferences.homeLayoutLocked) {
+                            customizeTarget = CustomizeTarget.DrawerFolder(folderId, bounds)
+                        }
                     },
-                    onSetFolderColor = viewModel::setDrawerFolderColorHex,
-                    onSetFolderBackgroundEnabled = viewModel::setDrawerFolderBackgroundEnabled,
-                    onSetFolderBackgroundOpacity = viewModel::setDrawerFolderBackgroundOpacity,
-                    onSetFolderBackgroundBlurDp = viewModel::setDrawerFolderBackgroundBlurDp,
+                    onCustomizeDrawerSearchBar = { bounds ->
+                        if (!preferences.homeLayoutLocked) {
+                            customizeTarget = CustomizeTarget.DrawerSearchBar(
+                                searchAtBottom = preferences.drawerSearchAtBottom,
+                                targetBoundsInRoot = bounds
+                            )
+                        }
+                    },
+                    onSetFolderColor = { viewModel.setDrawerFolderColorHex(it) },
+                    onSetFolderBackgroundEnabled = { viewModel.setDrawerFolderBackgroundEnabled(it) },
+                    onSetFolderBackgroundOpacity = { viewModel.setDrawerFolderBackgroundOpacity(it) },
+                    onSetFolderBackgroundBlurDp = { viewModel.setDrawerFolderBackgroundBlurDp(it) },
                     onSetFolderSizeScale = viewModel::setDrawerFolderSizeScale,
-                    onSetFolderCornerRadiusDp = viewModel::setDrawerFolderCornerRadiusDp,
-                    onResetFolderStyle = viewModel::resetDrawerFolderStyle,
+                    onSetFolderCornerRadiusDp = { viewModel.setDrawerFolderCornerRadiusDp(it) },
+                    onResetFolderStyle = { viewModel.resetDrawerFolderStyle() },
                     onOpenSettings = {
                         closeDrawer()
                         onOpenSettings(SettingsTab.APP_DRAWER)

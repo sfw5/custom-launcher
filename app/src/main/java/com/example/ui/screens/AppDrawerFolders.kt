@@ -82,9 +82,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -329,6 +331,7 @@ fun AppDrawerCategoryFoldersGrid(
         resolveEffectiveDrawerFolders(apps, preferences)
     }
     val contentTint = drawerContentColor(preferences)
+    val haptic = LocalHapticFeedback.current
     val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
     val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
     val folderShape = RoundedCornerShape(percent = roundnessPercent)
@@ -384,7 +387,12 @@ fun AppDrawerCategoryFoldersGrid(
                         interactionSource = interactionSource,
                         indication = null,
                         onClick = { onOpenFolder(folder) },
-                        onLongClick = { /* No-op: Settings popup removed from touch-holding */ }
+                        onLongClick = if (!preferences.homeLayoutLocked) {
+                            {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onCustomizeFolder(folder, folderBounds)
+                            }
+                        } else null
                     )
                     .testTag("drawer_folder_${folder.name.lowercase().replace(" ", "_")}")
             ) {

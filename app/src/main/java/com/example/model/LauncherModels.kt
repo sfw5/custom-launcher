@@ -353,6 +353,8 @@ data class LauncherPreferences(
     val externalIconPackPackage: String? = null,
     val iconSizeDp: Int = 52,
     val showAppLabelsHome: Boolean = true,
+    val showDockLabels: Boolean = false,
+    val showSearchBarLabels: Boolean = true,
     val iconLabelUseTheme: Boolean = true,
     val iconLabelFontPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
     val iconLabelSizeSp: Int = 12,
@@ -501,22 +503,22 @@ data class LauncherPreferences(
         get() = if (iconLabelUseTheme) themeTextHighContrast else iconLabelHighContrast
 
     val effectiveDrawerLabelFontPreset: TypographyPreset
-        get() = typographyPreset
+        get() = if (drawerLabelUseTheme) typographyPreset else drawerLabelFontPreset
 
     val effectiveDrawerLabelSizeSp: Int
-        get() = themeTextSizeSp
+        get() = if (drawerLabelUseTheme) themeTextSizeSp else drawerLabelSizeSp
 
     val effectiveDrawerLabelBold: Boolean
-        get() = themeTextBold
+        get() = if (drawerLabelUseTheme) themeTextBold else drawerLabelBold
 
     val effectiveDrawerLabelShadowEnabled: Boolean
-        get() = themeTextShadowEnabled
+        get() = if (drawerLabelUseTheme) themeTextShadowEnabled else drawerLabelShadowEnabled
 
     val effectiveDrawerLabelColorHex: Long?
-        get() = themeTextColorHex
+        get() = if (drawerLabelUseTheme) themeTextColorHex else drawerLabelColorHex
 
     val effectiveDrawerLabelHighContrast: Boolean
-        get() = themeTextHighContrast
+        get() = if (drawerLabelUseTheme) themeTextHighContrast else drawerLabelHighContrast
 
     val effectiveHomePages: List<List<String>>
         get() = if (homePages.isNotEmpty()) homePages else listOf(pinnedHomeKeys)

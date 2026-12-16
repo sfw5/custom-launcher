@@ -98,6 +98,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
@@ -159,6 +160,7 @@ fun AppDrawerScreen(
     onDeleteDrawerFolder: (folderId: String, seed: List<DrawerFolderItem>) -> Unit = { _, _ -> },
     onResetDrawerFolders: () -> Unit = {},
     onCustomizeDrawerFolder: (folderId: String?, bounds: Rect?) -> Unit = { _, _ -> },
+    onCustomizeDrawerSearchBar: (bounds: Rect?) -> Unit = {},
     onSetFolderColor: (Long?) -> Unit = {},
     onSetFolderBackgroundEnabled: (Boolean) -> Unit = {},
     onSetFolderBackgroundOpacity: (Float) -> Unit = {},
@@ -445,8 +447,12 @@ fun AppDrawerScreen(
                 }
 
                 val searchBar = @Composable {
-                    val searchShape = RoundedCornerShape(percent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50))
+                    val searchShape = RoundedCornerShape(preferences.drawerSearchBarCornerRadiusDp.coerceIn(0, 36).dp)
                     val searchContentTint = drawerSearchBarContentColor(preferences)
+                    val searchBarHaptic = LocalHapticFeedback.current
+                    val latestHomeLayoutLocked by rememberUpdatedState(preferences.homeLayoutLocked)
+                    val latestOnCustomizeDrawerSearchBar by rememberUpdatedState(onCustomizeDrawerSearchBar)
+                    var drawerSearchBounds by remember { mutableStateOf<Rect?>(null) }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -458,6 +464,42 @@ fun AppDrawerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 8.dp)
+                                .onGloballyPositioned { coords ->
+                                    if (coords.isAttached) {
+                                        drawerSearchBounds = coords.boundsInRoot()
+                                    }
+                                }
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(
+                                            requireUnconsumed = false,
+                                            pass = PointerEventPass.Initial
+                                        )
+                                        if (latestHomeLayoutLocked) return@awaitEachGesture
+                                        val slop = viewConfiguration.touchSlop
+                                        val longPressResult = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                                            while (true) {
+                                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                                val change = event.changes.firstOrNull { it.id == down.id }
+                                                    ?: return@withTimeoutOrNull false
+                                                if (!change.pressed) return@withTimeoutOrNull false
+                                                if ((change.position - down.position).getDistance() > slop) {
+                                                    return@withTimeoutOrNull false
+                                                }
+                                            }
+                                        }
+                                        if (longPressResult == null && !latestHomeLayoutLocked) {
+                                            searchBarHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            latestOnCustomizeDrawerSearchBar(drawerSearchBounds)
+                                            while (true) {
+                                                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                                event.changes.forEach { it.consume() }
+                                                val change = event.changes.firstOrNull { it.id == down.id }
+                                                if (change == null || !change.pressed) break
+                                            }
+                                        }
+                                    }
+                                }
                                 .testTag("drawer_search_container")
                         ) {
                             OutlinedTextField(

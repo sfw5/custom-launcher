@@ -1997,7 +1997,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clampedBlur = backgroundBlurDp.coerceIn(0f, 24f)
         val clampedRadius = cornerRadiusDp?.coerceIn(0, 36)
         val clampedBorderWidth = borderWidthDp?.coerceIn(0.5f, 5f)
-        val folderRadiusPct = clampedRadius?.let { ((it / 36f) * 44f + 6f).toInt().coerceIn(6, 50) }
+        val folderRadiusPct = clampedRadius?.let { ((it / 36f) * 44f + 6f).roundToInt().coerceIn(6, 50) }
+        val isOutline = (showBorder == true) && (!backgroundEnabled || (clampedOpacity <= 0.01f && clampedBlur <= 0.5f))
         return prefs.copy(
             syncAllWidgetBackgrounds = syncEnabled,
             widgets = prefs.widgets.map { w ->
@@ -2033,6 +2034,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             searchBarShowBorder = showBorder ?: prefs.searchBarShowBorder,
             searchBarBorderColorHex = if (updateBorderColor) borderColorHex else prefs.searchBarBorderColorHex,
             searchBarBorderWidthDp = clampedBorderWidth ?: prefs.searchBarBorderWidthDp,
+            drawerFolderCustomBackground = false,
+            drawerFolderBackgroundEnabled = if (isOutline) false else backgroundEnabled,
+            drawerFolderColorHex = backgroundColorHex,
+            drawerFolderBackgroundOpacity = if (isOutline) 0f else clampedOpacity,
+            drawerFolderBackgroundBlurDp = if (isOutline) 0f else clampedBlur,
+            drawerFolderCornerRadiusDp = folderRadiusPct ?: prefs.drawerFolderCornerRadiusDp,
+            drawerFolderShowBorder = showBorder ?: prefs.drawerFolderShowBorder,
+            drawerFolderBorderColorHex = if (updateBorderColor) borderColorHex else prefs.drawerFolderBorderColorHex,
+            drawerFolderBorderWidthDp = clampedBorderWidth ?: prefs.drawerFolderBorderWidthDp,
             drawerSearchBarBackgroundEnabled = backgroundEnabled,
             drawerSearchBarColorHex = backgroundColorHex,
             drawerSearchBarOpacity = clampedOpacity,
@@ -2117,7 +2127,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showBorder: Boolean = prefs.dockShowBorder,
         borderColorHex: Long? = prefs.dockBorderColorHex,
         borderWidthDp: Float = prefs.dockBorderWidthDp,
-        syncDrawerCategoriesAndSearch: Boolean = prefs.drawerCategorySearchSyncEnabled
+        syncDrawerCategoriesAndSearch: Boolean = true
     ): LauncherPreferences {
         val clampedOpacity = backgroundOpacity.coerceIn(0f, 1f)
         val clampedBlur = backgroundBlurDp.coerceIn(0f, 24f)
@@ -2242,6 +2252,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val targetSize = (12f * textSizeScale).roundToInt().coerceIn(9, 16)
                 synced.copy(
                     appearanceHomeSyncEnabled = true,
+                    drawerCategorySearchSyncEnabled = true,
                     themeHideText = false,
                     typographyPreset = targetFont,
                     themeTextSizeSp = targetSize,
@@ -2276,7 +2287,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     }
                 )
             } else {
-                synced.copy(appearanceHomeSyncEnabled = true)
+                synced.copy(
+                    appearanceHomeSyncEnabled = true,
+                    drawerCategorySearchSyncEnabled = true
+                )
             }
         }
     }
@@ -2663,6 +2677,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val targetLabelSizeSp = (12f * source.textSizeScale).roundToInt().coerceIn(9, 16)
                 synced.copy(
                     appearanceHomeSyncEnabled = true,
+                    drawerCategorySearchSyncEnabled = true,
                     themeHideText = false,
                     typographyPreset = targetFontPreset,
                     themeTextSizeSp = targetLabelSizeSp,
@@ -2851,14 +2866,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
     fun setAppearanceHomeSyncEnabled(enabled: Boolean) = updatePref { prefs ->
         if (enabled) {
-            val synced = applySyncedBackgroundState(prefs)
+            val synced = applySyncedBackgroundState(
+                prefs = prefs,
+                syncDrawerCategoriesAndSearch = true
+            )
             synced.copy(
                 appearanceHomeSyncEnabled = true,
+                drawerCategorySearchSyncEnabled = true,
                 iconLabelUseTheme = true,
+                drawerLabelUseTheme = true,
                 widgets = synced.widgets.map { it.copy(fontPreset = null) }
             )
         } else {
-            prefs.copy(appearanceHomeSyncEnabled = false)
+            prefs.copy(
+                appearanceHomeSyncEnabled = false,
+                drawerCategorySearchSyncEnabled = false
+            )
         }
     }
     fun setDrawerCategorySearchSyncEnabled(enabled: Boolean) = updatePref { prefs ->
@@ -3078,7 +3101,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 typographyPreset = preset,
                 themeHideText = false,
                 showAppLabelsHome = true,
-                showAppLabelsDrawer = true
+                showAppLabelsDrawer = true,
+                showSearchBarLabels = true
             )
         } else {
             prefs.copy(typographyPreset = preset)
@@ -3089,12 +3113,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefs.copy(
                 themeHideText = true,
                 showAppLabelsHome = false,
+                showDockLabels = false,
+                showSearchBarLabels = false,
                 showAppLabelsDrawer = false
             )
         } else {
             prefs.copy(
                 themeHideText = false,
                 showAppLabelsHome = true,
+                showSearchBarLabels = true,
                 showAppLabelsDrawer = true
             )
         }
@@ -3136,6 +3163,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setShowAppLabelsHome(show: Boolean) = updatePref {
         it.copy(
             showAppLabelsHome = show,
+            themeHideText = if (show) false else it.themeHideText
+        )
+    }
+    fun setShowDockLabels(show: Boolean) = updatePref {
+        it.copy(
+            showDockLabels = show,
+            themeHideText = if (show) false else it.themeHideText
+        )
+    }
+    fun setShowSearchBarLabels(show: Boolean) = updatePref {
+        it.copy(
+            showSearchBarLabels = show,
             themeHideText = if (show) false else it.themeHideText
         )
     }
@@ -3637,7 +3676,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun setDrawerFolderColorHex(hex: Long?) = updatePref { prefs ->
+    fun setDrawerFolderColorHex(hex: Long?, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
         val isSolid = prefs.drawerFolderBackgroundEnabled &&
             prefs.drawerFolderBackgroundOpacity > 0.01f &&
             prefs.drawerFolderBackgroundBlurDp <= 0.5f
@@ -3649,21 +3688,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.copy(
             drawerCategorySearchSyncEnabled = false,
             drawerFolderColorHex = hex,
-            drawerFolderBorderColorHex = nextBorderHex
+            drawerFolderBorderColorHex = nextBorderHex,
+            drawerSearchBarColorHex = if (syncDrawerSearchBar) hex else prefs.drawerSearchBarColorHex,
+            drawerSearchBarBorderColorHex = if (syncDrawerSearchBar) nextBorderHex else prefs.drawerSearchBarBorderColorHex
         )
     }
     fun setDrawerFolderSizeScale(scale: Float) = updatePref { it.copy(drawerFolderSizeScale = scale.coerceIn(0.65f, 1.10f)) }
     fun setDrawerFolderPaddingDp(paddingDp: Int) = updatePref { it.copy(drawerFolderPaddingDp = paddingDp.coerceIn(6, 24)) }
-    fun setDrawerFolderCornerRadiusDp(radiusDp: Int) = updatePref {
-        it.copy(
+    fun setDrawerFolderCornerRadiusDp(radiusDp: Int, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
+        val clampedPct = radiusDp.coerceIn(6, 50)
+        val searchDp = (((clampedPct - 6) / 44f) * 36f).roundToInt().coerceIn(0, 36)
+        prefs.copy(
             drawerCategorySearchSyncEnabled = false,
-            drawerFolderCornerRadiusDp = radiusDp.coerceIn(6, 50)
+            drawerFolderCornerRadiusDp = clampedPct,
+            drawerSearchBarCornerRadiusDp = if (syncDrawerSearchBar) searchDp else prefs.drawerSearchBarCornerRadiusDp
         )
     }
-    fun setDrawerFolderBackgroundEnabled(enabled: Boolean) = updatePref {
-        it.copy(
+    fun setDrawerFolderBackgroundEnabled(enabled: Boolean, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
+        prefs.copy(
             drawerCategorySearchSyncEnabled = false,
-            drawerFolderBackgroundEnabled = enabled
+            drawerFolderBackgroundEnabled = enabled,
+            drawerSearchBarBackgroundEnabled = if (syncDrawerSearchBar) enabled else prefs.drawerSearchBarBackgroundEnabled
         )
     }
     fun setDrawerFolderCustomBackground(enabled: Boolean) = updatePref { prefs ->
@@ -3685,23 +3730,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
         }
     }
-    fun setDrawerFolderBackgroundOpacity(opacity: Float, activateCustom: Boolean = false) = updatePref {
-        it.copy(
+    fun setDrawerFolderBackgroundOpacity(opacity: Float, activateCustom: Boolean = false, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
+        val clamped = opacity.coerceIn(0f, 1f)
+        prefs.copy(
             drawerCategorySearchSyncEnabled = false,
-            drawerFolderBackgroundOpacity = opacity.coerceIn(0f, 1f),
+            drawerFolderBackgroundOpacity = clamped,
             drawerFolderCustomBackground = if (activateCustom) true else false,
-            drawerFolderBackgroundEnabled = true
+            drawerFolderBackgroundEnabled = true,
+            drawerSearchBarOpacity = if (syncDrawerSearchBar) clamped else prefs.drawerSearchBarOpacity,
+            drawerSearchBarBackgroundEnabled = if (syncDrawerSearchBar) true else prefs.drawerSearchBarBackgroundEnabled
         )
     }
-    fun setDrawerFolderBackgroundBlurDp(blur: Float, activateCustom: Boolean = false) = updatePref {
-        it.copy(
+    fun setDrawerFolderBackgroundBlurDp(blur: Float, activateCustom: Boolean = false, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
+        val clamped = blur.coerceIn(0f, 24f)
+        prefs.copy(
             drawerCategorySearchSyncEnabled = false,
-            drawerFolderBackgroundBlurDp = blur.coerceIn(0f, 24f),
+            drawerFolderBackgroundBlurDp = clamped,
             drawerFolderCustomBackground = if (activateCustom) true else false,
-            drawerFolderBackgroundEnabled = true
+            drawerFolderBackgroundEnabled = true,
+            drawerSearchBarBlurDp = if (syncDrawerSearchBar) clamped else prefs.drawerSearchBarBlurDp,
+            drawerSearchBarBackgroundEnabled = if (syncDrawerSearchBar) true else prefs.drawerSearchBarBackgroundEnabled
         )
     }
-    fun setDrawerFolderShowBorder(showBorder: Boolean) = updatePref { prefs ->
+    fun setDrawerFolderShowBorder(showBorder: Boolean, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
         val isSolid = prefs.drawerFolderBackgroundEnabled &&
             prefs.drawerFolderBackgroundOpacity > 0.01f &&
             prefs.drawerFolderBackgroundBlurDp <= 0.5f
@@ -3718,10 +3769,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.copy(
             drawerCategorySearchSyncEnabled = false,
             drawerFolderShowBorder = showBorder,
-            drawerFolderBorderColorHex = nextBorderHex
+            drawerFolderBorderColorHex = nextBorderHex,
+            drawerSearchBarShowBorder = if (syncDrawerSearchBar) showBorder else prefs.drawerSearchBarShowBorder,
+            drawerSearchBarBorderColorHex = if (syncDrawerSearchBar) nextBorderHex else prefs.drawerSearchBarBorderColorHex
         )
     }
-    fun setDrawerFolderBorderColorHex(hex: Long?) = updatePref { prefs ->
+    fun setDrawerFolderBorderColorHex(hex: Long?, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
         val isSolid = prefs.drawerFolderBackgroundEnabled &&
             prefs.drawerFolderBackgroundOpacity > 0.01f &&
             prefs.drawerFolderBackgroundBlurDp <= 0.5f
@@ -3730,14 +3783,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         } else {
             prefs.copy(
                 drawerCategorySearchSyncEnabled = false,
-                drawerFolderBorderColorHex = hex
+                drawerFolderBorderColorHex = hex,
+                drawerSearchBarBorderColorHex = if (syncDrawerSearchBar) hex else prefs.drawerSearchBarBorderColorHex
             )
         }
     }
-    fun setDrawerFolderBorderWidthDp(widthDp: Float) = updatePref {
-        it.copy(
+    fun setDrawerFolderBorderWidthDp(widthDp: Float, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
+        val clamped = widthDp.coerceIn(0.5f, 5f)
+        prefs.copy(
             drawerCategorySearchSyncEnabled = false,
-            drawerFolderBorderWidthDp = widthDp.coerceIn(0.5f, 5f)
+            drawerFolderBorderWidthDp = clamped,
+            drawerSearchBarBorderWidthDp = if (syncDrawerSearchBar) clamped else prefs.drawerSearchBarBorderWidthDp
         )
     }
     fun applyDrawerFolderStylePreset(
@@ -3749,7 +3805,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         updateColor: Boolean = false
     ) = updatePref { prefs ->
         val nextColorHex = if (updateColor) colorHex else prefs.drawerFolderColorHex
-        val isSolid = backgroundEnabled && opacity > 0.01f && blurDp <= 0.5f
+        val clampedOpacity = opacity.coerceIn(0f, 1f)
+        val clampedBlur = blurDp.coerceIn(0f, 24f)
+        val isSolid = backgroundEnabled && clampedOpacity > 0.01f && clampedBlur <= 0.5f
         val nextBorderHex = if (isSolid && showBorder) {
             val currentBorder = prefs.drawerFolderBorderColorHex
             if (currentBorder == null || currentBorder == nextColorHex) {
@@ -3765,10 +3823,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerFolderCustomBackground = false,
             drawerFolderBackgroundEnabled = backgroundEnabled,
             drawerFolderColorHex = nextColorHex,
-            drawerFolderBackgroundOpacity = opacity.coerceIn(0f, 1f),
-            drawerFolderBackgroundBlurDp = blurDp.coerceIn(0f, 24f),
+            drawerFolderBackgroundOpacity = clampedOpacity,
+            drawerFolderBackgroundBlurDp = clampedBlur,
             drawerFolderShowBorder = showBorder,
-            drawerFolderBorderColorHex = nextBorderHex
+            drawerFolderBorderColorHex = nextBorderHex,
+            drawerSearchBarBackgroundEnabled = backgroundEnabled,
+            drawerSearchBarColorHex = nextColorHex,
+            drawerSearchBarOpacity = clampedOpacity,
+            drawerSearchBarBlurDp = clampedBlur,
+            drawerSearchBarShowBorder = showBorder,
+            drawerSearchBarBorderColorHex = nextBorderHex
         )
     }
     fun applyFolderDesignPreset(
@@ -3804,6 +3868,90 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerFolderBorderColorHex = nextBorderHex
         )
     }
+
+    // Drawer Search Bar individual customization (touch-and-hold popup in App Drawer)
+    fun setDrawerSearchBarBackgroundEnabled(enabled: Boolean) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarBackgroundEnabled = enabled
+        )
+    }
+    fun setDrawerSearchBarColorHex(hex: Long?) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarColorHex = hex
+        )
+    }
+    fun setDrawerSearchBarOpacity(opacity: Float) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarOpacity = opacity.coerceIn(0f, 1f)
+        )
+    }
+    fun setDrawerSearchBarBlurDp(blurDp: Float) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarBlurDp = blurDp.coerceIn(0f, 24f)
+        )
+    }
+    fun setDrawerSearchBarCornerRadiusDp(radiusDp: Int) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarCornerRadiusDp = radiusDp.coerceIn(0, 36)
+        )
+    }
+    fun setDrawerSearchBarShowBorder(showBorder: Boolean) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarShowBorder = showBorder
+        )
+    }
+    fun setDrawerSearchBarBorderColorHex(hex: Long?) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarBorderColorHex = hex
+        )
+    }
+    fun setDrawerSearchBarBorderWidthDp(widthDp: Float) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarBorderWidthDp = widthDp.coerceIn(0.5f, 5f)
+        )
+    }
+    fun applyDrawerSearchBarDesignPreset(
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        cornerRadiusDp: Int,
+        showBorder: Boolean,
+        colorHex: Long? = null,
+        updateColor: Boolean = false
+    ) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarBackgroundEnabled = backgroundEnabled,
+            drawerSearchBarColorHex = if (updateColor) colorHex else prefs.drawerSearchBarColorHex,
+            drawerSearchBarOpacity = opacity.coerceIn(0f, 1f),
+            drawerSearchBarBlurDp = blurDp.coerceIn(0f, 24f),
+            drawerSearchBarCornerRadiusDp = cornerRadiusDp.coerceIn(0, 36),
+            drawerSearchBarShowBorder = showBorder
+        )
+    }
+    fun resetDrawerSearchBarStyle() = updatePref { prefs ->
+        val d = LauncherPreferences()
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerSearchBarBackgroundEnabled = d.drawerSearchBarBackgroundEnabled,
+            drawerSearchBarColorHex = d.drawerSearchBarColorHex,
+            drawerSearchBarOpacity = d.drawerSearchBarOpacity,
+            drawerSearchBarBlurDp = d.drawerSearchBarBlurDp,
+            drawerSearchBarCornerRadiusDp = d.drawerSearchBarCornerRadiusDp,
+            drawerSearchBarShowBorder = d.drawerSearchBarShowBorder,
+            drawerSearchBarBorderColorHex = d.drawerSearchBarBorderColorHex,
+            drawerSearchBarBorderWidthDp = d.drawerSearchBarBorderWidthDp
+        )
+    }
+
     fun setNavAndPageDotsAutoInvert(enabled: Boolean) = updatePref {
         it.copy(
             navAndPageDotsAutoInvert = enabled,
@@ -3816,7 +3964,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             navAndPageDotsColorHex = hex
         )
     }
-    fun resetDrawerFolderStyle() = updatePref {
+    fun resetDrawerFolderStyle(syncDrawerSearchBar: Boolean = false) = updatePref {
         val d = LauncherPreferences()
         it.copy(
             drawerCategorySearchSyncEnabled = false,
@@ -3831,6 +3979,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerFolderShowBorder = d.drawerFolderShowBorder,
             drawerFolderBorderColorHex = d.drawerFolderBorderColorHex,
             drawerFolderBorderWidthDp = d.drawerFolderBorderWidthDp,
+            drawerSearchBarBackgroundEnabled = if (syncDrawerSearchBar) d.drawerSearchBarBackgroundEnabled else it.drawerSearchBarBackgroundEnabled,
+            drawerSearchBarColorHex = if (syncDrawerSearchBar) d.drawerSearchBarColorHex else it.drawerSearchBarColorHex,
+            drawerSearchBarOpacity = if (syncDrawerSearchBar) d.drawerSearchBarOpacity else it.drawerSearchBarOpacity,
+            drawerSearchBarBlurDp = if (syncDrawerSearchBar) d.drawerSearchBarBlurDp else it.drawerSearchBarBlurDp,
+            drawerSearchBarCornerRadiusDp = if (syncDrawerSearchBar) d.drawerSearchBarCornerRadiusDp else it.drawerSearchBarCornerRadiusDp,
+            drawerSearchBarShowBorder = if (syncDrawerSearchBar) d.drawerSearchBarShowBorder else it.drawerSearchBarShowBorder,
+            drawerSearchBarBorderColorHex = if (syncDrawerSearchBar) d.drawerSearchBarBorderColorHex else it.drawerSearchBarBorderColorHex,
+            drawerSearchBarBorderWidthDp = if (syncDrawerSearchBar) d.drawerSearchBarBorderWidthDp else it.drawerSearchBarBorderWidthDp,
             homeFolders = it.homeFolders.mapValues { (_, f) -> f.copy(colorHex = null) },
             drawerFolders = it.drawerFolders.map { f -> f.copy(colorHex = null) }
         )
