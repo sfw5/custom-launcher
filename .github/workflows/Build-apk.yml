@@ -1,4 +1,4 @@
-name: Build Android APK
+name: Build and Publish Debug APK
 
 on:
   push:
@@ -20,15 +20,19 @@ jobs:
           java-version: "17"
           cache: gradle
 
-      - name: Grant execute permission for gradlew
+      - name: Make gradlew executable
         run: chmod +x gradlew
 
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
- 
+      - name: Copy APK to repo root and commit
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk app-debug.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app-debug.apk
+          if ! git diff --staged --quiet; then
+            git commit -m "Build updated app-debug.apk [skip ci]"
+            git push
+          fi
