@@ -23,6 +23,21 @@ enum class TypographyPreset(val displayName: String, val subtitle: String) {
     TECHNICAL_MONO("Focus Mono", "JetBrains Mono")
 }
 
+enum class GlobalStylePreset(
+    val displayName: String,
+    val subtitle: String,
+    val previewAccentHex: Long,
+    val previewCornerDp: Int
+) {
+    DEFAULT("Still Default", "Balanced frosted glass & sage", 0xFF548264L, 22),
+    FROSTED_CLEAR("Frosted Clear", "Low-opacity translucent mist", 0xFF7FA393L, 22),
+    ROUNDED("Rounded Pill", "Soft pill corners & clean tint", 0xFF4A6F94L, 34),
+    MINIMAL_CLEAR("Minimal Clear", "Pure wallpaper, zero-blur speed", 0xFF3A3C38L, 18),
+    CRISP_OUTLINE("Crisp Outline", "Hairline frames, zero blur", 0xFF72649EL, 20),
+    MATTE_SOLID("Matte Solid", "Opaque cards, fastest render", 0xFF93733FL, 16),
+    DARK_GLASS("Midnight Glass", "Deep obsidian glass & gold", 0xFF1F2220L, 24)
+}
+
 enum class WallpaperStyle(val displayName: String) {
     SYSTEM_LIVE("System Wallpaper"),
     ALPINE_DAWN("Alpine Dawn"),
@@ -228,12 +243,12 @@ fun defaultClockWidgetItem(pageIndex: Int = 0): HomeWidgetItem = HomeWidgetItem(
     rowSpan = 2,
     heightDp = 152,
     widthFraction = 1f,
-    backgroundEnabled = false,
+    backgroundEnabled = true,
     backgroundColorHex = null,
     backgroundOpacity = 0.34f,
     backgroundBlurDp = 10f,
     cornerRadiusDp = 22,
-    showBorder = false,
+    showBorder = true,
     borderColorHex = null,
     borderWidthDp = 1.5f,
     fontPreset = null,
@@ -329,9 +344,10 @@ data class DrawerFolderItem(
 )
 
 data class LauncherPreferences(
+    val activeGlobalStylePreset: String? = GlobalStylePreset.DEFAULT.name,
     val appearanceHomeSyncEnabled: Boolean = false,
     val universalBackgroundsEnabled: Boolean = false,
-    val widgetStyleEnabled: Boolean = false,
+    val widgetStyleEnabled: Boolean = true,
     val appearanceThemeSyncEnabled: Boolean = true,
     val appearanceTextSyncEnabled: Boolean = true,
     val appearanceDockSyncEnabled: Boolean = true,
@@ -401,12 +417,12 @@ data class LauncherPreferences(
     val dockShowBorder: Boolean = true,
     val dockBorderColorHex: Long? = null,
     val dockBorderWidthDp: Float = 1.5f,
-    val clockBackgroundEnabled: Boolean = false,
+    val clockBackgroundEnabled: Boolean = true,
     val clockBackgroundColorHex: Long? = null,
     val clockBackgroundOpacity: Float = 0.34f,
     val clockBackgroundBlurDp: Float = 10f,
     val widgetCornerRadiusDp: Int = 22,
-    val widgetShowBorder: Boolean = false,
+    val widgetShowBorder: Boolean = true,
     val widgetBorderColorHex: Long? = null,
     val widgetBorderWidthDp: Float = 1.5f,
     val syncAllWidgetBackgrounds: Boolean = false,

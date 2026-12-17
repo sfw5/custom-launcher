@@ -18,6 +18,7 @@ import com.example.model.DrawerScrollDirection
 import com.example.model.FeedConnectionMode
 import com.example.model.GestureAction
 import com.example.model.GestureBinding
+import com.example.model.GlobalStylePreset
 import com.example.model.HomeFolderItem
 import com.example.model.HomeFolderOpenStyle
 import com.example.model.HomeWidgetItem
@@ -197,6 +198,7 @@ class PreferencesRepository(private val context: Context) {
         val APP_OVERRIDES_JSON = stringPreferencesKey("app_overrides_json")
         val INITIALIZED_DEFAULTS = booleanPreferencesKey("initialized_defaults")
         val CLOCK_WIDGET_SEEDED = booleanPreferencesKey("clock_widget_seeded")
+        val ACTIVE_GLOBAL_STYLE_PRESET = stringPreferencesKey("active_global_style_preset")
     }
 
     val preferencesFlow: Flow<LauncherPreferences> = context.launcherDataStore.data.map { prefs ->
@@ -209,6 +211,11 @@ class PreferencesRepository(private val context: Context) {
             val next = transform(current)
             val normalizedPages = next.effectiveHomePages
             val pageZero = normalizedPages.firstOrNull().orEmpty()
+            if (next.activeGlobalStylePreset != null) {
+                prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = next.activeGlobalStylePreset
+            } else {
+                prefs.remove(Keys.ACTIVE_GLOBAL_STYLE_PRESET)
+            }
             prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] = next.appearanceHomeSyncEnabled
             prefs[Keys.UNIVERSAL_BACKGROUNDS_ENABLED] = next.universalBackgroundsEnabled
             prefs[Keys.WIDGET_STYLE_ENABLED] = next.widgetStyleEnabled
@@ -473,9 +480,10 @@ class PreferencesRepository(private val context: Context) {
         val defaultPageIdx = (prefs[Keys.DEFAULT_HOME_PAGE_INDEX] ?: 0).coerceIn(0, safePages.lastIndex)
 
         return LauncherPreferences(
+            activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] ?: GlobalStylePreset.DEFAULT.name,
             appearanceHomeSyncEnabled = prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] ?: false,
             universalBackgroundsEnabled = prefs[Keys.UNIVERSAL_BACKGROUNDS_ENABLED] ?: false,
-            widgetStyleEnabled = prefs[Keys.WIDGET_STYLE_ENABLED] ?: false,
+            widgetStyleEnabled = prefs[Keys.WIDGET_STYLE_ENABLED] ?: true,
             drawerCategorySearchSyncEnabled = prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] ?: false,
             installNewAppsToHomeScreen = prefs[Keys.INSTALL_NEW_APPS_TO_HOME_SCREEN] ?: true,
             themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
@@ -538,12 +546,12 @@ class PreferencesRepository(private val context: Context) {
             dockShowBorder = prefs[Keys.DOCK_SHOW_BORDER] ?: true,
             dockBorderColorHex = prefs[Keys.DOCK_BORDER_COLOR_HEX]?.toLongOrNull(),
             dockBorderWidthDp = (prefs[Keys.DOCK_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
-            clockBackgroundEnabled = prefs[Keys.CLOCK_BG_ENABLED] ?: false,
+            clockBackgroundEnabled = prefs[Keys.CLOCK_BG_ENABLED] ?: true,
             clockBackgroundColorHex = prefs[Keys.CLOCK_BG_COLOR_HEX]?.toLongOrNull(),
             clockBackgroundOpacity = prefs[Keys.CLOCK_BG_OPACITY] ?: 0.34f,
             clockBackgroundBlurDp = prefs[Keys.CLOCK_BG_BLUR_DP] ?: 10f,
             widgetCornerRadiusDp = (prefs[Keys.WIDGET_CORNER_RADIUS_DP] ?: 22).coerceIn(0, 36),
-            widgetShowBorder = prefs[Keys.WIDGET_SHOW_BORDER] ?: false,
+            widgetShowBorder = prefs[Keys.WIDGET_SHOW_BORDER] ?: true,
             widgetBorderColorHex = prefs[Keys.WIDGET_BORDER_COLOR_HEX]?.toLongOrNull(),
             widgetBorderWidthDp = (prefs[Keys.WIDGET_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             syncAllWidgetBackgrounds = prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] ?: false,

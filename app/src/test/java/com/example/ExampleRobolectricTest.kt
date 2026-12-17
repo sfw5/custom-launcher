@@ -1497,7 +1497,9 @@ class ExampleRobolectricTest {
         val repo = PreferencesRepository(context)
         val initialClock = runBlocking { repo.preferencesFlow.first().widgets.first() }
         val clockWidgetId = initialClock.id
-        assertFalse("Widgets should default to background OFF", initialClock.backgroundEnabled)
+        val defaults = com.example.model.LauncherPreferences()
+        assertEquals(defaults.clockBackgroundEnabled, initialClock.backgroundEnabled)
+        assertTrue("Widgets should default to Home tab Frosted style", initialClock.backgroundEnabled)
 
         // Long-press the default clock widget -> Background option lives in dropdown and opens WidgetCustomizeSheet
         composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
@@ -2484,10 +2486,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("widget_background_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_bg_enabled_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().widgets.firstOrNull()?.backgroundEnabled == true }
-        }
+        assertTrue(runBlocking { repo.preferencesFlow.first().widgets.firstOrNull()?.backgroundEnabled == true })
         composeTestRule.onNodeWithTag("customize_opacity_slider").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("customize_opacity_slider").performTouchInput {
             down(Offset(width * 0.85f, centerY))
@@ -4767,23 +4766,21 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
 
-        // Collapsible Home Layout dropdown collapses and expands
+        // Collapsible Home Layout dropdown collapses and expands (sits directly under Quick Themes)
+        scrollSettingsToTag("grid_size_4x5")
         composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
+        scrollSettingsToTag("settings_home_layout_section_header")
         composeTestRule.onNodeWithTag("settings_home_layout_section_header").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("grid_size_4x5").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_home_layout_section_header").performClick()
         composeTestRule.waitForIdle()
+        scrollSettingsToTag("grid_size_4x5")
         composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
 
-        // Widget Style toggle enables and reveals Widget Background controls inside Home tab
+        // Widget Style toggle defaults ON (based on Home tab) and controls Widget Background inside Home tab
         scrollSettingsToTag("widget_style_toggle")
-        composeTestRule.onNodeWithTag("widget_style_preset_row").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_style_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().widgetStyleEnabled }
-        }
-        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_style_toggle").assertIsDisplayed()
         scrollSettingsToTag("widget_style_preset_solid")
         composeTestRule.onNodeWithTag("widget_style_preset_solid").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
@@ -4800,5 +4797,99 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Sync").assertDoesNotExist()
+    }
+
+    @Test
+    fun quickThemesPresets_homeTabWidgetDefaults_andRemovedSubheaders_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // 1. Default widget design aligns directly with Home tab defaults
+        val defaults = com.example.model.LauncherPreferences()
+        assertTrue(defaults.widgetStyleEnabled)
+        assertEquals(defaults.dockBackgroundEnabled, defaults.clockBackgroundEnabled)
+        assertEquals(defaults.dockBackgroundOpacity, defaults.clockBackgroundOpacity, 0.001f)
+        assertEquals(defaults.dockBackgroundBlurDp, defaults.clockBackgroundBlurDp, 0.001f)
+        assertEquals(defaults.dockCornerRadiusDp, defaults.widgetCornerRadiusDp)
+        assertEquals(defaults.dockShowBorder, defaults.widgetShowBorder)
+        val defaultClock = com.example.model.defaultClockWidgetItem()
+        assertEquals(defaults.clockBackgroundEnabled, defaultClock.backgroundEnabled)
+        assertEquals(defaults.clockBackgroundOpacity, defaultClock.backgroundOpacity, 0.001f)
+        assertEquals(defaults.widgetCornerRadiusDp, defaultClock.cornerRadiusDp)
+        assertEquals(defaults.widgetShowBorder, defaultClock.showBorder)
+
+        // 2. Open Settings -> Home: Quick Themes sits at the top of Home tab
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_global_presets_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("global_theme_presets_row").assertIsDisplayed()
+
+        // Apply Frosted Clear (low-opacity frosted glass)
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_frosted_clear"))
+        composeTestRule.onNodeWithTag("global_preset_frosted_clear").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.FROSTED_CLEAR.name &&
+                p.dockBackgroundEnabled &&
+                p.dockBackgroundOpacity <= 0.16f &&
+                p.searchBarOpacity <= 0.16f &&
+                p.clockBackgroundOpacity <= 0.16f &&
+                p.widgets.all { it.backgroundOpacity <= 0.16f }
+        }
+
+        // Apply Rounded Pill (generous 34dp pill corners)
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_rounded"))
+        composeTestRule.onNodeWithTag("global_preset_rounded").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.ROUNDED.name &&
+                p.dockCornerRadiusDp == 34 &&
+                p.searchBarCornerRadiusDp == 34 &&
+                p.widgetCornerRadiusDp == 34 &&
+                !p.dockShowBorder &&
+                p.widgets.all { it.cornerRadiusDp == 34 }
+        }
+
+        // Apply Matte Solid (zero-blur opaque cards)
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_matte_solid"))
+        composeTestRule.onNodeWithTag("global_preset_matte_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.MATTE_SOLID.name &&
+                p.dockBackgroundBlurDp <= 0.5f &&
+                p.dockBackgroundOpacity >= 0.90f &&
+                p.widgets.all { it.backgroundBlurDp <= 0.5f && it.backgroundOpacity >= 0.90f }
+        }
+
+        // Apply Still Default back
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_default"))
+        composeTestRule.onNodeWithTag("global_preset_default").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.DEFAULT.name &&
+                p.dockCornerRadiusDp == 22 &&
+                p.accentPalette == com.example.model.AccentPalette.SAGE
+        }
+
+        // 3. "Search Behavior & Style" is removed from Persistent Search Bar group
+        scrollSettingsToTag("search_bar_mode_row")
+        composeTestRule.onNodeWithText("Search Behavior & Style", ignoreCase = true).assertDoesNotExist()
+
+        // 4. Extra "Text & Font" subheader is removed from Home and App Drawer Labels & Text cards
+        scrollSettingsToTag("home_text_settings_section")
+        composeTestRule.onNodeWithText("Text & Font", ignoreCase = true).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("drawer_text_settings_section")
+        composeTestRule.onNodeWithText("Text & Font", ignoreCase = true).assertDoesNotExist()
     }
 }

@@ -19,6 +19,7 @@ import com.example.model.DrawerScrollDirection
 import com.example.model.FeedConnectionMode
 import com.example.model.ExternalIconPackInfo
 import com.example.model.GestureBinding
+import com.example.model.GlobalStylePreset
 import com.example.model.HomeFolderItem
 import com.example.model.HomeFolderOpenStyle
 import com.example.model.HomeWidgetItem
@@ -2757,23 +2758,41 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun resetWidgetStyle(widgetId: String) {
-        mutateWidgetAtomically(widgetId, syncClockPrefs = true, trackBackgroundFocus = true) { w ->
-            val isClock = w.builtInType == BuiltInWidgetType.CLOCK
-            w.copy(
-                backgroundEnabled = true,
-                backgroundColorHex = null,
-                backgroundOpacity = if (isClock) 0.48f else 0.72f,
-                backgroundBlurDp = if (isClock) 10f else 8f,
-                cornerRadiusDp = 22,
-                showBorder = true,
-                borderColorHex = null,
-                borderWidthDp = 1.5f,
-                fontPreset = null,
-                textColorHex = null,
-                textSizeScale = 1f,
-                textBold = false,
-                textShadowEnabled = false,
-                textHighContrast = false
+        updatePref { prefs ->
+            val useUniversal = prefs.universalBackgroundsEnabled ||
+                prefs.appearanceHomeSyncEnabled ||
+                prefs.syncAllWidgetBackgrounds
+            val targetBgEnabled = if (useUniversal) prefs.dockBackgroundEnabled else prefs.clockBackgroundEnabled
+            val targetColorHex = if (useUniversal) prefs.dockBackgroundColorHex else prefs.clockBackgroundColorHex
+            val targetOpacity = if (useUniversal) prefs.dockBackgroundOpacity else prefs.clockBackgroundOpacity
+            val targetBlurDp = if (useUniversal) prefs.dockBackgroundBlurDp else prefs.clockBackgroundBlurDp
+            val targetRadius = if (useUniversal) prefs.dockCornerRadiusDp else prefs.widgetCornerRadiusDp
+            val targetBorder = if (useUniversal) prefs.dockShowBorder else prefs.widgetShowBorder
+            val targetBorderHex = if (useUniversal) prefs.dockBorderColorHex else prefs.widgetBorderColorHex
+            val targetBorderWidth = if (useUniversal) prefs.dockBorderWidthDp else prefs.widgetBorderWidthDp
+            prefs.copy(
+                widgets = prefs.widgets.map { w ->
+                    if (w.id != widgetId) {
+                        w
+                    } else {
+                        w.copy(
+                            backgroundEnabled = targetBgEnabled,
+                            backgroundColorHex = targetColorHex,
+                            backgroundOpacity = targetOpacity,
+                            backgroundBlurDp = targetBlurDp,
+                            cornerRadiusDp = targetRadius,
+                            showBorder = targetBorder,
+                            borderColorHex = targetBorderHex,
+                            borderWidthDp = targetBorderWidth,
+                            fontPreset = null,
+                            textColorHex = null,
+                            textSizeScale = 1f,
+                            textBold = false,
+                            textShadowEnabled = false,
+                            textHighContrast = false
+                        )
+                    }
+                }
             )
         }
     }
@@ -2869,6 +2888,262 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // --- Settings mutations ---
     fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
     fun setAppearanceHomeSyncEnabled(enabled: Boolean) = setUniversalBackgroundsEnabled(enabled)
+
+    fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
+        val d = LauncherPreferences()
+        fun applySurfaceBundle(
+            themeMode: ThemeMode,
+            accentPalette: AccentPalette,
+            typographyPreset: TypographyPreset,
+            wallpaperStyle: WallpaperStyle? = null,
+            bgEnabled: Boolean,
+            colorHex: Long?,
+            opacity: Float,
+            blurDp: Float,
+            cornerRadiusDp: Int,
+            showBorder: Boolean,
+            borderColorHex: Long?,
+            borderWidthDp: Float,
+            folderColorHex: Long?,
+            folderCornerRadiusDp: Int,
+            drawerBgEnabled: Boolean,
+            drawerBgColorHex: Long?,
+            drawerBgOpacity: Float,
+            drawerBgBlurDp: Float,
+            textShadow: Boolean = true,
+            showHomeLabels: Boolean = true,
+            showDockLabels: Boolean = false
+        ): LauncherPreferences {
+            return prefs.copy(
+                activeGlobalStylePreset = preset.name,
+                themeMode = themeMode,
+                accentPalette = accentPalette,
+                typographyPreset = typographyPreset,
+                wallpaperStyle = wallpaperStyle ?: prefs.wallpaperStyle,
+                widgetStyleEnabled = true,
+                showAppLabelsHome = showHomeLabels,
+                showDockLabels = showDockLabels,
+                showSearchBarLabels = true,
+                showAppLabelsDrawer = true,
+                themeTextShadowEnabled = textShadow,
+                iconLabelUseTheme = true,
+                iconLabelFontPreset = typographyPreset,
+                iconLabelShadowEnabled = textShadow,
+                drawerLabelUseTheme = true,
+                drawerLabelFontPreset = typographyPreset,
+                drawerLabelShadowEnabled = textShadow,
+                // Dock
+                dockBackgroundEnabled = bgEnabled,
+                dockBackgroundColorHex = colorHex,
+                dockBackgroundOpacity = opacity,
+                dockBackgroundBlurDp = blurDp,
+                dockCornerRadiusDp = cornerRadiusDp,
+                dockShowBorder = showBorder,
+                dockBorderColorHex = borderColorHex,
+                dockBorderWidthDp = borderWidthDp,
+                // Persistent Search Bar
+                searchBarBackgroundEnabled = bgEnabled,
+                searchBarColorHex = colorHex,
+                searchBarOpacity = opacity,
+                searchBarBlurDp = blurDp,
+                searchBarCornerRadiusDp = cornerRadiusDp,
+                searchBarShowBorder = showBorder,
+                searchBarBorderColorHex = borderColorHex,
+                searchBarBorderWidthDp = borderWidthDp,
+                // Drawer Search Bar
+                drawerSearchBarBackgroundEnabled = bgEnabled,
+                drawerSearchBarColorHex = colorHex,
+                drawerSearchBarOpacity = opacity,
+                drawerSearchBarBlurDp = blurDp,
+                drawerSearchBarCornerRadiusDp = cornerRadiusDp,
+                drawerSearchBarShowBorder = showBorder,
+                drawerSearchBarBorderColorHex = borderColorHex,
+                drawerSearchBarBorderWidthDp = borderWidthDp,
+                // Home Widget Style + all existing widgets
+                clockBackgroundEnabled = bgEnabled,
+                clockBackgroundColorHex = colorHex,
+                clockBackgroundOpacity = opacity,
+                clockBackgroundBlurDp = blurDp,
+                widgetCornerRadiusDp = cornerRadiusDp,
+                widgetShowBorder = showBorder,
+                widgetBorderColorHex = borderColorHex,
+                widgetBorderWidthDp = borderWidthDp,
+                widgets = prefs.widgets.map { w ->
+                    w.copy(
+                        backgroundEnabled = bgEnabled,
+                        backgroundColorHex = colorHex,
+                        backgroundOpacity = opacity,
+                        backgroundBlurDp = blurDp,
+                        cornerRadiusDp = cornerRadiusDp,
+                        showBorder = showBorder,
+                        borderColorHex = borderColorHex,
+                        borderWidthDp = borderWidthDp,
+                        fontPreset = null
+                    )
+                },
+                // Drawer Category Tiles
+                drawerFolderBackgroundEnabled = bgEnabled,
+                drawerFolderColorHex = folderColorHex,
+                drawerFolderBackgroundOpacity = opacity,
+                drawerFolderBackgroundBlurDp = blurDp,
+                drawerFolderCornerRadiusDp = folderCornerRadiusDp,
+                drawerFolderShowBorder = showBorder,
+                drawerFolderBorderColorHex = borderColorHex,
+                drawerFolderBorderWidthDp = borderWidthDp,
+                // Drawer Background
+                drawerBackgroundEnabled = drawerBgEnabled,
+                drawerBackgroundColorHex = drawerBgColorHex,
+                drawerBackgroundOpacity = drawerBgOpacity,
+                drawerBackgroundBlurDp = drawerBgBlurDp
+            )
+        }
+
+        when (preset) {
+            GlobalStylePreset.DEFAULT -> applySurfaceBundle(
+                themeMode = d.themeMode,
+                accentPalette = d.accentPalette,
+                typographyPreset = d.typographyPreset,
+                wallpaperStyle = d.wallpaperStyle,
+                bgEnabled = d.dockBackgroundEnabled,
+                colorHex = d.dockBackgroundColorHex,
+                opacity = d.dockBackgroundOpacity,
+                blurDp = d.dockBackgroundBlurDp,
+                cornerRadiusDp = d.dockCornerRadiusDp,
+                showBorder = d.dockShowBorder,
+                borderColorHex = d.dockBorderColorHex,
+                borderWidthDp = d.dockBorderWidthDp,
+                folderColorHex = d.drawerFolderColorHex,
+                folderCornerRadiusDp = d.drawerFolderCornerRadiusDp,
+                drawerBgEnabled = d.drawerBackgroundEnabled,
+                drawerBgColorHex = d.drawerBackgroundColorHex,
+                drawerBgOpacity = d.drawerBackgroundOpacity,
+                drawerBgBlurDp = d.drawerBackgroundBlurDp
+            )
+            GlobalStylePreset.FROSTED_CLEAR -> applySurfaceBundle(
+                themeMode = ThemeMode.SYSTEM,
+                accentPalette = AccentPalette.SLATE,
+                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                bgEnabled = true,
+                colorHex = 0xFFFFFFFFL,
+                opacity = 0.14f,
+                blurDp = 6f,
+                cornerRadiusDp = 22,
+                showBorder = true,
+                borderColorHex = 0xFFFFFFFFL,
+                borderWidthDp = 1.0f,
+                folderColorHex = 0xFFFFFFFFL,
+                folderCornerRadiusDp = 24,
+                drawerBgEnabled = false,
+                drawerBgColorHex = null,
+                drawerBgOpacity = 0f,
+                drawerBgBlurDp = 0f,
+                textShadow = true
+            )
+            GlobalStylePreset.ROUNDED -> applySurfaceBundle(
+                themeMode = ThemeMode.SYSTEM,
+                accentPalette = AccentPalette.SLATE,
+                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                bgEnabled = true,
+                colorHex = null,
+                opacity = 0.42f,
+                blurDp = 6f,
+                cornerRadiusDp = 34,
+                showBorder = false,
+                borderColorHex = null,
+                borderWidthDp = 1.0f,
+                folderColorHex = 0xFFF4F1EAL,
+                folderCornerRadiusDp = 38,
+                drawerBgEnabled = true,
+                drawerBgColorHex = null,
+                drawerBgOpacity = 0.22f,
+                drawerBgBlurDp = 0f,
+                textShadow = true
+            )
+            GlobalStylePreset.MINIMAL_CLEAR -> applySurfaceBundle(
+                themeMode = ThemeMode.SYSTEM,
+                accentPalette = AccentPalette.MONOCHROME,
+                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                bgEnabled = false,
+                colorHex = null,
+                opacity = 0f,
+                blurDp = 0f,
+                cornerRadiusDp = 18,
+                showBorder = false,
+                borderColorHex = null,
+                borderWidthDp = 1.0f,
+                folderColorHex = null,
+                folderCornerRadiusDp = 20,
+                drawerBgEnabled = false,
+                drawerBgColorHex = null,
+                drawerBgOpacity = 0f,
+                drawerBgBlurDp = 0f,
+                textShadow = true,
+                showHomeLabels = true,
+                showDockLabels = false
+            )
+            GlobalStylePreset.CRISP_OUTLINE -> applySurfaceBundle(
+                themeMode = ThemeMode.SYSTEM,
+                accentPalette = AccentPalette.LAVENDER,
+                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                bgEnabled = false,
+                colorHex = null,
+                opacity = 0f,
+                blurDp = 0f,
+                cornerRadiusDp = 20,
+                showBorder = true,
+                borderColorHex = null,
+                borderWidthDp = 1.5f,
+                folderColorHex = null,
+                folderCornerRadiusDp = 22,
+                drawerBgEnabled = false,
+                drawerBgColorHex = null,
+                drawerBgOpacity = 0f,
+                drawerBgBlurDp = 0f,
+                textShadow = true
+            )
+            GlobalStylePreset.MATTE_SOLID -> applySurfaceBundle(
+                themeMode = ThemeMode.SYSTEM,
+                accentPalette = AccentPalette.SAND,
+                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                bgEnabled = true,
+                colorHex = null,
+                opacity = 0.94f,
+                blurDp = 0f,
+                cornerRadiusDp = 16,
+                showBorder = true,
+                borderColorHex = null,
+                borderWidthDp = 1.0f,
+                folderColorHex = 0xFFF4F1EAL,
+                folderCornerRadiusDp = 18,
+                drawerBgEnabled = true,
+                drawerBgColorHex = null,
+                drawerBgOpacity = 0.94f,
+                drawerBgBlurDp = 0f,
+                textShadow = false
+            )
+            GlobalStylePreset.DARK_GLASS -> applySurfaceBundle(
+                themeMode = ThemeMode.DARK,
+                accentPalette = AccentPalette.SAND,
+                typographyPreset = TypographyPreset.TECHNICAL_MONO,
+                wallpaperStyle = WallpaperStyle.COSMIC_SILK,
+                bgEnabled = true,
+                colorHex = 0xFF1F2220L,
+                opacity = 0.46f,
+                blurDp = 8f,
+                cornerRadiusDp = 24,
+                showBorder = true,
+                borderColorHex = 0xFFC59B43L,
+                borderWidthDp = 1.0f,
+                folderColorHex = 0xFF1F2220L,
+                folderCornerRadiusDp = 26,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFF1F2220L,
+                drawerBgOpacity = 0.72f,
+                drawerBgBlurDp = 0f,
+                textShadow = true
+            )
+        }
+    }
 
     fun setUniversalBackgroundsEnabled(enabled: Boolean) = updatePref { prefs ->
         if (enabled) {

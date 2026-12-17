@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.GlobalStylePreset
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -727,6 +729,171 @@ private fun SurfaceSliderLabel(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
             )
+        }
+    }
+}
+
+@Composable
+internal fun GlobalThemePresetRow(
+    activePresetName: String?,
+    onSelectPreset: (GlobalStylePreset) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("global_theme_presets_row")
+    ) {
+        items(GlobalStylePreset.entries, key = { it.name }) { preset ->
+            val selected = activePresetName == preset.name
+            val accent = Color(preset.previewAccentHex)
+            val corner = (preset.previewCornerDp / 3f).roundToInt().coerceIn(5, 14).dp
+            val isDarkPreset = preset == GlobalStylePreset.DARK_GLASS
+            val isOutlinePreset = preset == GlobalStylePreset.CRISP_OUTLINE
+            val isClearPreset = preset == GlobalStylePreset.MINIMAL_CLEAR
+            val isSolidPreset = preset == GlobalStylePreset.MATTE_SOLID
+            val isLowOpacityPreset = preset == GlobalStylePreset.FROSTED_CLEAR
+
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
+                border = BorderStroke(
+                    width = if (selected) 2.dp else 1.dp,
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                    }
+                ),
+                modifier = Modifier
+                    .width(126.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onSelectPreset(preset) }
+                    .testTag("global_preset_${preset.name.lowercase()}")
+            ) {
+                Column(
+                    modifier = Modifier.padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Miniature live theme swatch showing surface, corners & border feel
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = if (isDarkPreset) {
+                                        listOf(Color(0xFF1A1E24), Color(0xFF2D3338))
+                                    } else {
+                                        listOf(
+                                            accent.copy(alpha = 0.36f),
+                                            accent.copy(alpha = 0.14f)
+                                        )
+                                    }
+                                )
+                            )
+                            .padding(6.dp)
+                    ) {
+                        val chipFill = when {
+                            isClearPreset || isOutlinePreset -> Color.Transparent
+                            isLowOpacityPreset -> Color.White.copy(alpha = 0.24f)
+                            isDarkPreset -> Color(0xFF1F2220).copy(alpha = 0.72f)
+                            isSolidPreset -> MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                            else -> Color.White.copy(alpha = 0.52f)
+                        }
+                        val chipBorderColor = when {
+                            isClearPreset -> Color.Transparent
+                            isDarkPreset -> Color(0xFFC59B43).copy(alpha = 0.85f)
+                            isOutlinePreset -> accent.copy(alpha = 0.9f)
+                            isLowOpacityPreset -> Color.White.copy(alpha = 0.85f)
+                            preset == GlobalStylePreset.ROUNDED -> Color.Transparent
+                            else -> accent.copy(alpha = 0.45f)
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.76f)
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(corner))
+                                    .background(chipFill)
+                                    .then(
+                                        if (chipBorderColor != Color.Transparent) {
+                                            Modifier.border(
+                                                width = if (isOutlinePreset) 1.2.dp else 0.8.dp,
+                                                color = chipBorderColor,
+                                                shape = RoundedCornerShape(corner)
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(14.dp)
+                                    .clip(RoundedCornerShape(corner))
+                                    .background(chipFill)
+                                    .then(
+                                        if (chipBorderColor != Color.Transparent) {
+                                            Modifier.border(
+                                                width = if (isOutlinePreset) 1.2.dp else 0.8.dp,
+                                                color = chipBorderColor,
+                                                shape = RoundedCornerShape(corner)
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            )
+                        }
+                        if (selected) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "Active theme preset",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = preset.displayName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = preset.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 10.5.sp,
+                        lineHeight = 13.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
     }
 }

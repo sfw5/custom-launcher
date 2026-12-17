@@ -52,6 +52,7 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Palette
@@ -737,6 +738,20 @@ fun SettingsScreen(
             ) {
                 when (selectedTab) {
                     SettingsTab.HOME -> {
+                        item(key = "home_global_presets_section") {
+                            SettingsDropdownSectionCard(
+                                title = "Quick Themes",
+                                subtitle = "One-tap global presets for glass, corners, borders, and typography",
+                                icon = Icons.Outlined.AutoAwesome,
+                                sectionTag = "settings_global_presets_section"
+                            ) {
+                                GlobalThemePresetRow(
+                                    activePresetName = preferences.activeGlobalStylePreset,
+                                    onSelectPreset = viewModel::applyGlobalStylePreset
+                                )
+                            }
+                        }
+
                         item(key = "home_layout_section") {
                             SettingsDropdownSectionCard(
                                 title = "Home Layout",
@@ -883,7 +898,6 @@ fun SettingsScreen(
                                 sectionTag = "settings_search_bar_section",
                                 toggleTag = "persistent_search_bar_toggle"
                             ) {
-                                SettingsSubheader("Search Behavior & Style")
                                 SettingGroupLabel("Search Bar Mode")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1395,7 +1409,10 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("show_home_labels_toggle")
                                 )
 
-                                SettingsSubheader("Text & Font", showTopDivider = true)
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
                                 LabelTextSettingsControls(
                                     fontPreset = preferences.effectiveHomeLabelFontPreset,
                                     onSelectFontPreset = viewModel::setIconLabelFontPreset,
@@ -2015,7 +2032,10 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("show_drawer_labels_toggle")
                                 )
 
-                                SettingsSubheader("Text & Font", showTopDivider = true)
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                )
                                 LabelTextSettingsControls(
                                     fontPreset = preferences.effectiveDrawerLabelFontPreset,
                                     onSelectFontPreset = viewModel::setDrawerLabelFontPreset,
@@ -2029,8 +2049,7 @@ fun SettingsScreen(
                                     onSelectHighContrast = viewModel::setDrawerLabelHighContrast,
                                     colorHex = preferences.effectiveDrawerLabelColorHex,
                                     onSelectColorHex = viewModel::setDrawerLabelColorHex,
-                                    tagPrefix = "drawer_text",
-                                    showFontLabel = false
+                                    tagPrefix = "drawer_text"
                                 )
                             }
                         }

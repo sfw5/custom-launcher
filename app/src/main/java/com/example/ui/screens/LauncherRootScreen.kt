@@ -2936,53 +2936,20 @@ private fun LauncherPagerHome(
                 val useUniversal = preferences.universalBackgroundsEnabled ||
                     preferences.appearanceHomeSyncEnabled ||
                     preferences.syncAllWidgetBackgrounds
-                val useWidgetStyle = preferences.widgetStyleEnabled
                 val draft = HomeWidgetItem(
                     id = "draft_${type.name.lowercase()}_${System.currentTimeMillis()}",
                     builtInType = type,
                     pageIndex = activeHomePageIndex,
                     colSpan = defaultCols,
                     rowSpan = defaultRows,
-                    backgroundEnabled = when {
-                        useUniversal -> preferences.dockBackgroundEnabled
-                        useWidgetStyle -> preferences.clockBackgroundEnabled
-                        else -> false
-                    },
-                    backgroundColorHex = when {
-                        useUniversal -> preferences.dockBackgroundColorHex
-                        useWidgetStyle -> preferences.clockBackgroundColorHex
-                        else -> null
-                    },
-                    backgroundOpacity = when {
-                        useUniversal -> preferences.dockBackgroundOpacity
-                        useWidgetStyle -> preferences.clockBackgroundOpacity
-                        else -> 0.34f
-                    },
-                    backgroundBlurDp = when {
-                        useUniversal -> preferences.dockBackgroundBlurDp
-                        useWidgetStyle -> preferences.clockBackgroundBlurDp
-                        else -> 10f
-                    },
-                    cornerRadiusDp = when {
-                        useUniversal -> preferences.dockCornerRadiusDp
-                        useWidgetStyle -> preferences.widgetCornerRadiusDp
-                        else -> 22
-                    },
-                    showBorder = when {
-                        useUniversal -> preferences.dockShowBorder
-                        useWidgetStyle -> preferences.widgetShowBorder
-                        else -> false
-                    },
-                    borderColorHex = when {
-                        useUniversal -> preferences.dockBorderColorHex
-                        useWidgetStyle -> preferences.widgetBorderColorHex
-                        else -> null
-                    },
-                    borderWidthDp = when {
-                        useUniversal -> preferences.dockBorderWidthDp
-                        useWidgetStyle -> preferences.widgetBorderWidthDp
-                        else -> 1f
-                    },
+                    backgroundEnabled = if (useUniversal) preferences.dockBackgroundEnabled else preferences.clockBackgroundEnabled,
+                    backgroundColorHex = if (useUniversal) preferences.dockBackgroundColorHex else preferences.clockBackgroundColorHex,
+                    backgroundOpacity = if (useUniversal) preferences.dockBackgroundOpacity else preferences.clockBackgroundOpacity,
+                    backgroundBlurDp = if (useUniversal) preferences.dockBackgroundBlurDp else preferences.clockBackgroundBlurDp,
+                    cornerRadiusDp = if (useUniversal) preferences.dockCornerRadiusDp else preferences.widgetCornerRadiusDp,
+                    showBorder = if (useUniversal) preferences.dockShowBorder else preferences.widgetShowBorder,
+                    borderColorHex = if (useUniversal) preferences.dockBorderColorHex else preferences.widgetBorderColorHex,
+                    borderWidthDp = if (useUniversal) preferences.dockBorderWidthDp else preferences.widgetBorderWidthDp,
                     fontPreset = null
                 )
                 viewModel.addCustomizedBuiltInWidget(draft)
@@ -2995,7 +2962,6 @@ private fun LauncherPagerHome(
                 val useUniversal = preferences.universalBackgroundsEnabled ||
                     preferences.appearanceHomeSyncEnabled ||
                     preferences.syncAllWidgetBackgrounds
-                val useWidgetStyle = preferences.widgetStyleEnabled
                 val draft = HomeWidgetItem(
                     id = "draft_sys_${System.currentTimeMillis()}",
                     builtInType = null,
@@ -3003,46 +2969,14 @@ private fun LauncherPagerHome(
                     pageIndex = activeHomePageIndex,
                     colSpan = estCols,
                     rowSpan = estRows,
-                    backgroundEnabled = when {
-                        useUniversal -> preferences.dockBackgroundEnabled
-                        useWidgetStyle -> preferences.clockBackgroundEnabled
-                        else -> false
-                    },
-                    backgroundColorHex = when {
-                        useUniversal -> preferences.dockBackgroundColorHex
-                        useWidgetStyle -> preferences.clockBackgroundColorHex
-                        else -> null
-                    },
-                    backgroundOpacity = when {
-                        useUniversal -> preferences.dockBackgroundOpacity
-                        useWidgetStyle -> preferences.clockBackgroundOpacity
-                        else -> 0.34f
-                    },
-                    backgroundBlurDp = when {
-                        useUniversal -> preferences.dockBackgroundBlurDp
-                        useWidgetStyle -> preferences.clockBackgroundBlurDp
-                        else -> 10f
-                    },
-                    cornerRadiusDp = when {
-                        useUniversal -> preferences.dockCornerRadiusDp
-                        useWidgetStyle -> preferences.widgetCornerRadiusDp
-                        else -> 22
-                    },
-                    showBorder = when {
-                        useUniversal -> preferences.dockShowBorder
-                        useWidgetStyle -> preferences.widgetShowBorder
-                        else -> false
-                    },
-                    borderColorHex = when {
-                        useUniversal -> preferences.dockBorderColorHex
-                        useWidgetStyle -> preferences.widgetBorderColorHex
-                        else -> null
-                    },
-                    borderWidthDp = when {
-                        useUniversal -> preferences.dockBorderWidthDp
-                        useWidgetStyle -> preferences.widgetBorderWidthDp
-                        else -> 1f
-                    }
+                    backgroundEnabled = if (useUniversal) preferences.dockBackgroundEnabled else preferences.clockBackgroundEnabled,
+                    backgroundColorHex = if (useUniversal) preferences.dockBackgroundColorHex else preferences.clockBackgroundColorHex,
+                    backgroundOpacity = if (useUniversal) preferences.dockBackgroundOpacity else preferences.clockBackgroundOpacity,
+                    backgroundBlurDp = if (useUniversal) preferences.dockBackgroundBlurDp else preferences.clockBackgroundBlurDp,
+                    cornerRadiusDp = if (useUniversal) preferences.dockCornerRadiusDp else preferences.widgetCornerRadiusDp,
+                    showBorder = if (useUniversal) preferences.dockShowBorder else preferences.widgetShowBorder,
+                    borderColorHex = if (useUniversal) preferences.dockBorderColorHex else preferences.widgetBorderColorHex,
+                    borderWidthDp = if (useUniversal) preferences.dockBorderWidthDp else preferences.widgetBorderWidthDp
                 )
                 requestAddSystemWidget(
                     provider = provider,
