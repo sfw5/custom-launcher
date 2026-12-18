@@ -40,13 +40,4 @@
     <string name="cd_google_now_open_app">Open official Google App</string>
     <string name="cd_google_now_bridge_options">Google Now overlay bridge options</string>
     <string name="cd_google_now_back">Go back in Google Now</string>
-    <string name="google_feed_reset_prompt_title">Reset Google Feed</string>
-    <string name="google_feed_reset_prompt_body">Still was just installed or updated. Open the Google app\'s App Info screen and tap Force stop once so the Google feed reconnects properly.</string>
-    <string name="google_feed_reset_open_app_info">Open Google App Info</string>
-    <string name="google_feed_reset_dismiss">Later</string>
-    <string name="cd_google_feed_reset_icon">Reset Google Feed</string>
-    <string name="feed_page_unavailable_prompt_body">No Google feed is active here right now. Open the Google app\'s App Info screen and tap Force stop once so the Google feed resets and reconnects properly.</string>
-    <string name="feed_page_reconnect_action">Reconnect Feed</string>
-    <string name="feed_page_back_home">Back to Home</string>
-    <string name="feed_page_swipe_home_hint">Swipe left to return to Home</string>
 </resources>

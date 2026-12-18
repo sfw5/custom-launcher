@@ -996,21 +996,6 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("google_feed_troubleshooting_text")
                                 )
-                                OutlinedButton(
-                                    onClick = { openGoogleAppInfoSettings(context) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp)
-                                        .testTag("open_google_app_info_settings_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Restore,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = stringResource(R.string.google_feed_reset_open_app_info))
-                                }
 
                                 Spacer(modifier = Modifier.height(8.dp))
                                 SettingGroupLabel("Search Bar Position")

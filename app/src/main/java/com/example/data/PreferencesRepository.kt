@@ -201,7 +201,6 @@ class PreferencesRepository(private val context: Context) {
         val INITIALIZED_DEFAULTS = booleanPreferencesKey("initialized_defaults")
         val CLOCK_WIDGET_SEEDED = booleanPreferencesKey("clock_widget_seeded")
         val ACTIVE_GLOBAL_STYLE_PRESET = stringPreferencesKey("active_global_style_preset")
-        val LAST_GOOGLE_FEED_RESET_STAMP = stringPreferencesKey("last_google_feed_reset_stamp")
     }
 
     val preferencesFlow: Flow<LauncherPreferences> = context.launcherDataStore.data.map { prefs ->
@@ -468,11 +467,6 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.APP_OVERRIDES_JSON] = encodeOverrides(next.appOverrides)
             prefs[Keys.INITIALIZED_DEFAULTS] = next.initializedDefaults
             prefs[Keys.CLOCK_WIDGET_SEEDED] = next.clockWidgetSeeded
-            if (next.lastGoogleFeedResetStamp != null) {
-                prefs[Keys.LAST_GOOGLE_FEED_RESET_STAMP] = next.lastGoogleFeedResetStamp
-            } else {
-                prefs.remove(Keys.LAST_GOOGLE_FEED_RESET_STAMP)
-            }
         }
         Unit
     }
@@ -660,8 +654,7 @@ class PreferencesRepository(private val context: Context) {
             },
             appOverrides = parseOverrides(prefs[Keys.APP_OVERRIDES_JSON]),
             initializedDefaults = prefs[Keys.INITIALIZED_DEFAULTS] ?: false,
-            clockWidgetSeeded = prefs[Keys.CLOCK_WIDGET_SEEDED] ?: false,
-            lastGoogleFeedResetStamp = prefs[Keys.LAST_GOOGLE_FEED_RESET_STAMP]
+            clockWidgetSeeded = prefs[Keys.CLOCK_WIDGET_SEEDED] ?: false
         )
     }
 
