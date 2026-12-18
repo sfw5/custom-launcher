@@ -173,6 +173,8 @@ class PreferencesRepository(private val context: Context) {
         val FULLSCREEN_FOLDER_BORDER_WIDTH_DP = floatPreferencesKey("fullscreen_folder_border_width_dp")
         val HOME_FOLDER_OPEN_STYLE = stringPreferencesKey("home_folder_open_style")
         val NAV_AND_PAGE_DOTS_AUTO_INVERT = booleanPreferencesKey("nav_and_page_dots_auto_invert")
+        val MATCH_UNTHEMED_ICON_SHAPE = booleanPreferencesKey("match_unthemed_icon_shape")
+        val ICON_AUTOGEN_VERSION = intPreferencesKey("icon_autogen_version")
         val NAV_AND_PAGE_DOTS_COLOR_HEX = stringPreferencesKey("nav_and_page_dots_color_hex")
         val GOOGLE_SEARCH_HISTORY = stringPreferencesKey("google_search_history")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
@@ -434,6 +436,8 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.FULLSCREEN_FOLDER_BORDER_WIDTH_DP] = next.fullscreenFolderBorderWidthDp.coerceIn(0.5f, 5f)
             prefs[Keys.HOME_FOLDER_OPEN_STYLE] = next.homeFolderOpenStyle.name
             prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT] = next.navAndPageDotsAutoInvert
+            prefs[Keys.MATCH_UNTHEMED_ICON_SHAPE] = next.matchUnthemedIconShape
+            prefs[Keys.ICON_AUTOGEN_VERSION] = next.iconAutogenVersion
             if (next.navAndPageDotsColorHex != null) {
                 prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] = next.navAndPageDotsColorHex.toString()
             } else {
@@ -616,6 +620,8 @@ class PreferencesRepository(private val context: Context) {
             homeFolderOpenStyle = enumOrDefault(prefs[Keys.HOME_FOLDER_OPEN_STYLE], HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN),
             navAndPageDotsAutoInvert = prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT]
                 ?: (prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] == null),
+            matchUnthemedIconShape = prefs[Keys.MATCH_UNTHEMED_ICON_SHAPE] ?: true,
+            iconAutogenVersion = prefs[Keys.ICON_AUTOGEN_VERSION] ?: 0,
             navAndPageDotsColorHex = prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX]?.toLongOrNull(),
             googleSearchHistory = parseStringList(prefs[Keys.GOOGLE_SEARCH_HISTORY]),
             swipeUpAction = GestureBinding.parse(prefs[Keys.SWIPE_UP_ACTION], GestureBinding(GestureAction.OPEN_DRAWER)),

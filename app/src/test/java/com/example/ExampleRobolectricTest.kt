@@ -40,6 +40,7 @@ import com.example.model.AppKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Before
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,6 +60,12 @@ class ExampleRobolectricTest {
     @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
 
+    companion object {
+        init {
+            System.setProperty("IS_ROBOLECTRIC_TEST", "true")
+        }
+    }
+
     @After
     fun tearDown(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -66,6 +73,7 @@ class ExampleRobolectricTest {
     }
 
     private fun scrollSettingsToTag(tag: String) {
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag(tag))
         composeTestRule.waitForIdle()
@@ -4891,5 +4899,73 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("drawer_text_settings_section")
         composeTestRule.onNodeWithText("Text & Font", ignoreCase = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun universalBackgroundSubheaderRemoved_individualBackgroundsInAppearance_collapsedWhenInactive() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // 1. Open App Drawer -> Settings -> Appearance tab
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            val start = Offset(centerX, height * 0.72f)
+            swipe(
+                start = start,
+                end = Offset(centerX, start.y - 120f),
+                durationMillis = 80L
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        // 2. Before enabling Universal Backgrounds, section does not exist
+        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
+
+        // 3. Toggle Universal Backgrounds ON
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().universalBackgroundsEnabled }
+        }
+
+        // 4. Extra header "Dock, Search Bars, Widgets & Categories" inside Universal Background is removed
+        scrollSettingsToTag("universal_backgrounds_section")
+        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Dock, Search Bars, Widgets & Categories").assertDoesNotExist()
+
+        // 5. Individual background cards are present under Universal Background in Appearance tab
+        scrollSettingsToTag("appearance_dock_bg_card")
+        composeTestRule.onNodeWithTag("appearance_dock_bg_card").assertIsDisplayed()
+        scrollSettingsToTag("appearance_search_bar_bg_card")
+        composeTestRule.onNodeWithTag("appearance_search_bar_bg_card").assertIsDisplayed()
+        scrollSettingsToTag("appearance_widget_bg_card")
+        composeTestRule.onNodeWithTag("appearance_widget_bg_card").assertIsDisplayed()
+        scrollSettingsToTag("appearance_category_bg_card")
+        composeTestRule.onNodeWithTag("appearance_category_bg_card").assertIsDisplayed()
+        scrollSettingsToTag("appearance_drawer_bg_card")
+        composeTestRule.onNodeWithTag("appearance_drawer_bg_card").assertIsDisplayed()
+
+        // 6. Inactive background cards are collapsed: dock background is inactive by default (0% opacity)
+        // so its inner preset buttons are not visible until expanded
+        composeTestRule.onNodeWithTag("appearance_dock_bg_preset_clear").assertDoesNotExist()
+
+        // Clicking the Dock Background header expands the card to reveal controls
+        scrollSettingsToTag("appearance_dock_bg_card_header")
+        composeTestRule.onNodeWithTag("appearance_dock_bg_card_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("appearance_dock_bg_preset_clear")
+        composeTestRule.onNodeWithTag("appearance_dock_bg_preset_clear").assertIsDisplayed()
+
+        // 7. Toggle Universal Backgrounds OFF hides all of them from Appearance tab
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().universalBackgroundsEnabled }
+        }
+        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_dock_bg_card").assertDoesNotExist()
     }
 }

@@ -3470,6 +3470,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setExternalIconPack(packageName: String?) = updatePref {
         it.copy(externalIconPackPackage = packageName)
     }
+    fun setMatchUnthemedIconShape(enabled: Boolean) = updatePref { it.copy(matchUnthemedIconShape = enabled) }
+    fun autogenIconShapes() = updatePref { it.copy(iconAutogenVersion = it.iconAutogenVersion + 1) }
 
     fun setIconSizeDp(size: Int) = updatePref { it.copy(iconSizeDp = size.coerceIn(40, 84)) }
     fun setDockIconSizeDp(size: Int) = updatePref { it.copy(dockIconSizeDp = size.coerceIn(36, 84)) }

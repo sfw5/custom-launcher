@@ -413,7 +413,7 @@ fun resolveEffectiveDrawerFolders(
         }
     }
     val hasPersistedRecent = preferences.drawerFolders.any { it.id == RECENTLY_UPDATED_FOLDER_ID }
-    val resolved = if (!preferences.drawerRecentCategoryHidden && !hasPersistedRecent && recentApps.isNotEmpty()) {
+    val resolvedBase = if (!preferences.drawerRecentCategoryHidden && !hasPersistedRecent && recentApps.isNotEmpty()) {
         listOf(
             DrawerCategoryFolder(
                 id = RECENTLY_UPDATED_FOLDER_ID,
@@ -425,6 +425,30 @@ fun resolveEffectiveDrawerFolders(
     } else {
         resolvedPersisted
     }
+
+    val assignedKeys = resolvedBase.flatMap { folder ->
+        if (folder.id == RECENTLY_UPDATED_FOLDER_ID) emptyList() else folder.apps.map { it.key.serialized() }
+    }.toSet()
+
+    val unassignedApps = apps.filter { !it.isInternalSettings && it.key.serialized() !in assignedKeys }
+    val resolved = if (unassignedApps.isNotEmpty()) {
+        val otherIndex = resolvedBase.indexOfFirst { it.name.equals("Other", ignoreCase = true) || it.id == "other" }
+        if (otherIndex >= 0) {
+            val existingOther = resolvedBase[otherIndex]
+            val updatedOther = existingOther.copy(apps = existingOther.apps + unassignedApps.filter { app -> app !in existingOther.apps })
+            resolvedBase.toMutableList().apply { set(otherIndex, updatedOther) }
+        } else {
+            resolvedBase + DrawerCategoryFolder(
+                id = "other_unassigned",
+                name = "Other",
+                apps = unassignedApps,
+                colorHex = null
+            )
+        }
+    } else {
+        resolvedBase
+    }
+
     return resolved to autoSeed
 }
 
@@ -449,24 +473,33 @@ fun AppDrawerCategoryFoldersGrid(
     }
     val contentTint = drawerContentColor(preferences)
     val haptic = LocalHapticFeedback.current
-    val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    val isTabletLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && configuration.screenWidthDp >= 600
+    val effectiveScaleFactor = if (isTabletLandscape) 0.76f else 1.0f
+    val folderScale = (preferences.drawerFolderSizeScale * effectiveScaleFactor).coerceIn(0.50f, 1.10f)
     val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
     val folderShape = RoundedCornerShape(percent = roundnessPercent)
-    val folderWidthFraction = folderScale.coerceIn(0.65f, 1.0f)
+    val folderWidthFraction = if (isTabletLandscape) {
+        (folderScale * 0.90f).coerceIn(0.60f, 0.95f)
+    } else {
+        folderScale.coerceIn(0.65f, 1.0f)
+    }
     val gridSpacing = if (folderScale > 1.0f) {
         (14f - (folderScale - 1.0f) * 60f).coerceIn(8f, 14f).dp
     } else {
         14.dp
     }
+    val gridColumns = if (isTabletLandscape) GridCells.Fixed(4) else GridCells.Fixed(2)
 
     LazyVerticalGrid(
         state = gridState,
-        columns = GridCells.Fixed(2),
+        columns = gridColumns,
         contentPadding = PaddingValues(vertical = 8.dp, horizontal = 2.dp),
         verticalArrangement = Arrangement.spacedBy(gridSpacing),
         horizontalArrangement = Arrangement.spacedBy(gridSpacing),
         modifier = modifier
             .fillMaxSize()
+            .then(if (isTabletLandscape) Modifier.widthIn(max = 920.dp) else Modifier)
             .testTag("drawer_category_folders_grid")
     ) {
         items(folders, key = { it.id }) { folder ->
@@ -1219,10 +1252,13 @@ fun CategoryFolderModalOverlay(
                 .testTag("drawer_folder_background_dismiss"),
             contentAlignment = Alignment.TopCenter
         ) {
+            val overlayConfig = androidx.compose.ui.platform.LocalConfiguration.current
+            val isTabletLand = overlayConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && overlayConfig.screenWidthDp >= 600
+            val maxFolderWidth = if (isTabletLand) 480.dp else 600.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = maxFolderWidth)
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
                 Row(

@@ -265,16 +265,20 @@ fun HomeFolderGridTile(
             }
             .testTag("home_folder_${folder.id}")
     ) {
-        val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
+        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+        val isTabletLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && configuration.screenWidthDp >= 600
+        val tabletScale = if (isTabletLandscape) 0.82f else 1.0f
+        val folderScale = (preferences.drawerFolderSizeScale * tabletScale).coerceIn(0.55f, 1.10f)
         val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
         // Keep app icons inside the folder at a fixed size; only shrink/grow the folder background & padding
         val miniSize = ((preferences.iconSizeDp - 16) / 2).coerceIn(14, 24).dp
-        val normalizedSize = ((folderScale - 0.65f) / (1.10f - 0.65f)).coerceIn(0f, 1f)
+        val normalizedSize = ((folderScale - 0.55f) / (1.10f - 0.55f)).coerceIn(0f, 1f)
         val extraRoundPad = if (roundnessPercent >= 40) 2.dp else 0.dp
         val tilePadding = (1.5f + 4.5f * normalizedSize).dp + extraRoundPad
         val miniGap = (1.5f + 2.5f * normalizedSize).dp
         val minBgForIcons = (miniSize.value * 2f) + (tilePadding.value * 2f) + miniGap.value
-        val folderTileDp = (preferences.iconSizeDp * folderScale).coerceIn(minBgForIcons, 72f).dp
+        val maxFolderTile = if (isTabletLandscape) 58f else 72f
+        val folderTileDp = (preferences.iconSizeDp * folderScale).coerceIn(minBgForIcons, maxFolderTile).dp
 
         val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
             apps.sumOf { app ->
@@ -473,6 +477,10 @@ fun HomeFolderOverlay(
                     )
                     .testTag("home_folder_background_dismiss")
             )
+            val popupConfig = androidx.compose.ui.platform.LocalConfiguration.current
+            val isTabletLandscape = popupConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && popupConfig.screenWidthDp >= 600
+            val maxPopupWidth = if (isTabletLandscape) 320.dp else 396.dp
+            val maxPopupHeight = if (isTabletLandscape) 380.dp else 460.dp
             FrostedFolderContainer(
                 preferences = preferences,
                 colorHex = effectiveFolderColorHex,
@@ -486,8 +494,8 @@ fun HomeFolderOverlay(
                 modifier = cardModifier
                     .padding(horizontal = 20.dp, vertical = 28.dp)
                     .fillMaxWidth()
-                    .widthIn(max = 396.dp)
-                    .heightIn(min = 240.dp, max = 460.dp)
+                    .widthIn(max = maxPopupWidth)
+                    .heightIn(min = 240.dp, max = maxPopupHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -773,10 +781,13 @@ fun HomeFolderOverlay(
                 .testTag("home_folder_immersive_view"),
             contentAlignment = Alignment.TopCenter
         ) {
+            val fullConfig = androidx.compose.ui.platform.LocalConfiguration.current
+            val isTabletLandscape = fullConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && fullConfig.screenWidthDp >= 600
+            val maxFullWidth = if (isTabletLandscape) 460.dp else 600.dp
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = maxFullWidth)
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
                 Row(

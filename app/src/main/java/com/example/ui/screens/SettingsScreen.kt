@@ -989,6 +989,14 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("show_search_bar_labels_toggle")
                                 )
 
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "After a new update install, force stop the Google app once to reset the Google feed properly.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("google_feed_troubleshooting_text")
+                                )
+
                                 Spacer(modifier = Modifier.height(8.dp))
                                 SettingGroupLabel("Search Bar Position")
                                 FlowRow(
@@ -1200,7 +1208,42 @@ fun SettingsScreen(
                                     onValueChange = { viewModel.setIconSizeDp(it.roundToInt()) },
                                     valueRange = 40f..84f,
                                     modifier = Modifier.testTag("icon_size_slider")
-                                )
+                                 )
+
+                                 Spacer(modifier = Modifier.height(10.dp))
+                                 ToggleRow(
+                                     title = "Match Unthemed Icon Shape",
+                                     subtitle = "Automatically match unthemed icons' shape to themed ones",
+                                     checked = preferences.matchUnthemedIconShape,
+                                     onCheckedChange = viewModel::setMatchUnthemedIconShape,
+                                     modifier = Modifier.testTag("match_unthemed_icon_shape_toggle")
+                                 )
+                                 Spacer(modifier = Modifier.height(8.dp))
+                                 Row(
+                                     modifier = Modifier.fillMaxWidth(),
+                                     verticalAlignment = Alignment.CenterVertically,
+                                     horizontalArrangement = Arrangement.SpaceBetween
+                                 ) {
+                                     Column(modifier = Modifier.weight(1f)) {
+                                         Text(
+                                             text = "Autogen Icon Shapes",
+                                             style = MaterialTheme.typography.bodyMedium,
+                                             fontWeight = FontWeight.Medium,
+                                             color = MaterialTheme.colorScheme.onSurface
+                                         )
+                                         Text(
+                                             text = "Re-generate and sync app icon shapes",
+                                             style = MaterialTheme.typography.bodySmall,
+                                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                                         )
+                                     }
+                                     TextButton(
+                                         onClick = { viewModel.autogenIconShapes() },
+                                         modifier = Modifier.testTag("icon_autogen_button")
+                                     ) {
+                                         Text("Autogen")
+                                     }
+                                 }
 
                                 Column(
                                     modifier = Modifier
@@ -1731,7 +1774,6 @@ fun SettingsScreen(
                                     icon = Icons.Outlined.Tune,
                                     sectionTag = "universal_backgrounds_section"
                                 ) {
-                                    SettingsSubheader("Dock, Search Bars, Widgets & Categories")
                                     SurfaceBackgroundControls(
                                         backgroundEnabled = preferences.dockBackgroundEnabled,
                                         colorHex = preferences.dockBackgroundColorHex,
@@ -1763,6 +1805,460 @@ fun SettingsScreen(
                                         onChangeBorderWidthDp = viewModel::setSyncedBorderWidthDp,
                                         onResetStyle = viewModel::resetSyncedStyle
                                     )
+                                }
+                            }
+
+                            val dockBgActive = preferences.dockBackgroundEnabled && preferences.dockBackgroundOpacity > 0.01f
+                            val searchBarBgActive = preferences.searchBarBackgroundEnabled && preferences.searchBarOpacity > 0.01f
+                            val widgetBgActive = preferences.clockBackgroundEnabled && preferences.clockBackgroundOpacity > 0.01f
+                            val categoryBgActive = preferences.drawerCategoryBgEnabled && preferences.drawerCategoryBgOpacity > 0.01f
+                            val drawerBgActive = preferences.drawerBackgroundEnabled && preferences.drawerBackgroundOpacity > 0.01f
+
+                            item(key = "appearance_dock_bg_section") {
+                                SettingsDropdownSectionCard(
+                                    title = "Dock Background",
+                                    subtitle = "Custom background styling for the Home screen Dock",
+                                    icon = Icons.Outlined.Layers,
+                                    sectionTag = "appearance_dock_bg_card",
+                                    initialExpanded = dockBgActive
+                                ) {
+                                    SurfaceBackgroundControls(
+                                        backgroundEnabled = preferences.dockBackgroundEnabled,
+                                        colorHex = preferences.dockBackgroundColorHex,
+                                        opacity = preferences.dockBackgroundOpacity,
+                                        blurDp = preferences.dockBackgroundBlurDp,
+                                        cornerRadiusDp = preferences.dockCornerRadiusDp,
+                                        showBorder = preferences.dockShowBorder,
+                                        borderColorHex = preferences.dockBorderColorHex,
+                                        borderWidthDp = preferences.dockBorderWidthDp,
+                                        borderSubtitle = "Draw a crisp outline around the Dock",
+                                        tagPrefix = "appearance_dock_bg",
+                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                            viewModel.applyDockDesignPreset(
+                                                backgroundEnabled = enabled,
+                                                opacity = opacity,
+                                                blurDp = blur,
+                                                cornerRadiusDp = radius,
+                                                showBorder = showBorder,
+                                                colorHex = color,
+                                                updateColor = updateColor
+                                            )
+                                        },
+                                        onSelectColorHex = viewModel::setDockBackgroundColorHex,
+                                        onChangeOpacity = viewModel::setDockBackgroundOpacity,
+                                        onChangeBlurDp = viewModel::setDockBackgroundBlurDp,
+                                        onChangeCornerRadiusDp = viewModel::setDockCornerRadiusDp,
+                                        onToggleBorder = viewModel::setDockShowBorder,
+                                        onSelectBorderColorHex = viewModel::setDockBorderColorHex,
+                                        onChangeBorderWidthDp = viewModel::setDockBorderWidthDp,
+                                        onResetStyle = viewModel::resetDockStyle
+                                    )
+                                }
+                            }
+
+                            item(key = "appearance_search_bar_bg_section") {
+                                SettingsDropdownSectionCard(
+                                    title = "Search Bar Background",
+                                    subtitle = "Custom background styling for the persistent search bar",
+                                    icon = Icons.Outlined.Search,
+                                    sectionTag = "appearance_search_bar_bg_card",
+                                    initialExpanded = searchBarBgActive
+                                ) {
+                                    SurfaceBackgroundControls(
+                                        backgroundEnabled = preferences.searchBarBackgroundEnabled,
+                                        colorHex = preferences.searchBarColorHex,
+                                        opacity = preferences.searchBarOpacity,
+                                        blurDp = preferences.searchBarBlurDp,
+                                        cornerRadiusDp = preferences.searchBarCornerRadiusDp,
+                                        showBorder = preferences.searchBarShowBorder,
+                                        borderColorHex = preferences.searchBarBorderColorHex,
+                                        borderWidthDp = preferences.searchBarBorderWidthDp,
+                                        borderSubtitle = "Draw a crisp outline around the search bar",
+                                        tagPrefix = "appearance_search_bar_bg",
+                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                            viewModel.applySearchBarDesignPreset(
+                                                backgroundEnabled = enabled,
+                                                opacity = opacity,
+                                                blurDp = blur,
+                                                cornerRadiusDp = radius,
+                                                showBorder = showBorder,
+                                                colorHex = color,
+                                                updateColor = updateColor
+                                            )
+                                        },
+                                        onSelectColorHex = viewModel::setSearchBarColorHex,
+                                        onChangeOpacity = viewModel::setSearchBarOpacity,
+                                        onChangeBlurDp = viewModel::setSearchBarBlurDp,
+                                        onChangeCornerRadiusDp = viewModel::setSearchBarCornerRadiusDp,
+                                        onToggleBorder = viewModel::setSearchBarShowBorder,
+                                        onSelectBorderColorHex = viewModel::setSearchBarBorderColorHex,
+                                        onChangeBorderWidthDp = viewModel::setSearchBarBorderWidthDp,
+                                        onResetStyle = viewModel::resetSearchBarStyle
+                                    )
+                                }
+                            }
+
+                            item(key = "appearance_widget_bg_section") {
+                                SettingsDropdownSectionCard(
+                                    title = "Widget Background",
+                                    subtitle = "Custom background styling for Home screen widgets",
+                                    icon = Icons.Outlined.Widgets,
+                                    sectionTag = "appearance_widget_bg_card",
+                                    initialExpanded = widgetBgActive
+                                ) {
+                                    SurfaceBackgroundControls(
+                                        backgroundEnabled = preferences.clockBackgroundEnabled,
+                                        colorHex = preferences.clockBackgroundColorHex,
+                                        opacity = preferences.clockBackgroundOpacity,
+                                        blurDp = preferences.clockBackgroundBlurDp,
+                                        cornerRadiusDp = preferences.widgetCornerRadiusDp,
+                                        showBorder = preferences.widgetShowBorder,
+                                        borderColorHex = preferences.widgetBorderColorHex,
+                                        borderWidthDp = preferences.widgetBorderWidthDp,
+                                        borderSubtitle = "Draw a crisp outline around Home widgets",
+                                        tagPrefix = "appearance_widget_bg",
+                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                            viewModel.applyWidgetDesignPreset(
+                                                backgroundEnabled = enabled,
+                                                opacity = opacity,
+                                                blurDp = blur,
+                                                cornerRadiusDp = radius,
+                                                showBorder = showBorder,
+                                                colorHex = color,
+                                                updateColor = updateColor
+                                            )
+                                        },
+                                        onSelectColorHex = viewModel::setWidgetBackgroundColorHex,
+                                        onChangeOpacity = viewModel::setWidgetBackgroundOpacity,
+                                        onChangeBlurDp = viewModel::setWidgetBackgroundBlurDp,
+                                        onChangeCornerRadiusDp = viewModel::setWidgetCornerRadiusDp,
+                                        onToggleBorder = viewModel::setWidgetShowBorder,
+                                        onSelectBorderColorHex = viewModel::setWidgetBorderColorHex,
+                                        onChangeBorderWidthDp = viewModel::setWidgetBorderWidthDp,
+                                        onResetStyle = viewModel::resetWidgetStyle
+                                    )
+                                }
+                            }
+
+                            item(key = "appearance_category_bg_section") {
+                                val catUseWallpaper = preferences.drawerCategoryBgUseWallpaper
+                                val catEnabled = preferences.drawerCategoryBgEnabled
+                                val catOpacity = preferences.drawerCategoryBgOpacity
+                                val catBlur = preferences.drawerCategoryBgBlurDp
+                                val catClear = !catUseWallpaper && (!catEnabled || catOpacity <= 0.01f)
+                                val catSolid = !catUseWallpaper && catEnabled && catOpacity > 0.01f && catBlur <= 0.5f
+                                val catFrosted = !catUseWallpaper && catEnabled && catOpacity > 0.01f && catBlur > 0.5f
+
+                                SettingsDropdownSectionCard(
+                                    title = "Category Folder Background",
+                                    subtitle = "Backdrop behind apps when a category folder is opened",
+                                    icon = Icons.Outlined.FolderOpen,
+                                    sectionTag = "appearance_category_bg_card",
+                                    initialExpanded = categoryBgActive
+                                ) {
+                                    SettingsSubheader("Background Preset")
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("appearance_cat_bg_preset_row")
+                                    ) {
+                                        FilterChip(
+                                            selected = catFrosted,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = false,
+                                                    opacity = 0.85f,
+                                                    blurDp = 12f
+                                                )
+                                            },
+                                            label = { Text("Frosted") }
+                                        )
+                                        FilterChip(
+                                            selected = catSolid,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = false,
+                                                    opacity = 0.94f,
+                                                    blurDp = 0f
+                                                )
+                                            },
+                                            label = { Text("Solid") }
+                                        )
+                                        FilterChip(
+                                            selected = catClear,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = false,
+                                                    useWallpaper = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f
+                                                )
+                                            },
+                                            label = { Text("Clear") }
+                                        )
+                                        FilterChip(
+                                            selected = catUseWallpaper,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = true,
+                                                    opacity = 0.25f,
+                                                    blurDp = 10f
+                                                )
+                                            },
+                                            label = { Text("Custom Wallpaper") }
+                                        )
+                                    }
+
+                                    if (catUseWallpaper) {
+                                        val hasCustomCatPhoto = !preferences.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Text(
+                                            text = if (hasCustomCatPhoto) {
+                                                "Custom wallpaper photo active for opened category folders"
+                                            } else {
+                                                "Choose a custom photo wallpaper for opened category folders"
+                                            },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    categoryBgPhotoPickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.PhotoLibrary,
+                                                    contentDescription = "Choose custom category wallpaper",
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text("Select Photo")
+                                            }
+                                            if (hasCustomCatPhoto) {
+                                                OutlinedButton(
+                                                    onClick = { viewModel.setDrawerCategoryBgCustomWallpaperUri(null) }
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.DeleteOutline,
+                                                        contentDescription = "Remove custom wallpaper photo",
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(6.dp))
+                                                    Text("Reset")
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (!catClear) {
+                                        SettingsSubheader("Background Color", showTopDivider = true)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            items(DockColorSwatches) { (name, hex) ->
+                                                val displayName = if (hex == null) "Clear" else name
+                                                val selected = preferences.drawerCategoryBgColorHex == hex
+                                                val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable { viewModel.setDrawerCategoryBgColorHex(hex) }
+                                                        .padding(4.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatchColor)
+                                                            .border(
+                                                                width = if (selected) 2.5.dp else 1.dp,
+                                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                                shape = CircleShape
+                                                            ),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        if (selected) {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Check,
+                                                                contentDescription = displayName,
+                                                                tint = contrastingSwatchCheckTint(swatchColor),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = displayName,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        SettingsSliderHeader(
+                                            label = "Background Opacity",
+                                            valueText = "${(preferences.drawerCategoryBgOpacity * 100).roundToInt()}%"
+                                        )
+                                        Slider(
+                                            value = preferences.drawerCategoryBgOpacity,
+                                            onValueChange = viewModel::setDrawerCategoryBgOpacity,
+                                            valueRange = 0f..1f
+                                        )
+                                    }
+
+                                    if (catBlur > 0.5f || catUseWallpaper) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        SettingsSliderHeader(
+                                            label = "Frosted Blur",
+                                            valueText = "${preferences.drawerCategoryBgBlurDp.roundToInt()} dp"
+                                        )
+                                        Slider(
+                                            value = preferences.drawerCategoryBgBlurDp.coerceIn(1f, 24f),
+                                            onValueChange = { viewModel.setDrawerCategoryBgBlurDp(it.coerceIn(1f, 24f)) },
+                                            valueRange = 1f..24f
+                                        )
+                                    }
+                                }
+                            }
+
+                            item(key = "appearance_drawer_bg_section") {
+                                val drawerClear = !preferences.drawerBackgroundEnabled
+                                val drawerSolid = preferences.drawerBackgroundEnabled && preferences.drawerBackgroundBlurDp <= 0.5f
+                                val drawerFrosted = preferences.drawerBackgroundEnabled && preferences.drawerBackgroundBlurDp > 0.5f
+
+                                SettingsDropdownSectionCard(
+                                    title = "Drawer Background",
+                                    subtitle = "Presets, tint, transparency, and blur behind your app list",
+                                    icon = Icons.Outlined.Apps,
+                                    sectionTag = "appearance_drawer_bg_card",
+                                    initialExpanded = drawerBgActive
+                                ) {
+                                    SettingsSubheader("Background Preset")
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("appearance_drawer_bg_preset_row")
+                                    ) {
+                                        FilterChip(
+                                            selected = drawerFrosted,
+                                            onClick = {
+                                                viewModel.applyDrawerBackgroundPreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.25f,
+                                                    blurDp = 10f,
+                                                    showBorder = false
+                                                )
+                                            },
+                                            label = { Text("Frosted") }
+                                        )
+                                        FilterChip(
+                                            selected = drawerSolid,
+                                            onClick = {
+                                                viewModel.applyDrawerBackgroundPreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 1.0f,
+                                                    blurDp = 0f,
+                                                    showBorder = false,
+                                                    colorHex = 0xFFF4F1EAL,
+                                                    updateColor = true
+                                                )
+                                            },
+                                            label = { Text("Solid") }
+                                        )
+                                        FilterChip(
+                                            selected = drawerClear,
+                                            onClick = {
+                                                viewModel.applyDrawerBackgroundPreset(
+                                                    backgroundEnabled = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    showBorder = false
+                                                )
+                                            },
+                                            label = { Text("Clear") }
+                                        )
+                                    }
+
+                                    if (!drawerClear) {
+                                        SettingsSubheader("Background Color", showTopDivider = true)
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            items(DockColorSwatches) { (name, hex) ->
+                                                val displayName = if (hex == null) "Clear" else name
+                                                val selected = preferences.drawerBackgroundColorHex == hex
+                                                val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable { viewModel.setDrawerBackgroundColorHex(hex = hex, enableCustom = false) }
+                                                        .padding(4.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(CircleShape)
+                                                            .background(swatchColor)
+                                                            .border(
+                                                                width = if (selected) 2.5.dp else 1.dp,
+                                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                                shape = CircleShape
+                                                            ),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        if (selected) {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Check,
+                                                                contentDescription = displayName,
+                                                                tint = contrastingSwatchCheckTint(swatchColor),
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
+                                                    }
+                                                    Spacer(modifier = Modifier.height(4.dp))
+                                                    Text(
+                                                        text = displayName,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(12.dp))
+                                        SettingsSliderHeader(
+                                            label = "Background Opacity",
+                                            valueText = "${(preferences.drawerBackgroundOpacity * 100).roundToInt()}%"
+                                        )
+                                        Slider(
+                                            value = preferences.drawerBackgroundOpacity,
+                                            onValueChange = { viewModel.setDrawerBackgroundOpacity(it, activateCustom = false) },
+                                            valueRange = 0f..1f
+                                        )
+                                    }
+
+                                    if (drawerFrosted) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        SettingsSliderHeader(
+                                            label = "Frosted Blur",
+                                            valueText = "${preferences.drawerBackgroundBlurDp.roundToInt()} dp"
+                                        )
+                                        Slider(
+                                            value = preferences.drawerBackgroundBlurDp.coerceIn(1f, 24f),
+                                            onValueChange = { viewModel.setDrawerBackgroundBlurDp(it.coerceIn(1f, 24f), activateCustom = false) },
+                                            valueRange = 1f..24f
+                                        )
+                                    }
                                 }
                             }
                         }

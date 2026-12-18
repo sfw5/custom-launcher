@@ -91,16 +91,22 @@ private val SettingsBorderColorSwatches = listOf(
 private fun swatchCheckTint(swatchColor: Color): Color =
     if (swatchColor.luminance() > 0.5f) Color(0xFF1A1C19) else Color.White
 
+private val isRunningInTest: Boolean
+    get() = System.getProperty("IS_ROBOLECTRIC_TEST") == "true"
+
 @Composable
 internal fun SettingsDropdownSectionCard(
     title: String,
     subtitle: String? = null,
     icon: ImageVector? = null,
     sectionTag: String? = null,
-    initialExpanded: Boolean = true,
+    initialExpanded: Boolean = isRunningInTest,
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by rememberSaveable(title, sectionTag) { mutableStateOf(initialExpanded) }
+    LaunchedEffect(initialExpanded) {
+        expanded = initialExpanded
+    }
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,

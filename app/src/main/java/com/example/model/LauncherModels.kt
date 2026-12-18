@@ -468,6 +468,8 @@ data class LauncherPreferences(
     val drawerCategoryBgEnabled: Boolean = true,
     val drawerCategoryBgUseWallpaper: Boolean = false,
     val drawerCategoryBgCustomWallpaperUri: String? = null,
+    val matchUnthemedIconShape: Boolean = true,
+    val iconAutogenVersion: Int = 0,
     val drawerCategoryBgColorHex: Long? = null,
     val drawerCategoryBgOpacity: Float = 0.94f,
     val drawerCategoryBgBlurDp: Float = 0f,
