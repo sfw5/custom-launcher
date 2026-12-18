@@ -4683,10 +4683,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     quickNoteText = prefs.quickNoteText,
                     googleSearchHistory = prefs.googleSearchHistory,
                     initializedDefaults = prefs.initializedDefaults,
-                    clockWidgetSeeded = prefs.clockWidgetSeeded
+                    clockWidgetSeeded = prefs.clockWidgetSeeded,
+                    lastGoogleFeedResetStamp = prefs.lastGoogleFeedResetStamp
                 )
             }
         }
+    }
+
+    fun acknowledgeGoogleFeedResetPrompt(installStamp: String) = updatePref { prefs ->
+        prefs.copy(lastGoogleFeedResetStamp = installStamp)
     }
 
     fun syncAllBackgrounds() = updatePref { prefs ->

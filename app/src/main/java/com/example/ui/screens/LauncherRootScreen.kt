@@ -6,6 +6,7 @@ import android.app.SearchManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
@@ -37,6 +38,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -57,8 +60,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -97,11 +103,13 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -112,6 +120,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.BuildConfig
+import com.example.R
 import com.example.data.FeedConnectionPreference
 import com.example.data.StillFeedBridgeClient
 import com.example.data.SystemWidgetProviderItem
@@ -238,6 +248,17 @@ fun LauncherRoot(
     var hasInitializedFeedBind by remember { mutableStateOf(false) }
     var activeBoundPreference by remember { mutableStateOf<FeedConnectionPreference?>(null) }
     var wasOnSettings by remember { mutableStateOf(false) }
+    var pendingFeedReconnectAfterGoogleReset by remember { mutableStateOf(false) }
+    val currentInstallStamp = remember(context) { currentAppInstallStamp(context) }
+    val isGoogleAppInstalledForPrompt = remember(context, resumeSignal) {
+        isOfficialGoogleAppInstalled(context)
+    }
+    var dismissedGoogleFeedResetForSession by remember { mutableStateOf(false) }
+    val showGoogleFeedResetPrompt = preferencesLoaded &&
+        !isOnSettings &&
+        !dismissedGoogleFeedResetForSession &&
+        isGoogleAppInstalledForPrompt &&
+        preferences.lastGoogleFeedResetStamp != currentInstallStamp
 
     fun syncFeedOverlayState() {
         feedOverlayState = FeedOverlayUiState(
@@ -413,7 +434,12 @@ fun LauncherRoot(
         resumeSignal++
         viewModel.refreshExternalIconPacks()
         if (preferences.feedPluginEnabled) {
-            if (feedBridge.isServiceConnected) {
+            if (pendingFeedReconnectAfterGoogleReset) {
+                pendingFeedReconnectAfterGoogleReset = false
+                feedBridge.unbind(context, isChangingConfigurations = false)
+                activeBoundPreference = null
+                bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
+            } else if (feedBridge.isServiceConnected) {
                 if (!feedBridge.isWindowAttached || (!feedBridge.isOverlayAvailable && !feedBridge.isConnecting)) {
                     hostActivity?.let { feedBridge.attachWindow(it, forceReattach = true) }
                 }
@@ -515,6 +541,12 @@ fun LauncherRoot(
                         feedBridge.openOverlay(flags = 1)
                     }
                 },
+                onOpenGoogleAppInfo = {
+                    dismissedGoogleFeedResetForSession = true
+                    pendingFeedReconnectAfterGoogleReset = true
+                    viewModel.acknowledgeGoogleFeedResetPrompt(currentInstallStamp)
+                    openGoogleAppInfoSettings(context)
+                },
                 onOpenSettings = { tab -> navigateToSettings(tab) },
                 onOpenAppearanceTheme = { navigateToSettings(SettingsTab.APPEARANCE, scrollToTheme = true) }
             )
@@ -552,6 +584,59 @@ fun LauncherRoot(
             )
         }
     }
+
+    if (showGoogleFeedResetPrompt) {
+        AlertDialog(
+            onDismissRequest = {
+                dismissedGoogleFeedResetForSession = true
+                viewModel.acknowledgeGoogleFeedResetPrompt(currentInstallStamp)
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            textContentColor = MaterialTheme.colorScheme.onSurface,
+            icon = {
+                Icon(
+                    imageVector = Icons.Outlined.RestartAlt,
+                    contentDescription = stringResource(R.string.cd_google_feed_reset_icon),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = {
+                Text(text = stringResource(R.string.google_feed_reset_prompt_title))
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.google_feed_reset_prompt_body),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        dismissedGoogleFeedResetForSession = true
+                        pendingFeedReconnectAfterGoogleReset = true
+                        viewModel.acknowledgeGoogleFeedResetPrompt(currentInstallStamp)
+                        openGoogleAppInfoSettings(context)
+                    },
+                    modifier = Modifier.testTag("google_feed_reset_open_info_button")
+                ) {
+                    Text(text = stringResource(R.string.google_feed_reset_open_app_info))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        dismissedGoogleFeedResetForSession = true
+                        viewModel.acknowledgeGoogleFeedResetPrompt(currentInstallStamp)
+                    },
+                    modifier = Modifier.testTag("google_feed_reset_dismiss_button")
+                ) {
+                    Text(text = stringResource(R.string.google_feed_reset_dismiss))
+                }
+            },
+            modifier = Modifier.testTag("google_feed_reset_prompt_dialog")
+        )
+    }
 }
 
 @Composable
@@ -572,6 +657,7 @@ private fun LauncherPagerHome(
     onReconnectFeed: () -> Unit,
     onSyncFeedOverlayState: () -> Unit = {},
     onOpenNativeFeedOverlay: () -> Boolean,
+    onOpenGoogleAppInfo: () -> Unit = {},
     onOpenSettings: (SettingsTab?) -> Unit,
     onOpenAppearanceTheme: () -> Unit = { onOpenSettings(SettingsTab.APPEARANCE) }
 ) {
@@ -926,11 +1012,35 @@ private fun LauncherPagerHome(
     var activeFeedOpenAttemptId by remember { mutableIntStateOf(0) }
     var feedSettleAnimJob by remember { mutableStateOf<Job?>(null) }
     var feedOpenVerifyJob by remember { mutableStateOf<Job?>(null) }
+    var showFeedUnavailablePromptPage by remember { mutableStateOf(false) }
 
     val latestHasFeedPage by rememberUpdatedState(hasFeedPage)
     val latestIsAnyFeedOverlayConnected by rememberUpdatedState(isAnyFeedOverlayConnected)
+    val latestIsOverlayActive by rememberUpdatedState(feedOverlayState.isOverlayActive)
     val latestIsFeedDragging by rememberUpdatedState(isFeedDragging)
     val latestHasWindowFocus by rememberUpdatedState(hasWindowFocus)
+
+    fun requestOpenFeedOrPrompt() {
+        if (!hasFeedPage) return
+        val opened = onOpenNativeFeedOverlay()
+        if (!opened || !latestIsOverlayActive) {
+            showFeedUnavailablePromptPage = true
+        } else {
+            val attemptId = ++activeFeedOpenAttemptId
+            feedOpenVerifyJob?.cancel()
+            feedOpenVerifyJob = coroutineScope.launch {
+                delay(400L)
+                if (attemptId == activeFeedOpenAttemptId &&
+                    !latestIsFeedDragging &&
+                    latestHasWindowFocus &&
+                    latestHasFeedPage &&
+                    feedOverlayProgress < 0.50f
+                ) {
+                    showFeedUnavailablePromptPage = true
+                }
+            }
+        }
+    }
 
     fun forceResetFeedOverlayProgress() {
         feedSettleAnimJob?.cancel()
@@ -1077,6 +1187,7 @@ private fun LauncherPagerHome(
     // Reset overlay translation cleanly whenever the Feed toggle is turned off or the bridge disconnects.
     LaunchedEffect(hasFeedPage, isAnyFeedOverlayConnected) {
         if (!hasFeedPage) {
+            showFeedUnavailablePromptPage = false
             forceResetFeedOverlayProgress()
             if (feedBridge.isServiceConnected) {
                 feedBridge.closeOverlay(flags = 1)
@@ -1086,9 +1197,17 @@ private fun LauncherPagerHome(
         }
     }
 
+    // Dismiss the fallback feed prompt automatically if the live Google Discover overlay becomes active or opens
+    LaunchedEffect(feedOverlayProgress, feedOverlayState.isOverlayActive) {
+        if (feedOverlayProgress > 0.35f) {
+            showFeedUnavailablePromptPage = false
+        }
+    }
+
     // Handle Home button press from secondary Home pages or open overlays/drawer
     LaunchedEffect(homeReturnSignal) {
         if (homeReturnSignal > 0) {
+            showFeedUnavailablePromptPage = false
             showQuickSearch = false
             showGoogleSearchPopup = false
             showHomeActions = false
@@ -1125,7 +1244,7 @@ private fun LauncherPagerHome(
                         if (pagerState.currentPage != 0) {
                             pagerState.animateScrollToPage(0)
                         }
-                        onOpenNativeFeedOverlay()
+                        requestOpenFeedOrPrompt()
                     }
                 } else {
                     StillFeedBridgeClient.openGoogleApp(context)
@@ -1633,6 +1752,7 @@ private fun LauncherPagerHome(
             val latestSwipeDownThresholdPx by rememberUpdatedState(swipeDownThresholdPx)
 
             val hasBlockingFeedOverlayModal = activeHomeFolderId != null ||
+                showFeedUnavailablePromptPage ||
                 showQuickSearch ||
                 contextMenuApp != null ||
                 folderPopupTarget != null ||
@@ -1731,7 +1851,7 @@ private fun LauncherPagerHome(
                                                 latestHasFeedPage &&
                                                 feedOverlayProgress < 0.50f
                                             ) {
-                                                // If Google App's endScroll() snapped closed and dropped
+                                                 // If Google App's endScroll() snapped closed and dropped
                                                 // the immediate openOverlay while settling, retry once
                                                 // cleanly now that the panel is settled.
                                                 feedBridge.openOverlay(flags = 1)
@@ -1742,6 +1862,14 @@ private fun LauncherPagerHome(
                                                     feedOverlayProgress in 0.001f..0.85f
                                                 ) {
                                                     animateFeedProgressToZero(durationMs = 140)
+                                                }
+                                                if (attemptId == activeFeedOpenAttemptId &&
+                                                    !latestIsFeedDragging &&
+                                                    latestHasWindowFocus &&
+                                                    latestHasFeedPage &&
+                                                    feedOverlayProgress < 0.50f
+                                                ) {
+                                                    showFeedUnavailablePromptPage = true
                                                 }
                                             }
                                         }
@@ -1766,8 +1894,16 @@ private fun LauncherPagerHome(
                                     }
                                 }
                             } else {
-                                if (decision.shouldOpen) {
-                                    latestOpenNativeFeedOverlay()
+                                val deliberateFallbackSwipe = decision.shouldOpen && (
+                                    finalProgress >= FeedOverlayGestureLogic.OPEN_PROGRESS_THRESHOLD ||
+                                        (velocityX > FeedOverlayGestureLogic.OPEN_FAST_FLICK_VELOCITY_PX &&
+                                            finalProgress >= 0.18f)
+                                    )
+                                if (deliberateFallbackSwipe) {
+                                    val opened = latestOpenNativeFeedOverlay()
+                                    if (!opened || !latestIsOverlayActive) {
+                                        showFeedUnavailablePromptPage = true
+                                    }
                                 }
                                 animateFeedProgressToZero(durationMs = 140)
                             }
@@ -2146,7 +2282,7 @@ private fun LauncherPagerHome(
             // Stationary Dock + Page Dots + Bottom Search Bar (slides cleanly in 1:1 lockstep with Home when Google Discover opens)
             if (isHomeBottomBarMounted) {
                 StationaryHomeBottomBar(
-                    activeHomePageIndex = if (hasFeedPage && feedOverlayProgress > 0.5f) -1 else activeHomePageIndex,
+                    activeHomePageIndex = if (hasFeedPage && (feedOverlayProgress > 0.5f || showFeedUnavailablePromptPage)) -1 else activeHomePageIndex,
                     homePageCount = homePages.size,
                     preferences = preferences,
                     appsByKey = appsByKey,
@@ -2160,9 +2296,10 @@ private fun LauncherPagerHome(
                                     if (pagerState.currentPage != 0) {
                                         pagerState.animateScrollToPage(0)
                                     }
-                                    onOpenNativeFeedOverlay()
+                                    requestOpenFeedOrPrompt()
                                 }
                             } else {
+                                showFeedUnavailablePromptPage = false
                                 if (feedOverlayProgress > 0.01f) {
                                     closeFeedOverlay()
                                 }
@@ -2285,6 +2422,34 @@ private fun LauncherPagerHome(
                         }
                 )
             }
+            }
+
+            // In-feed-page Reset Google Feed prompt shown whenever the user opens the feed page and no feed is working
+            AnimatedVisibility(
+                visible = hasFeedPage && showFeedUnavailablePromptPage,
+                enter = slideInHorizontally(
+                    initialOffsetX = { -it },
+                    animationSpec = tween(durationMillis = 220)
+                ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+                exit = slideOutHorizontally(
+                    targetOffsetX = { -it },
+                    animationSpec = tween(durationMillis = 180)
+                ) + fadeOut(animationSpec = tween(durationMillis = 140))
+            ) {
+                FeedUnavailablePromptPage(
+                    statusSummary = feedOverlayState.summaryLabel(),
+                    onOpenGoogleAppInfo = onOpenGoogleAppInfo,
+                    onReconnectFeed = {
+                        onReconnectFeed()
+                        val opened = onOpenNativeFeedOverlay()
+                        if (opened && latestIsOverlayActive) {
+                            showFeedUnavailablePromptPage = false
+                        }
+                    },
+                    onDismissToHome = {
+                        showFeedUnavailablePromptPage = false
+                    }
+                )
             }
 
             // Minimalist App Drawer overlay driven smoothly by drawerProgress (0f..1f) without per-frame recomposition
@@ -3142,7 +3307,53 @@ private fun expandSystemStatusBar(context: Context, quickSettings: Boolean = fal
     }
 }
 
-private const val OFFICIAL_GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
+internal const val OFFICIAL_GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
+
+internal fun currentAppInstallStamp(context: Context): String {
+    val pkgInfo = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0)
+        }
+    }.getOrNull()
+    val versionCode = pkgInfo?.let { PackageInfoCompat.getLongVersionCode(it) }
+        ?: BuildConfig.VERSION_CODE.toLong()
+    val lastUpdateTime = pkgInfo?.lastUpdateTime ?: 0L
+    return "$versionCode:$lastUpdateTime"
+}
+
+internal fun isOfficialGoogleAppInstalled(context: Context): Boolean {
+    return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(
+                OFFICIAL_GOOGLE_APP_PACKAGE,
+                PackageManager.PackageInfoFlags.of(0)
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(OFFICIAL_GOOGLE_APP_PACKAGE, 0)
+        }
+        true
+    }.getOrDefault(false)
+}
+
+internal fun openGoogleAppInfoSettings(context: Context): Boolean {
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", OFFICIAL_GOOGLE_APP_PACKAGE, null)
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    return runCatching {
+        context.startActivity(intent)
+        true
+    }.onFailure { err ->
+        Log.w("StillLauncher", "Could not open Google App Info settings: ${err.message}", err)
+    }.getOrDefault(false)
+}
 
 private fun launchOfficialGoogleAppSearch(
     context: Context,

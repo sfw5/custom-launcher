@@ -4968,4 +4968,113 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_dock_bg_card").assertDoesNotExist()
     }
+
+    @Test
+    fun freshInstallOrUpdate_promptsToOpenGoogleAppInfoOnce_andSettingsButtonOpensAppInfo() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Install Google app package into Robolectric's ShadowPackageManager
+        val googlePkgInfo = android.content.pm.PackageInfo().apply {
+            packageName = "com.google.android.googlequicksearchbox"
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "com.google.android.googlequicksearchbox"
+                name = "Google"
+            }
+        }
+        shadowOf(context.packageManager).installPackage(googlePkgInfo)
+
+        // Recreate activity to simulate launching Still freshly after install/update
+        composeTestRule.activityRule.scenario.recreate()
+        composeTestRule.waitForIdle()
+
+        // 1. Prompt dialog appears automatically once after fresh install/update
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("google_feed_reset_prompt_dialog").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 2. Tapping "Open Google App Info" opens Android App Info for Google app and records install stamp
+        composeTestRule.onNodeWithTag("google_feed_reset_open_info_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { !repo.preferencesFlow.first().lastGoogleFeedResetStamp.isNullOrBlank() }
+        }
+        composeTestRule.onNodeWithTag("google_feed_reset_prompt_dialog").assertDoesNotExist()
+
+        val startedIntent = shadowOf(composeTestRule.activity).nextStartedActivity
+        assertNotNull(startedIntent)
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, startedIntent.action)
+        assertEquals("package:com.google.android.googlequicksearchbox", startedIntent.dataString)
+
+        // 3. Recreating with the same install stamp does NOT show the prompt again
+        composeTestRule.activityRule.scenario.recreate()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("google_feed_reset_prompt_dialog").assertDoesNotExist()
+
+        // 4. Simulating a new update (different saved stamp) causes the prompt to appear again
+        runBlocking {
+            repo.update { it.copy(lastGoogleFeedResetStamp = "1:1000") }
+        }
+        composeTestRule.activityRule.scenario.recreate()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("google_feed_reset_prompt_dialog").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("google_feed_reset_dismiss_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("google_feed_reset_prompt_dialog").assertDoesNotExist()
+    }
+
+    @Test
+    fun feedPage_showsResetPromptWheneverNoFeedIsWorking_andOpensGoogleAppInfo() {
+        // 1. Swiping right from Home page 0 with no working feed opens the in-feed-page Reset Google Feed prompt
+        composeTestRule.onNodeWithTag("home_screen_root").performTouchInput {
+            swipeRight(startX = width * 0.1f, endX = width * 0.92f)
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("feed_reset_prompt_page").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("feed_page_open_google_info_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("feed_page_reconnect_button").assertIsDisplayed()
+
+        // 2. Tapping "Open Google App Info" opens Android App Info for Google app
+        composeTestRule.onNodeWithTag("feed_page_open_google_info_button").performClick()
+        composeTestRule.waitForIdle()
+        val startedIntent = shadowOf(composeTestRule.activity).nextStartedActivity
+        assertNotNull(startedIntent)
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, startedIntent.action)
+        assertEquals("package:com.google.android.googlequicksearchbox", startedIntent.dataString)
+
+        // 3. Tapping "Back to Home" dismisses the feed prompt page cleanly
+        composeTestRule.onNodeWithTag("feed_page_back_home_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("feed_reset_prompt_page").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 4. Tapping the -1 Feed page dot also displays the prompt whenever no feed is working, and Back closes it
+        composeTestRule.onNodeWithTag("page_dot_feed_plugin").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("feed_reset_prompt_page").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("feed_reset_prompt_page").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+    }
 }

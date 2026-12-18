@@ -508,7 +508,8 @@ data class LauncherPreferences(
     val widgets: List<HomeWidgetItem> = listOf(defaultClockWidgetItem()),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
     val initializedDefaults: Boolean = false,
-    val clockWidgetSeeded: Boolean = false
+    val clockWidgetSeeded: Boolean = false,
+    val lastGoogleFeedResetStamp: String? = null
 ) {
     val effectiveHomeLabelFontPreset: TypographyPreset
         get() = if (iconLabelUseTheme) typographyPreset else iconLabelFontPreset
