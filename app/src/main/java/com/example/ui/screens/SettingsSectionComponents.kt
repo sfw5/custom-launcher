@@ -755,9 +755,6 @@ internal fun GlobalThemePresetRow(
             val selected = activePresetName == preset.name
             val accent = Color(preset.previewAccentHex)
             val corner = (preset.previewCornerDp / 3f).roundToInt().coerceIn(5, 14).dp
-            val isDarkPreset = preset == GlobalStylePreset.DARK_GLASS
-            val isOutlinePreset = preset == GlobalStylePreset.CRISP_OUTLINE
-            val isClearPreset = preset == GlobalStylePreset.MINIMAL_CLEAR
             val isSolidPreset = preset == GlobalStylePreset.MATTE_SOLID
             val isLowOpacityPreset = preset == GlobalStylePreset.FROSTED_CLEAR
 
@@ -794,29 +791,20 @@ internal fun GlobalThemePresetRow(
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 Brush.linearGradient(
-                                    colors = if (isDarkPreset) {
-                                        listOf(Color(0xFF1A1E24), Color(0xFF2D3338))
-                                    } else {
-                                        listOf(
-                                            accent.copy(alpha = 0.36f),
-                                            accent.copy(alpha = 0.14f)
-                                        )
-                                    }
+                                    colors = listOf(
+                                        accent.copy(alpha = 0.36f),
+                                        accent.copy(alpha = 0.14f)
+                                    )
                                 )
                             )
                             .padding(6.dp)
                     ) {
                         val chipFill = when {
-                            isClearPreset || isOutlinePreset -> Color.Transparent
                             isLowOpacityPreset -> Color.White.copy(alpha = 0.24f)
-                            isDarkPreset -> Color(0xFF1F2220).copy(alpha = 0.72f)
                             isSolidPreset -> MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
                             else -> Color.White.copy(alpha = 0.52f)
                         }
                         val chipBorderColor = when {
-                            isClearPreset -> Color.Transparent
-                            isDarkPreset -> Color(0xFFC59B43).copy(alpha = 0.85f)
-                            isOutlinePreset -> accent.copy(alpha = 0.9f)
                             isLowOpacityPreset -> Color.White.copy(alpha = 0.85f)
                             preset == GlobalStylePreset.ROUNDED -> Color.Transparent
                             else -> accent.copy(alpha = 0.45f)
@@ -834,7 +822,7 @@ internal fun GlobalThemePresetRow(
                                     .then(
                                         if (chipBorderColor != Color.Transparent) {
                                             Modifier.border(
-                                                width = if (isOutlinePreset) 1.2.dp else 0.8.dp,
+                                                width = 0.8.dp,
                                                 color = chipBorderColor,
                                                 shape = RoundedCornerShape(corner)
                                             )
@@ -852,7 +840,7 @@ internal fun GlobalThemePresetRow(
                                     .then(
                                         if (chipBorderColor != Color.Transparent) {
                                             Modifier.border(
-                                                width = if (isOutlinePreset) 1.2.dp else 0.8.dp,
+                                                width = 0.8.dp,
                                                 color = chipBorderColor,
                                                 shape = RoundedCornerShape(corner)
                                             )

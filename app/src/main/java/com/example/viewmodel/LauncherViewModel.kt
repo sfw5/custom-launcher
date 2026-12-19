@@ -3059,48 +3059,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgBlurDp = 0f,
                 textShadow = true
             )
-            GlobalStylePreset.MINIMAL_CLEAR -> applySurfaceBundle(
-                themeMode = ThemeMode.SYSTEM,
-                accentPalette = AccentPalette.MONOCHROME,
-                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
-                bgEnabled = false,
-                colorHex = null,
-                opacity = 0f,
-                blurDp = 0f,
-                cornerRadiusDp = 18,
-                showBorder = false,
-                borderColorHex = null,
-                borderWidthDp = 1.0f,
-                folderColorHex = null,
-                folderCornerRadiusDp = 20,
-                drawerBgEnabled = false,
-                drawerBgColorHex = null,
-                drawerBgOpacity = 0f,
-                drawerBgBlurDp = 0f,
-                textShadow = true,
-                showHomeLabels = true,
-                showDockLabels = false
-            )
-            GlobalStylePreset.CRISP_OUTLINE -> applySurfaceBundle(
-                themeMode = ThemeMode.SYSTEM,
-                accentPalette = AccentPalette.LAVENDER,
-                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
-                bgEnabled = false,
-                colorHex = null,
-                opacity = 0f,
-                blurDp = 0f,
-                cornerRadiusDp = 20,
-                showBorder = true,
-                borderColorHex = null,
-                borderWidthDp = 1.5f,
-                folderColorHex = null,
-                folderCornerRadiusDp = 22,
-                drawerBgEnabled = false,
-                drawerBgColorHex = null,
-                drawerBgOpacity = 0f,
-                drawerBgBlurDp = 0f,
-                textShadow = true
-            )
             GlobalStylePreset.MATTE_SOLID -> applySurfaceBundle(
                 themeMode = ThemeMode.SYSTEM,
                 accentPalette = AccentPalette.SAND,
@@ -3120,27 +3078,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgOpacity = 0.94f,
                 drawerBgBlurDp = 0f,
                 textShadow = false
-            )
-            GlobalStylePreset.DARK_GLASS -> applySurfaceBundle(
-                themeMode = ThemeMode.DARK,
-                accentPalette = AccentPalette.SAND,
-                typographyPreset = TypographyPreset.TECHNICAL_MONO,
-                wallpaperStyle = WallpaperStyle.COSMIC_SILK,
-                bgEnabled = true,
-                colorHex = 0xFF1F2220L,
-                opacity = 0.46f,
-                blurDp = 8f,
-                cornerRadiusDp = 24,
-                showBorder = true,
-                borderColorHex = 0xFFC59B43L,
-                borderWidthDp = 1.0f,
-                folderColorHex = 0xFF1F2220L,
-                folderCornerRadiusDp = 26,
-                drawerBgEnabled = true,
-                drawerBgColorHex = 0xFF1F2220L,
-                drawerBgOpacity = 0.72f,
-                drawerBgBlurDp = 0f,
-                textShadow = true
             )
         }
     }

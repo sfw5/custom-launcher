@@ -4834,6 +4834,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
 
+        assertEquals(4, com.example.model.GlobalStylePreset.entries.size)
         composeTestRule.onNodeWithTag("settings_global_presets_section").assertIsDisplayed()
         composeTestRule.onNodeWithTag("global_theme_presets_row").assertIsDisplayed()
 

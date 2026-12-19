@@ -159,8 +159,8 @@ private const val ROUTE_SETTINGS_PATTERN = "settings?tab={tab}&scrollToTheme={sc
 private fun com.example.model.FeedConnectionMode.effectiveConnectionPreference(): FeedConnectionPreference =
     when (this) {
         com.example.model.FeedConnectionMode.DIRECT_GOOGLE -> FeedConnectionPreference.DIRECT_GOOGLE
-        com.example.model.FeedConnectionMode.AUTO,
-        com.example.model.FeedConnectionMode.COMPANION_BRIDGE -> FeedConnectionPreference.AUTO
+        com.example.model.FeedConnectionMode.COMPANION_BRIDGE -> FeedConnectionPreference.COMPANION_BRIDGE
+        com.example.model.FeedConnectionMode.AUTO -> FeedConnectionPreference.AUTO
     }
 
 private data class EdgeScrollRequest(

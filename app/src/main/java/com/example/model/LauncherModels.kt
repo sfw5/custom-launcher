@@ -32,10 +32,7 @@ enum class GlobalStylePreset(
     DEFAULT("Still Default", "Balanced frosted glass & sage", 0xFF548264L, 22),
     FROSTED_CLEAR("Frosted Clear", "Low-opacity translucent mist", 0xFF7FA393L, 22),
     ROUNDED("Rounded Pill", "Soft pill corners & clean tint", 0xFF4A6F94L, 34),
-    MINIMAL_CLEAR("Minimal Clear", "Pure wallpaper, zero-blur speed", 0xFF3A3C38L, 18),
-    CRISP_OUTLINE("Crisp Outline", "Hairline frames, zero blur", 0xFF72649EL, 20),
-    MATTE_SOLID("Matte Solid", "Opaque cards, fastest render", 0xFF93733FL, 16),
-    DARK_GLASS("Midnight Glass", "Deep obsidian glass & gold", 0xFF1F2220L, 24)
+    MATTE_SOLID("Matte Solid", "Opaque cards, fastest render", 0xFF93733FL, 16)
 }
 
 enum class WallpaperStyle(val displayName: String) {

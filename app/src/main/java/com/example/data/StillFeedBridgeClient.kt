@@ -87,7 +87,7 @@ object StillFeedBridgeClient {
     const val DEFAULT_SERVER_API_VERSION = 14
     const val FALLBACK_SERVER_API_VERSION = 7
     private const val META_SERVICE_API_VERSION = "service.api.version"
-    private const val AUTO_FAILOVER_TIMEOUT_MS = 2_500L
+    private const val AUTO_FAILOVER_TIMEOUT_MS = 5_500L
 
     // Official LauncherClient client_options bitmask:
     // bit 0 (1) = enable minus-one overlay, bit 1 (2) = hotword, bit 2 (4) = prewarming.
@@ -637,11 +637,11 @@ object StillFeedBridgeClient {
             isDirectGoogleOverlayBound = activeTargetPackage == GOOGLE_APP_PACKAGE
             diagnosticNote = "Bound to $activeTargetPackage (${proxy.descriptor})"
 
-            attachedActivity?.let { activity ->
+            val attached = attachedActivity?.let { activity ->
                 attachWindow(activity, forceReattach = true)
-            }
+            } ?: false
 
-            if (pendingOpenOverlay && desiredClientOptions != 0) {
+            if (attached && pendingOpenOverlay && desiredClientOptions != 0) {
                 val flags = pendingOpenFlags
                 pendingOpenOverlay = false
                 runCatching { proxy.openOverlay(flags) }
@@ -890,8 +890,11 @@ object StillFeedBridgeClient {
             for ((index, targetPkg) in candidateOrder.withIndex()) {
                 if (bindToTarget(generation, appContext, activity, targetPkg)) {
                     val fallbackPkg = candidateOrder.getOrNull(index + 1)
-                    if (preference == FeedConnectionPreference.AUTO && fallbackPkg != null) {
-                        scheduleAutoFailover(generation, appContext, activity, fallbackPkg)
+                    val canFailoverToFallback = fallbackPkg != null && (
+                        fallbackPkg != GOOGLE_APP_PACKAGE || launcherDebuggable
+                        )
+                    if (preference == FeedConnectionPreference.AUTO && canFailoverToFallback) {
+                        scheduleAutoFailover(generation, appContext, activity, fallbackPkg!!)
                     } else {
                         scheduleConnectTimeoutClear(generation)
                     }
@@ -1146,6 +1149,11 @@ object StillFeedBridgeClient {
                     proxy.onResume()
                 }
                 isWindowAttached = true
+                if (options != 0 && pendingOpenOverlay) {
+                    val openFlags = pendingOpenFlags
+                    pendingOpenOverlay = false
+                    runCatching { proxy.openOverlay(openFlags) }
+                }
                 if (options == 0) {
                     isOverlayAvailable = false
                     isConnecting = false
