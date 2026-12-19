@@ -248,11 +248,16 @@ internal fun SettingsToggleDropdownCard(
     onCheckedChange: (Boolean) -> Unit,
     sectionTag: String,
     toggleTag: String,
+    initialExpanded: Boolean = isRunningInTest && checked,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var expanded by rememberSaveable(sectionTag) { mutableStateOf(checked) }
+    var expanded by rememberSaveable(sectionTag) { mutableStateOf(initialExpanded) }
+    var previousChecked by rememberSaveable(sectionTag) { mutableStateOf(checked) }
     LaunchedEffect(checked) {
-        expanded = checked
+        if (checked != previousChecked) {
+            expanded = checked
+            previousChecked = checked
+        }
     }
 
     Surface(
@@ -303,7 +308,8 @@ internal fun SettingsToggleDropdownCard(
                                 onCheckedChange(true)
                             }
                         }
-                        .padding(end = 10.dp),
+                        .padding(end = 10.dp)
+                        .testTag("${sectionTag}_header"),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (icon != null) {

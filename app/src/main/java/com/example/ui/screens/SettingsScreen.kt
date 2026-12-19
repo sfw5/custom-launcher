@@ -804,20 +804,27 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setShowDrawerArrow,
                                     modifier = Modifier.testTag("show_drawer_arrow_toggle")
                                 )
+                                ToggleRow(
+                                    title = "Show Labels on Home",
+                                    subtitle = "Hide for a pure icon canvas",
+                                    checked = preferences.showAppLabelsHome,
+                                    onCheckedChange = viewModel::setShowAppLabelsHome,
+                                    modifier = Modifier.testTag("show_home_labels_toggle")
+                                )
                             }
                         }
 
                         item(key = "home_dock_section") {
                             SettingsToggleDropdownCard(
                                 title = "Dock",
-                                subtitle = "Pinned quick-launch bar, icons, labels, and dock background",
+                                subtitle = "Pinned quick-launch bar, icon count, size, and labels",
                                 icon = Icons.Outlined.ViewCarousel,
                                 checked = preferences.showDock,
                                 onCheckedChange = viewModel::setShowDock,
                                 sectionTag = "settings_dock_section",
-                                toggleTag = "show_dock_toggle"
+                                toggleTag = "show_dock_toggle",
+                                initialExpanded = false
                             ) {
-                                SettingsSubheader("Dock Layout")
                                 SettingGroupLabel("Dock Grid Size")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -852,46 +859,13 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setShowDockLabels,
                                     modifier = Modifier.testTag("show_dock_labels_toggle")
                                 )
-
-                                SettingsSubheader("Dock Background", showTopDivider = true)
-                                SurfaceBackgroundControls(
-                                    backgroundEnabled = preferences.dockBackgroundEnabled,
-                                    colorHex = preferences.dockBackgroundColorHex,
-                                    opacity = preferences.dockBackgroundOpacity,
-                                    blurDp = preferences.dockBackgroundBlurDp,
-                                    cornerRadiusDp = preferences.dockCornerRadiusDp,
-                                    showBorder = preferences.dockShowBorder,
-                                    borderColorHex = preferences.dockBorderColorHex,
-                                    borderWidthDp = preferences.dockBorderWidthDp,
-                                    borderSubtitle = "Draw a crisp outline around the Dock",
-                                    tagPrefix = "dock_bg",
-                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                        viewModel.applyDockDesignPreset(
-                                            backgroundEnabled = enabled,
-                                            opacity = opacity,
-                                            blurDp = blur,
-                                            cornerRadiusDp = radius,
-                                            showBorder = showBorder,
-                                            colorHex = color,
-                                            updateColor = updateColor
-                                        )
-                                    },
-                                    onSelectColorHex = viewModel::setDockBackgroundColorHex,
-                                    onChangeOpacity = viewModel::setDockBackgroundOpacity,
-                                    onChangeBlurDp = viewModel::setDockBackgroundBlurDp,
-                                    onChangeCornerRadiusDp = viewModel::setDockCornerRadiusDp,
-                                    onToggleBorder = viewModel::setDockShowBorder,
-                                    onSelectBorderColorHex = viewModel::setDockBorderColorHex,
-                                    onChangeBorderWidthDp = viewModel::setDockBorderWidthDp,
-                                    onResetStyle = viewModel::resetDockStyle
-                                )
                             }
                         }
 
                         item(key = "home_search_bar_section") {
                             SettingsToggleDropdownCard(
                                 title = "Persistent Search Bar",
-                                subtitle = "Search mode, icon style, placement, and bar background",
+                                subtitle = "Search mode, placement, and prompt labels",
                                 icon = Icons.Outlined.Search,
                                 checked = preferences.persistentSearchBarEnabled,
                                 onCheckedChange = viewModel::setPersistentSearchBarEnabled,
@@ -914,89 +888,6 @@ fun SettingsScreen(
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(10.dp))
-                                if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                    SettingGroupLabel("Google Icon")
-                                    ToggleRow(
-                                        title = "Monochrome Icon",
-                                        subtitle = "Tint the Google G logo to match search bar text",
-                                        checked = preferences.searchBarGoogleIconMonochrome,
-                                        onCheckedChange = viewModel::setSearchBarGoogleIconMonochrome,
-                                        modifier = Modifier.testTag("search_bar_google_mono_toggle")
-                                    )
-                                } else {
-                                    SettingGroupLabel("Search Icon Color")
-                                    val searchIconSwatches = remember {
-                                        listOf("Theme" to null) + DockColorSwatches.filter { it.second != null }
-                                    }
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.testTag("search_bar_app_color_row")
-                                    ) {
-                                        items(searchIconSwatches) { (name, hex) ->
-                                            val selected = preferences.searchBarAppIconColorHex == hex
-                                            val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .clickable { viewModel.setSearchBarAppIconColorHex(hex) }
-                                                    .padding(4.dp)
-                                                    .testTag("search_bar_app_color_${name.lowercase()}")
-                                            ) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier
-                                                        .size(32.dp)
-                                                        .clip(CircleShape)
-                                                        .background(swatchColor)
-                                                        .border(
-                                                            width = if (selected) 2.5.dp else 1.dp,
-                                                            color = if (selected) {
-                                                                MaterialTheme.colorScheme.primary
-                                                            } else {
-                                                                MaterialTheme.colorScheme.outlineVariant
-                                                            },
-                                                            shape = CircleShape
-                                                        )
-                                                ) {
-                                                    if (selected) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.Check,
-                                                            contentDescription = name,
-                                                            tint = contrastingSwatchCheckTint(swatchColor),
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                }
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                Text(
-                                                    text = name,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(8.dp))
-                                ToggleRow(
-                                    title = "Search Bar Labels",
-                                    subtitle = "Show prompt text inside the persistent search bar",
-                                    checked = preferences.showSearchBarLabels,
-                                    onCheckedChange = viewModel::setShowSearchBarLabels,
-                                    modifier = Modifier.testTag("show_search_bar_labels_toggle")
-                                )
-
-                                Spacer(modifier = Modifier.height(10.dp))
-                                Text(
-                                    text = "After a new update install, force stop the Google app once to reset the Google feed properly.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("google_feed_troubleshooting_text")
-                                )
-
                                 Spacer(modifier = Modifier.height(8.dp))
                                 SettingGroupLabel("Search Bar Position")
                                 FlowRow(
@@ -1014,82 +905,21 @@ fun SettingsScreen(
                                     }
                                 }
 
-                                SettingsSubheader("Search Bar Background", showTopDivider = true)
-                                SurfaceBackgroundControls(
-                                    backgroundEnabled = preferences.searchBarBackgroundEnabled,
-                                    colorHex = preferences.searchBarColorHex,
-                                    opacity = preferences.searchBarOpacity,
-                                    blurDp = preferences.searchBarBlurDp,
-                                    cornerRadiusDp = preferences.searchBarCornerRadiusDp,
-                                    showBorder = preferences.searchBarShowBorder,
-                                    borderColorHex = preferences.searchBarBorderColorHex,
-                                    borderWidthDp = preferences.searchBarBorderWidthDp,
-                                    borderSubtitle = "Draw a crisp outline around the search bar",
-                                    tagPrefix = "search_bar_bg",
-                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                        viewModel.applySearchBarDesignPreset(
-                                            backgroundEnabled = enabled,
-                                            opacity = opacity,
-                                            blurDp = blur,
-                                            cornerRadiusDp = radius,
-                                            showBorder = showBorder,
-                                            colorHex = color,
-                                            updateColor = updateColor
-                                        )
-                                    },
-                                    onSelectColorHex = viewModel::setSearchBarColorHex,
-                                    onChangeOpacity = viewModel::setSearchBarOpacity,
-                                    onChangeBlurDp = viewModel::setSearchBarBlurDp,
-                                    onChangeCornerRadiusDp = viewModel::setSearchBarCornerRadiusDp,
-                                    onToggleBorder = viewModel::setSearchBarShowBorder,
-                                    onSelectBorderColorHex = viewModel::setSearchBarBorderColorHex,
-                                    onChangeBorderWidthDp = viewModel::setSearchBarBorderWidthDp,
-                                    onResetStyle = viewModel::resetSearchBarStyle
+                                Spacer(modifier = Modifier.height(8.dp))
+                                ToggleRow(
+                                    title = "Search Bar Labels",
+                                    subtitle = "Show prompt text inside the persistent search bar",
+                                    checked = preferences.showSearchBarLabels,
+                                    onCheckedChange = viewModel::setShowSearchBarLabels,
+                                    modifier = Modifier.testTag("show_search_bar_labels_toggle")
                                 )
-                            }
-                        }
 
-                        item(key = "home_widget_style_section") {
-                            SettingsToggleDropdownCard(
-                                title = "Widget Style",
-                                subtitle = "Unified background, tint, blur, corners, and border for widgets",
-                                icon = Icons.Outlined.Widgets,
-                                checked = preferences.widgetStyleEnabled,
-                                onCheckedChange = viewModel::setWidgetStyleEnabled,
-                                sectionTag = "settings_widget_style_section",
-                                toggleTag = "widget_style_toggle"
-                            ) {
-                                SettingsSubheader("Widget Background")
-                                SurfaceBackgroundControls(
-                                    backgroundEnabled = preferences.clockBackgroundEnabled,
-                                    colorHex = preferences.clockBackgroundColorHex,
-                                    opacity = preferences.clockBackgroundOpacity,
-                                    blurDp = preferences.clockBackgroundBlurDp,
-                                    cornerRadiusDp = preferences.widgetCornerRadiusDp,
-                                    showBorder = preferences.widgetShowBorder,
-                                    borderColorHex = preferences.widgetBorderColorHex,
-                                    borderWidthDp = preferences.widgetBorderWidthDp,
-                                    borderSubtitle = "Draw a crisp outline around Home widgets",
-                                    tagPrefix = "widget_style",
-                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                        viewModel.applyWidgetDesignPreset(
-                                            backgroundEnabled = enabled,
-                                            opacity = opacity,
-                                            blurDp = blur,
-                                            cornerRadiusDp = radius,
-                                            showBorder = showBorder,
-                                            colorHex = color,
-                                            updateColor = updateColor
-                                        )
-                                    },
-                                    onSelectColorHex = viewModel::setWidgetBackgroundColorHex,
-                                    onChangeOpacity = viewModel::setWidgetBackgroundOpacity,
-                                    onChangeBlurDp = viewModel::setWidgetBackgroundBlurDp,
-                                    onChangeCornerRadiusDp = viewModel::setWidgetCornerRadiusDp,
-                                    onToggleBorder = viewModel::setWidgetShowBorder,
-                                    onSelectBorderColorHex = viewModel::setWidgetBorderColorHex,
-                                    onChangeBorderWidthDp = viewModel::setWidgetBorderWidthDp,
-                                    onResetStyle = viewModel::resetWidgetStyle
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "After a new update install, force stop the Google app once to reset the Google feed properly.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("google_feed_troubleshooting_text")
                                 )
                             }
                         }
@@ -1436,43 +1266,6 @@ fun SettingsScreen(
                             }
                         }
 
-                        item(key = "home_text_settings_section") {
-                            SettingsDropdownSectionCard(
-                                title = "Labels & Text",
-                                subtitle = "App labels, font style, size, weight, shadow, and color",
-                                icon = Icons.Outlined.TextFields,
-                                sectionTag = "home_text_settings_section"
-                            ) {
-                                SettingsSubheader("Labels")
-                                ToggleRow(
-                                    title = "Show Labels on Home",
-                                    subtitle = "Hide for a pure icon canvas",
-                                    checked = preferences.showAppLabelsHome,
-                                    onCheckedChange = viewModel::setShowAppLabelsHome,
-                                    modifier = Modifier.testTag("show_home_labels_toggle")
-                                )
-
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 8.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                                )
-                                LabelTextSettingsControls(
-                                    fontPreset = preferences.effectiveHomeLabelFontPreset,
-                                    onSelectFontPreset = viewModel::setIconLabelFontPreset,
-                                    sizeSp = preferences.effectiveHomeLabelSizeSp,
-                                    onSelectSizeSp = viewModel::setIconLabelSizeSp,
-                                    bold = preferences.effectiveHomeLabelBold,
-                                    onSelectBold = viewModel::setIconLabelBold,
-                                    shadowEnabled = preferences.effectiveHomeLabelShadowEnabled,
-                                    onSelectShadowEnabled = viewModel::setIconLabelShadowEnabled,
-                                    highContrast = preferences.effectiveHomeLabelHighContrast,
-                                    onSelectHighContrast = viewModel::setIconLabelHighContrast,
-                                    colorHex = preferences.effectiveHomeLabelColorHex,
-                                    onSelectColorHex = viewModel::setIconLabelColorHex,
-                                    tagPrefix = "icon_text"
-                                )
-                            }
-                        }
                     }
 
                     SettingsTab.APPEARANCE -> {
@@ -1766,6 +1559,31 @@ fun SettingsScreen(
                             }
                         }
 
+                        item(key = "appearance_text_settings_section") {
+                            SettingsDropdownSectionCard(
+                                title = "Labels & Text",
+                                subtitle = "Font style, size, weight, shadow, and color for Home labels",
+                                icon = Icons.Outlined.TextFields,
+                                sectionTag = "home_text_settings_section"
+                            ) {
+                                LabelTextSettingsControls(
+                                    fontPreset = preferences.effectiveHomeLabelFontPreset,
+                                    onSelectFontPreset = viewModel::setIconLabelFontPreset,
+                                    sizeSp = preferences.effectiveHomeLabelSizeSp,
+                                    onSelectSizeSp = viewModel::setIconLabelSizeSp,
+                                    bold = preferences.effectiveHomeLabelBold,
+                                    onSelectBold = viewModel::setIconLabelBold,
+                                    shadowEnabled = preferences.effectiveHomeLabelShadowEnabled,
+                                    onSelectShadowEnabled = viewModel::setIconLabelShadowEnabled,
+                                    highContrast = preferences.effectiveHomeLabelHighContrast,
+                                    onSelectHighContrast = viewModel::setIconLabelHighContrast,
+                                    colorHex = preferences.effectiveHomeLabelColorHex,
+                                    onSelectColorHex = viewModel::setIconLabelColorHex,
+                                    tagPrefix = "icon_text"
+                                )
+                            }
+                        }
+
                         if (preferences.universalBackgroundsEnabled) {
                             item(key = "universal_backgrounds_section") {
                                 SettingsDropdownSectionCard(
@@ -1807,105 +1625,180 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                        }
 
-                            val dockBgActive = preferences.dockBackgroundEnabled && preferences.dockBackgroundOpacity > 0.01f
-                            val searchBarBgActive = preferences.searchBarBackgroundEnabled && preferences.searchBarOpacity > 0.01f
-                            val widgetBgActive = preferences.clockBackgroundEnabled && preferences.clockBackgroundOpacity > 0.01f
-                            val categoryBgActive = preferences.drawerCategoryBgEnabled && preferences.drawerCategoryBgOpacity > 0.01f
-                            val drawerBgActive = preferences.drawerBackgroundEnabled && preferences.drawerBackgroundOpacity > 0.01f
+                        val dockBgActive = preferences.dockBackgroundEnabled && preferences.dockBackgroundOpacity > 0.01f
+                        val searchBarBgActive = preferences.searchBarBackgroundEnabled && preferences.searchBarOpacity > 0.01f
+                        val widgetBgActive = preferences.clockBackgroundEnabled && preferences.clockBackgroundOpacity > 0.01f
+                        val categoryBgActive = preferences.drawerCategoryBgEnabled && preferences.drawerCategoryBgOpacity > 0.01f
+                        val drawerBgActive = preferences.drawerBackgroundEnabled && preferences.drawerBackgroundOpacity > 0.01f
 
-                            item(key = "appearance_dock_bg_section") {
-                                SettingsDropdownSectionCard(
-                                    title = "Dock Background",
-                                    subtitle = "Custom background styling for the Home screen Dock",
-                                    icon = Icons.Outlined.Layers,
-                                    sectionTag = "appearance_dock_bg_card",
-                                    initialExpanded = dockBgActive
-                                ) {
-                                    SurfaceBackgroundControls(
-                                        backgroundEnabled = preferences.dockBackgroundEnabled,
-                                        colorHex = preferences.dockBackgroundColorHex,
-                                        opacity = preferences.dockBackgroundOpacity,
-                                        blurDp = preferences.dockBackgroundBlurDp,
-                                        cornerRadiusDp = preferences.dockCornerRadiusDp,
-                                        showBorder = preferences.dockShowBorder,
-                                        borderColorHex = preferences.dockBorderColorHex,
-                                        borderWidthDp = preferences.dockBorderWidthDp,
-                                        borderSubtitle = "Draw a crisp outline around the Dock",
-                                        tagPrefix = "appearance_dock_bg",
-                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                            viewModel.applyDockDesignPreset(
-                                                backgroundEnabled = enabled,
-                                                opacity = opacity,
-                                                blurDp = blur,
-                                                cornerRadiusDp = radius,
-                                                showBorder = showBorder,
-                                                colorHex = color,
-                                                updateColor = updateColor
-                                            )
-                                        },
-                                        onSelectColorHex = viewModel::setDockBackgroundColorHex,
-                                        onChangeOpacity = viewModel::setDockBackgroundOpacity,
-                                        onChangeBlurDp = viewModel::setDockBackgroundBlurDp,
-                                        onChangeCornerRadiusDp = viewModel::setDockCornerRadiusDp,
-                                        onToggleBorder = viewModel::setDockShowBorder,
-                                        onSelectBorderColorHex = viewModel::setDockBorderColorHex,
-                                        onChangeBorderWidthDp = viewModel::setDockBorderWidthDp,
-                                        onResetStyle = viewModel::resetDockStyle
-                                    )
-                                }
+                        item(key = "appearance_dock_bg_section") {
+                            SettingsDropdownSectionCard(
+                                title = "Dock Background",
+                                subtitle = "Custom background styling for the Home screen Dock",
+                                icon = Icons.Outlined.Layers,
+                                sectionTag = "appearance_dock_bg_card",
+                                initialExpanded = !preferences.universalBackgroundsEnabled && dockBgActive
+                            ) {
+                                SurfaceBackgroundControls(
+                                    backgroundEnabled = preferences.dockBackgroundEnabled,
+                                    colorHex = preferences.dockBackgroundColorHex,
+                                    opacity = preferences.dockBackgroundOpacity,
+                                    blurDp = preferences.dockBackgroundBlurDp,
+                                    cornerRadiusDp = preferences.dockCornerRadiusDp,
+                                    showBorder = preferences.dockShowBorder,
+                                    borderColorHex = preferences.dockBorderColorHex,
+                                    borderWidthDp = preferences.dockBorderWidthDp,
+                                    borderSubtitle = "Draw a crisp outline around the Dock",
+                                    tagPrefix = "appearance_dock_bg",
+                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                        viewModel.applyDockDesignPreset(
+                                            backgroundEnabled = enabled,
+                                            opacity = opacity,
+                                            blurDp = blur,
+                                            cornerRadiusDp = radius,
+                                            showBorder = showBorder,
+                                            colorHex = color,
+                                            updateColor = updateColor
+                                        )
+                                    },
+                                    onSelectColorHex = viewModel::setDockBackgroundColorHex,
+                                    onChangeOpacity = viewModel::setDockBackgroundOpacity,
+                                    onChangeBlurDp = viewModel::setDockBackgroundBlurDp,
+                                    onChangeCornerRadiusDp = viewModel::setDockCornerRadiusDp,
+                                    onToggleBorder = viewModel::setDockShowBorder,
+                                    onSelectBorderColorHex = viewModel::setDockBorderColorHex,
+                                    onChangeBorderWidthDp = viewModel::setDockBorderWidthDp,
+                                    onResetStyle = viewModel::resetDockStyle
+                                )
                             }
+                        }
 
-                            item(key = "appearance_search_bar_bg_section") {
-                                SettingsDropdownSectionCard(
-                                    title = "Search Bar Background",
-                                    subtitle = "Custom background styling for the persistent search bar",
-                                    icon = Icons.Outlined.Search,
-                                    sectionTag = "appearance_search_bar_bg_card",
-                                    initialExpanded = searchBarBgActive
-                                ) {
-                                    SurfaceBackgroundControls(
-                                        backgroundEnabled = preferences.searchBarBackgroundEnabled,
-                                        colorHex = preferences.searchBarColorHex,
-                                        opacity = preferences.searchBarOpacity,
-                                        blurDp = preferences.searchBarBlurDp,
-                                        cornerRadiusDp = preferences.searchBarCornerRadiusDp,
-                                        showBorder = preferences.searchBarShowBorder,
-                                        borderColorHex = preferences.searchBarBorderColorHex,
-                                        borderWidthDp = preferences.searchBarBorderWidthDp,
-                                        borderSubtitle = "Draw a crisp outline around the search bar",
-                                        tagPrefix = "appearance_search_bar_bg",
-                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                            viewModel.applySearchBarDesignPreset(
-                                                backgroundEnabled = enabled,
-                                                opacity = opacity,
-                                                blurDp = blur,
-                                                cornerRadiusDp = radius,
-                                                showBorder = showBorder,
-                                                colorHex = color,
-                                                updateColor = updateColor
-                                            )
-                                        },
-                                        onSelectColorHex = viewModel::setSearchBarColorHex,
-                                        onChangeOpacity = viewModel::setSearchBarOpacity,
-                                        onChangeBlurDp = viewModel::setSearchBarBlurDp,
-                                        onChangeCornerRadiusDp = viewModel::setSearchBarCornerRadiusDp,
-                                        onToggleBorder = viewModel::setSearchBarShowBorder,
-                                        onSelectBorderColorHex = viewModel::setSearchBarBorderColorHex,
-                                        onChangeBorderWidthDp = viewModel::setSearchBarBorderWidthDp,
-                                        onResetStyle = viewModel::resetSearchBarStyle
+                        item(key = "appearance_search_bar_bg_section") {
+                            SettingsDropdownSectionCard(
+                                title = "Search Bar Style",
+                                subtitle = "Icon styling and background for the persistent search bar",
+                                icon = Icons.Outlined.Search,
+                                sectionTag = "appearance_search_bar_bg_card",
+                                initialExpanded = !preferences.universalBackgroundsEnabled && searchBarBgActive
+                            ) {
+                                if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                    SettingGroupLabel("Google Icon")
+                                    ToggleRow(
+                                        title = "Monochrome Icon",
+                                        subtitle = "Tint the Google G logo to match search bar text",
+                                        checked = preferences.searchBarGoogleIconMonochrome,
+                                        onCheckedChange = viewModel::setSearchBarGoogleIconMonochrome,
+                                        modifier = Modifier.testTag("search_bar_google_mono_toggle")
                                     )
+                                } else {
+                                    SettingGroupLabel("Search Icon Color")
+                                    val searchIconSwatches = remember {
+                                        listOf("Theme" to null) + DockColorSwatches.filter { it.second != null }
+                                    }
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.testTag("search_bar_app_color_row")
+                                    ) {
+                                        items(searchIconSwatches) { (name, hex) ->
+                                            val selected = preferences.searchBarAppIconColorHex == hex
+                                            val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.primary
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable { viewModel.setSearchBarAppIconColorHex(hex) }
+                                                    .padding(4.dp)
+                                                    .testTag("search_bar_app_color_${name.lowercase()}")
+                                            ) {
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(32.dp)
+                                                        .clip(CircleShape)
+                                                        .background(swatchColor)
+                                                        .border(
+                                                            width = if (selected) 2.5.dp else 1.dp,
+                                                            color = if (selected) {
+                                                                MaterialTheme.colorScheme.primary
+                                                            } else {
+                                                                MaterialTheme.colorScheme.outlineVariant
+                                                            },
+                                                            shape = CircleShape
+                                                        )
+                                                ) {
+                                                    if (selected) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.Check,
+                                                            contentDescription = name,
+                                                            tint = contrastingSwatchCheckTint(swatchColor),
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Text(
+                                                    text = name,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
+                                SettingsSubheader("Search Bar Background", showTopDivider = true)
+                                SurfaceBackgroundControls(
+                                    backgroundEnabled = preferences.searchBarBackgroundEnabled,
+                                    colorHex = preferences.searchBarColorHex,
+                                    opacity = preferences.searchBarOpacity,
+                                    blurDp = preferences.searchBarBlurDp,
+                                    cornerRadiusDp = preferences.searchBarCornerRadiusDp,
+                                    showBorder = preferences.searchBarShowBorder,
+                                    borderColorHex = preferences.searchBarBorderColorHex,
+                                    borderWidthDp = preferences.searchBarBorderWidthDp,
+                                    borderSubtitle = "Draw a crisp outline around the search bar",
+                                    tagPrefix = "appearance_search_bar_bg",
+                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                        viewModel.applySearchBarDesignPreset(
+                                            backgroundEnabled = enabled,
+                                            opacity = opacity,
+                                            blurDp = blur,
+                                            cornerRadiusDp = radius,
+                                            showBorder = showBorder,
+                                            colorHex = color,
+                                            updateColor = updateColor
+                                        )
+                                    },
+                                    onSelectColorHex = viewModel::setSearchBarColorHex,
+                                    onChangeOpacity = viewModel::setSearchBarOpacity,
+                                    onChangeBlurDp = viewModel::setSearchBarBlurDp,
+                                    onChangeCornerRadiusDp = viewModel::setSearchBarCornerRadiusDp,
+                                    onToggleBorder = viewModel::setSearchBarShowBorder,
+                                    onSelectBorderColorHex = viewModel::setSearchBarBorderColorHex,
+                                    onChangeBorderWidthDp = viewModel::setSearchBarBorderWidthDp,
+                                    onResetStyle = viewModel::resetSearchBarStyle
+                                )
                             }
+                        }
 
-                            item(key = "appearance_widget_bg_section") {
-                                SettingsDropdownSectionCard(
-                                    title = "Widget Background",
-                                    subtitle = "Custom background styling for Home screen widgets",
-                                    icon = Icons.Outlined.Widgets,
-                                    sectionTag = "appearance_widget_bg_card",
-                                    initialExpanded = widgetBgActive
-                                ) {
+                        item(key = "appearance_widget_bg_section") {
+                            SettingsDropdownSectionCard(
+                                title = "Widget Background",
+                                subtitle = "Unified background, tint, blur, corners, and border for Home widgets",
+                                icon = Icons.Outlined.Widgets,
+                                sectionTag = "appearance_widget_bg_card",
+                                initialExpanded = !preferences.universalBackgroundsEnabled && widgetBgActive
+                            ) {
+                                ToggleRow(
+                                    title = "Apply Widget Style",
+                                    subtitle = "Style all Home widgets with these background settings",
+                                    checked = preferences.widgetStyleEnabled,
+                                    onCheckedChange = viewModel::setWidgetStyleEnabled,
+                                    modifier = Modifier.testTag("widget_style_toggle")
+                                )
+                                if (preferences.widgetStyleEnabled) {
+                                    SettingsSubheader("Background", showTopDivider = true)
                                     SurfaceBackgroundControls(
                                         backgroundEnabled = preferences.clockBackgroundEnabled,
                                         colorHex = preferences.clockBackgroundColorHex,
@@ -1939,6 +1832,7 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                        }
 
                             item(key = "appearance_category_bg_section") {
                                 val catUseWallpaper = preferences.drawerCategoryBgUseWallpaper
@@ -2129,6 +2023,24 @@ fun SettingsScreen(
                                             valueRange = 1f..24f
                                         )
                                     }
+
+                                    SettingsSubheader("Shape", showTopDivider = true)
+                                    val appearanceCatRoundness = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
+                                    SettingsSliderHeader(
+                                        label = "Roundness",
+                                        valueText = if (appearanceCatRoundness >= 48) "Circle" else "$appearanceCatRoundness%"
+                                    )
+                                    Slider(
+                                        value = appearanceCatRoundness.toFloat(),
+                                        onValueChange = {
+                                            viewModel.setDrawerFolderCornerRadiusDp(
+                                                it.roundToInt(),
+                                                syncDrawerSearchBar = true
+                                            )
+                                        },
+                                        valueRange = 6f..50f,
+                                        modifier = Modifier.testTag("appearance_category_roundness_slider")
+                                    )
                                 }
                             }
 
@@ -2261,7 +2173,6 @@ fun SettingsScreen(
                                     }
                                 }
                             }
-                        }
 
                         item(key = "appearance_wallpaper_section") {
                             SettingsDropdownSectionCard(
@@ -3135,6 +3046,24 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("drawer_category_bg_blur_slider")
                                     )
                                 }
+
+                                SettingsSubheader("Shape", showTopDivider = true)
+                                val drawerCatRoundness = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
+                                SettingsSliderHeader(
+                                    label = "Roundness",
+                                    valueText = if (drawerCatRoundness >= 48) "Circle" else "$drawerCatRoundness%"
+                                )
+                                Slider(
+                                    value = drawerCatRoundness.toFloat(),
+                                    onValueChange = {
+                                        viewModel.setDrawerFolderCornerRadiusDp(
+                                            it.roundToInt(),
+                                            syncDrawerSearchBar = true
+                                        )
+                                    },
+                                    valueRange = 6f..50f,
+                                    modifier = Modifier.testTag("drawer_category_roundness_slider")
+                                )
 
                                 Spacer(modifier = Modifier.height(4.dp))
                                 TextButton(
