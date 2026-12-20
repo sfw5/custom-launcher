@@ -843,7 +843,6 @@ private fun LauncherPagerHome(
             if (!preferences.drawerRememberPosition) {
                 drawerListState.scrollToItem(0)
                 drawerGridState.scrollToItem(0)
-                drawerFolderGridState.scrollToItem(0)
                 drawerHorizontalPage = 0
                 drawerActiveFolderId = null
             }
@@ -1609,13 +1608,15 @@ private fun LauncherPagerHome(
                 !isDraggingAny &&
                     !anyWidgetEditing &&
                     activeHomeFolderId == null &&
-                    !showQuickSearch
+                    !showQuickSearch &&
+                    !showWidgetPicker
             )
             val latestHomePageSwipeEnabled by rememberUpdatedState(
                 !isDraggingAny &&
                     !anyWidgetEditing &&
                     activeHomeFolderId == null &&
-                    !showQuickSearch
+                    !showQuickSearch &&
+                    !showWidgetPicker
             )
             val dragDistanceToOpenPx = (containerHeightPx * 0.22f)
                 .coerceIn(120f, with(density) { 210.dp.toPx() })
@@ -2019,7 +2020,8 @@ private fun LauncherPagerHome(
                             },
                             onLongPressHomeFolder = { folder, bounds ->
                                 if (!preferences.homeLayoutLocked) {
-                                    customizeTarget = CustomizeTarget.HomeFolder(folder.id, bounds)
+                                    val anchor = bounds?.let { Offset(it.left + it.width / 2f, it.top + it.height / 2f) } ?: Offset.Zero
+                                    folderPopupTarget = folder to anchor
                                 }
                             },
                             onLongPressEmptySpace = {
@@ -2933,8 +2935,7 @@ private fun LauncherPagerHome(
             onAddBuiltInWidget = { type ->
                 val defaultCols = preferences.gridColumns.coerceIn(4, 5)
                 val defaultRows = if (type == BuiltInWidgetType.CLOCK) 2 else 1
-                val useUniversal = preferences.universalBackgroundsEnabled ||
-                    preferences.appearanceHomeSyncEnabled ||
+                val useUniversal = preferences.appearanceHomeSyncEnabled ||
                     preferences.syncAllWidgetBackgrounds
                 val draft = HomeWidgetItem(
                     id = "draft_${type.name.lowercase()}_${System.currentTimeMillis()}",
@@ -2959,8 +2960,7 @@ private fun LauncherPagerHome(
                 val maxRows = preferences.gridRows.coerceIn(4, 6)
                 val estCols = ((provider.providerInfo.minWidth + 30) / 70).coerceIn(1, maxCols)
                 val estRows = ((provider.minHeightDp + 30) / 80).coerceIn(1, maxRows)
-                val useUniversal = preferences.universalBackgroundsEnabled ||
-                    preferences.appearanceHomeSyncEnabled ||
+                val useUniversal = preferences.appearanceHomeSyncEnabled ||
                     preferences.syncAllWidgetBackgrounds
                 val draft = HomeWidgetItem(
                     id = "draft_sys_${System.currentTimeMillis()}",

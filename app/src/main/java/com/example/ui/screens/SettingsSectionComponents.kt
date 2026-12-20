@@ -32,10 +32,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.BackgroundProfile
 import com.example.model.GlobalStylePreset
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -446,6 +449,10 @@ internal fun SurfaceBackgroundControls(
     borderWidthDp: Float,
     borderSubtitle: String,
     tagPrefix: String,
+    profiles: List<BackgroundProfile> = emptyList(),
+    onApplyProfile: (BackgroundProfile) -> Unit = {},
+    onSaveProfile: (String) -> Unit = {},
+    onDeleteProfile: (String) -> Unit = {},
     onApplyPreset: (
         backgroundEnabled: Boolean,
         opacity: Float,
@@ -469,6 +476,71 @@ internal fun SurfaceBackgroundControls(
     val isSolid = !isOutline && backgroundEnabled && blurDp <= 0.5f
     val isFrosted = !isOutline && backgroundEnabled && blurDp > 0.5f
     val hasAnySurface = backgroundEnabled || isOutline
+
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var profileNameInput by remember { mutableStateOf("") }
+
+    if (profiles.isNotEmpty()) {
+        Text(
+            text = "Background Profiles",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(bottom = 12.dp)
+        ) {
+            profiles.forEach { profile ->
+                FilterChip(
+                    selected = false,
+                    onClick = { onApplyProfile(profile) },
+                    label = { Text(profile.name) }
+                )
+            }
+            FilterChip(
+                selected = false,
+                onClick = { showSaveDialog = true },
+                label = { Text("+ Save as Profile") }
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(bottom = 12.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+    }
+
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { showSaveDialog = false },
+            title = { Text("Save Custom Background Profile") },
+            text = {
+                OutlinedTextField(
+                    value = profileNameInput,
+                    onValueChange = { profileNameInput = it },
+                    placeholder = { Text("Profile Name (e.g. My Custom Glass)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (profileNameInput.isNotBlank()) {
+                            onSaveProfile(profileNameInput)
+                            profileNameInput = ""
+                            showSaveDialog = false
+                        }
+                    }
+                ) {
+                    Text("Save")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
     Text(
         text = "Background Preset",

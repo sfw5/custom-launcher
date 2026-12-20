@@ -4344,32 +4344,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        // 4. Appearance tab removes Synchronize section and adds "Universal Backgrounds" toggle revealing unified controls
-        composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
-        scrollSettingsToTag("universal_backgrounds_toggle")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().universalBackgroundsEnabled }
-        }
-        scrollSettingsToTag("universal_bg_preset_solid")
-        composeTestRule.onNodeWithTag("universal_bg_preset_solid").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.dockBackgroundOpacity >= 0.99f &&
-                p.searchBarOpacity >= 0.99f &&
-                p.widgets.all { it.backgroundOpacity >= 0.99f } &&
-                p.drawerFolderBackgroundOpacity >= 0.99f &&
-                p.drawerSearchBarOpacity >= 0.99f
-        }
-
-        // 5. Disabling Universal Backgrounds hides the Universal Background Settings section; touch-and-hold customization still works
-        scrollSettingsToTag("universal_backgrounds_toggle")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            !runBlocking { repo.preferencesFlow.first().universalBackgroundsEnabled }
-        }
-        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
+        // 4. Appearance tab removes Universal Backgrounds toggle card
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle_card").assertDoesNotExist()
 
         // Navigate back to Home -> long-pressing Persistent Search Bar, Dock, and Widget Design all open customization popup
         composeTestRule.onNodeWithTag("settings_back_button").performClick()
@@ -4864,7 +4840,6 @@ class ExampleRobolectricTest {
 
         // 1. Default widget design aligns directly with Home tab defaults
         val defaults = com.example.model.LauncherPreferences()
-        assertTrue(defaults.widgetStyleEnabled)
         assertEquals(defaults.dockBackgroundEnabled, defaults.clockBackgroundEnabled)
         assertEquals(defaults.dockBackgroundOpacity, defaults.clockBackgroundOpacity, 0.001f)
         assertEquals(defaults.dockBackgroundBlurDp, defaults.clockBackgroundBlurDp, 0.001f)
@@ -4974,53 +4949,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        // 2. Before enabling Universal Backgrounds, section does not exist
-        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
-
-        // 3. Toggle Universal Backgrounds ON
-        scrollSettingsToTag("universal_backgrounds_toggle")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().universalBackgroundsEnabled }
-        }
-
-        // 4. Extra header "Dock, Search Bars, Widgets & Categories" inside Universal Background is removed
-        scrollSettingsToTag("universal_backgrounds_section")
-        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Dock, Search Bars, Widgets & Categories").assertDoesNotExist()
-
-        // 5. Individual background cards are present under Universal Background in Appearance tab
-        scrollSettingsToTag("appearance_dock_bg_card")
-        composeTestRule.onNodeWithTag("appearance_dock_bg_card").assertIsDisplayed()
-        scrollSettingsToTag("appearance_search_bar_bg_card")
-        composeTestRule.onNodeWithTag("appearance_search_bar_bg_card").assertIsDisplayed()
-        scrollSettingsToTag("appearance_widget_bg_card")
-        composeTestRule.onNodeWithTag("appearance_widget_bg_card").assertIsDisplayed()
-        scrollSettingsToTag("appearance_category_bg_card")
-        composeTestRule.onNodeWithTag("appearance_category_bg_card").assertIsDisplayed()
-        scrollSettingsToTag("appearance_drawer_bg_card")
-        composeTestRule.onNodeWithTag("appearance_drawer_bg_card").assertIsDisplayed()
-
-        // 6. Inactive background cards are collapsed: dock background is inactive by default (0% opacity)
-        // so its inner preset buttons are not visible until expanded
-        composeTestRule.onNodeWithTag("appearance_dock_bg_preset_clear").assertDoesNotExist()
-
-        // Clicking the Dock Background header expands the card to reveal controls
-        scrollSettingsToTag("appearance_dock_bg_card_header")
-        composeTestRule.onNodeWithTag("appearance_dock_bg_card_header").performClick()
-        composeTestRule.waitForIdle()
-        scrollSettingsToTag("appearance_dock_bg_preset_clear")
-        composeTestRule.onNodeWithTag("appearance_dock_bg_preset_clear").assertIsDisplayed()
-
-        // 7. Toggle Universal Backgrounds OFF hides the Universal section while individual surface cards stay accessible in Appearance tab
-        scrollSettingsToTag("universal_backgrounds_toggle")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            !runBlocking { repo.preferencesFlow.first().universalBackgroundsEnabled }
-        }
-        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertDoesNotExist()
-        scrollSettingsToTag("appearance_dock_bg_card")
-        composeTestRule.onNodeWithTag("appearance_dock_bg_card").assertIsDisplayed()
+        // 2. Universal Backgrounds is removed and Colors section is present
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle_card").assertDoesNotExist()
+        scrollSettingsToTag("settings_theme_section")
+        composeTestRule.onNodeWithTag("settings_theme_section").assertIsDisplayed()
     }
 
     @Test

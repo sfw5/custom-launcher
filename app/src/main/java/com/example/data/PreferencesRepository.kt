@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AccentPalette
 import com.example.model.AppOverride
+import com.example.model.BackgroundProfile
 import com.example.model.BuiltInWidgetType
 import com.example.model.DrawerFolderItem
 import com.example.model.DrawerLayoutMode
@@ -44,8 +45,7 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val APPEARANCE_HOME_SYNC_ENABLED = booleanPreferencesKey("appearance_home_sync_enabled")
-        val UNIVERSAL_BACKGROUNDS_ENABLED = booleanPreferencesKey("universal_backgrounds_enabled")
-        val WIDGET_STYLE_ENABLED = booleanPreferencesKey("widget_style_enabled")
+        val BACKGROUND_PROFILES_JSON = stringPreferencesKey("background_profiles_json")
         val DRAWER_CATEGORY_SEARCH_SYNC_ENABLED = booleanPreferencesKey("drawer_category_search_sync_enabled")
         val INSTALL_NEW_APPS_TO_HOME_SCREEN = booleanPreferencesKey("install_new_apps_to_home_screen")
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -219,8 +219,7 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.ACTIVE_GLOBAL_STYLE_PRESET)
             }
             prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] = next.appearanceHomeSyncEnabled
-            prefs[Keys.UNIVERSAL_BACKGROUNDS_ENABLED] = next.universalBackgroundsEnabled
-            prefs[Keys.WIDGET_STYLE_ENABLED] = next.widgetStyleEnabled
+            prefs[Keys.BACKGROUND_PROFILES_JSON] = encodeBackgroundProfiles(next.backgroundProfiles)
             prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] = next.drawerCategorySearchSyncEnabled
             prefs[Keys.INSTALL_NEW_APPS_TO_HOME_SCREEN] = next.installNewAppsToHomeScreen
             prefs[Keys.THEME_MODE] = next.themeMode.name
@@ -486,8 +485,7 @@ class PreferencesRepository(private val context: Context) {
         return LauncherPreferences(
             activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] ?: GlobalStylePreset.DEFAULT.name,
             appearanceHomeSyncEnabled = prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] ?: false,
-            universalBackgroundsEnabled = prefs[Keys.UNIVERSAL_BACKGROUNDS_ENABLED] ?: false,
-            widgetStyleEnabled = prefs[Keys.WIDGET_STYLE_ENABLED] ?: true,
+            backgroundProfiles = parseBackgroundProfiles(prefs[Keys.BACKGROUND_PROFILES_JSON]) ?: LauncherPreferences().backgroundProfiles,
             drawerCategorySearchSyncEnabled = prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] ?: false,
             installNewAppsToHomeScreen = prefs[Keys.INSTALL_NEW_APPS_TO_HOME_SCREEN] ?: true,
             themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
@@ -974,5 +972,51 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun updateFeedConnectionMode(mode: FeedConnectionMode) {
         update { it.copy(feedConnectionMode = mode) }
+    }
+
+    private fun encodeBackgroundProfiles(profiles: List<BackgroundProfile>): String {
+        val arr = JSONArray()
+        for (p in profiles) {
+            val obj = JSONObject().apply {
+                put("id", p.id)
+                put("name", p.name)
+                put("backgroundEnabled", p.backgroundEnabled)
+                if (p.colorHex != null) put("colorHex", p.colorHex)
+                put("opacity", p.opacity.toDouble())
+                put("blurDp", p.blurDp.toDouble())
+                put("cornerRadiusDp", p.cornerRadiusDp)
+                put("showBorder", p.showBorder)
+                if (p.borderColorHex != null) put("borderColorHex", p.borderColorHex)
+                put("borderWidthDp", p.borderWidthDp.toDouble())
+            }
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    private fun parseBackgroundProfiles(raw: String?): List<BackgroundProfile>? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<BackgroundProfile>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                list.add(
+                    BackgroundProfile(
+                        id = obj.optString("id", "profile_$i"),
+                        name = obj.optString("name", "Profile $i"),
+                        backgroundEnabled = obj.optBoolean("backgroundEnabled", false),
+                        colorHex = if (obj.has("colorHex") && !obj.isNull("colorHex")) obj.optLong("colorHex") else null,
+                        opacity = obj.optDouble("opacity", 0.34).toFloat(),
+                        blurDp = obj.optDouble("blurDp", 10.0).toFloat(),
+                        cornerRadiusDp = obj.optInt("cornerRadiusDp", 22),
+                        showBorder = obj.optBoolean("showBorder", false),
+                        borderColorHex = if (obj.has("borderColorHex") && !obj.isNull("borderColorHex")) obj.optLong("borderColorHex") else null,
+                        borderWidthDp = obj.optDouble("borderWidthDp", 1.5).toFloat()
+                    )
+                )
+            }
+            list.ifEmpty { null }
+        }.getOrNull()
     }
 }

@@ -12,6 +12,7 @@ import com.example.data.SystemWidgetProviderItem
 import com.example.model.AccentPalette
 import com.example.model.AppKey
 import com.example.model.AppOverride
+import com.example.model.BackgroundProfile
 import com.example.model.BuiltInWidgetType
 import com.example.model.DrawerFolderItem
 import com.example.model.DrawerLayoutMode
@@ -727,7 +728,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         pageIndex: Int,
         targetSlot: Int? = null,
         removeFromDock: Boolean = true,
-        allowFolderMerge: Boolean = true
+        allowFolderMerge: Boolean = false
     ) {
         val raw = appKey.serialized()
         viewModelScope.launch {
@@ -1452,16 +1453,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             return true
         }
 
-        // First try to find a completely empty area (no widgets and no apps)
+        // Find a completely empty area (no widgets and no apps)
         for (r in 0..(rows - clampedRowSpan)) {
             for (c in 0..(cols - clampedColSpan)) {
                 if (isRectFree(c, r, ignoreApps = false)) return c to r
-            }
-        }
-        // Next try any area that does not overlap existing widgets (apps will be cleanly relocated)
-        for (r in 0..(rows - clampedRowSpan)) {
-            for (c in 0..(cols - clampedColSpan)) {
-                if (isRectFree(c, r, ignoreApps = true)) return c to r
             }
         }
         return null
@@ -1687,7 +1682,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     showBorder = if (synced) prefs.dockShowBorder else false
                 )
                 val nextWidgets = prefs.widgets + item
-                displaceAppsUnderWidget(targetPage, cellCol, cellRow, finalColSpan, finalRowSpan, cols, rows, pages, nextWidgets)
                 val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
                 prefs.copy(
                     widgets = nextWidgets,
@@ -1729,7 +1723,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     heightDp = (safeRowSpan * 84).coerceIn(72, 460)
                 )
                 val nextWidgets = prefs.widgets + item
-                displaceAppsUnderWidget(targetPage, cellCol, cellRow, safeColSpan, safeRowSpan, cols, rows, pages, nextWidgets)
                 val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
                 prefs.copy(
                     widgets = nextWidgets,
@@ -1862,7 +1855,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
                 val nextWidgets = prefs.widgets + item
                 nextIds = nextWidgets.mapNotNull { it.appWidgetId }.toSet()
-                displaceAppsUnderWidget(targetPage, cellCol, cellRow, finalCols, finalRows, cols, rows, pages, nextWidgets)
                 val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
                 prefs.copy(
                     widgets = nextWidgets,
@@ -2759,8 +2751,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun resetWidgetStyle(widgetId: String) {
         updatePref { prefs ->
-            val useUniversal = prefs.universalBackgroundsEnabled ||
-                prefs.appearanceHomeSyncEnabled ||
+            val useUniversal = prefs.appearanceHomeSyncEnabled ||
                 prefs.syncAllWidgetBackgrounds
             val targetBgEnabled = if (useUniversal) prefs.dockBackgroundEnabled else prefs.clockBackgroundEnabled
             val targetColorHex = if (useUniversal) prefs.dockBackgroundColorHex else prefs.clockBackgroundColorHex
@@ -2887,7 +2878,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     // --- Settings mutations ---
     fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
-    fun setAppearanceHomeSyncEnabled(enabled: Boolean) = setUniversalBackgroundsEnabled(enabled)
+    fun setAppearanceHomeSyncEnabled(enabled: Boolean) = updatePref { it.copy(appearanceHomeSyncEnabled = enabled) }
 
     fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
         val d = LauncherPreferences()
@@ -2920,7 +2911,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 accentPalette = accentPalette,
                 typographyPreset = typographyPreset,
                 wallpaperStyle = wallpaperStyle ?: prefs.wallpaperStyle,
-                widgetStyleEnabled = true,
                 showAppLabelsHome = showHomeLabels,
                 showDockLabels = showDockLabels,
                 showSearchBarLabels = true,
@@ -3079,57 +3069,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgBlurDp = 0f,
                 textShadow = false
             )
-        }
-    }
-
-    fun setUniversalBackgroundsEnabled(enabled: Boolean) = updatePref { prefs ->
-        if (enabled) {
-            val synced = applySyncedBackgroundState(
-                prefs = prefs,
-                syncDrawerCategoriesAndSearch = true
-            )
-            synced.copy(
-                appearanceHomeSyncEnabled = true,
-                universalBackgroundsEnabled = true,
-                drawerCategorySearchSyncEnabled = true
-            )
-        } else {
-            prefs.copy(
-                appearanceHomeSyncEnabled = false,
-                universalBackgroundsEnabled = false,
-                drawerCategorySearchSyncEnabled = false
-            )
-        }
-    }
-
-    fun setWidgetStyleEnabled(enabled: Boolean) = updatePref { prefs ->
-        if (enabled) {
-            val shouldEnableBg = !prefs.clockBackgroundEnabled && !prefs.widgetShowBorder
-            val nextBgEnabled = if (shouldEnableBg) true else prefs.clockBackgroundEnabled
-            val nextOpacity = if (shouldEnableBg && prefs.clockBackgroundOpacity <= 0.01f) 0.34f else prefs.clockBackgroundOpacity
-            val nextBlur = if (shouldEnableBg && prefs.clockBackgroundBlurDp <= 0.5f) 10f else prefs.clockBackgroundBlurDp
-            val nextShowBorder = if (shouldEnableBg) true else prefs.widgetShowBorder
-            prefs.copy(
-                widgetStyleEnabled = true,
-                clockBackgroundEnabled = nextBgEnabled,
-                clockBackgroundOpacity = nextOpacity,
-                clockBackgroundBlurDp = nextBlur,
-                widgetShowBorder = nextShowBorder,
-                widgets = prefs.widgets.map { w ->
-                    w.copy(
-                        backgroundEnabled = nextBgEnabled,
-                        backgroundColorHex = prefs.clockBackgroundColorHex,
-                        backgroundOpacity = nextOpacity,
-                        backgroundBlurDp = nextBlur,
-                        cornerRadiusDp = prefs.widgetCornerRadiusDp,
-                        showBorder = nextShowBorder,
-                        borderColorHex = prefs.widgetBorderColorHex,
-                        borderWidthDp = prefs.widgetBorderWidthDp
-                    )
-                }
-            )
-        } else {
-            prefs.copy(widgetStyleEnabled = false)
         }
     }
 
@@ -4737,5 +4676,100 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferencesRepository.update(transform)
         }
+    }
+
+    fun saveBackgroundProfile(name: String, style: BackgroundProfile) = updatePref { prefs ->
+        val newProfile = style.copy(id = "profile_${System.currentTimeMillis()}", name = name.trim().ifBlank { "Custom Profile" })
+        prefs.copy(backgroundProfiles = prefs.backgroundProfiles + newProfile)
+    }
+
+    fun deleteBackgroundProfile(id: String) = updatePref { prefs ->
+        prefs.copy(backgroundProfiles = prefs.backgroundProfiles.filter { it.id != id })
+    }
+
+    fun applyBackgroundProfileToDock(profile: BackgroundProfile) = updatePref { prefs ->
+        prefs.copy(
+            dockBackgroundEnabled = profile.backgroundEnabled,
+            dockBackgroundColorHex = profile.colorHex,
+            dockBackgroundOpacity = profile.opacity,
+            dockBackgroundBlurDp = profile.blurDp,
+            dockCornerRadiusDp = profile.cornerRadiusDp,
+            dockShowBorder = profile.showBorder,
+            dockBorderColorHex = profile.borderColorHex,
+            dockBorderWidthDp = profile.borderWidthDp
+        )
+    }
+
+    fun applyBackgroundProfileToSearchBar(profile: BackgroundProfile) = updatePref { prefs ->
+        prefs.copy(
+            searchBarBackgroundEnabled = profile.backgroundEnabled,
+            searchBarColorHex = profile.colorHex,
+            searchBarOpacity = profile.opacity,
+            searchBarBlurDp = profile.blurDp,
+            searchBarCornerRadiusDp = profile.cornerRadiusDp,
+            searchBarShowBorder = profile.showBorder,
+            searchBarBorderColorHex = profile.borderColorHex,
+            searchBarBorderWidthDp = profile.borderWidthDp
+        )
+    }
+
+    fun applyBackgroundProfileToWidget(profile: BackgroundProfile) = updatePref { prefs ->
+        prefs.copy(
+            clockBackgroundColorHex = profile.colorHex,
+            clockBackgroundOpacity = profile.opacity,
+            clockBackgroundBlurDp = profile.blurDp,
+            widgetCornerRadiusDp = profile.cornerRadiusDp,
+            widgetShowBorder = profile.showBorder,
+            widgetBorderColorHex = profile.borderColorHex,
+            widgetBorderWidthDp = profile.borderWidthDp,
+            widgets = prefs.widgets.map { w ->
+                w.copy(
+                    backgroundEnabled = profile.backgroundEnabled,
+                    backgroundColorHex = profile.colorHex,
+                    backgroundOpacity = profile.opacity,
+                    backgroundBlurDp = profile.blurDp,
+                    cornerRadiusDp = profile.cornerRadiusDp,
+                    showBorder = profile.showBorder,
+                    borderColorHex = profile.borderColorHex,
+                    borderWidthDp = profile.borderWidthDp
+                )
+            }
+        )
+    }
+
+    fun applyBackgroundProfileToCategory(profile: BackgroundProfile) = updatePref { prefs ->
+        prefs.copy(
+            drawerCategoryBgEnabled = profile.backgroundEnabled,
+            drawerCategoryBgColorHex = profile.colorHex,
+            drawerCategoryBgOpacity = profile.opacity,
+            drawerCategoryBgBlurDp = profile.blurDp,
+            drawerFolderCornerRadiusDp = profile.cornerRadiusDp
+        )
+    }
+
+    fun applyBackgroundProfileToDrawer(profile: BackgroundProfile) = updatePref { prefs ->
+        prefs.copy(
+            drawerBackgroundEnabled = profile.backgroundEnabled,
+            drawerBackgroundColorHex = profile.colorHex,
+            drawerBackgroundOpacity = profile.opacity,
+            drawerBackgroundBlurDp = profile.blurDp,
+            drawerFolderCornerRadiusDp = profile.cornerRadiusDp
+        )
+    }
+
+    fun resetHomeAndDrawerLayout() = updatePref { prefs ->
+        val defaultPinned = listOf(
+            AppKey("com.android.settings", "SettingsActivity").serialized(),
+            AppKey("com.google.android.googlequicksearchbox", "SearchActivity").serialized()
+        )
+        prefs.copy(
+            homePages = listOf(emptyList()),
+            pinnedHomeKeys = defaultPinned,
+            homeFolders = emptyMap(),
+            drawerFolders = emptyList(),
+            drawerFoldersCustomized = false,
+            drawerLayoutMode = DrawerLayoutMode.CATEGORY_FOLDERS,
+            appOverrides = emptyMap()
+        )
     }
 }

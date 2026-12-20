@@ -66,6 +66,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -615,6 +616,7 @@ fun AppDrawerScreen(
                             )
                         }
                         preferences.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST -> {
+                            val recentApps = remember(visibleApps) { findRecentlyUpdatedApps(visibleApps) }
                             Row(modifier = Modifier.fillMaxSize()) {
                                 LazyColumn(
                                     state = listState,
@@ -625,6 +627,44 @@ fun AppDrawerScreen(
                                         .fillMaxHeight()
                                         .testTag("drawer_vertical_list")
                                 ) {
+                                    if (query.isBlank() && recentApps.isNotEmpty()) {
+                                        item(key = "header_recent_apps") {
+                                            Text(
+                                                text = "Recent Apps",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                        items(recentApps, key = { "recent_${it.key.serialized()}" }) { app ->
+                                            DrawerListAppRow(
+                                                app = app,
+                                                preferences = preferences,
+                                                externalIconMap = externalIconMap,
+                                                onLaunchApp = onLaunchApp,
+                                                onLongPressApp = onLongPressApp,
+                                                onStartAppDrag = onStartAppDrag,
+                                                onUpdateAppDrag = onUpdateAppDrag,
+                                                onEndAppDrag = onEndAppDrag
+                                            )
+                                        }
+                                        item(key = "divider_recent_apps") {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            )
+                                        }
+                                        item(key = "header_all_apps") {
+                                            Text(
+                                                text = "All Apps",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                            )
+                                        }
+                                    }
                                     items(visibleApps, key = { it.key.serialized() }) { app ->
                                         DrawerListAppRow(
                                             app = app,
