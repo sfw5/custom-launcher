@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -72,6 +74,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -83,6 +86,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -650,13 +654,15 @@ fun AppDrawerCategoryFoldersGrid(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
-                AppLabelText(
-                    text = "${folder.name} (${folder.apps.size})",
-                    style = drawerLabelTextStyle(preferences),
-                    highContrast = preferences.effectiveDrawerLabelHighContrast,
-                    maxLines = 1
-                )
+                if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    AppLabelText(
+                        text = "${folder.name} (${folder.apps.size})",
+                        style = drawerLabelTextStyle(preferences),
+                        highContrast = preferences.effectiveDrawerLabelHighContrast,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -1140,6 +1146,7 @@ fun CategoryFolderModalOverlay(
     onEditFolderApps: (DrawerCategoryFolder) -> Unit = {},
     onDismiss: () -> Unit,
     isDraggingApp: Boolean = false,
+    isInteractive: Boolean = true,
     cardModifier: Modifier = Modifier
 ) {
     var editingName by remember(folder.id) { mutableStateOf(false) }
@@ -1152,6 +1159,9 @@ fun CategoryFolderModalOverlay(
         }
         onDismiss()
     }
+
+    val latestIsInteractive by rememberUpdatedState(isInteractive && !isDraggingApp)
+    val latestDismissAndCommitRename by rememberUpdatedState(::dismissAndCommitRename)
 
     BackHandler {
         if (editingName) {
@@ -1179,79 +1189,116 @@ fun CategoryFolderModalOverlay(
         preferences.customWallpaperUri
     }
     val baseOverlayColor = categoryColorHex?.let { Color(it) } ?: MaterialTheme.colorScheme.surface
-    val wallpaperIsLight = com.example.ui.components.rememberAdaptiveWallpaperIsLight(
+    val categoryWallpaperLum = com.example.ui.components.rememberAdaptiveWallpaperLuminance(
         style = effectiveCategoryWallpaperStyle,
         customWallpaperUri = effectiveCategoryWallpaperUri
     )
-    val underlyingContentColor = com.example.ui.components.drawerContentColor(preferences)
+    val drawerBaseLum = com.example.ui.components.drawerEffectiveLuminance(preferences)
     val isCategoryClear = !useWallpaper && (!bgEnabled || categoryOpacity <= 0.01f)
     val isCategorySolid = !useWallpaper && bgEnabled && categoryOpacity > 0.01f && categoryBlurDp <= 0.5f
-    val underlyingIsDark = if (isCategoryClear || isCategorySolid) {
-        !wallpaperIsLight
-    } else {
-        underlyingContentColor.luminance() > 0.5f
-    }
     val overlayContentColor = if (useWallpaper) {
         val tintAlpha = if (categoryColorHex != null) (categoryOpacity * 0.45f).coerceIn(0f, 0.72f) else 0f
-        val wpLum = if (wallpaperIsLight) 0.88f else 0.10f
-        val blended = baseOverlayColor.luminance() * tintAlpha + wpLum * (1f - tintAlpha)
-        if (blended < 0.48f) Color.White else Color(0xFF1A1C19)
+        val blendedLum = baseOverlayColor.luminance() * tintAlpha + categoryWallpaperLum * (1f - tintAlpha)
+        com.example.ui.components.contrastingInkColorForLuminance(blendedLum)
     } else {
-        val effectiveAlpha = if (bgEnabled) categoryOpacity else 0f
-        val blendedLuminance = baseOverlayColor.luminance() * effectiveAlpha +
-            (if (underlyingIsDark) 0.08f else 0.88f) * (1f - effectiveAlpha)
-        if (blendedLuminance < 0.48f) Color.White else Color(0xFF1A1C19)
+        val backdropLum = if (isCategoryClear || isCategorySolid) categoryWallpaperLum else drawerBaseLum
+        val blendedLum = com.example.ui.components.effectiveSurfaceLuminance(
+            backdropLuminance = backdropLum,
+            backgroundEnabled = bgEnabled,
+            surfaceColor = baseOverlayColor,
+            opacity = categoryOpacity,
+            blurDp = categoryBlurDp
+        )
+        com.example.ui.components.contrastingInkColorForLuminance(blendedLum)
     }
     val overlaySecondaryColor = overlayContentColor.copy(alpha = 0.78f)
     val overlayDividerColor = overlayContentColor.copy(alpha = 0.22f)
 
+    // Unscaled full-screen pointer barrier prevents any touch from leaking to underlying
+    // App Drawer or Home Screen layers, including during open/close scale animations.
     Box(
-        modifier = cardModifier
+        modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { alpha = if (isDraggingApp) 0f else 1f }
-            .testTag("drawer_folder_modal")
-    ) {
-        if (useWallpaper) {
-            com.example.ui.components.WallpaperBackground(
-                style = effectiveCategoryWallpaperStyle,
-                customWallpaperUri = effectiveCategoryWallpaperUri,
-                blurDp = categoryBlurDp,
-                opaqueSystemLiveBackdrop = true,
-                modifier = Modifier.fillMaxSize()
-            )
-            if (categoryColorHex != null && categoryOpacity > 0.01f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(baseOverlayColor.copy(alpha = (categoryOpacity * 0.45f).coerceIn(0f, 0.72f)))
-                )
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Final)
+                        event.changes.forEach { it.consume() }
+                        if (event.changes.none { it.pressed }) break
+                    }
+                }
             }
-        } else {
-            com.example.ui.components.FrostedFolderContainer(
-                preferences = preferences,
-                colorHex = categoryColorHex,
-                backgroundEnabled = bgEnabled,
-                opacity = categoryOpacity,
-                blurDp = categoryBlurDp,
-                shape = RoundedCornerShape(0.dp),
-                showBorder = false,
-                modifier = Modifier.fillMaxSize()
-            ) {}
-        }
-
+    ) {
         Box(
-            modifier = Modifier
+            modifier = cardModifier
                 .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = ::dismissAndCommitRename
-                )
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .testTag("drawer_folder_background_dismiss"),
-            contentAlignment = Alignment.TopCenter
+                .graphicsLayer { alpha = if (isDraggingApp) 0f else 1f }
+                .testTag("drawer_folder_modal")
         ) {
+            if (useWallpaper) {
+                com.example.ui.components.WallpaperBackground(
+                    style = effectiveCategoryWallpaperStyle,
+                    customWallpaperUri = effectiveCategoryWallpaperUri,
+                    blurDp = categoryBlurDp,
+                    opaqueSystemLiveBackdrop = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+                if (categoryColorHex != null && categoryOpacity > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(baseOverlayColor.copy(alpha = (categoryOpacity * 0.45f).coerceIn(0f, 0.72f)))
+                    )
+                }
+            } else {
+                com.example.ui.components.FrostedFolderContainer(
+                    preferences = preferences,
+                    colorHex = categoryColorHex,
+                    backgroundEnabled = bgEnabled,
+                    opacity = categoryOpacity,
+                    blurDp = categoryBlurDp,
+                    shape = RoundedCornerShape(0.dp),
+                    showBorder = false,
+                    modifier = Modifier.fillMaxSize()
+                ) {}
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = true)
+                            if (!latestIsInteractive) return@awaitEachGesture
+                            val touchSlop = viewConfiguration.touchSlop
+                            var moved = false
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Main)
+                                if (event.changes.count { it.pressed } > 1) {
+                                    moved = true
+                                }
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.isConsumed) {
+                                    moved = true
+                                }
+                                if ((change.position - down.position).getDistance() > touchSlop) {
+                                    moved = true
+                                }
+                                if (!change.pressed) {
+                                    if (!moved && !change.isConsumed && latestIsInteractive) {
+                                        change.consume()
+                                        latestDismissAndCommitRename()
+                                    }
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .testTag("drawer_folder_background_dismiss"),
+                contentAlignment = Alignment.TopCenter
+            ) {
             val overlayConfig = androidx.compose.ui.platform.LocalConfiguration.current
             val isTabletLand = overlayConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && overlayConfig.screenWidthDp >= 600
             val maxFolderWidth = if (isTabletLand) 480.dp else 600.dp
@@ -1424,41 +1471,46 @@ fun CategoryFolderModalOverlay(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = ::dismissAndCommitRename
-                            )
                     ) {
                         items(folder.apps, key = { it.key.serialized() }) { app ->
-                            DrawerGridAppTile(
-                                app = app,
-                                preferences = preferences,
-                                externalIconMap = externalIconMap,
-                                onLaunchApp = {
-                                    if (!preferences.drawerRememberPosition) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                DrawerGridAppTile(
+                                    app = app,
+                                    preferences = preferences,
+                                    externalIconMap = externalIconMap,
+                                    onLaunchApp = {
+                                        if (latestIsInteractive) {
+                                            if (!preferences.drawerRememberPosition) {
+                                                onDismiss()
+                                            }
+                                            onLaunchApp(it)
+                                        }
+                                    },
+                                    onLongPressApp = onLongPressApp,
+                                    onStartAppDrag = { dragged, offset ->
+                                        // Keep the folder overlay mounted (visually faded to 0f) until drag ends
+                                        // so the tile's pointerInput coroutine is never cancelled mid-drag.
+                                        onStartAppDrag(dragged, offset)
+                                    },
+                                    onUpdateAppDrag = onUpdateAppDrag,
+                                    onEndAppDrag = { cancelled ->
+                                        onEndAppDrag(cancelled)
                                         onDismiss()
-                                    }
-                                    onLaunchApp(it)
-                                },
-                                onLongPressApp = onLongPressApp,
-                                onStartAppDrag = { dragged, offset ->
-                                    // Keep the folder overlay mounted (visually faded to 0f) until drag ends
-                                    // so the tile's pointerInput coroutine is never cancelled mid-drag.
-                                    onStartAppDrag(dragged, offset)
-                                },
-                                onUpdateAppDrag = onUpdateAppDrag,
-                                onEndAppDrag = { cancelled ->
-                                    onEndAppDrag(cancelled)
-                                    onDismiss()
-                                },
-                                labelColorOverride = overlayContentColor
-                            )
+                                    },
+                                    labelColorOverride = overlayContentColor,
+                                    isInteractive = isInteractive && !isDraggingApp,
+                                    modifier = Modifier.widthIn(min = 48.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
     }
 }
 

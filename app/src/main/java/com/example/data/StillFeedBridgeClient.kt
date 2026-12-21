@@ -85,9 +85,10 @@ object StillFeedBridgeClient {
     const val CLIENT_PROTOCOL_VERSION = 14
     const val FALLBACK_CLIENT_PROTOCOL_VERSION = 9
     const val DEFAULT_SERVER_API_VERSION = 14
+    private const val MIN_MODERN_SERVER_API_VERSION = 9
     const val FALLBACK_SERVER_API_VERSION = 7
     private const val META_SERVICE_API_VERSION = "service.api.version"
-    private const val AUTO_FAILOVER_TIMEOUT_MS = 5_500L
+    private const val AUTO_FAILOVER_TIMEOUT_MS = 8_000L
 
     // Official LauncherClient client_options bitmask:
     // bit 0 (1) = enable minus-one overlay, bit 1 (2) = hotword, bit 2 (4) = prewarming.
@@ -173,7 +174,8 @@ object StillFeedBridgeClient {
         context: Context,
         targetPackage: String,
         protocolVersion: Int,
-        clientVersion: Int = CLIENT_PROTOCOL_VERSION
+        clientVersion: Int = maxOf(CLIENT_PROTOCOL_VERSION, protocolVersion),
+        includeExplicitComponent: Boolean = false
     ): Intent {
         val intent = Intent(ACTION_WINDOW_OVERLAY).apply {
             setPackage(targetPackage)
@@ -183,17 +185,19 @@ object StillFeedBridgeClient {
                 .appendQueryParameter("cv", clientVersion.toString())
                 .build()
         }
-        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            context.packageManager.resolveService(
-                intent,
-                PackageManager.ResolveInfoFlags.of(PackageManager.GET_META_DATA.toLong())
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            context.packageManager.resolveService(intent, PackageManager.GET_META_DATA)
-        }
-        resolved?.serviceInfo?.let { sInfo ->
-            intent.component = ComponentName(sInfo.packageName, sInfo.name)
+        if (includeExplicitComponent) {
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.resolveService(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.GET_META_DATA.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.resolveService(intent, PackageManager.GET_META_DATA)
+            }
+            resolved?.serviceInfo?.let { sInfo ->
+                intent.component = ComponentName(sInfo.packageName, sInfo.name)
+            }
         }
         return intent
     }
@@ -968,21 +972,35 @@ object StillFeedBridgeClient {
         ): Boolean {
             val apiVer = resolveOverlayApiVersion(appContext, targetPkg)
             activeServerApiVersion = apiVer
-            val protocolVer = apiVer.coerceAtMost(DEFAULT_SERVER_API_VERSION)
+            val protocolVer = apiVer.coerceAtLeast(MIN_MODERN_SERVER_API_VERSION)
+            val clientVer = maxOf(CLIENT_PROTOCOL_VERSION, protocolVer)
 
-            val primaryIntent = buildOverlayIntent(
+            // Try implicit package+action+data bind first (official LauncherClient pattern),
+            // falling back to explicit ComponentName only if needed.
+            val primaryImplicit = buildOverlayIntent(
                 context = appContext,
                 targetPackage = targetPkg,
                 protocolVersion = protocolVer,
-                clientVersion = CLIENT_PROTOCOL_VERSION
+                clientVersion = clientVer,
+                includeExplicitComponent = false
             )
-            if (tryDualBind(generation, appContext, activity, targetPkg, primaryIntent)) return true
+            if (tryDualBind(generation, appContext, activity, targetPkg, primaryImplicit)) return true
+
+            val primaryExplicit = buildOverlayIntent(
+                context = appContext,
+                targetPackage = targetPkg,
+                protocolVersion = protocolVer,
+                clientVersion = clientVer,
+                includeExplicitComponent = true
+            )
+            if (tryDualBind(generation, appContext, activity, targetPkg, primaryExplicit)) return true
 
             val legacyIntent = buildOverlayIntent(
                 context = appContext,
                 targetPackage = targetPkg,
                 protocolVersion = FALLBACK_SERVER_API_VERSION,
-                clientVersion = FALLBACK_CLIENT_PROTOCOL_VERSION
+                clientVersion = FALLBACK_CLIENT_PROTOCOL_VERSION,
+                includeExplicitComponent = false
             )
             if (tryDualBind(generation, appContext, activity, targetPkg, legacyIntent)) return true
 
@@ -1013,13 +1031,19 @@ object StillFeedBridgeClient {
             activeTargetPackage = targetPkg
             val activityHost: Context = activity ?: appContext
             val activityConn = createPrimaryActivityConnection(generation, activityHost, targetPkg)
+            val allowActivityStartsFlag =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    Context.BIND_ALLOW_ACTIVITY_STARTS
+                } else {
+                    0
+                }
 
-            // 1. Activity-scoped bind (BIND_AUTO_CREATE | BIND_ADJUST_WITH_ACTIVITY = 129)
-            val activityFlags = if (activity != null) {
+            // 1. Activity-scoped bind (BIND_AUTO_CREATE | BIND_ADJUST_WITH_ACTIVITY | BIND_ALLOW_ACTIVITY_STARTS)
+            val activityFlags = (if (activity != null) {
                 Context.BIND_AUTO_CREATE or Context.BIND_ADJUST_WITH_ACTIVITY
             } else {
                 Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT
-            }
+            }) or allowActivityStartsFlag
             val activityBound = runCatching {
                 activityHost.bindService(intent, activityConn, activityFlags)
             }.getOrElse { err ->
@@ -1036,8 +1060,8 @@ object StillFeedBridgeClient {
                 runCatching { activityHost.unbindService(activityConn) }
             }
 
-            // 2. Keep-alive Application-scoped bind (BIND_AUTO_CREATE | BIND_IMPORTANT = 65)
-            val appFlags = Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT
+            // 2. Keep-alive Application-scoped bind (BIND_AUTO_CREATE | BIND_IMPORTANT | BIND_ALLOW_ACTIVITY_STARTS)
+            val appFlags = Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT or allowActivityStartsFlag
             val appConn = createAppKeepAliveConnection(
                 generation = generation,
                 appContext = appContext,
@@ -1179,8 +1203,9 @@ object StillFeedBridgeClient {
                         diagnosticNote = "Release build cannot bind Google App directly — install/update still-feed-bridge.apk ($telemetry)"
                     }
 
-                    // If windowAttached2 receives no genuine status callback within 400ms or 1s,
-                    // re-check whether Google App finished connecting and has overlay content.
+                    // If windowAttached2 receives no genuine status callback during cold start,
+                    // re-check hasOverlayContent() and replay modern windowAttached2 (never
+                    // downgrading modern Google App to deprecated legacy windowAttached).
                     if (activeServerApiVersion >= 7 && !isReleaseDirect && !isOverlayAvailable) {
                         val genAtAttach = sessionGeneration
                         val quickCheck = Runnable {
@@ -1197,7 +1222,7 @@ object StillFeedBridgeClient {
                                 }
                             }
                         }
-                        mainHandler.postDelayed(quickCheck, 400L)
+                        mainHandler.postDelayed(quickCheck, 600L)
 
                         val retry = Runnable {
                             if (genAtAttach == sessionGeneration &&
@@ -1212,7 +1237,7 @@ object StillFeedBridgeClient {
                                     handleOverlayStatus(1, genAtAttach)
                                 } else {
                                     runCatching {
-                                        overlayProxy?.windowAttached(lp, desiredClientOptions.takeIf { it != 0 } ?: 1)
+                                        overlayProxy?.windowAttached2(bundle)
                                         overlayProxy?.setActivityState(
                                             ACTIVITY_STATE_STARTED or ACTIVITY_STATE_RESUMED
                                         )
@@ -1222,7 +1247,7 @@ object StillFeedBridgeClient {
                             }
                         }
                         legacyAttachRetryRunnable = retry
-                        mainHandler.postDelayed(retry, 1_000L)
+                        mainHandler.postDelayed(retry, 1_800L)
                     }
 
                     runOnMainThread { statusListener?.invoke(isServiceConnected, isOverlayAvailable) }

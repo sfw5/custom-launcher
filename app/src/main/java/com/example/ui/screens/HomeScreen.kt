@@ -116,6 +116,7 @@ import com.example.ui.components.WidgetGridBounds
 import com.example.ui.components.HomeWidgetCard
 import com.example.ui.components.ThemedAppIcon
 import com.example.ui.components.adaptiveWallpaperContentColor
+import com.example.ui.components.dockContentColor
 import com.example.ui.components.iconLabelTextStyle
 import com.example.ui.components.searchBarContentColor
 import com.example.ui.components.widgetFontFamily
@@ -1316,6 +1317,7 @@ fun StationaryHomeBottomBar(
                                     onEndDrag = onEndAppDrag,
                                     onChildTouchChanged = { active -> dockChildTouchActive = active },
                                     iconSizeDpOverride = dockIconSizeDp,
+                                    labelColorOverride = dockContentColor(preferences),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .graphicsLayer {
@@ -1508,6 +1510,7 @@ fun HomeAppTile(
     onEndDrag: ((cancelled: Boolean) -> Unit)? = null,
     onChildTouchChanged: ((Boolean) -> Unit)? = null,
     iconSizeDpOverride: Int? = null,
+    labelColorOverride: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val tilePosition = remember { mutableStateOf(Offset.Zero) }
@@ -1744,7 +1747,10 @@ fun HomeAppTile(
             Spacer(modifier = Modifier.height(4.dp))
             AppLabelText(
                 text = displayLabel,
-                style = iconLabelTextStyle(preferences),
+                style = iconLabelTextStyle(
+                    preferences = preferences,
+                    defaultColorOverride = labelColorOverride
+                ),
                 highContrast = preferences.effectiveHomeLabelHighContrast,
                 maxLines = 1
             )

@@ -89,15 +89,24 @@ class StillFeedBridgeService : Service() {
 
         const val CLIENT_PROTOCOL_VERSION = 14
         const val DEFAULT_SERVER_API_VERSION = 14
+        private const val MIN_MODERN_SERVER_API_VERSION = 9
         private const val FALLBACK_SERVER_API_VERSION = 7
         private const val FALLBACK_CLIENT_PROTOCOL_VERSION = 9
         private const val META_SERVICE_API_VERSION = "service.api.version"
-        private const val LEGACY_ATTACH_RETRY_DELAY_MS = 800L
-        private const val LEGACY_PROTOCOL_REBIND_DELAY_MS = 1_000L
+        private const val ATTACH_CONTENT_CHECK_DELAY_MS = 1_200L
+        private const val MODERN_ATTACH_REPLAY_DELAY_MS = 2_600L
 
         const val DESCRIPTOR_LAUNCHER3 = "com.android.launcher3.ILauncherOverlay"
         const val DESCRIPTOR_GOOGLE_CLIENT =
             "com.google.android.libraries.launcherclient.ILauncherOverlay"
+
+        fun upstreamBindFlags(): Int {
+            var flags = Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                flags = flags or Context.BIND_ALLOW_ACTIVITY_STARTS
+            }
+            return flags
+        }
 
         fun resolveGoogleOverlayApiVersion(context: Context): Int {
             return runCatching {
@@ -124,7 +133,8 @@ class StillFeedBridgeService : Service() {
         fun buildUpstreamOverlayIntent(
             context: Context,
             serverApiVersion: Int,
-            clientVersion: Int = CLIENT_PROTOCOL_VERSION
+            clientVersion: Int = maxOf(CLIENT_PROTOCOL_VERSION, serverApiVersion),
+            includeExplicitComponent: Boolean = false
         ): Intent {
             val uri = Uri.parse("app://${context.packageName}:${Process.myUid()}")
                 .buildUpon()
@@ -135,17 +145,19 @@ class StillFeedBridgeService : Service() {
                 setPackage(GOOGLE_APP_PACKAGE)
                 data = uri
             }
-            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.resolveService(
-                    intent,
-                    PackageManager.ResolveInfoFlags.of(PackageManager.GET_META_DATA.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.resolveService(intent, PackageManager.GET_META_DATA)
-            }
-            resolved?.serviceInfo?.let { sInfo ->
-                intent.component = ComponentName(sInfo.packageName, sInfo.name)
+            if (includeExplicitComponent) {
+                val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.packageManager.resolveService(
+                        intent,
+                        PackageManager.ResolveInfoFlags.of(PackageManager.GET_META_DATA.toLong())
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.resolveService(intent, PackageManager.GET_META_DATA)
+                }
+                resolved?.serviceInfo?.let { sInfo ->
+                    intent.component = ComponentName(sInfo.packageName, sInfo.name)
+                }
             }
             return intent
         }
@@ -227,6 +239,8 @@ class StillFeedBridgeService : Service() {
 
     private var attachRetryRunnable: Runnable? = null
     private var protocolRebindRunnable: Runnable? = null
+    private var upstreamReconnectRunnable: Runnable? = null
+    private var upstreamReconnectAttempts: Int = 0
 
     // Callbacks registered with Google App; forward straight back to Still Launcher.
     private val googleClientCallbackStub = object : GoogleClientOverlayCallback.Stub() {
@@ -308,13 +322,22 @@ class StillFeedBridgeService : Service() {
                     if (openFlagsToReplay != null) {
                         adapter.openOverlay(openFlagsToReplay)
                     }
+                    val postAttachHasContent = runCatching { adapter.hasOverlayContent() }
+                        .getOrDefault(upstreamHasContent)
+                    if (postAttachHasContent && !upstreamHasContent) {
+                        StillFeedBridgeTelemetry.update {
+                            it.copy(upstreamHasContent = true)
+                        }
+                    }
                     recordForwardedCall()
                 }.onFailure { err ->
                     Log.w(TAG, "Failed to replay pending attach to Google App", err)
                     StillFeedBridgeTelemetry.update { it.copy(lastError = err.message) }
                 }
-                scheduleAttachFallbacksIfNeeded(attachToReplay)
+                scheduleAttachWatchdogIfNeeded(attachToReplay)
             }
+            upstreamReconnectAttempts = 0
+            cancelUpstreamReconnect()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -334,6 +357,7 @@ class StillFeedBridgeService : Service() {
             }
             forwardDisconnectStatusToLauncher()
             Log.w(TAG, "Upstream Google App disconnected")
+            scheduleUpstreamReconnectIfNeeded()
         }
 
         override fun onBindingDied(name: ComponentName?) {
@@ -356,6 +380,9 @@ class StillFeedBridgeService : Service() {
             if (StillFeedBridgeTelemetry.state.value.launcherConnected) {
                 unbindUpstream()
                 ensureUpstreamBound()
+                if (!isUpstreamBound) {
+                    scheduleUpstreamReconnectIfNeeded()
+                }
             }
         }
     }
@@ -367,7 +394,33 @@ class StillFeedBridgeService : Service() {
         protocolRebindRunnable = null
     }
 
-    private fun scheduleAttachFallbacksIfNeeded(attach: PendingAttach) {
+    private fun cancelUpstreamReconnect() {
+        upstreamReconnectRunnable?.let { mainHandler.removeCallbacks(it) }
+        upstreamReconnectRunnable = null
+    }
+
+    private fun scheduleUpstreamReconnectIfNeeded() {
+        if (!StillFeedBridgeTelemetry.state.value.launcherConnected) return
+        if (upstreamReconnectAttempts >= 3) return
+        cancelUpstreamReconnect()
+        val delayMs = when (upstreamReconnectAttempts) {
+            0 -> 1_200L
+            1 -> 3_000L
+            else -> 6_000L
+        }
+        upstreamReconnectAttempts++
+        val task = Runnable {
+            if (!StillFeedBridgeTelemetry.state.value.launcherConnected) return@Runnable
+            if (upstreamAdapter != null) return@Runnable
+            Log.i(TAG, "Auto-reconnecting upstream Google App (attempt $upstreamReconnectAttempts)")
+            unbindUpstream()
+            ensureUpstreamBound()
+        }
+        upstreamReconnectRunnable = task
+        mainHandler.postDelayed(task, delayMs)
+    }
+
+    private fun scheduleAttachWatchdogIfNeeded(attach: PendingAttach) {
         cancelPendingFallbacks()
         if ((lastKnownOverlayStatus and 1) != 0 && hasReceivedRealStatusCallback) return
         if (attach !is PendingAttach.Bundled) return
@@ -378,37 +431,48 @@ class StillFeedBridgeService : Service() {
         val opts = attach.bundle.getInt("client_options", 7)
         if (opts == 0 || lp?.token == null) return
 
-        val legacyAttachRetry = Runnable {
+        // Non-destructive check: give updated Google App time to cold-start Discover without
+        // ever tearing down the modern binding or downgrading to legacy v=7&cv=9.
+        val contentCheck = Runnable {
             if (hasReceivedRealStatusCallback && (lastKnownOverlayStatus and 1) != 0) return@Runnable
             val adapter = upstreamAdapter ?: return@Runnable
+            val contentNow = runCatching { adapter.hasOverlayContent() }.getOrDefault(false)
+            if (contentNow) {
+                StillFeedBridgeTelemetry.update { it.copy(upstreamHasContent = true) }
+                if (!hasReceivedRealStatusCallback) {
+                    dispatchRealStatusToLauncher(1)
+                }
+            }
+        }
+        attachRetryRunnable = contentCheck
+        mainHandler.postDelayed(contentCheck, ATTACH_CONTENT_CHECK_DELAY_MS)
+
+        val modernReplay = Runnable {
+            if (hasReceivedRealStatusCallback && (lastKnownOverlayStatus and 1) != 0) return@Runnable
+            val adapter = upstreamAdapter ?: return@Runnable
+            val contentNow = runCatching { adapter.hasOverlayContent() }.getOrDefault(false)
+            if (contentNow) {
+                StillFeedBridgeTelemetry.update { it.copy(upstreamHasContent = true) }
+                dispatchRealStatusToLauncher(1)
+                return@Runnable
+            }
             runCatching {
-                Log.i(TAG, "No real Google status callback after windowAttached2; retrying legacy windowAttached")
-                adapter.windowAttached(lp, opts)
+                Log.i(TAG, "No Google status callback yet after cold start; replaying modern windowAttached2")
+                if (activeServerApiVersion < 7) {
+                    adapter.windowAttached(lp, opts)
+                } else {
+                    adapter.windowAttached2(attach.bundle)
+                }
                 adapter.setActivityState(lastActivityState ?: 3)
                 adapter.onResume()
                 recordForwardedCall()
             }.onFailure { err ->
-                Log.w(TAG, "Legacy windowAttached retry failed", err)
-                StillFeedBridgeTelemetry.update { it.copy(lastError = "legacyAttach: ${err.message}") }
-            }
-
-            if (!usingLegacyProtocolBind && !attemptedLegacyProtocolRebind) {
-                val rebindTask = Runnable {
-                    if (hasReceivedRealStatusCallback && (lastKnownOverlayStatus and 1) != 0) {
-                        return@Runnable
-                    }
-                    if (!StillFeedBridgeTelemetry.state.value.launcherConnected) return@Runnable
-                    attemptedLegacyProtocolRebind = true
-                    Log.i(TAG, "Retrying upstream Google App bind with legacy protocol v=7&cv=9")
-                    unbindUpstream()
-                    ensureUpstreamBound(forceLegacyProtocol = true)
-                }
-                protocolRebindRunnable = rebindTask
-                mainHandler.postDelayed(rebindTask, LEGACY_PROTOCOL_REBIND_DELAY_MS)
+                Log.w(TAG, "Modern windowAttached2 replay failed", err)
+                StillFeedBridgeTelemetry.update { it.copy(lastError = "attachReplay: ${err.message}") }
             }
         }
-        attachRetryRunnable = legacyAttachRetry
-        mainHandler.postDelayed(legacyAttachRetry, LEGACY_ATTACH_RETRY_DELAY_MS)
+        protocolRebindRunnable = modernReplay
+        mainHandler.postDelayed(modernReplay, MODERN_ATTACH_REPLAY_DELAY_MS)
     }
 
     private fun dispatchAttachToUpstream(adapter: UpstreamOverlayAdapter, attach: PendingAttach) {
@@ -423,6 +487,11 @@ class StillFeedBridgeService : Service() {
                 } else {
                     try {
                         adapter.windowAttached2(attach.bundle)
+                    } catch (err: android.os.DeadObjectException) {
+                        Log.w(TAG, "Upstream binder dead during windowAttached2; scheduling rebind", err)
+                        unbindUpstream()
+                        ensureUpstreamBound()
+                        throw err
                     } catch (err: Throwable) {
                         Log.w(TAG, "windowAttached2 threw; retrying legacy windowAttached", err)
                         adapter.windowAttached(lp, opts)
@@ -603,14 +672,20 @@ class StillFeedBridgeService : Service() {
             ensureUpstreamBound()
             val adapter = upstreamAdapter
             if (adapter != null) {
-                forwardUnit("windowAttached2") { dispatchAttachToUpstream(it, attach) }
+                forwardUnit("windowAttached2") {
+                    dispatchAttachToUpstream(it, attach)
+                    lastActivityState?.let { state -> it.setActivityState(state) }
+                    if (isLauncherResumed) {
+                        it.onResume()
+                    }
+                }
                 if (hasReceivedRealStatusCallback && (lastKnownOverlayStatus and 1) != 0) {
                     val cb = launcherCallback
                     if (cb != null) {
                         runCatching { cb.overlayStatusChanged(lastKnownOverlayStatus) }
                     }
                 } else {
-                    scheduleAttachFallbacksIfNeeded(attach)
+                    scheduleAttachWatchdogIfNeeded(attach)
                 }
             }
         }
@@ -716,6 +791,8 @@ class StillFeedBridgeService : Service() {
 
     override fun onBind(intent: Intent?): IBinder {
         attemptedLegacyProtocolRebind = false
+        upstreamReconnectAttempts = 0
+        cancelUpstreamReconnect()
         StillFeedBridgeTelemetry.update {
             it.copy(launcherConnected = true, lastError = null)
         }
@@ -726,6 +803,8 @@ class StillFeedBridgeService : Service() {
     override fun onRebind(intent: Intent?) {
         super.onRebind(intent)
         attemptedLegacyProtocolRebind = false
+        upstreamReconnectAttempts = 0
+        cancelUpstreamReconnect()
         StillFeedBridgeTelemetry.update {
             it.copy(launcherConnected = true, lastError = null)
         }
@@ -734,6 +813,7 @@ class StillFeedBridgeService : Service() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         cancelPendingFallbacks()
+        cancelUpstreamReconnect()
         synchronized(lock) {
             launcherCallback = null
             pendingAttach = null
@@ -760,6 +840,7 @@ class StillFeedBridgeService : Service() {
 
     override fun onDestroy() {
         cancelPendingFallbacks()
+        cancelUpstreamReconnect()
         unbindUpstream()
         super.onDestroy()
     }
@@ -775,17 +856,29 @@ class StillFeedBridgeService : Service() {
                 }
                 val apiVersion = resolveGoogleOverlayApiVersion(applicationContext)
                 activeServerApiVersion = apiVersion
-                val flags = Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT
+                val flags = upstreamBindFlags()
 
                 var bound = false
                 if (!forceLegacyProtocol) {
-                    val protocolVersion = apiVersion.coerceAtMost(DEFAULT_SERVER_API_VERSION)
+                    val protocolVersion = apiVersion.coerceAtLeast(MIN_MODERN_SERVER_API_VERSION)
+                    val clientVersion = maxOf(CLIENT_PROTOCOL_VERSION, protocolVersion)
                     usingLegacyProtocolBind = false
+                    // Mirror official LauncherClient: bind via implicit package+action+data first,
+                    // falling back to explicit ComponentName only if implicit resolution declines.
                     bound = tryBindUpstream(
                         buildUpstreamOverlayIntent(
                             applicationContext,
                             protocolVersion,
-                            CLIENT_PROTOCOL_VERSION
+                            clientVersion,
+                            includeExplicitComponent = false
+                        ),
+                        flags
+                    ) || tryBindUpstream(
+                        buildUpstreamOverlayIntent(
+                            applicationContext,
+                            protocolVersion,
+                            clientVersion,
+                            includeExplicitComponent = true
                         ),
                         flags
                     )
@@ -796,7 +889,16 @@ class StillFeedBridgeService : Service() {
                         buildUpstreamOverlayIntent(
                             applicationContext,
                             FALLBACK_SERVER_API_VERSION,
-                            FALLBACK_CLIENT_PROTOCOL_VERSION
+                            FALLBACK_CLIENT_PROTOCOL_VERSION,
+                            includeExplicitComponent = false
+                        ),
+                        flags
+                    ) || tryBindUpstream(
+                        buildUpstreamOverlayIntent(
+                            applicationContext,
+                            FALLBACK_SERVER_API_VERSION,
+                            FALLBACK_CLIENT_PROTOCOL_VERSION,
+                            includeExplicitComponent = true
                         ),
                         flags
                     )
@@ -817,7 +919,11 @@ class StillFeedBridgeService : Service() {
 
     private fun tryBindUpstream(intent: Intent, flags: Int): Boolean {
         return runCatching {
-            applicationContext.bindService(intent, upstreamConnection, flags)
+            val ok = applicationContext.bindService(intent, upstreamConnection, flags)
+            if (!ok) {
+                runCatching { applicationContext.unbindService(upstreamConnection) }
+            }
+            ok
         }.getOrElse { err ->
             Log.w(TAG, "Unable to bind upstream Google App WINDOW_OVERLAY", err)
             StillFeedBridgeTelemetry.update { it.copy(lastError = err.message) }

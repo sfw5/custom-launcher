@@ -52,17 +52,18 @@ import com.example.model.WallpaperStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private const val MAX_BLUR_CACHE_ENTRIES = 16
 private val blurredWallpaperCache = ConcurrentHashMap<String, ImageBitmap>()
-private val wallpaperLightnessCache = ConcurrentHashMap<String, Boolean>()
+private val wallpaperLuminanceCache = ConcurrentHashMap<String, Float>()
 
 @Volatile
 private var cachedSystemWallpaperTriple: Triple<Color, Color, Color>? = null
 
 @Volatile
-private var cachedSystemWallpaperLight: Boolean? = null
+private var cachedSystemWallpaperLuminance: Float? = null
 
 private fun wallpaperDrawableResId(style: WallpaperStyle): Int? = when (style) {
     WallpaperStyle.ALPINE_DAWN -> R.drawable.img_wallpaper_alpine_dawn
@@ -639,7 +640,59 @@ fun FrostedFolderContainer(
     )
 }
 
-private fun sampleBitmapIsLight(bitmap: Bitmap?): Boolean? {
+private fun srgbChannelToLinear(channel: Float): Float {
+    return if (channel <= 0.04045f) {
+        channel / 12.92f
+    } else {
+        ((channel + 0.055f) / 1.055f).pow(2.4f)
+    }
+}
+
+/**
+ * Picks crisp white or deep ink based on exact WCAG 2.1 contrast ratio against [bgLuminance]
+ * (linear relative luminance in 0..1). Avoids the linear-vs-perceptual threshold mismatch
+ * where mid-bright backgrounds (~0.22..0.49 linear luminance) previously received white text.
+ */
+fun contrastingInkColorForLuminance(bgLuminance: Float): Color {
+    val lum = bgLuminance.coerceIn(0f, 1f)
+    val whiteContrast = (1.0f + 0.05f) / (lum + 0.05f)
+    val darkInk = Color(0xFF141715)
+    val darkContrast = (lum + 0.05f) / (darkInk.luminance() + 0.05f)
+    return if (darkContrast >= whiteContrast) darkInk else Color.White
+}
+
+/**
+ * Computes the effective blended linear relative luminance of a solid or frosted surface
+ * composited over a backdrop with [backdropLuminance], accounting for frosted tint alpha
+ * (`opacity * 0.78f`) and subtle glass sheen.
+ */
+fun effectiveSurfaceLuminance(
+    backdropLuminance: Float,
+    backgroundEnabled: Boolean,
+    surfaceColor: Color,
+    opacity: Float,
+    blurDp: Float
+): Float {
+    val baseLum = backdropLuminance.coerceIn(0f, 1f)
+    if (!backgroundEnabled || opacity <= 0.01f) return baseLum
+    val clampedOpacity = opacity.coerceIn(0f, 1f)
+    val isFrosted = blurDp > 0.5f && clampedOpacity > 0.01f
+    val effectiveAlpha = if (isFrosted) {
+        (clampedOpacity * 0.78f).coerceIn(0.10f, 0.90f)
+    } else {
+        clampedOpacity
+    }
+    val surfaceLum = surfaceColor.luminance()
+    val sheenBoost = if (isFrosted) {
+        0.08f * (blurDp.coerceIn(0f, 24f) / 24f) * (1f - clampedOpacity * 0.25f)
+    } else {
+        0f
+    }
+    val composited = surfaceLum * effectiveAlpha + baseLum * (1f - effectiveAlpha)
+    return (composited + sheenBoost * (1f - composited)).coerceIn(0f, 1f)
+}
+
+private fun sampleBitmapLuminance(bitmap: Bitmap?): Float? {
     if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) return null
     var sum = 0.0
     var count = 0
@@ -650,10 +703,10 @@ private fun sampleBitmapIsLight(bitmap: Bitmap?): Boolean? {
         var x = 0
         while (x < bitmap.width) {
             val pixel = bitmap.getPixel(x, y)
-            val r = ((pixel shr 16) and 0xFF) / 255.0
-            val g = ((pixel shr 8) and 0xFF) / 255.0
-            val b = (pixel and 0xFF) / 255.0
-            // Perceived luminance (Rec. 709)
+            val r = srgbChannelToLinear(((pixel shr 16) and 0xFF) / 255f)
+            val g = srgbChannelToLinear(((pixel shr 8) and 0xFF) / 255f)
+            val b = srgbChannelToLinear((pixel and 0xFF) / 255f)
+            // WCAG 2.1 linear relative luminance
             sum += 0.2126 * r + 0.7152 * g + 0.0722 * b
             count++
             x += stepX
@@ -661,62 +714,67 @@ private fun sampleBitmapIsLight(bitmap: Bitmap?): Boolean? {
         y += stepY
     }
     if (count == 0) return null
-    return (sum / count) >= 0.50
+    return (sum / count).toFloat().coerceIn(0f, 1f)
 }
 
-private fun sampleDrawableIsLight(context: Context, resId: Int, cacheKey: String): Boolean? {
-    wallpaperLightnessCache[cacheKey]?.let { return it }
+private fun sampleDrawableLuminance(context: Context, resId: Int, cacheKey: String): Float? {
+    wallpaperLuminanceCache[cacheKey]?.let { return it }
     val result = runCatching {
         val opts = BitmapFactory.Options().apply { inSampleSize = 16 }
         val bmp = BitmapFactory.decodeResource(context.resources, resId, opts)
-        val light = sampleBitmapIsLight(bmp)
+        val lum = sampleBitmapLuminance(bmp)
         bmp?.recycle()
-        light
+        lum
     }.getOrNull()
     if (result != null) {
-        wallpaperLightnessCache[cacheKey] = result
+        wallpaperLuminanceCache[cacheKey] = result
     }
     return result
 }
 
-private fun sampleUriIsLight(context: Context, uriString: String): Boolean? {
-    wallpaperLightnessCache[uriString]?.let { return it }
+private fun sampleUriLuminance(context: Context, uriString: String): Float? {
+    wallpaperLuminanceCache[uriString]?.let { return it }
     val result = runCatching {
         val uri = Uri.parse(uriString)
         val opts = BitmapFactory.Options().apply { inSampleSize = 16 }
         context.contentResolver.openInputStream(uri)?.use { stream ->
             val bmp = BitmapFactory.decodeStream(stream, null, opts)
-            val light = sampleBitmapIsLight(bmp)
+            val lum = sampleBitmapLuminance(bmp)
             bmp?.recycle()
-            light
+            lum
         }
     }.getOrNull()
     if (result != null) {
-        wallpaperLightnessCache[uriString] = result
+        wallpaperLuminanceCache[uriString] = result
     }
     return result
 }
 
-private fun wallpaperColorsIndicateLight(colors: WallpaperColors?): Boolean? {
+private fun wallpaperColorsLuminance(colors: WallpaperColors?): Float? {
     if (colors == null) return null
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if ((colors.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0) {
-            return true
+            return 0.76f
         }
     }
-    val samples = listOfNotNull(colors.primaryColor, colors.secondaryColor, colors.tertiaryColor)
-    if (samples.isEmpty()) return null
-    val avgLum = samples.map { Color(it.toArgb()).luminance() }.average()
-    return avgLum >= 0.50
+    val primaryLum = Color(colors.primaryColor.toArgb()).luminance()
+    val secondaryLum = colors.secondaryColor?.let { Color(it.toArgb()).luminance() }
+    val tertiaryLum = colors.tertiaryColor?.let { Color(it.toArgb()).luminance() }
+    val weighted = when {
+        secondaryLum != null && tertiaryLum != null -> primaryLum * 0.50f + secondaryLum * 0.30f + tertiaryLum * 0.20f
+        secondaryLum != null -> primaryLum * 0.65f + secondaryLum * 0.35f
+        else -> primaryLum
+    }
+    return weighted.coerceIn(0f, 1f)
 }
 
 @Composable
-fun rememberAdaptiveWallpaperIsLight(
+fun rememberAdaptiveWallpaperLuminance(
     style: WallpaperStyle,
     customWallpaperUri: String?
-): Boolean {
+): Float {
     val context = LocalContext.current
-    val fallbackLight = MaterialTheme.colorScheme.background.luminance() >= 0.50f
+    val fallbackLuminance = MaterialTheme.colorScheme.background.luminance()
 
     val cacheKey = remember(style, customWallpaperUri) {
         when (style) {
@@ -732,64 +790,63 @@ fun rememberAdaptiveWallpaperIsLight(
         }
     }
 
-    val initialLight = remember(style, customWallpaperUri, fallbackLight) {
+    val initialLuminance = remember(style, customWallpaperUri, fallbackLuminance) {
         when (style) {
-            WallpaperStyle.ALPINE_DAWN -> wallpaperLightnessCache["res_alpine_dawn"] ?: true
-            WallpaperStyle.ZEN_DUNES -> wallpaperLightnessCache["res_zen_dunes"] ?: false
-            WallpaperStyle.BOTANICAL_GLASS -> wallpaperLightnessCache["res_botanical_glass"] ?: false
-            WallpaperStyle.COSMIC_SILK -> wallpaperLightnessCache["res_cosmic_silk"] ?: false
-            WallpaperStyle.MIST -> wallpaperLightnessCache["res_mist"] ?: true
-            WallpaperStyle.DUSK -> wallpaperLightnessCache["res_dusk"] ?: false
-            WallpaperStyle.SAGE -> wallpaperLightnessCache["res_sage"] ?: true
-            WallpaperStyle.SOLID_MATTE, WallpaperStyle.GRADIENT_DUSK -> fallbackLight
+            WallpaperStyle.ALPINE_DAWN -> wallpaperLuminanceCache["res_alpine_dawn"] ?: 0.56f
+            WallpaperStyle.ZEN_DUNES -> wallpaperLuminanceCache["res_zen_dunes"] ?: 0.14f
+            WallpaperStyle.BOTANICAL_GLASS -> wallpaperLuminanceCache["res_botanical_glass"] ?: 0.10f
+            WallpaperStyle.COSMIC_SILK -> wallpaperLuminanceCache["res_cosmic_silk"] ?: 0.08f
+            WallpaperStyle.MIST -> wallpaperLuminanceCache["res_mist"] ?: 0.70f
+            WallpaperStyle.DUSK -> wallpaperLuminanceCache["res_dusk"] ?: 0.09f
+            WallpaperStyle.SAGE -> wallpaperLuminanceCache["res_sage"] ?: 0.55f
+            WallpaperStyle.SOLID_MATTE, WallpaperStyle.GRADIENT_DUSK -> fallbackLuminance
             WallpaperStyle.CUSTOM_PHOTO -> {
                 if (!customWallpaperUri.isNullOrBlank()) {
-                    wallpaperLightnessCache[customWallpaperUri] ?: fallbackLight
+                    wallpaperLuminanceCache[customWallpaperUri] ?: fallbackLuminance
                 } else {
-                    wallpaperLightnessCache["res_mist"] ?: true
+                    wallpaperLuminanceCache["res_mist"] ?: 0.70f
                 }
             }
             WallpaperStyle.SYSTEM_LIVE -> {
-                cachedSystemWallpaperLight ?: run {
+                cachedSystemWallpaperLuminance ?: run {
                     val systemColors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
                         runCatching {
                             WallpaperManager.getInstance(context)
                                 .getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
                         }.getOrNull()
                     } else null
-                    val computed = wallpaperColorsIndicateLight(systemColors)
+                    val computed = wallpaperColorsLuminance(systemColors)
                     if (computed != null) {
-                        cachedSystemWallpaperLight = computed
+                        cachedSystemWallpaperLuminance = computed
                     }
-                    computed ?: fallbackLight
+                    computed ?: fallbackLuminance
                 }
             }
         }
     }
 
-    var isLight by remember(style, customWallpaperUri, fallbackLight) {
-        mutableStateOf(initialLight)
+    var luminance by remember(style, customWallpaperUri, fallbackLuminance) {
+        mutableStateOf(initialLuminance)
     }
 
-    // Skip spawning IO coroutines when lightness is already cached in memory
-    val needsSampling = cacheKey != null && !wallpaperLightnessCache.containsKey(cacheKey)
+    val needsSampling = cacheKey != null && !wallpaperLuminanceCache.containsKey(cacheKey)
     if (needsSampling) {
         LaunchedEffect(style, customWallpaperUri) {
             val resId = wallpaperDrawableResId(style)
             val sampled = withContext(Dispatchers.IO) {
                 when {
-                    resId != null && cacheKey != null -> sampleDrawableIsLight(context, resId, cacheKey)
+                    resId != null && cacheKey != null -> sampleDrawableLuminance(context, resId, cacheKey)
                     style == WallpaperStyle.CUSTOM_PHOTO -> {
                         if (!customWallpaperUri.isNullOrBlank()) {
-                            sampleUriIsLight(context, customWallpaperUri)
+                            sampleUriLuminance(context, customWallpaperUri)
                         } else {
-                            sampleDrawableIsLight(context, R.drawable.img_wallpaper_mist, "res_mist")
+                            sampleDrawableLuminance(context, R.drawable.img_wallpaper_mist, "res_mist")
                         }
                     }
                     else -> null
                 }
             }
-            if (sampled != null) isLight = sampled
+            if (sampled != null) luminance = sampled
         }
     }
 
@@ -802,9 +859,9 @@ fun rememberAdaptiveWallpaperIsLight(
                     val s = colors.secondaryColor?.let { Color(it.toArgb()) } ?: p
                     val t = colors.tertiaryColor?.let { Color(it.toArgb()) } ?: s
                     cachedSystemWallpaperTriple = Triple(p, s, t)
-                    wallpaperColorsIndicateLight(colors)?.let {
-                        cachedSystemWallpaperLight = it
-                        isLight = it
+                    wallpaperColorsLuminance(colors)?.let {
+                        cachedSystemWallpaperLuminance = it
+                        luminance = it
                     }
                 }
             }
@@ -817,7 +874,16 @@ fun rememberAdaptiveWallpaperIsLight(
         }
     }
 
-    return isLight
+    return luminance
+}
+
+@Composable
+fun rememberAdaptiveWallpaperIsLight(
+    style: WallpaperStyle,
+    customWallpaperUri: String?
+): Boolean {
+    val lum = rememberAdaptiveWallpaperLuminance(style, customWallpaperUri)
+    return contrastingInkColorForLuminance(lum) != Color.White
 }
 
 @Composable
@@ -825,27 +891,48 @@ fun adaptiveWallpaperContentColor(
     style: WallpaperStyle,
     customWallpaperUri: String?
 ): Color {
-    return if (rememberAdaptiveWallpaperIsLight(style, customWallpaperUri)) {
-        Color(0xFF141715)
-    } else {
-        Color.White
-    }
+    val lum = rememberAdaptiveWallpaperLuminance(style, customWallpaperUri)
+    return contrastingInkColorForLuminance(lum)
+}
+
+@Composable
+fun dockContentColor(preferences: LauncherPreferences): Color {
+    val wallpaperLum = rememberAdaptiveWallpaperLuminance(
+        style = preferences.wallpaperStyle,
+        customWallpaperUri = preferences.customWallpaperUri
+    )
+    val surfaceColor = preferences.dockBackgroundColorHex?.let { Color(it) }
+        ?: MaterialTheme.colorScheme.surfaceContainer
+    val blendedLum = effectiveSurfaceLuminance(
+        backdropLuminance = wallpaperLum,
+        backgroundEnabled = preferences.dockBackgroundEnabled,
+        surfaceColor = surfaceColor,
+        opacity = preferences.dockBackgroundOpacity,
+        blurDp = preferences.dockBackgroundBlurDp
+    )
+    return contrastingInkColorForLuminance(blendedLum)
+}
+
+@Composable
+fun drawerEffectiveLuminance(preferences: LauncherPreferences): Float {
+    val wallpaperLum = rememberAdaptiveWallpaperLuminance(
+        style = preferences.wallpaperStyle,
+        customWallpaperUri = preferences.customWallpaperUri
+    )
+    val surfaceColor = preferences.drawerBackgroundColorHex?.let { Color(it) }
+        ?: MaterialTheme.colorScheme.background
+    return effectiveSurfaceLuminance(
+        backdropLuminance = wallpaperLum,
+        backgroundEnabled = preferences.drawerBackgroundEnabled,
+        surfaceColor = surfaceColor,
+        opacity = preferences.drawerBackgroundOpacity,
+        blurDp = preferences.drawerBackgroundBlurDp
+    )
 }
 
 @Composable
 fun drawerContentColor(preferences: LauncherPreferences): Color {
-    if (!preferences.drawerBackgroundEnabled || preferences.drawerBackgroundOpacity < 0.35f) {
-        return adaptiveWallpaperContentColor(
-            style = preferences.wallpaperStyle,
-            customWallpaperUri = preferences.customWallpaperUri
-        )
-    }
-    val hex = preferences.drawerBackgroundColorHex ?: return MaterialTheme.colorScheme.onBackground
-    return if (Color(hex).luminance() < 0.45f) {
-        Color.White
-    } else {
-        Color(0xFF1F2220)
-    }
+    return contrastingInkColorForLuminance(drawerEffectiveLuminance(preferences))
 }
 
 @Composable
@@ -993,43 +1080,54 @@ fun FrostedDrawerSearchBarContainer(
 
 @Composable
 fun drawerSearchBarContentColor(preferences: LauncherPreferences): Color {
-    if (!preferences.drawerSearchBarBackgroundEnabled || preferences.drawerSearchBarOpacity < 0.35f) {
-        return drawerContentColor(preferences)
-    }
-    val hex = preferences.drawerSearchBarColorHex ?: return MaterialTheme.colorScheme.onSurface
-    return if (Color(hex).luminance() < 0.45f) {
-        Color.White
-    } else {
-        Color(0xFF1F2220)
-    }
+    val drawerLum = drawerEffectiveLuminance(preferences)
+    val surfaceColor = preferences.drawerSearchBarColorHex?.let { Color(it) }
+        ?: MaterialTheme.colorScheme.surfaceContainer
+    val blendedLum = effectiveSurfaceLuminance(
+        backdropLuminance = drawerLum,
+        backgroundEnabled = preferences.drawerSearchBarBackgroundEnabled,
+        surfaceColor = surfaceColor,
+        opacity = preferences.drawerSearchBarOpacity,
+        blurDp = preferences.drawerSearchBarBlurDp
+    )
+    return contrastingInkColorForLuminance(blendedLum)
 }
 
 @Composable
 fun searchBarContentColor(preferences: LauncherPreferences): Color {
-    val effectiveHex = if (preferences.searchBarMatchDock) {
-        if (preferences.dockBackgroundEnabled) preferences.dockBackgroundColorHex else null
+    val wallpaperLum = rememberAdaptiveWallpaperLuminance(
+        style = preferences.wallpaperStyle,
+        customWallpaperUri = preferences.customWallpaperUri
+    )
+    val enabled = if (preferences.searchBarMatchDock) {
+        preferences.dockBackgroundEnabled
     } else {
-        if (preferences.searchBarBackgroundEnabled) preferences.searchBarColorHex else null
+        preferences.searchBarBackgroundEnabled
     }
-    val effectiveOpacity = if (preferences.searchBarMatchDock) {
-        if (preferences.dockBackgroundEnabled) preferences.dockBackgroundOpacity else 0f
+    val hex = if (preferences.searchBarMatchDock) {
+        preferences.dockBackgroundColorHex
     } else {
-        if (preferences.searchBarBackgroundEnabled) preferences.searchBarOpacity else 0f
+        preferences.searchBarColorHex
     }
-    if (effectiveOpacity < 0.35f) {
-        return adaptiveWallpaperContentColor(
-            style = preferences.wallpaperStyle,
-            customWallpaperUri = preferences.customWallpaperUri
-        ).copy(alpha = 0.90f)
-    }
-    if (effectiveHex == null) {
-        return MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    return if (Color(effectiveHex).luminance() < 0.45f) {
-        Color.White.copy(alpha = 0.90f)
+    val opacity = if (preferences.searchBarMatchDock) {
+        preferences.dockBackgroundOpacity
     } else {
-        Color(0xFF1F2220).copy(alpha = 0.85f)
+        preferences.searchBarOpacity
     }
+    val blurDp = if (preferences.searchBarMatchDock) {
+        preferences.dockBackgroundBlurDp
+    } else {
+        preferences.searchBarBlurDp
+    }
+    val surfaceColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceContainer
+    val blendedLum = effectiveSurfaceLuminance(
+        backdropLuminance = wallpaperLum,
+        backgroundEnabled = enabled,
+        surfaceColor = surfaceColor,
+        opacity = opacity,
+        blurDp = blurDp
+    )
+    return contrastingInkColorForLuminance(blendedLum).copy(alpha = 0.92f)
 }
 
 @Composable
@@ -1098,21 +1196,24 @@ fun widgetContentColor(
     backgroundColorHex: Long?,
     backgroundOpacity: Float,
     wallpaperStyle: WallpaperStyle? = null,
-    customWallpaperUri: String? = null
+    customWallpaperUri: String? = null,
+    backgroundBlurDp: Float = 0f
 ): Color {
-    if (!backgroundEnabled || backgroundOpacity < 0.35f) {
-        return if (wallpaperStyle != null) {
-            adaptiveWallpaperContentColor(wallpaperStyle, customWallpaperUri)
-        } else {
-            MaterialTheme.colorScheme.onBackground
-        }
-    }
-    val hex = backgroundColorHex ?: return MaterialTheme.colorScheme.onSurface
-    return if (Color(hex).luminance() < 0.45f) {
-        Color.White
+    val backdropLum = if (wallpaperStyle != null) {
+        rememberAdaptiveWallpaperLuminance(wallpaperStyle, customWallpaperUri)
     } else {
-        Color(0xFF1F2220)
+        MaterialTheme.colorScheme.background.luminance()
     }
+    val surfaceColor = backgroundColorHex?.let { Color(it) }
+        ?: MaterialTheme.colorScheme.surfaceContainer
+    val blendedLum = effectiveSurfaceLuminance(
+        backdropLuminance = backdropLum,
+        backgroundEnabled = backgroundEnabled,
+        surfaceColor = surfaceColor,
+        opacity = backgroundOpacity,
+        blurDp = backgroundBlurDp
+    )
+    return contrastingInkColorForLuminance(blendedLum)
 }
 
 @Composable

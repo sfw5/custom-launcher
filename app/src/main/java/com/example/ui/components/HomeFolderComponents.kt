@@ -969,25 +969,47 @@ private fun HomeFolderAppGrid(
     val launchOriginRecorder = LocalLaunchOriginRecorder.current
     val latestHomeLayoutLocked by rememberUpdatedState(preferences.homeLayoutLocked)
 
+    val latestOnBackgroundTap by rememberUpdatedState(onBackgroundTap)
+
+    Box(
+        modifier = modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = true)
+                val touchSlop = viewConfiguration.touchSlop
+                var moved = false
+                while (true) {
+                    val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
+                    if (event.changes.count { it.pressed } > 1) moved = true
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (change.isConsumed || (change.position - down.position).getDistance() > touchSlop) {
+                        moved = true
+                    }
+                    if (!change.pressed) {
+                        if (!moved && !change.isConsumed) {
+                            change.consume()
+                            latestOnBackgroundTap()
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    ) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
         verticalArrangement = Arrangement.spacedBy(20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(bottom = 16.dp),
-        modifier = modifier.clickable(
-            interactionSource = remember { MutableInteractionSource() },
-            indication = null,
-            onClick = onBackgroundTap
-        )
+        modifier = Modifier.fillMaxSize()
     ) {
         items(apps, key = { it.key.serialized() }) { app ->
-            val itemPos = remember { mutableStateOf(Offset.Zero) }
-            val itemSize = remember { mutableStateOf(Offset(100f, 100f)) }
-            val iconBoundsInRoot = remember { mutableStateOf<Rect?>(null) }
+            val itemPos = remember(app.key.serialized()) { mutableStateOf(Offset.Zero) }
+            val itemSize = remember(app.key.serialized()) { mutableStateOf(Offset(100f, 100f)) }
+            val iconBoundsInRoot = remember(app.key.serialized()) { mutableStateOf<Rect?>(null) }
             val moveSlopPx = with(density) { 14.dp.toPx() }
             val override = preferences.appOverrides[app.key.serialized()]
             val badgeCount = if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
-            val interactionSource = remember { MutableInteractionSource() }
+            val interactionSource = remember(app.key.serialized()) { MutableInteractionSource() }
             var appPressed by remember(app.key.serialized()) { mutableStateOf(false) }
 
             val currentApp by rememberUpdatedState(app)
@@ -1011,10 +1033,14 @@ private fun HomeFolderAppGrid(
                 textAlign = TextAlign.Center,
                 enforceDefaultColorContrast = true
             )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.fillMaxWidth()
+            ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .widthIn(min = 48.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .graphicsLayer {
                         scaleX = appScale
@@ -1035,7 +1061,10 @@ private fun HomeFolderAppGrid(
                     }
                     .pointerInput(app.key.serialized()) {
                         awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val down = awaitFirstDown(requireUnconsumed = true)
+                            val downInBounds = down.position.x in 0f..size.width.toFloat() &&
+                                down.position.y in 0f..size.height.toFloat()
+                            if (!downInBounds) return@awaitEachGesture
                             appPressed = true
                             val press = PressInteraction.Press(down.position)
                             coroutineScope.launch { interactionSource.emit(press) }
@@ -1054,7 +1083,10 @@ private fun HomeFolderAppGrid(
                                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                         lastPos = change.position
                                         if (!change.pressed) {
+                                            val releaseInBounds = change.position.x in 0f..size.width.toFloat() &&
+                                                change.position.y in 0f..size.height.toFloat()
                                             if (!change.isConsumed &&
+                                                releaseInBounds &&
                                                 (change.position - down.position).getDistance() <= touchSlop
                                             ) {
                                                 change.consume()
@@ -1156,7 +1188,9 @@ private fun HomeFolderAppGrid(
                     )
                 }
             }
+            }
         }
+    }
     }
 }
 

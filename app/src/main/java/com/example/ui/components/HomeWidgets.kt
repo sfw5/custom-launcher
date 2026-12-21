@@ -156,7 +156,8 @@ internal fun resolveWidgetTypography(
         backgroundColorHex = widget.backgroundColorHex,
         backgroundOpacity = widget.backgroundOpacity,
         wallpaperStyle = preferences.wallpaperStyle,
-        customWallpaperUri = preferences.customWallpaperUri
+        customWallpaperUri = preferences.customWallpaperUri,
+        backgroundBlurDp = widget.backgroundBlurDp
     )
     val followTheme = widget.fontPreset == null
     val effectiveColorHex = if (followTheme) preferences.themeTextColorHex else widget.textColorHex
@@ -166,7 +167,7 @@ internal fun resolveWidgetTypography(
 
     val rawTextColor = effectiveColorHex?.let { Color(it) } ?: contentTint
     val effectiveTextColor = if (effectiveHighContrast && effectiveColorHex == null) {
-        if (contentTint.luminance() >= 0.45f) Color.White else Color(0xFF0A0C0E)
+        if (contentTint.luminance() >= 0.22f) Color.White else Color(0xFF0A0C0E)
     } else {
         rawTextColor
     }
@@ -1052,7 +1053,8 @@ fun BuiltInWidgetSettingsDialog(
                                         backgroundColorHex = draftWidget.backgroundColorHex,
                                         backgroundOpacity = draftWidget.backgroundOpacity,
                                         wallpaperStyle = preferences.wallpaperStyle,
-                                        customWallpaperUri = preferences.customWallpaperUri
+                                        customWallpaperUri = preferences.customWallpaperUri,
+                                        backgroundBlurDp = draftWidget.backgroundBlurDp
                                     )
                                     Icon(
                                         imageVector = Icons.Outlined.Widgets,

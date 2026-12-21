@@ -157,12 +157,19 @@ private fun StillFeedBridgeStatusScreen() {
         probeResult = null
 
         val hostActivity = findHostActivity(context)
-        val protocolVer = envCheck.googleOverlayApiVersion.coerceAtMost(
-            StillFeedBridgeService.DEFAULT_SERVER_API_VERSION
-        )
-        val intent = StillFeedBridgeService.buildUpstreamOverlayIntent(
+        val protocolVer = envCheck.googleOverlayApiVersion.coerceAtLeast(9)
+        val clientVer = maxOf(StillFeedBridgeService.CLIENT_PROTOCOL_VERSION, protocolVer)
+        val implicitIntent = StillFeedBridgeService.buildUpstreamOverlayIntent(
             context = context,
-            serverApiVersion = protocolVer
+            serverApiVersion = protocolVer,
+            clientVersion = clientVer,
+            includeExplicitComponent = false
+        )
+        val explicitIntent = StillFeedBridgeService.buildUpstreamOverlayIntent(
+            context = context,
+            serverApiVersion = protocolVer,
+            clientVersion = clientVer,
+            includeExplicitComponent = true
         )
         val conn = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -296,13 +303,24 @@ private fun StillFeedBridgeStatusScreen() {
             }
         }
         val bindCtx: Context = hostActivity ?: context
-        val bindFlags = if (hostActivity != null) {
+        val allowActivityStartsFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Context.BIND_ALLOW_ACTIVITY_STARTS
+        } else {
+            0
+        }
+        val bindFlags = (if (hostActivity != null) {
             Context.BIND_AUTO_CREATE or Context.BIND_ADJUST_WITH_ACTIVITY
         } else {
             Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT
-        }
+        }) or allowActivityStartsFlag
         val bound = runCatching {
-            bindCtx.bindService(intent, conn, bindFlags)
+            val ok = bindCtx.bindService(implicitIntent, conn, bindFlags)
+            if (ok) {
+                true
+            } else {
+                runCatching { bindCtx.unbindService(conn) }
+                bindCtx.bindService(explicitIntent, conn, bindFlags)
+            }
         }.getOrElse { err ->
             probeResult = "Bind failed: ${err.message}"
             false

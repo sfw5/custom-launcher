@@ -354,7 +354,7 @@ data class BackgroundProfile(
 )
 
 data class LauncherPreferences(
-    val activeGlobalStylePreset: String? = GlobalStylePreset.DEFAULT.name,
+    val activeGlobalStylePreset: String? = null,
     val appearanceHomeSyncEnabled: Boolean = false,
     val backgroundProfiles: List<BackgroundProfile> = listOf(
         BackgroundProfile(id = "default", name = "Default Frosted", backgroundEnabled = true, opacity = 0.34f, blurDp = 10f, cornerRadiusDp = 22, showBorder = true),

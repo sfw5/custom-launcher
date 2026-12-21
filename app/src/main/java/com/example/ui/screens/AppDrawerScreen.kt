@@ -405,6 +405,8 @@ fun AppDrawerScreen(
         }
     }
 
+    val latestBlockUnderlyingDrawer by rememberUpdatedState(openFolder != null && !isDraggingApp)
+
     FrostedDrawerContainer(
         preferences = effectiveDrawerBgPreferences,
         shape = RoundedCornerShape(0.dp),
@@ -415,6 +417,15 @@ fun AppDrawerScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                            event.changes.forEach { it.consume() }
+                            if (event.changes.none { it.pressed }) break
+                        }
+                    }
+                }
                 .nestedScroll(drawerNestedScrollConnection)
                 .then(drawerFallbackSwipeDownModifier)
                 .windowInsetsPadding(WindowInsets.statusBars)
@@ -428,6 +439,17 @@ fun AppDrawerScreen(
                     .fillMaxSize()
                     .widthIn(max = 600.dp)
                     .padding(horizontal = if (isGridMode) 8.dp else 16.dp)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (latestBlockUnderlyingDrawer) {
+                                    event.changes.forEach { it.consume() }
+                                }
+                                if (event.changes.none { it.pressed }) break
+                            }
+                        }
+                    }
                     .graphicsLayer { alpha = if (openFolder != null && !isDraggingApp) 0f else 1f }
             ) {
                 // Minimal subtle swipe-down handle (top title/action bar removed)
@@ -776,6 +798,7 @@ fun AppDrawerScreen(
                         onEditFolderApps = { folder -> editingDrawerFolder = folder },
                         onDismiss = { updateActiveFolderId(null) },
                         isDraggingApp = isDraggingApp,
+                        isInteractive = openFolder != null && !isDraggingApp,
                         cardModifier = Modifier.animateEnterExit(
                             enter = scaleIn(
                                 initialScale = 0.84f,
@@ -1012,7 +1035,7 @@ private fun DrawerListAppRow(
             badgeStyle = preferences.notificationBadgeStyle,
             badgeColorHex = preferences.notificationBadgeColorHex
         )
-        if (!preferences.themeHideText) {
+        if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 AppLabelText(
@@ -1049,6 +1072,7 @@ internal fun DrawerGridAppTile(
     onUpdateAppDrag: (Offset) -> Unit,
     onEndAppDrag: (cancelled: Boolean) -> Unit,
     labelColorOverride: Color? = null,
+    isInteractive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val override = preferences.appOverrides[app.key.serialized()]
@@ -1063,6 +1087,7 @@ internal fun DrawerGridAppTile(
             .drawerAppDragGesture(
                 app = app,
                 allowHomeDrag = !preferences.homeLayoutLocked,
+                isInteractive = isInteractive,
                 onTap = { onLaunchApp(app) },
                 onLongPressOnly = { anchor -> onLongPressApp(app, anchor) },
                 onStartDrag = onStartAppDrag,
@@ -1103,6 +1128,7 @@ internal fun DrawerGridAppTile(
 private fun Modifier.drawerAppDragGesture(
     app: LauncherAppInfo,
     allowHomeDrag: Boolean = true,
+    isInteractive: Boolean = true,
     onTap: () -> Unit,
     onLongPressOnly: (Offset) -> Unit,
     onStartDrag: (LauncherAppInfo, Offset) -> Unit,
@@ -1114,23 +1140,24 @@ private fun Modifier.drawerAppDragGesture(
     val density = LocalDensity.current
     val hostView = LocalView.current
     val launchOriginRecorder = LocalLaunchOriginRecorder.current
-    val dragThresholdPx = with(density) { 12.dp.toPx() }
-    val itemTopLeft = remember { object { var value = Offset.Zero } }
-    val itemSize = remember { object { var value = Offset(120f, 120f) } }
-    val itemCoords = remember { object { var value: LayoutCoordinates? = null } }
-    val interactionSource = remember { MutableInteractionSource() }
+    val dragThresholdPx = with(density) { 32.dp.toPx() }
+    val itemTopLeft = remember(app.key) { object { var value = Offset.Zero } }
+    val itemSize = remember(app.key) { object { var value = Offset(120f, 120f) } }
+    val itemCoords = remember(app.key) { object { var value: LayoutCoordinates? = null } }
+    val interactionSource = remember(app.key) { MutableInteractionSource() }
     val currentApp by rememberUpdatedState(app)
     val currentAllowHomeDrag by rememberUpdatedState(allowHomeDrag)
+    val currentIsInteractive by rememberUpdatedState(isInteractive)
     val currentOnTap by rememberUpdatedState(onTap)
     val currentLongPressOnly by rememberUpdatedState(onLongPressOnly)
     val currentStartDrag by rememberUpdatedState(onStartDrag)
     val currentUpdateDrag by rememberUpdatedState(onUpdateDrag)
     val currentEndDrag by rememberUpdatedState(onEndDrag)
 
-    var isPressedDown by remember { mutableStateOf(false) }
-    var isLaunchingPop by remember { mutableStateOf(false) }
-    var isHoldingWiggle by remember { mutableStateOf(false) }
-    var isThisTileDragging by remember { mutableStateOf(false) }
+    var isPressedDown by remember(app.key) { mutableStateOf(false) }
+    var isLaunchingPop by remember(app.key) { mutableStateOf(false) }
+    var isHoldingWiggle by remember(app.key) { mutableStateOf(false) }
+    var isThisTileDragging by remember(app.key) { mutableStateOf(false) }
 
     // Guarantee drag state is always cleaned up if the tile leaves composition mid-drag
     DisposableEffect(app.key) {
@@ -1172,6 +1199,7 @@ private fun Modifier.drawerAppDragGesture(
         .indication(interactionSource, LocalIndication.current)
         .semantics(mergeDescendants = true) {
             onClick {
+                if (!currentIsInteractive) return@onClick false
                 launchOriginRecorder?.record(hostView, itemTopLeft.value, itemSize.value)
                 currentOnTap()
                 true
@@ -1179,13 +1207,20 @@ private fun Modifier.drawerAppDragGesture(
         }
         .pointerInput(app.key) {
             awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
+                // Require an unconsumed down event so ongoing drawer scrolls or flings never arm a drag
+                val down = awaitFirstDown(requireUnconsumed = true)
+                if (!currentIsInteractive) return@awaitEachGesture
+                val downInBounds = down.position.x in 0f..size.width.toFloat() &&
+                    down.position.y in 0f..size.height.toFloat()
+                if (!downInBounds) return@awaitEachGesture
+
                 isPressedDown = true
                 val press = PressInteraction.Press(down.position)
                 coroutineScope.launch { interactionSource.emit(press) }
 
                 val touchSlop = viewConfiguration.touchSlop
-                val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+                val holdSlop = touchSlop * 0.75f
+                val longPressTimeout = maxOf(viewConfiguration.longPressTimeoutMillis, 550L)
 
                 var tapped = false
                 var lastPosition = down.position
@@ -1195,21 +1230,30 @@ private fun Modifier.drawerAppDragGesture(
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         lastPosition = change.position
+                        // Abort hold immediately if a second finger touches down or a parent scrollable consumed the gesture
+                        if (event.changes.count { it.pressed } > 1 || change.isConsumed || !currentIsInteractive) {
+                            break
+                        }
                         if (!change.pressed) {
-                            if (!change.isConsumed && (change.position - down.position).getDistance() <= touchSlop) {
+                            val releaseInBounds = change.position.x in 0f..size.width.toFloat() &&
+                                change.position.y in 0f..size.height.toFloat()
+                            if (!change.isConsumed &&
+                                releaseInBounds &&
+                                (change.position - down.position).getDistance() <= touchSlop
+                            ) {
                                 change.consume()
                                 tapped = true
                             }
                             break
                         }
-                        if ((change.position - down.position).getDistance() > touchSlop) {
+                        if ((change.position - down.position).getDistance() > holdSlop) {
                             break
                         }
                     }
                     true
                 }
 
-                if (tapped) {
+                if (tapped && currentIsInteractive) {
                     isPressedDown = false
                     coroutineScope.launch { interactionSource.emit(PressInteraction.Release(press)) }
                     coroutineScope.launch {
@@ -1228,7 +1272,7 @@ private fun Modifier.drawerAppDragGesture(
                     return@awaitEachGesture
                 }
 
-                // Touch-and-hold triggered -> wiggle & allow dragging anywhere; release without drag opens menu
+                // Touch-and-hold triggered -> wiggle & require intentional movement (>= 32dp) before dragging out
                 isPressedDown = false
                 coroutineScope.launch { interactionSource.emit(PressInteraction.Cancel(press)) }
                 isHoldingWiggle = true
@@ -1255,6 +1299,10 @@ private fun Modifier.drawerAppDragGesture(
                             } else {
                                 cancelled = true
                             }
+                            break
+                        }
+                        if (!dragStarted && event.changes.count { it.pressed } > 1) {
+                            cancelled = true
                             break
                         }
                         if (!change.pressed) {

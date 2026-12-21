@@ -79,6 +79,7 @@ import com.example.ui.components.FrostedWidgetContainer
 import com.example.ui.components.ThemedAppIcon
 import com.example.ui.components.WallpaperBackground
 import com.example.ui.components.adaptiveWallpaperContentColor
+import com.example.ui.components.dockContentColor
 import com.example.ui.components.drawerContentColor
 import com.example.ui.components.drawerLabelTextStyle
 import com.example.ui.components.drawerSearchBarContentColor
@@ -426,7 +427,11 @@ internal fun AppearanceLivePreviewCard(
                             ) {
                                 if (visibleDockApps.isNotEmpty()) {
                                     val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
-                                    val dockLabelStyle = iconLabelTextStyle(preferences, scaleFactor = 0.68f)
+                                    val dockLabelStyle = iconLabelTextStyle(
+                                        preferences = preferences,
+                                        scaleFactor = 0.68f,
+                                        defaultColorOverride = dockContentColor(preferences)
+                                    )
                                     visibleDockApps.forEach { app ->
                                         val ext = externalIconMap.resolveExternalIcon(app)
                                         val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
@@ -901,7 +906,7 @@ internal fun LiveStylePreviewCard(
                         }
                         FrostedDockContainer(
                             preferences = preferences,
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
                             isPreview = true,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -914,6 +919,11 @@ internal fun LiveStylePreviewCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                                val previewDockLabelStyle = iconLabelTextStyle(
+                                    preferences = preferences,
+                                    scaleFactor = 0.78f,
+                                    defaultColorOverride = dockContentColor(preferences)
+                                )
                                 dockApps.forEachIndexed { idx, app ->
                                     val ext = externalIconMap.resolveExternalIcon(app)
                                     val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
@@ -936,7 +946,7 @@ internal fun LiveStylePreviewCard(
                                             Spacer(modifier = Modifier.height(2.dp))
                                             AppLabelText(
                                                 text = displayLabel,
-                                                style = labelStyle,
+                                                style = previewDockLabelStyle,
                                                 highContrast = preferences.effectiveHomeLabelHighContrast
                                             )
                                         }
@@ -1133,13 +1143,15 @@ internal fun AppDrawerPreviewCard(
                                                         badgeColorHex = preferences.notificationBadgeColorHex,
                                                         modifier = if (idx == 0) Modifier.testTag("preview_drawer_icon_0") else Modifier
                                                     )
-                                                    Spacer(modifier = Modifier.width(16.dp))
-                                                    AppLabelText(
-                                                        text = displayLabel,
-                                                        style = listLabelStyle,
-                                                        highContrast = preferences.effectiveDrawerLabelHighContrast,
-                                                        textAlign = TextAlign.Start
-                                                    )
+                                                    if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
+                                                        Spacer(modifier = Modifier.width(16.dp))
+                                                        AppLabelText(
+                                                            text = displayLabel,
+                                                            style = listLabelStyle,
+                                                            highContrast = preferences.effectiveDrawerLabelHighContrast,
+                                                            textAlign = TextAlign.Start
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1288,7 +1300,7 @@ internal fun AppDrawerPreviewCard(
                                                     }
                                                 }
                                             }
-                                            if (!preferences.themeHideText) {
+                                            if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
                                                 Spacer(modifier = Modifier.height(6.dp))
                                                 AppLabelText(
                                                     text = "${folder.name} (${folder.apps.size})",

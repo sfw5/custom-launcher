@@ -213,10 +213,10 @@ class PreferencesRepository(private val context: Context) {
             val next = transform(current)
             val normalizedPages = next.effectiveHomePages
             val pageZero = normalizedPages.firstOrNull().orEmpty()
-            if (next.activeGlobalStylePreset != null) {
+            if (!next.activeGlobalStylePreset.isNullOrBlank()) {
                 prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = next.activeGlobalStylePreset
             } else {
-                prefs.remove(Keys.ACTIVE_GLOBAL_STYLE_PRESET)
+                prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = "NONE"
             }
             prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] = next.appearanceHomeSyncEnabled
             prefs[Keys.BACKGROUND_PROFILES_JSON] = encodeBackgroundProfiles(next.backgroundProfiles)
@@ -483,7 +483,8 @@ class PreferencesRepository(private val context: Context) {
         val defaultPageIdx = (prefs[Keys.DEFAULT_HOME_PAGE_INDEX] ?: 0).coerceIn(0, safePages.lastIndex)
 
         return LauncherPreferences(
-            activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] ?: GlobalStylePreset.DEFAULT.name,
+            activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET]
+                ?.takeIf { it.isNotBlank() && it != "NONE" },
             appearanceHomeSyncEnabled = prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] ?: false,
             backgroundProfiles = parseBackgroundProfiles(prefs[Keys.BACKGROUND_PROFILES_JSON]) ?: LauncherPreferences().backgroundProfiles,
             drawerCategorySearchSyncEnabled = prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] ?: false,

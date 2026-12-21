@@ -3072,6 +3072,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun clearGlobalStylePreset() = updatePref { prefs ->
+        prefs.copy(activeGlobalStylePreset = null)
+    }
+
     fun setInstallNewAppsToHomeScreen(enabled: Boolean) = updatePref {
         it.copy(installNewAppsToHomeScreen = enabled)
     }
@@ -3290,13 +3294,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (prefs.themeHideText) {
             prefs.copy(
                 typographyPreset = preset,
+                iconLabelUseTheme = true,
+                drawerLabelUseTheme = true,
                 themeHideText = false,
                 showAppLabelsHome = true,
                 showAppLabelsDrawer = true,
                 showSearchBarLabels = true
             )
         } else {
-            prefs.copy(typographyPreset = preset)
+            prefs.copy(
+                typographyPreset = preset,
+                iconLabelUseTheme = true,
+                drawerLabelUseTheme = true
+            )
         }
     }
     fun setThemeHideText(hide: Boolean) = updatePref { prefs ->
@@ -3319,19 +3329,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setHomeLayoutLocked(locked: Boolean) = updatePref { it.copy(homeLayoutLocked = locked) }
     fun setThemeTextSizeSp(sizeSp: Int) = updatePref {
-        it.copy(themeTextSizeSp = sizeSp.coerceIn(9, 16))
+        it.copy(
+            themeTextSizeSp = sizeSp.coerceIn(9, 16),
+            iconLabelUseTheme = true,
+            drawerLabelUseTheme = true
+        )
     }
     fun setThemeTextBold(bold: Boolean) = updatePref {
-        it.copy(themeTextBold = bold)
+        it.copy(
+            themeTextBold = bold,
+            iconLabelUseTheme = true,
+            drawerLabelUseTheme = true
+        )
     }
     fun setThemeTextShadowEnabled(enabled: Boolean) = updatePref {
-        it.copy(themeTextShadowEnabled = enabled)
+        it.copy(
+            themeTextShadowEnabled = enabled,
+            iconLabelUseTheme = true,
+            drawerLabelUseTheme = true
+        )
     }
     fun setThemeTextColorHex(hex: Long?) = updatePref {
-        it.copy(themeTextColorHex = hex)
+        it.copy(
+            themeTextColorHex = hex,
+            iconLabelUseTheme = true,
+            drawerLabelUseTheme = true
+        )
     }
     fun setThemeTextHighContrast(enabled: Boolean) = updatePref {
-        it.copy(themeTextHighContrast = enabled)
+        it.copy(
+            themeTextHighContrast = enabled,
+            iconLabelUseTheme = true,
+            drawerLabelUseTheme = true
+        )
     }
     fun setWallpaperStyle(style: WallpaperStyle) = updatePref { it.copy(wallpaperStyle = style) }
     fun setCustomWallpaperUri(uri: String?) = updatePref {
@@ -3393,14 +3423,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         it.copy(iconLabelUseTheme = false, iconLabelHighContrast = enabled)
     }
     fun setShowAppLabelsDrawer(show: Boolean) = updatePref { prefs ->
-        if (prefs.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST) {
-            prefs.copy(showAppLabelsDrawer = true, themeHideText = false)
-        } else {
-            prefs.copy(
-                showAppLabelsDrawer = show,
-                themeHideText = if (show) false else prefs.themeHideText
-            )
-        }
+        prefs.copy(
+            showAppLabelsDrawer = show,
+            themeHideText = if (show) false else prefs.themeHideText
+        )
     }
     fun setGridSize(cols: Int, rows: Int) = updatePref { prefs ->
         val safeCols = cols.coerceIn(4, 5)
@@ -4715,6 +4741,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun applyBackgroundProfileToWidget(profile: BackgroundProfile) = updatePref { prefs ->
         prefs.copy(
+            clockBackgroundEnabled = profile.backgroundEnabled,
             clockBackgroundColorHex = profile.colorHex,
             clockBackgroundOpacity = profile.opacity,
             clockBackgroundBlurDp = profile.blurDp,

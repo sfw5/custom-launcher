@@ -1776,6 +1776,9 @@ private fun LauncherPagerHome(
                     )
             ) {
             // Horizontal Pager: Multi-page Home Screens (real Home pages only — zero fake blank page)
+            val latestBlockHomeUnderDrawer by rememberUpdatedState(
+                !isDrawerClosedForHome && !isDraggingAny && currentDrawerProgress() >= 0.90f
+            )
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 0,
@@ -1787,6 +1790,17 @@ private fun LauncherPagerHome(
                     activeHomeFolderId == null,
                 modifier = Modifier
                     .fillMaxSize()
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (latestBlockHomeUnderDrawer) {
+                                    event.changes.forEach { it.consume() }
+                                }
+                                if (event.changes.none { it.pressed }) break
+                            }
+                        }
+                    }
                     .graphicsLayer {
                         val p = if (isDraggingAny) 0f else currentDrawerProgress().coerceIn(0f, 1f)
                         val scale = 1f - (p * 0.04f)
@@ -2250,6 +2264,17 @@ private fun LauncherPagerHome(
                     },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (latestBlockHomeUnderDrawer) {
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                    if (event.changes.none { it.pressed }) break
+                                }
+                            }
+                        }
                         .onSizeChanged { size ->
                             if (!isDraggingAny || bottomBarHeightPx == 0) {
                                 bottomBarHeightPx = size.height

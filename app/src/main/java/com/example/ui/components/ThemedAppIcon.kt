@@ -350,7 +350,7 @@ fun AppLabelText(
     modifier: Modifier = Modifier
 ) {
     if (highContrast) {
-        val textIsLight = style.color.luminance() >= 0.45f
+        val textIsLight = style.color.luminance() >= 0.22f
         val pillBg = if (textIsLight) {
             Color(0xFF0E1012).copy(alpha = 0.78f)
         } else {
@@ -392,9 +392,10 @@ fun AppLabelText(
 @Composable
 fun iconLabelTextStyle(
     preferences: LauncherPreferences,
-    scaleFactor: Float = 1f
+    scaleFactor: Float = 1f,
+    defaultColorOverride: Color? = null
 ): TextStyle {
-    val adaptiveDefault = adaptiveWallpaperContentColor(
+    val adaptiveDefault = defaultColorOverride ?: adaptiveWallpaperContentColor(
         style = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri
     )
@@ -471,18 +472,18 @@ fun globalTextStyle(
     val weight = if (isBold) FontWeight.Bold else FontWeight.Normal
     val customColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) }
     val resolvedColor = if (customColor != null && enforceDefaultColorContrast) {
-        val defaultIsLight = defaultColor.luminance() >= 0.45f
-        val customIsLight = customColor.luminance() >= 0.45f
+        val defaultIsLight = defaultColor.luminance() >= 0.22f
+        val customIsLight = customColor.luminance() >= 0.22f
         if (defaultIsLight != customIsLight) defaultColor else customColor
     } else {
         customColor ?: defaultColor
     }
     val finalColor = if (preferences.effectiveHomeLabelHighContrast && customColor == null) {
-        if (defaultColor.luminance() >= 0.45f) Color.White else Color(0xFF0A0C0E)
+        if (defaultColor.luminance() >= 0.22f) Color.White else Color(0xFF0A0C0E)
     } else {
         resolvedColor
     }
-    val textIsLight = finalColor.luminance() >= 0.45f
+    val textIsLight = finalColor.luminance() >= 0.22f
     val shadow = when {
         preferences.effectiveHomeLabelHighContrast -> Shadow(
             color = if (textIsLight) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f),
@@ -527,11 +528,11 @@ private fun buildLabelTextStyle(
     val weight = if (bold) FontWeight.ExtraBold else FontWeight.Normal
     val resolvedColor = customColorHex?.let { Color(it) } ?: defaultColor
     val finalColor = if (highContrast && customColorHex == null) {
-        if (defaultColor.luminance() >= 0.45f) Color.White else Color(0xFF0A0C0E)
+        if (defaultColor.luminance() >= 0.22f) Color.White else Color(0xFF0A0C0E)
     } else {
         resolvedColor
     }
-    val textIsLight = finalColor.luminance() >= 0.45f
+    val textIsLight = finalColor.luminance() >= 0.22f
     val shadow = when {
         highContrast -> Shadow(
             color = if (textIsLight) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.85f),
