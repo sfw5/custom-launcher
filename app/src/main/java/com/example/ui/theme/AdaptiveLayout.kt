@@ -165,12 +165,12 @@ fun calculateAdaptiveLayoutMetrics(
             homeDockOuterPaddingH = 24.dp,
             homeDockInnerPaddingV = 10.dp,
             homeIconMaxSizeDp = 74,
-            drawerContentMaxWidth = 760.dp,
+            drawerContentMaxWidth = if (isLandscapeLike) containerWidth.coerceAtMost(820.dp) else 760.dp,
             drawerSearchBarMaxWidth = 560.dp,
-            drawerHorizontalPadding = 24.dp,
-            drawerCategoryColumns = 3,
-            drawerCategoryCardMaxSide = 188.dp,
-            drawerCategorySpacing = 18.dp,
+            drawerHorizontalPadding = if (isLandscapeLike) 16.dp else 24.dp,
+            drawerCategoryColumns = if (isLandscapeLike) 5 else 3,
+            drawerCategoryCardMaxSide = if (isLandscapeLike) 118.dp else 188.dp,
+            drawerCategorySpacing = if (isLandscapeLike) 12.dp else 18.dp,
             drawerGridColumnBoost = 1,
             drawerListMaxWidth = 640.dp,
             drawerListColumns = 1,
@@ -207,12 +207,25 @@ fun calculateAdaptiveLayoutMetrics(
             homeDockOuterPaddingH = 32.dp,
             homeDockInnerPaddingV = 10.dp,
             homeIconMaxSizeDp = 76,
-            drawerContentMaxWidth = if (containerWidth >= 1160.dp) 1120.dp else 1020.dp,
+            drawerContentMaxWidth = when {
+                isLandscapeLike -> containerWidth.coerceAtMost(1280.dp)
+                containerWidth >= 1160.dp -> 1120.dp
+                else -> 1020.dp
+            },
             drawerSearchBarMaxWidth = 620.dp,
-            drawerHorizontalPadding = 32.dp,
-            drawerCategoryColumns = if (containerWidth >= 1120.dp) 5 else 4,
-            drawerCategoryCardMaxSide = 196.dp,
-            drawerCategorySpacing = 22.dp,
+            drawerHorizontalPadding = if (isLandscapeLike) 20.dp else 32.dp,
+            drawerCategoryColumns = when {
+                isLandscapeLike && containerWidth >= 1040.dp -> 7
+                isLandscapeLike -> 6
+                containerWidth >= 1120.dp -> 5
+                else -> 4
+            },
+            drawerCategoryCardMaxSide = when {
+                isLandscapeLike && containerWidth >= 1040.dp -> 122.dp
+                isLandscapeLike -> 116.dp
+                else -> 184.dp
+            },
+            drawerCategorySpacing = if (isLandscapeLike) 12.dp else 20.dp,
             drawerGridColumnBoost = 2,
             drawerListMaxWidth = 860.dp,
             drawerListColumns = 2,

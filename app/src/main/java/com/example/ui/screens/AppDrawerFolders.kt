@@ -498,9 +498,22 @@ fun AppDrawerCategoryFoldersGrid(
         } else {
             12.dp
         }
-        val targetCols = adaptive.drawerCategoryColumns.coerceIn(2, 6)
-        val availableW = (maxWidth - (adaptive.drawerHorizontalPadding * 2)).coerceAtLeast(160.dp)
-        val computedCardSide = ((availableW - (gridSpacing * (targetCols - 1))) / targetCols).coerceIn(120.dp, adaptive.drawerCategoryCardMaxSide)
+        val targetCols = adaptive.drawerCategoryColumns.coerceIn(2, 8)
+        val availableW = (maxWidth - 8.dp).coerceAtLeast(160.dp)
+        val widthBasedSide = (availableW - (gridSpacing * (targetCols - 1))) / targetCols
+        val showLabels = preferences.showAppLabelsDrawer && !preferences.themeHideText
+        val labelReserve = if (showLabels) (preferences.effectiveDrawerLabelSizeSp + 14).dp else 0.dp
+        val rowCount = ((folders.size + targetCols - 1) / targetCols).coerceAtLeast(1)
+        val desiredVisibleRows = rowCount.coerceIn(2, 3)
+        val heightBasedSide = if (adaptive.isTablet && adaptive.isLandscapeLike && maxHeight.value.isFinite()) {
+            val usableH = (maxHeight - 24.dp - (gridSpacing * (desiredVisibleRows - 1))).coerceAtLeast(180.dp)
+            ((usableH / desiredVisibleRows) - labelReserve).coerceAtLeast(84.dp)
+        } else {
+            adaptive.drawerCategoryCardMaxSide
+        }
+        val minCardSide = if (adaptive.isTablet && adaptive.isLandscapeLike) 84.dp else 112.dp
+        val computedCardSide = minOf(widthBasedSide, heightBasedSide, adaptive.drawerCategoryCardMaxSide)
+            .coerceAtLeast(minCardSide)
 
         Column(
             verticalArrangement = Arrangement.spacedBy(gridSpacing),
