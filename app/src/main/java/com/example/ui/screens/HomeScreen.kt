@@ -106,6 +106,7 @@ import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.data.AppWidgetController
 import com.example.model.AppKey
+import com.example.model.DockStyle
 import com.example.model.HomeFolderItem
 import com.example.model.HomeWidgetItem
 import com.example.model.LauncherAppInfo
@@ -123,6 +124,7 @@ import com.example.ui.components.HomeWidgetCard
 import com.example.ui.components.ThemedAppIcon
 import com.example.ui.components.adaptiveWallpaperContentColor
 import com.example.ui.components.dockContentColor
+import com.example.ui.components.effectiveDockShape
 import com.example.ui.components.iconLabelTextStyle
 import com.example.ui.components.searchBarContentColor
 import com.example.ui.components.widgetFontFamily
@@ -1252,13 +1254,14 @@ fun StationaryHomeBottomBar(
                     else -> 10.dp
                 }
                 val dockVerticalPadding = adaptive.homeDockInnerPaddingV
+                val shelfBottomLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 14.dp else 0.dp
                 val dockSlotGap = when {
                     adaptive.isTablet -> 8.dp
                     dockCols >= 6 -> 4.dp
                     else -> 6.dp
                 }
                 val dockRowGap = 4.dp
-                val dockShape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp)
+                val dockShape = effectiveDockShape(preferences)
                 var dockChildTouchActive by remember { mutableStateOf(false) }
                 val dockSlotCount = (if (isDraggingApp) dockCols else dockApps.size).coerceAtLeast(1)
                 val customWidthPercent = preferences.dockWidthPercent
@@ -1458,8 +1461,10 @@ fun StationaryHomeBottomBar(
                                     modifier = Modifier
                                         .then(if (customWidthPercent > 0 && !needsHorizontalScroll) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                                         .padding(
-                                            horizontal = dockHorizontalPadding,
-                                            vertical = dockVerticalPadding
+                                            start = dockHorizontalPadding,
+                                            end = dockHorizontalPadding,
+                                            top = dockVerticalPadding,
+                                            bottom = dockVerticalPadding + shelfBottomLift
                                         ),
                                     verticalArrangement = Arrangement.spacedBy(dockRowGap, Alignment.CenterVertically),
                                     horizontalAlignment = Alignment.CenterHorizontally
@@ -1484,8 +1489,10 @@ fun StationaryHomeBottomBar(
                                     modifier = Modifier
                                         .then(if (customWidthPercent > 0 && !needsHorizontalScroll) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                                         .padding(
-                                            horizontal = dockHorizontalPadding,
-                                            vertical = dockVerticalPadding
+                                            start = dockHorizontalPadding,
+                                            end = dockHorizontalPadding,
+                                            top = dockVerticalPadding,
+                                            bottom = dockVerticalPadding + shelfBottomLift
                                         ),
                                     horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically

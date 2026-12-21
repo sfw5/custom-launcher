@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.BuiltInWidgetType
+import com.example.model.DockStyle
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
 import com.example.model.LauncherAppInfo
@@ -83,6 +84,7 @@ import com.example.ui.components.ThemedAppIcon
 import com.example.ui.components.WallpaperBackground
 import com.example.ui.components.adaptiveWallpaperContentColor
 import com.example.ui.components.dockContentColor
+import com.example.ui.components.effectiveDockShape
 import com.example.ui.components.drawerContentColor
 import com.example.ui.components.drawerLabelTextStyle
 import com.example.ui.components.drawerSearchBarContentColor
@@ -516,9 +518,10 @@ internal fun AppearanceLivePreviewCard(
                         } else {
                             Modifier
                         }
+                        val previewShelfLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 8.dp else 0.dp
                         FrostedDockContainer(
                             preferences = preferences,
-                            shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
+                            shape = effectiveDockShape(preferences),
                             isPreview = true,
                             modifier = previewDockWidthMod
                                 .then(previewDockHeightMod)
@@ -527,7 +530,12 @@ internal fun AppearanceLivePreviewCard(
                             Row(
                                 modifier = Modifier
                                     .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                                    .padding(
+                                        start = 10.dp,
+                                        end = 10.dp,
+                                        top = 5.dp,
+                                        bottom = 5.dp + previewShelfLift
+                                    ),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -1122,16 +1130,22 @@ internal fun LiveStylePreviewCard(
                         } else {
                             Modifier
                         }
+                        val previewShelfLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 8.dp else 0.dp
                         FrostedDockContainer(
                             preferences = preferences,
-                            shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
+                            shape = effectiveDockShape(preferences),
                             isPreview = true,
                             modifier = previewDockWidthMod.then(previewDockHeightMod)
                         ) {
                             Row(
                                 modifier = Modifier
                                     .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                                    .padding(horizontal = if (previewDockCols >= 6) 6.dp else 10.dp, vertical = 6.dp)
+                                    .padding(
+                                        start = if (previewDockCols >= 6) 6.dp else 10.dp,
+                                        end = if (previewDockCols >= 6) 6.dp else 10.dp,
+                                        top = 6.dp,
+                                        bottom = 6.dp + previewShelfLift
+                                    )
                                     .testTag("preview_dock_row"),
                                 horizontalArrangement = Arrangement.spacedBy(if (previewDockCols >= 6) 4.dp else 8.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically

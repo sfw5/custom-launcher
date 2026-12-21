@@ -15,6 +15,7 @@ import com.example.model.AppOverride
 import com.example.model.BackgroundProfile
 import com.example.model.BuiltInWidgetType
 import com.example.model.DeviceLayoutProfile
+import com.example.model.DockStyle
 import com.example.model.DrawerFolderItem
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
@@ -3922,6 +3923,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val clamped = cols.coerceIn(3, 7)
         prefs.copy(dockColumns = clamped)
     }
+    fun setDockStyle(style: DockStyle) {
+        _lastFocusedSurface.value = SyncSource.DOCK
+        updatePref { it.copy(dockStyle = style) }
+    }
     fun setDockWidthPercent(percent: Int) = updatePref {
         it.copy(dockWidthPercent = if (percent <= 0) 0 else percent.coerceIn(40, 100))
     }
@@ -4016,6 +4021,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         updatePref { prefs ->
             val d = LauncherPreferences()
             prefs.copy(
+                dockStyle = d.dockStyle,
                 dockBackgroundEnabled = d.dockBackgroundEnabled,
                 dockBackgroundColorHex = d.dockBackgroundColorHex,
                 dockBackgroundOpacity = d.dockBackgroundOpacity,

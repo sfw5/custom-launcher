@@ -136,6 +136,7 @@ import com.example.data.StillFeedBridgeClient
 import com.example.model.AccentPalette
 import com.example.model.AppKey
 import com.example.model.BackgroundProfile
+import com.example.model.DockStyle
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
 import com.example.model.ExternalIconPackInfo
@@ -971,6 +972,21 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setShowDockLabels,
                                     modifier = Modifier.testTag("show_dock_labels_toggle")
                                 )
+                                SettingsSubheader("Dock Style", showTopDivider = true)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("dock_style_row")
+                                ) {
+                                    DockStyle.entries.forEach { style ->
+                                        FilterChip(
+                                            selected = preferences.dockStyle == style,
+                                            onClick = { viewModel.setDockStyle(style) },
+                                            label = { Text(style.displayName) },
+                                            modifier = Modifier.testTag("dock_style_${style.name.lowercase()}")
+                                        )
+                                    }
+                                }
                                 SettingsSubheader("Dock Background", showTopDivider = true)
                                 SettingsSliderHeader(
                                     label = "Dock Background Width",
@@ -999,6 +1015,16 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("dock_bg_height_slider")
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
+                                if (preferences.dockStyle == DockStyle.NONE) {
+                                    Text(
+                                        text = "No background is applied. Choose Rounded, Rectangle, or 3D Shelf above to customize color, opacity, or border.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .testTag("dock_style_none_notice")
+                                    )
+                                } else {
                                 if (isBackgroundPresetActive) {
                                     ToggleRow(
                                         title = "Overwrite Preset",
@@ -1071,6 +1097,7 @@ fun SettingsScreen(
                                             .padding(horizontal = 4.dp, vertical = 4.dp)
                                             .testTag("dock_bg_preset_notice")
                                     )
+                                }
                                 }
                             }
                         }

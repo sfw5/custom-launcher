@@ -16,6 +16,7 @@ import com.example.model.BuiltInWidgetType
 import com.example.model.DeviceLayoutProfile
 import com.example.model.DrawerFolderItem
 import com.example.model.DrawerLayoutMode
+import com.example.model.DockStyle
 import com.example.model.DrawerScrollDirection
 import com.example.model.FeedConnectionMode
 import com.example.model.FormFactorLayoutSnapshot
@@ -103,6 +104,7 @@ class PreferencesRepository(private val context: Context) {
         val SEARCH_BAR_BORDER_WIDTH_DP = floatPreferencesKey("search_bar_border_width_dp")
         val SHOW_DRAWER_ARROW = booleanPreferencesKey("show_drawer_arrow")
         val SHOW_DOCK = booleanPreferencesKey("show_dock")
+        val DOCK_STYLE = stringPreferencesKey("dock_style")
         val DOCK_COLUMNS = intPreferencesKey("dock_columns")
         val DOCK_ICON_SIZE_DP = intPreferencesKey("dock_icon_size_dp")
         val DOCK_WIDTH_PERCENT = intPreferencesKey("dock_width_percent")
@@ -370,6 +372,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SEARCH_BAR_BG_OVERWRITE] = next.searchBarBackgroundOverwrite
             prefs[Keys.SHOW_DRAWER_ARROW] = next.showDrawerArrow
             prefs[Keys.SHOW_DOCK] = next.showDock
+            prefs[Keys.DOCK_STYLE] = next.dockStyle.name
             prefs[Keys.DOCK_COLUMNS] = next.dockColumns.coerceIn(3, 7)
             prefs[Keys.DOCK_ICON_SIZE_DP] = next.dockIconSizeDp.coerceIn(36, 84)
             prefs[Keys.DOCK_WIDTH_PERCENT] = if (next.dockWidthPercent <= 0) 0 else next.dockWidthPercent.coerceIn(40, 100)
@@ -626,6 +629,7 @@ class PreferencesRepository(private val context: Context) {
             searchBarBackgroundOverwrite = prefs[Keys.SEARCH_BAR_BG_OVERWRITE] ?: false,
             showDrawerArrow = prefs[Keys.SHOW_DRAWER_ARROW] ?: true,
             showDock = prefs[Keys.SHOW_DOCK] ?: true,
+            dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.ROUNDED),
             dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 7),
             dockIconSizeDp = (prefs[Keys.DOCK_ICON_SIZE_DP] ?: (prefs[Keys.ICON_SIZE_DP] ?: 52)).coerceIn(36, 84),
             dockWidthPercent = (prefs[Keys.DOCK_WIDTH_PERCENT] ?: 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },

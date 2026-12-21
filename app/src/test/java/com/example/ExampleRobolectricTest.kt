@@ -5217,4 +5217,73 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("drawer_grid_cols_3").assertIsSelected()
     }
+
+    @Test
+    fun dockStyles_roundedRectangleShelf3DAndNone_persistAndRenderEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        assertEquals(com.example.model.DockStyle.ROUNDED, com.example.model.LauncherPreferences().dockStyle)
+        runBlocking {
+            repo.update { it.copy(dockKeys = listOf(AppKey.STILL_SETTINGS.serialized())) }
+        }
+
+        // Open Settings -> Home -> Dock section
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        scrollSettingsToTag("settings_dock_section_header")
+        composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
+        composeTestRule.waitForIdle()
+
+        scrollSettingsToTag("dock_style_row")
+        composeTestRule.onNodeWithTag("dock_style_rounded").assertIsSelected()
+        composeTestRule.onNodeWithTag("dock_style_rectangle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_style_shelf_3d").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_style_none").assertIsDisplayed()
+
+        // Switch to 3D Shelf and confirm persistence
+        composeTestRule.onNodeWithTag("dock_style_shelf_3d").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockStyle == com.example.model.DockStyle.SHELF_3D }
+        }
+        composeTestRule.onNodeWithTag("dock_style_shelf_3d").assertIsSelected()
+
+        // Switch to Rectangle and confirm persistence
+        composeTestRule.onNodeWithTag("dock_style_rectangle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockStyle == com.example.model.DockStyle.RECTANGLE }
+        }
+        composeTestRule.onNodeWithTag("dock_style_rectangle").assertIsSelected()
+
+        // Switch to No Background: notice shown & background presets hidden
+        composeTestRule.onNodeWithTag("dock_style_none").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockStyle == com.example.model.DockStyle.NONE }
+        }
+        composeTestRule.onNodeWithTag("dock_style_none").assertIsSelected()
+        scrollSettingsToTag("dock_style_none_notice")
+        composeTestRule.onNodeWithTag("dock_style_none_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_bg_preset_row").assertDoesNotExist()
+
+        // Return to 3D Shelf and verify Home dock renders cleanly with non-zero bounds
+        scrollSettingsToTag("dock_style_shelf_3d")
+        composeTestRule.onNodeWithTag("dock_style_shelf_3d").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockStyle == com.example.model.DockStyle.SHELF_3D }
+        }
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_back_button").assertDoesNotExist()
+                composeTestRule.onNodeWithTag("home_dock_container").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val shelfBounds = composeTestRule.onNodeWithTag("home_dock_container").fetchSemanticsNode().boundsInRoot
+        assertTrue("Expected 3D shelf dock bounds to be non-empty, was $shelfBounds", shelfBounds.width > 40f && shelfBounds.height > 40f)
+    }
 }

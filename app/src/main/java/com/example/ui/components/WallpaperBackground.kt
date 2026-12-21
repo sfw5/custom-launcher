@@ -31,13 +31,19 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +53,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.example.R
+import com.example.model.DockStyle
 import com.example.model.LauncherPreferences
 import com.example.model.WallpaperStyle
 import kotlinx.coroutines.Dispatchers
@@ -496,16 +503,179 @@ private fun SystemWallpaperPreviewCanvas(
     }
 }
 
+fun effectiveDockShape(preferences: LauncherPreferences): Shape = when (preferences.dockStyle) {
+    DockStyle.ROUNDED -> RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp)
+    DockStyle.RECTANGLE -> RoundedCornerShape(0.dp)
+    DockStyle.SHELF_3D -> RoundedCornerShape(0.dp)
+    DockStyle.NONE -> RoundedCornerShape(0.dp)
+}
+
 @Composable
 fun FrostedDockContainer(
     preferences: LauncherPreferences,
-    shape: Shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
+    shape: Shape = effectiveDockShape(preferences),
     isPreview: Boolean = false,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
     val customBorder = preferences.dockBorderColorHex?.let { Color(it) }
     val dockBorderWidth = preferences.dockBorderWidthDp.coerceIn(0.5f, 5f)
+    when (preferences.dockStyle) {
+        DockStyle.NONE -> {
+            Box(modifier = modifier, content = content)
+            return
+        }
+        DockStyle.SHELF_3D -> {
+            val baseColor = preferences.dockBackgroundColorHex?.let { Color(it) }
+                ?: MaterialTheme.colorScheme.surfaceContainerHigh
+            val shelfOpacity = if (preferences.dockBackgroundEnabled) {
+                preferences.dockBackgroundOpacity.coerceIn(0.28f, 1f)
+            } else {
+                0.55f
+            }
+            val topLight = lerp(baseColor, Color.White, 0.24f)
+            val topBack = lerp(baseColor, Color.Black, 0.14f)
+            val frontTop = lerp(baseColor, Color.White, 0.10f)
+            val frontBottom = lerp(baseColor, Color.Black, 0.34f)
+            val bevelHighlight = Color.White.copy(alpha = (0.48f * shelfOpacity).coerceIn(0.18f, 0.65f))
+            val rimColor = customBorder ?: lerp(baseColor, Color.White, 0.35f).copy(
+                alpha = (0.45f * shelfOpacity).coerceIn(0.16f, 0.6f)
+            )
+            val showBorder = preferences.dockShowBorder
+
+            Box(
+                modifier = modifier.drawBehind {
+                    val w = size.width
+                    val h = size.height
+                    if (w <= 4f || h <= 4f) return@drawBehind
+                    val shadowSpace = if (isPreview) 3.dp.toPx() else 6.dp.toPx()
+                    val lipHeight = (if (isPreview) 6.dp.toPx() else 12.dp.toPx())
+                        .coerceAtMost(h * 0.24f)
+                    val deckDepth = (if (isPreview) 11.dp.toPx() else 21.dp.toPx())
+                        .coerceAtMost(h * 0.38f)
+                    val sideMargin = if (isPreview) 2.dp.toPx() else 4.dp.toPx()
+                    val taper = (if (isPreview) 8.dp.toPx() else 18.dp.toPx())
+                        .coerceAtMost(w * 0.08f)
+
+                    val frontBottomY = h - shadowSpace
+                    val frontTopY = frontBottomY - lipHeight
+                    val backY = (frontTopY - deckDepth).coerceAtLeast(0f)
+
+                    val frontLeftX = sideMargin
+                    val frontRightX = w - sideMargin
+                    val backLeftX = frontLeftX + taper
+                    val backRightX = frontRightX - taper
+                    val lipRadius = if (isPreview) 2.dp.toPx() else 3.5.dp.toPx()
+
+                    // Soft recessed cast shadow directly beneath the front shelf lip
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = (0.34f * shelfOpacity).coerceIn(0.12f, 0.42f)),
+                                Color.Transparent
+                            ),
+                            startY = frontBottomY - 1.dp.toPx(),
+                            endY = h
+                        ),
+                        topLeft = Offset(frontLeftX + 2.dp.toPx(), frontBottomY - 1.dp.toPx()),
+                        size = Size((frontRightX - frontLeftX - 4.dp.toPx()).coerceAtLeast(1f), shadowSpace + 1.dp.toPx()),
+                        cornerRadius = CornerRadius(lipRadius * 1.5f, lipRadius * 1.5f)
+                    )
+
+                    // Perspective top deck surface
+                    val topDeckPath = Path().apply {
+                        moveTo(backLeftX, backY)
+                        lineTo(backRightX, backY)
+                        lineTo(frontRightX, frontTopY)
+                        lineTo(frontLeftX, frontTopY)
+                        close()
+                    }
+                    drawPath(
+                        path = topDeckPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                topBack.copy(alpha = (shelfOpacity * 0.88f).coerceIn(0.22f, 0.98f)),
+                                baseColor.copy(alpha = (shelfOpacity * 0.96f).coerceIn(0.26f, 0.98f)),
+                                topLight.copy(alpha = shelfOpacity.coerceIn(0.28f, 1f))
+                            ),
+                            startY = backY,
+                            endY = frontTopY
+                        )
+                    )
+
+                    // Subtle glossy sheen ribbon across the deck leading edge
+                    val sheenTopY = backY + deckDepth * 0.56f
+                    val sheenLeftX = backLeftX + (frontLeftX - backLeftX) * 0.56f
+                    val sheenRightX = backRightX + (frontRightX - backRightX) * 0.56f
+                    val sheenPath = Path().apply {
+                        moveTo(sheenLeftX, sheenTopY)
+                        lineTo(sheenRightX, sheenTopY)
+                        lineTo(frontRightX, frontTopY)
+                        lineTo(frontLeftX, frontTopY)
+                        close()
+                    }
+                    drawPath(
+                        path = sheenPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = (0.18f * shelfOpacity).coerceIn(0.06f, 0.24f))
+                            ),
+                            startY = sheenTopY,
+                            endY = frontTopY
+                        )
+                    )
+
+                    // Solid vertical front thickness bevel face
+                    val frontFacePath = Path().apply {
+                        moveTo(frontLeftX, frontTopY)
+                        lineTo(frontRightX, frontTopY)
+                        lineTo(frontRightX, frontBottomY - lipRadius)
+                        quadraticTo(frontRightX, frontBottomY, frontRightX - lipRadius, frontBottomY)
+                        lineTo(frontLeftX + lipRadius, frontBottomY)
+                        quadraticTo(frontLeftX, frontBottomY, frontLeftX, frontBottomY - lipRadius)
+                        close()
+                    }
+                    drawPath(
+                        path = frontFacePath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                frontTop.copy(alpha = (shelfOpacity * 0.98f).coerceIn(0.32f, 1f)),
+                                frontBottom.copy(alpha = (shelfOpacity * 0.98f).coerceIn(0.36f, 1f))
+                            ),
+                            startY = frontTopY,
+                            endY = frontBottomY
+                        )
+                    )
+
+                    // Crisp specular front-edge crease highlight
+                    drawLine(
+                        color = bevelHighlight,
+                        start = Offset(frontLeftX + 1.dp.toPx(), frontTopY + 0.5.dp.toPx()),
+                        end = Offset(frontRightX - 1.dp.toPx(), frontTopY + 0.5.dp.toPx()),
+                        strokeWidth = if (isPreview) 1.dp.toPx() else 1.5.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+
+                    if (showBorder) {
+                        val outlineStroke = Stroke(width = dockBorderWidth.dp.toPx().coerceAtLeast(1f))
+                        drawPath(path = topDeckPath, color = rimColor, style = outlineStroke)
+                        drawPath(path = frontFacePath, color = rimColor.copy(alpha = (rimColor.alpha * 0.85f).coerceIn(0f, 1f)), style = outlineStroke)
+                    }
+                },
+                content = content
+            )
+            return
+        }
+        DockStyle.ROUNDED,
+        DockStyle.RECTANGLE -> Unit
+    }
+
+    val effectiveShape = if (preferences.dockStyle == DockStyle.RECTANGLE) {
+        RoundedCornerShape(0.dp)
+    } else {
+        shape
+    }
     if (!preferences.dockBackgroundEnabled) {
         val fallbackOutline = adaptiveWallpaperContentColor(
             style = preferences.wallpaperStyle,
@@ -513,13 +683,13 @@ fun FrostedDockContainer(
         ).copy(alpha = 0.28f)
         Box(
             modifier = modifier
-                .clip(shape)
+                .clip(effectiveShape)
                 .then(
                     if (preferences.dockShowBorder) {
                         Modifier.border(
                             width = dockBorderWidth.dp,
                             color = customBorder ?: fallbackOutline,
-                            shape = shape
+                            shape = effectiveShape
                         )
                     } else {
                         Modifier
@@ -538,7 +708,7 @@ fun FrostedDockContainer(
         baseColor = baseColor,
         opacity = preferences.dockBackgroundOpacity,
         blurDp = preferences.dockBackgroundBlurDp,
-        shape = shape,
+        shape = effectiveShape,
         showBorder = preferences.dockShowBorder,
         borderColor = customBorder,
         borderWidthDp = dockBorderWidth,
@@ -901,11 +1071,19 @@ fun dockContentColor(preferences: LauncherPreferences): Color {
         style = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri
     )
+    if (preferences.dockStyle == DockStyle.NONE) {
+        return contrastingInkColorForLuminance(wallpaperLum)
+    }
     val surfaceColor = preferences.dockBackgroundColorHex?.let { Color(it) }
         ?: MaterialTheme.colorScheme.surfaceContainer
+    val effectiveEnabled = if (preferences.dockStyle == DockStyle.SHELF_3D) {
+        false
+    } else {
+        preferences.dockBackgroundEnabled
+    }
     val blendedLum = effectiveSurfaceLuminance(
         backdropLuminance = wallpaperLum,
-        backgroundEnabled = preferences.dockBackgroundEnabled,
+        backgroundEnabled = effectiveEnabled,
         surfaceColor = surfaceColor,
         opacity = preferences.dockBackgroundOpacity,
         blurDp = preferences.dockBackgroundBlurDp

@@ -89,6 +89,13 @@ enum class DeviceLayoutProfile(val displayName: String) {
     TABLET("Tablet")
 }
 
+enum class DockStyle(val displayName: String) {
+    ROUNDED("Rounded"),
+    RECTANGLE("Rectangle"),
+    SHELF_3D("3D Shelf"),
+    NONE("No Background")
+}
+
 enum class FeedConnectionMode(val displayName: String) {
     AUTO("Auto"),
     DIRECT_GOOGLE("Direct"),
@@ -504,6 +511,7 @@ data class LauncherPreferences(
     val searchBarBackgroundOverwrite: Boolean = false,
     val showDrawerArrow: Boolean = true,
     val showDock: Boolean = true,
+    val dockStyle: DockStyle = DockStyle.ROUNDED,
     val dockColumns: Int = 5,
     val dockIconSizeDp: Int = 52,
     val dockWidthPercent: Int = 0,
