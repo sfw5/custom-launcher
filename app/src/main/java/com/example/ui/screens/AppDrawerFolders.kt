@@ -512,12 +512,12 @@ fun AppDrawerCategoryFoldersGrid(
         val folderWidthFraction = folderScale.coerceIn(0.65f, 1.0f)
         val targetCols = adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
         val gridSpacing = when {
-            targetCols >= 6 -> 10.dp
+            targetCols >= 6 -> maxOf(14.dp, adaptive.drawerCategorySpacing)
             adaptive.isTablet -> adaptive.drawerCategorySpacing
-            targetCols >= 4 -> 10.dp
-            else -> 12.dp
+            targetCols >= 4 -> 14.dp
+            else -> adaptive.drawerCategorySpacing
         }
-        val availableW = (maxWidth - 8.dp).coerceAtLeast(140.dp)
+        val availableW = (maxWidth - 16.dp).coerceAtLeast(140.dp)
         val widthBasedSide = (availableW - (gridSpacing * (targetCols - 1))) / targetCols
         val showLabels = preferences.showAppLabelsDrawer && !preferences.themeHideText
         val labelReserve = if (showLabels) (preferences.effectiveDrawerLabelSizeSp + 14).dp else 0.dp
@@ -528,7 +528,7 @@ fun AppDrawerCategoryFoldersGrid(
             rowCount.coerceIn(2, 4)
         }
         val heightBasedSide = if (maxHeight.value.isFinite()) {
-            val usableH = (maxHeight - 24.dp - (gridSpacing * (desiredVisibleRows - 1))).coerceAtLeast(140.dp)
+            val usableH = (maxHeight - 40.dp - (gridSpacing * (desiredVisibleRows - 1))).coerceAtLeast(140.dp)
             ((usableH / desiredVisibleRows) - labelReserve).coerceAtLeast(56.dp)
         } else {
             adaptive.drawerCategoryCardMaxSide
@@ -541,6 +541,12 @@ fun AppDrawerCategoryFoldersGrid(
         val computedCardSide = minOf(widthBasedSide, heightBasedSide, adaptiveMaxSide)
             .coerceIn(48.dp, widthBasedSide)
         val cardFitRatio = (computedCardSide.value / 156f).coerceIn(0.55f, 1.04f)
+        val expandedRowSpacing = if (targetCols > 1) {
+            val remainingW = (availableW - computedCardSide * targetCols).coerceAtLeast(0.dp)
+            (remainingW / (targetCols - 1)).coerceIn(gridSpacing, gridSpacing + 28.dp)
+        } else {
+            gridSpacing
+        }
 
         if (folders.isEmpty()) {
             Box(
@@ -614,12 +620,12 @@ fun AppDrawerCategoryFoldersGrid(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(folderScrollState)
-                .padding(top = 6.dp, bottom = 24.dp)
+                .padding(top = 12.dp, bottom = 28.dp)
         ) {
             val rows = folders.chunked(targetCols)
             rows.forEach { rowFolders ->
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(gridSpacing, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(expandedRowSpacing, Alignment.CenterHorizontally),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     rowFolders.forEach { folder ->
@@ -780,6 +786,9 @@ fun AppDrawerCategoryFoldersGrid(
                                 maxLines = 1
                             )
                         }
+                    }
+                    repeat((targetCols - rowFolders.size).coerceAtLeast(0)) {
+                        Spacer(modifier = Modifier.width(computedCardSide))
                     }
                 }
             }

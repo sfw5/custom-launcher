@@ -166,10 +166,10 @@ fun calculateAdaptiveLayoutMetrics(
             homeIconMaxSizeDp = 72,
             drawerContentMaxWidth = 600.dp,
             drawerSearchBarMaxWidth = 600.dp,
-            drawerHorizontalPadding = 14.dp,
+            drawerHorizontalPadding = 18.dp,
             drawerCategoryColumns = 2,
             drawerCategoryCardMaxSide = 200.dp,
-            drawerCategorySpacing = 14.dp,
+            drawerCategorySpacing = 18.dp,
             drawerGridColumnBoost = 0,
             drawerListMaxWidth = 600.dp,
             drawerListColumns = 1,
@@ -208,10 +208,10 @@ fun calculateAdaptiveLayoutMetrics(
             homeIconMaxSizeDp = 74,
             drawerContentMaxWidth = if (isLandscapeLike) containerWidth.coerceAtMost(820.dp) else 760.dp,
             drawerSearchBarMaxWidth = 560.dp,
-            drawerHorizontalPadding = if (isLandscapeLike) 16.dp else 24.dp,
+            drawerHorizontalPadding = if (isLandscapeLike) 24.dp else 28.dp,
             drawerCategoryColumns = if (isLandscapeLike) 5 else 3,
             drawerCategoryCardMaxSide = if (isLandscapeLike) 118.dp else 188.dp,
-            drawerCategorySpacing = if (isLandscapeLike) 12.dp else 18.dp,
+            drawerCategorySpacing = if (isLandscapeLike) 18.dp else 22.dp,
             drawerGridColumnBoost = 1,
             drawerListMaxWidth = 640.dp,
             drawerListColumns = 1,
@@ -254,7 +254,7 @@ fun calculateAdaptiveLayoutMetrics(
                 else -> 1020.dp
             },
             drawerSearchBarMaxWidth = 620.dp,
-            drawerHorizontalPadding = if (isLandscapeLike) 20.dp else 32.dp,
+            drawerHorizontalPadding = if (isLandscapeLike) 28.dp else 36.dp,
             drawerCategoryColumns = when {
                 isLandscapeLike && containerWidth >= 1040.dp -> 7
                 isLandscapeLike -> 6
@@ -266,7 +266,7 @@ fun calculateAdaptiveLayoutMetrics(
                 isLandscapeLike -> 116.dp
                 else -> 184.dp
             },
-            drawerCategorySpacing = if (isLandscapeLike) 12.dp else 20.dp,
+            drawerCategorySpacing = if (isLandscapeLike) 20.dp else 24.dp,
             drawerGridColumnBoost = 2,
             drawerListMaxWidth = 860.dp,
             drawerListColumns = 2,

@@ -135,7 +135,7 @@ import com.example.R
 import com.example.data.StillFeedBridgeClient
 import com.example.model.AccentPalette
 import com.example.model.AppKey
-import com.example.model.BackgroundProfile
+import com.example.model.ConfigProfile
 import com.example.model.DockStyle
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
@@ -167,7 +167,7 @@ enum class SettingsTab(val label: String) {
     HOME("Home"),
     APPEARANCE("Appearance"),
     APP_DRAWER("App Drawer"),
-    GESTURES("Gestures")
+    GESTURES("Miscellaneous")
 }
 
 private enum class GestureSettingTarget(val title: String, val tag: String) {
@@ -231,6 +231,9 @@ fun SettingsScreen(
     )
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showManageBadgesDialog by remember { mutableStateOf(false) }
+    var showSaveProfileDialog by remember { mutableStateOf(false) }
+    var pendingDeleteProfile by remember { mutableStateOf<ConfigProfile?>(null) }
+    var miscProfileStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var editingGesture by remember { mutableStateOf<GestureSettingTarget?>(null) }
     var editingSettingsDrawerFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
     var creatingSettingsDrawerFolder by remember { mutableStateOf(false) }
@@ -810,26 +813,6 @@ fun SettingsScreen(
                                         tagPrefix = "universal_bg",
                                         enabled = true,
                                         disabledNotice = null,
-                                        showProfiles = true,
-                                        profiles = preferences.backgroundProfiles,
-                                        onApplyProfile = viewModel::applyBackgroundProfileToUniversalBackground,
-                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
-                                        onSaveProfile = { name ->
-                                            viewModel.saveBackgroundProfile(
-                                                name = name,
-                                                style = BackgroundProfile(
-                                                    name = name,
-                                                    backgroundEnabled = preferences.universalBackgroundEnabled,
-                                                    colorHex = preferences.universalBackgroundColorHex,
-                                                    opacity = preferences.universalBackgroundOpacity,
-                                                    blurDp = preferences.universalBackgroundBlurDp,
-                                                    cornerRadiusDp = preferences.universalBackgroundCornerRadiusDp,
-                                                    showBorder = preferences.universalBackgroundShowBorder,
-                                                    borderColorHex = preferences.universalBackgroundBorderColorHex,
-                                                    borderWidthDp = preferences.universalBackgroundBorderWidthDp
-                                                )
-                                            )
-                                        },
                                         onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                             viewModel.applyUniversalBackgroundDesignPreset(
                                                 backgroundEnabled = enabled,
@@ -1048,26 +1031,6 @@ fun SettingsScreen(
                                         tagPrefix = "dock_bg",
                                         enabled = true,
                                         disabledNotice = null,
-                                        showProfiles = isBackgroundPresetActive,
-                                        profiles = preferences.backgroundProfiles,
-                                        onApplyProfile = viewModel::applyBackgroundProfileToDock,
-                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
-                                        onSaveProfile = { name ->
-                                            viewModel.saveBackgroundProfile(
-                                                name = name,
-                                                style = BackgroundProfile(
-                                                    name = name,
-                                                    backgroundEnabled = preferences.dockBackgroundEnabled,
-                                                    colorHex = preferences.dockBackgroundColorHex,
-                                                    opacity = preferences.dockBackgroundOpacity,
-                                                    blurDp = preferences.dockBackgroundBlurDp,
-                                                    cornerRadiusDp = preferences.dockCornerRadiusDp,
-                                                    showBorder = preferences.dockShowBorder,
-                                                    borderColorHex = preferences.dockBorderColorHex,
-                                                    borderWidthDp = preferences.dockBorderWidthDp
-                                                )
-                                            )
-                                        },
                                         onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                             viewModel.applyDockDesignPreset(
                                                 backgroundEnabled = enabled,
@@ -1215,26 +1178,6 @@ fun SettingsScreen(
                                         tagPrefix = "search_bar_bg",
                                         enabled = true,
                                         disabledNotice = null,
-                                        showProfiles = isBackgroundPresetActive,
-                                        profiles = preferences.backgroundProfiles,
-                                        onApplyProfile = viewModel::applyBackgroundProfileToSearchBar,
-                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
-                                        onSaveProfile = { name ->
-                                            viewModel.saveBackgroundProfile(
-                                                name = name,
-                                                style = BackgroundProfile(
-                                                    name = name,
-                                                    backgroundEnabled = preferences.searchBarBackgroundEnabled,
-                                                    colorHex = preferences.searchBarColorHex,
-                                                    opacity = preferences.searchBarOpacity,
-                                                    blurDp = preferences.searchBarBlurDp,
-                                                    cornerRadiusDp = preferences.searchBarCornerRadiusDp,
-                                                    showBorder = preferences.searchBarShowBorder,
-                                                    borderColorHex = preferences.searchBarBorderColorHex,
-                                                    borderWidthDp = preferences.searchBarBorderWidthDp
-                                                )
-                                            )
-                                        },
                                         onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                             viewModel.applySearchBarDesignPreset(
                                                 backgroundEnabled = enabled,
@@ -1309,26 +1252,6 @@ fun SettingsScreen(
                                         tagPrefix = "home_widget_bg",
                                         enabled = true,
                                         disabledNotice = null,
-                                        showProfiles = isBackgroundPresetActive,
-                                        profiles = preferences.backgroundProfiles,
-                                        onApplyProfile = viewModel::applyBackgroundProfileToWidget,
-                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
-                                        onSaveProfile = { name ->
-                                            viewModel.saveBackgroundProfile(
-                                                name = name,
-                                                style = BackgroundProfile(
-                                                    name = name,
-                                                    backgroundEnabled = preferences.clockBackgroundEnabled,
-                                                    colorHex = preferences.clockBackgroundColorHex,
-                                                    opacity = preferences.clockBackgroundOpacity,
-                                                    blurDp = preferences.clockBackgroundBlurDp,
-                                                    cornerRadiusDp = preferences.widgetCornerRadiusDp,
-                                                    showBorder = preferences.widgetShowBorder,
-                                                    borderColorHex = preferences.widgetBorderColorHex,
-                                                    borderWidthDp = preferences.widgetBorderWidthDp
-                                                )
-                                            )
-                                        },
                                         onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                             viewModel.applyWidgetDesignPreset(
                                                 backgroundEnabled = enabled,
@@ -1953,26 +1876,6 @@ fun SettingsScreen(
                                         tagPrefix = "universal_bg",
                                         enabled = true,
                                         disabledNotice = null,
-                                        showProfiles = true,
-                                        profiles = preferences.backgroundProfiles,
-                                        onApplyProfile = viewModel::applyBackgroundProfileToUniversalBackground,
-                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
-                                        onSaveProfile = { name ->
-                                            viewModel.saveBackgroundProfile(
-                                                name = name,
-                                                style = BackgroundProfile(
-                                                    name = name,
-                                                    backgroundEnabled = preferences.universalBackgroundEnabled,
-                                                    colorHex = preferences.universalBackgroundColorHex,
-                                                    opacity = preferences.universalBackgroundOpacity,
-                                                    blurDp = preferences.universalBackgroundBlurDp,
-                                                    cornerRadiusDp = preferences.universalBackgroundCornerRadiusDp,
-                                                    showBorder = preferences.universalBackgroundShowBorder,
-                                                    borderColorHex = preferences.universalBackgroundBorderColorHex,
-                                                    borderWidthDp = preferences.universalBackgroundBorderWidthDp
-                                                )
-                                            )
-                                        },
                                         onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                             viewModel.applyUniversalBackgroundDesignPreset(
                                                 backgroundEnabled = enabled,
@@ -2617,90 +2520,6 @@ fun SettingsScreen(
                                     )
                                 }
                                 if (!isBackgroundPresetActive || preferences.drawerFolderBackgroundOverwrite) {
-                                if (isBackgroundPresetActive && preferences.backgroundProfiles.isNotEmpty()) {
-                                    val folderCornerAsDp = (((preferences.drawerFolderCornerRadiusDp - 6).coerceAtLeast(0) / 44f) * 36f)
-                                        .roundToInt().coerceIn(0, 36)
-                                    val matchingFolderProfile = remember(
-                                        preferences.backgroundProfiles,
-                                        preferences.drawerFolderBackgroundEnabled,
-                                        preferences.drawerFolderColorHex,
-                                        preferences.drawerFolderBackgroundOpacity,
-                                        preferences.drawerFolderBackgroundBlurDp,
-                                        folderCornerAsDp,
-                                        preferences.drawerFolderShowBorder
-                                    ) {
-                                        preferences.backgroundProfiles.firstOrNull { profile ->
-                                            matchesProfile(
-                                                profile = profile,
-                                                backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
-                                                colorHex = preferences.drawerFolderColorHex,
-                                                opacity = preferences.drawerFolderBackgroundOpacity,
-                                                blurDp = preferences.drawerFolderBackgroundBlurDp,
-                                                cornerRadiusDp = folderCornerAsDp,
-                                                showBorder = preferences.drawerFolderShowBorder
-                                            )
-                                        }
-                                    }
-                                    var showSaveFolderProfileDialog by remember { mutableStateOf(false) }
-                                    var folderProfileNameInput by remember { mutableStateOf("") }
-                                    BackgroundProfileDropdown(
-                                        profiles = preferences.backgroundProfiles,
-                                        matchingProfile = matchingFolderProfile,
-                                        tagPrefix = "settings_folder",
-                                        onApplyProfile = viewModel::applyBackgroundProfileToDrawerFolder,
-                                        onRequestSaveProfile = { showSaveFolderProfileDialog = true },
-                                        onDeleteProfile = viewModel::deleteBackgroundProfile
-                                    )
-                                    if (showSaveFolderProfileDialog) {
-                                        AlertDialog(
-                                            onDismissRequest = { showSaveFolderProfileDialog = false },
-                                            title = { Text("Save Background Profile") },
-                                            text = {
-                                                OutlinedTextField(
-                                                    value = folderProfileNameInput,
-                                                    onValueChange = { folderProfileNameInput = it },
-                                                    placeholder = { Text("Profile name (e.g. Soft Glass)") },
-                                                    singleLine = true
-                                                )
-                                            },
-                                            confirmButton = {
-                                                TextButton(
-                                                    onClick = {
-                                                        if (folderProfileNameInput.isNotBlank()) {
-                                                            viewModel.saveBackgroundProfile(
-                                                                name = folderProfileNameInput,
-                                                                style = BackgroundProfile(
-                                                                    name = folderProfileNameInput,
-                                                                    backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
-                                                                    colorHex = preferences.drawerFolderColorHex,
-                                                                    opacity = preferences.drawerFolderBackgroundOpacity,
-                                                                    blurDp = preferences.drawerFolderBackgroundBlurDp,
-                                                                    cornerRadiusDp = folderCornerAsDp,
-                                                                    showBorder = preferences.drawerFolderShowBorder,
-                                                                    borderColorHex = preferences.drawerFolderBorderColorHex,
-                                                                    borderWidthDp = preferences.drawerFolderBorderWidthDp
-                                                                )
-                                                            )
-                                                            folderProfileNameInput = ""
-                                                            showSaveFolderProfileDialog = false
-                                                        }
-                                                    }
-                                                ) {
-                                                    Text("Save")
-                                                }
-                                            },
-                                            dismissButton = {
-                                                TextButton(onClick = { showSaveFolderProfileDialog = false }) {
-                                                    Text("Cancel")
-                                                }
-                                            }
-                                        )
-                                    }
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(vertical = 12.dp),
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                    )
-                                }
                                 SettingsSubheader("Background Preset")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3252,6 +3071,20 @@ fun SettingsScreen(
                                 }
                             }
                         }
+
+                        item(key = "misc_saved_profiles_section") {
+                            SavedConfigProfilesSectionCard(
+                                viewModel = viewModel,
+                                statusMessage = miscProfileStatus,
+                                onStatusMessage = { miscProfileStatus = it },
+                                onRequestSaveProfile = { showSaveProfileDialog = true },
+                                onRequestDeleteProfile = { pendingDeleteProfile = it }
+                            )
+                        }
+
+                        item(key = "misc_backup_import_section") {
+                            BackupImportSectionCard(viewModel = viewModel)
+                        }
                     }
                     else -> {}
                 }
@@ -3319,7 +3152,7 @@ fun SettingsScreen(
                                 SettingsTab.HOME -> Icons.Outlined.Home
                                 SettingsTab.APPEARANCE -> Icons.Outlined.Palette
                                 SettingsTab.APP_DRAWER -> Icons.Outlined.Apps
-                                SettingsTab.GESTURES -> Icons.Outlined.TouchApp
+                                SettingsTab.GESTURES -> Icons.Outlined.Tune
                             }
                             val railLabel = when (tab) {
                                 SettingsTab.APP_DRAWER -> "Drawer"
@@ -3411,6 +3244,35 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showSaveProfileDialog) {
+        SaveConfigProfileDialog(
+            onDismiss = { showSaveProfileDialog = false },
+            onSave = { name ->
+                showSaveProfileDialog = false
+                viewModel.saveConfigProfile(name) { saved ->
+                    miscProfileStatus = if (saved != null) {
+                        false to "Saved profile \"${saved.name}\"."
+                    } else {
+                        true to "Could not save profile."
+                    }
+                }
+            }
+        )
+    }
+
+    pendingDeleteProfile?.let { target ->
+        DeleteConfigProfileDialog(
+            profile = target,
+            onDismiss = { pendingDeleteProfile = null },
+            onConfirmDelete = {
+                pendingDeleteProfile = null
+                viewModel.deleteConfigProfile(target.id) {
+                    miscProfileStatus = false to "Deleted profile \"${target.name}\"."
+                }
+            }
+        )
     }
 
     editingGesture?.let { target ->

@@ -31,20 +31,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -72,10 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.model.BackgroundProfile
 import com.example.model.GlobalStylePreset
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val SettingsSurfaceColorSwatches = listOf(
@@ -419,251 +411,6 @@ internal fun SettingsSubheader(
     }
 }
 
-private fun describeProfileStyle(profile: BackgroundProfile): String {
-    val isClear = !profile.backgroundEnabled && !profile.showBorder
-    val isOutline = profile.showBorder && (!profile.backgroundEnabled || (profile.opacity <= 0.01f && profile.blurDp <= 0.5f))
-    val isFrosted = !isOutline && profile.backgroundEnabled && profile.blurDp > 0.5f
-    val opacityPct = (profile.opacity.coerceIn(0f, 1f) * 100).roundToInt()
-    return when {
-        isClear -> "Clear · No background"
-        isOutline -> "Outline · ${profile.cornerRadiusDp}dp corners"
-        isFrosted -> "Frosted · $opacityPct% · ${profile.blurDp.roundToInt()}dp blur"
-        else -> "Solid · $opacityPct% · ${profile.cornerRadiusDp}dp corners"
-    }
-}
-
-internal fun matchesProfile(
-    profile: BackgroundProfile,
-    backgroundEnabled: Boolean,
-    colorHex: Long?,
-    opacity: Float,
-    blurDp: Float,
-    cornerRadiusDp: Int,
-    showBorder: Boolean
-): Boolean {
-    return profile.backgroundEnabled == backgroundEnabled &&
-        profile.colorHex == colorHex &&
-        abs(profile.opacity - opacity) <= 0.03f &&
-        abs(profile.blurDp - blurDp) <= 1.0f &&
-        profile.cornerRadiusDp == cornerRadiusDp &&
-        profile.showBorder == showBorder
-}
-
-@Composable
-internal fun BackgroundProfileDropdown(
-    profiles: List<BackgroundProfile>,
-    matchingProfile: BackgroundProfile?,
-    tagPrefix: String,
-    onApplyProfile: (BackgroundProfile) -> Unit,
-    onRequestSaveProfile: () -> Unit,
-    onDeleteProfile: (String) -> Unit = {}
-) {
-    var menuExpanded by remember { mutableStateOf(false) }
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (menuExpanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "profile_dropdown_arrow"
-    )
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Background Profile",
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { menuExpanded = true }
-                    .testTag("${tagPrefix}_profile_dropdown")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        val previewColor = matchingProfile?.colorHex?.let { Color(it) }
-                            ?: MaterialTheme.colorScheme.surfaceContainerHighest
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(previewColor)
-                                .border(
-                                    width = 1.dp,
-                                    color = MaterialTheme.colorScheme.outlineVariant,
-                                    shape = CircleShape
-                                )
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = matchingProfile?.name ?: "Select a profile",
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = matchingProfile?.let { describeProfileStyle(it) }
-                                    ?: "Choose a saved background profile or save current",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.Outlined.KeyboardArrowDown,
-                        contentDescription = "Open profiles menu",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .rotate(arrowRotation)
-                    )
-                }
-            }
-
-            DropdownMenu(
-                expanded = menuExpanded,
-                onDismissRequest = { menuExpanded = false },
-                modifier = Modifier
-                    .width(290.dp)
-                    .testTag("${tagPrefix}_profile_dropdown_menu")
-            ) {
-                profiles.forEach { profile ->
-                    val isSelected = matchingProfile?.id == profile.id
-                    val isCustom = profile.id.startsWith("profile_")
-                    val swatchColor = profile.colorHex?.let { Color(it) }
-                        ?: MaterialTheme.colorScheme.surfaceContainerHighest
-                    DropdownMenuItem(
-                        text = {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = profile.name,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontSize = 15.sp,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
-                                    ),
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = describeProfileStyle(profile),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        },
-                        leadingIcon = {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(swatchColor)
-                                    .border(
-                                        width = if (isSelected) 2.dp else 1.dp,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant
-                                        },
-                                        shape = CircleShape
-                                    )
-                            ) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Check,
-                                        contentDescription = "Selected",
-                                        tint = swatchCheckTint(swatchColor),
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                            }
-                        },
-                        trailingIcon = if (isCustom) {
-                            {
-                                IconButton(
-                                    onClick = { onDeleteProfile(profile.id) }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.DeleteOutline,
-                                        contentDescription = "Delete ${profile.name}",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            null
-                        },
-                        onClick = {
-                            menuExpanded = false
-                            onApplyProfile(profile)
-                        }
-                    )
-                }
-                HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                )
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = "Save current as profile",
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Outlined.Add,
-                            contentDescription = "Save current as profile",
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    onClick = {
-                        menuExpanded = false
-                        onRequestSaveProfile()
-                    }
-                )
-            }
-        }
-    }
-}
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SurfaceBackgroundControls(
@@ -679,11 +426,6 @@ internal fun SurfaceBackgroundControls(
     tagPrefix: String,
     enabled: Boolean = true,
     disabledNotice: String? = null,
-    showProfiles: Boolean = false,
-    profiles: List<BackgroundProfile> = emptyList(),
-    onApplyProfile: (BackgroundProfile) -> Unit = {},
-    onSaveProfile: (String) -> Unit = {},
-    onDeleteProfile: (String) -> Unit = {},
     onApplyPreset: (
         backgroundEnabled: Boolean,
         opacity: Float,
@@ -707,78 +449,6 @@ internal fun SurfaceBackgroundControls(
     val isSolid = !isOutline && backgroundEnabled && blurDp <= 0.5f
     val isFrosted = !isOutline && backgroundEnabled && blurDp > 0.5f
     val hasAnySurface = backgroundEnabled || isOutline
-
-    var showSaveDialog by remember { mutableStateOf(false) }
-    var profileNameInput by remember { mutableStateOf("") }
-
-    if (showProfiles && profiles.isNotEmpty()) {
-        val matchingProfile = remember(
-            profiles,
-            backgroundEnabled,
-            colorHex,
-            opacity,
-            blurDp,
-            cornerRadiusDp,
-            showBorder
-        ) {
-            profiles.firstOrNull {
-                matchesProfile(
-                    profile = it,
-                    backgroundEnabled = backgroundEnabled,
-                    colorHex = colorHex,
-                    opacity = opacity,
-                    blurDp = blurDp,
-                    cornerRadiusDp = cornerRadiusDp,
-                    showBorder = showBorder
-                )
-            }
-        }
-        BackgroundProfileDropdown(
-            profiles = profiles,
-            matchingProfile = matchingProfile,
-            tagPrefix = tagPrefix,
-            onApplyProfile = onApplyProfile,
-            onRequestSaveProfile = { showSaveDialog = true },
-            onDeleteProfile = onDeleteProfile
-        )
-        HorizontalDivider(
-            modifier = Modifier.padding(vertical = 12.dp),
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        )
-    }
-
-    if (showSaveDialog) {
-        AlertDialog(
-            onDismissRequest = { showSaveDialog = false },
-            title = { Text("Save Background Profile") },
-            text = {
-                OutlinedTextField(
-                    value = profileNameInput,
-                    onValueChange = { profileNameInput = it },
-                    placeholder = { Text("Profile name (e.g. Soft Glass)") },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (profileNameInput.isNotBlank()) {
-                            onSaveProfile(profileNameInput)
-                            profileNameInput = ""
-                            showSaveDialog = false
-                        }
-                    }
-                ) {
-                    Text("Save")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSaveDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
 
     if (!enabled && !disabledNotice.isNullOrBlank()) {
         Surface(

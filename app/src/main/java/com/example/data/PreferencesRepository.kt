@@ -11,8 +11,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AccentPalette
 import com.example.model.AppOverride
-import com.example.model.BackgroundProfile
 import com.example.model.BuiltInWidgetType
+import com.example.model.ConfigProfile
 import com.example.model.DeviceLayoutProfile
 import com.example.model.DrawerFolderItem
 import com.example.model.DrawerLayoutMode
@@ -50,7 +50,8 @@ class PreferencesRepository(private val context: Context) {
 
     private object Keys {
         val APPEARANCE_HOME_SYNC_ENABLED = booleanPreferencesKey("appearance_home_sync_enabled")
-        val BACKGROUND_PROFILES_JSON = stringPreferencesKey("background_profiles_json")
+        val LEGACY_BACKGROUND_PROFILES_JSON = stringPreferencesKey("background_profiles_json")
+        val SAVED_PROFILES_JSON = stringPreferencesKey("saved_config_profiles_json")
         val DRAWER_CATEGORY_SEARCH_SYNC_ENABLED = booleanPreferencesKey("drawer_category_search_sync_enabled")
         val INSTALL_NEW_APPS_TO_HOME_SCREEN = booleanPreferencesKey("install_new_apps_to_home_screen")
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -234,6 +235,10 @@ class PreferencesRepository(private val context: Context) {
         buildPreferences(prefs)
     }
 
+    val savedProfilesFlow: Flow<List<ConfigProfile>> = context.launcherDataStore.data.map { prefs ->
+        parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON])
+    }
+
     suspend fun update(transform: (LauncherPreferences) -> LauncherPreferences) = withContext(Dispatchers.IO) {
         context.launcherDataStore.edit { prefs ->
             val current = buildPreferences(prefs)
@@ -285,7 +290,7 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.TABLET_LAYOUT_SNAPSHOT_JSON)
             }
             prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] = next.appearanceHomeSyncEnabled
-            prefs[Keys.BACKGROUND_PROFILES_JSON] = encodeBackgroundProfiles(next.backgroundProfiles)
+            prefs.remove(Keys.LEGACY_BACKGROUND_PROFILES_JSON)
             prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] = next.drawerCategorySearchSyncEnabled
             prefs[Keys.INSTALL_NEW_APPS_TO_HOME_SCREEN] = next.installNewAppsToHomeScreen
             prefs[Keys.THEME_MODE] = next.themeMode.name
@@ -547,8 +552,132 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        context.launcherDataStore.edit { it.clear() }
+        context.launcherDataStore.edit { prefs ->
+            val savedProfiles = prefs[Keys.SAVED_PROFILES_JSON]
+            prefs.clear()
+            if (savedProfiles != null) {
+                prefs[Keys.SAVED_PROFILES_JSON] = savedProfiles
+            }
+        }
         Unit
+    }
+
+    suspend fun saveConfigProfile(name: String): ConfigProfile = withContext(Dispatchers.IO) {
+        val cleanName = name.trim().ifBlank { "Saved Profile" }
+        var created = ConfigProfile(
+            id = "cfg_${System.currentTimeMillis()}",
+            name = cleanName,
+            savedAtMs = System.currentTimeMillis(),
+            snapshotJson = "{}"
+        )
+        context.launcherDataStore.edit { prefs ->
+            val snapshot = encodeRawPreferencesMap(prefs)
+            created = created.copy(snapshotJson = snapshot.toString())
+            val existing = parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON]).toMutableList()
+            existing.add(0, created)
+            prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(existing)
+        }
+        created
+    }
+
+    suspend fun overwriteConfigProfile(profileId: String): Boolean = withContext(Dispatchers.IO) {
+        var updated = false
+        context.launcherDataStore.edit { prefs ->
+            val existing = parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON])
+            val idx = existing.indexOfFirst { it.id == profileId }
+            if (idx >= 0) {
+                val snapshot = encodeRawPreferencesMap(prefs).toString()
+                val next = existing.toMutableList()
+                next[idx] = next[idx].copy(
+                    savedAtMs = System.currentTimeMillis(),
+                    snapshotJson = snapshot
+                )
+                prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(next)
+                updated = true
+            }
+        }
+        updated
+    }
+
+    suspend fun applyConfigProfile(profileId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            var appliedName: String? = null
+            context.launcherDataStore.edit { prefs ->
+                val savedRaw = prefs[Keys.SAVED_PROFILES_JSON]
+                val existing = parseConfigProfiles(savedRaw)
+                val target = existing.firstOrNull { it.id == profileId }
+                    ?: error("Profile not found")
+                val entriesObj = JSONObject(target.snapshotJson)
+                prefs.clear()
+                restoreRawPreferencesMap(prefs, entriesObj)
+                if (savedRaw != null) {
+                    prefs[Keys.SAVED_PROFILES_JSON] = savedRaw
+                }
+                appliedName = target.name
+            }
+            appliedName ?: error("Profile not found")
+        }
+    }
+
+    suspend fun deleteConfigProfile(profileId: String) = withContext(Dispatchers.IO) {
+        context.launcherDataStore.edit { prefs ->
+            val next = parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON])
+                .filterNot { it.id == profileId }
+            prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(next)
+        }
+        Unit
+    }
+
+    suspend fun exportFullBackupJson(): String = withContext(Dispatchers.IO) {
+        var jsonOut = "{}"
+        context.launcherDataStore.edit { prefs ->
+            val savedProfiles = parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON])
+            val root = JSONObject().apply {
+                put("format", BACKUP_FORMAT_ID)
+                put("schemaVersion", BACKUP_SCHEMA_VERSION)
+                put("exportedAtMs", System.currentTimeMillis())
+                put("entries", encodeRawPreferencesMap(prefs))
+                put("savedProfiles", JSONArray(encodeConfigProfiles(savedProfiles)))
+            }
+            jsonOut = root.toString(2)
+        }
+        jsonOut
+    }
+
+    suspend fun importFullBackupJson(rawJson: String): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val trimmed = rawJson.trim()
+            require(trimmed.isNotEmpty()) { "Backup file is empty." }
+            val root = JSONObject(trimmed)
+            val format = root.optString("format", "")
+            require(format == BACKUP_FORMAT_ID || root.has("entries")) {
+                "Invalid Still backup file."
+            }
+            val entriesObj = root.optJSONObject("entries")
+                ?: error("Backup is missing configuration data.")
+            var restoredCount = 0
+            var importedProfilesCount = 0
+            val importedProfiles = if (root.has("savedProfiles") && !root.isNull("savedProfiles")) {
+                parseConfigProfiles(root.optJSONArray("savedProfiles")?.toString())
+            } else {
+                null
+            }
+            context.launcherDataStore.edit { prefs ->
+                val previousSavedProfiles = prefs[Keys.SAVED_PROFILES_JSON]
+                prefs.clear()
+                restoredCount = restoreRawPreferencesMap(prefs, entriesObj)
+                if (importedProfiles != null) {
+                    prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(importedProfiles)
+                    importedProfilesCount = importedProfiles.size
+                } else if (previousSavedProfiles != null) {
+                    prefs[Keys.SAVED_PROFILES_JSON] = previousSavedProfiles
+                }
+            }
+            require(restoredCount > 0 || importedProfilesCount > 0) {
+                "Backup contained no recognizable settings."
+            }
+            restoredCount
+        }
     }
 
     private fun buildPreferences(prefs: Preferences): LauncherPreferences {
@@ -566,7 +695,6 @@ class PreferencesRepository(private val context: Context) {
             phoneLayoutSnapshot = parseLayoutSnapshot(prefs[Keys.PHONE_LAYOUT_SNAPSHOT_JSON]),
             tabletLayoutSnapshot = parseLayoutSnapshot(prefs[Keys.TABLET_LAYOUT_SNAPSHOT_JSON]),
             appearanceHomeSyncEnabled = prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] ?: false,
-            backgroundProfiles = parseBackgroundProfiles(prefs[Keys.BACKGROUND_PROFILES_JSON]) ?: LauncherPreferences().backgroundProfiles,
             drawerCategorySearchSyncEnabled = prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] ?: false,
             installNewAppsToHomeScreen = prefs[Keys.INSTALL_NEW_APPS_TO_HOME_SCREEN] ?: true,
             universalBackgroundEnabled = prefs[Keys.UNIVERSAL_BG_ENABLED] ?: true,
@@ -1073,50 +1201,125 @@ class PreferencesRepository(private val context: Context) {
         update { it.copy(feedConnectionMode = mode) }
     }
 
-    private fun encodeBackgroundProfiles(profiles: List<BackgroundProfile>): String {
+    private fun encodeRawPreferencesMap(prefs: Preferences): JSONObject {
+        val out = JSONObject()
+        prefs.asMap().forEach { (key, value) ->
+            val name = key.name
+            if (name == Keys.SAVED_PROFILES_JSON.name || name == Keys.LEGACY_BACKGROUND_PROFILES_JSON.name) {
+                return@forEach
+            }
+            val wrapped = when (value) {
+                is Boolean -> JSONObject().put("t", "b").put("v", value)
+                is Int -> JSONObject().put("t", "i").put("v", value)
+                is Long -> JSONObject().put("t", "l").put("v", value)
+                is Float -> JSONObject().put("t", "f").put("v", value.toDouble())
+                is Double -> JSONObject().put("t", "f").put("v", value)
+                is String -> JSONObject().put("t", "s").put("v", value)
+                is Set<*> -> {
+                    val arr = JSONArray()
+                    value.filterIsInstance<String>().forEach { arr.put(it) }
+                    JSONObject().put("t", "ss").put("v", arr)
+                }
+                else -> null
+            }
+            if (wrapped != null) {
+                out.put(name, wrapped)
+            }
+        }
+        return out
+    }
+
+    private fun restoreRawPreferencesMap(
+        prefs: androidx.datastore.preferences.core.MutablePreferences,
+        entries: JSONObject
+    ): Int {
+        var count = 0
+        val keys = entries.keys()
+        while (keys.hasNext()) {
+            val name = keys.next()
+            if (name == Keys.SAVED_PROFILES_JSON.name || name == Keys.LEGACY_BACKGROUND_PROFILES_JSON.name) {
+                continue
+            }
+            val wrapped = entries.optJSONObject(name) ?: continue
+            val type = wrapped.optString("t", "")
+            when (type) {
+                "b" -> if (wrapped.has("v")) {
+                    prefs[booleanPreferencesKey(name)] = wrapped.optBoolean("v")
+                    count++
+                }
+                "i" -> if (wrapped.has("v")) {
+                    prefs[intPreferencesKey(name)] = wrapped.optInt("v")
+                    count++
+                }
+                "l" -> if (wrapped.has("v")) {
+                    prefs[androidx.datastore.preferences.core.longPreferencesKey(name)] = wrapped.optLong("v")
+                    count++
+                }
+                "f" -> if (wrapped.has("v")) {
+                    prefs[floatPreferencesKey(name)] = wrapped.optDouble("v").toFloat()
+                    count++
+                }
+                "s" -> if (wrapped.has("v") && !wrapped.isNull("v")) {
+                    prefs[stringPreferencesKey(name)] = wrapped.optString("v")
+                    count++
+                }
+                "ss" -> {
+                    val arr = wrapped.optJSONArray("v") ?: continue
+                    val set = buildSet {
+                        for (i in 0 until arr.length()) {
+                            arr.optString(i).takeIf { it.isNotEmpty() }?.let(::add)
+                        }
+                    }
+                    prefs[androidx.datastore.preferences.core.stringSetPreferencesKey(name)] = set
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    private fun encodeConfigProfiles(profiles: List<ConfigProfile>): String {
         val arr = JSONArray()
         for (p in profiles) {
-            val obj = JSONObject().apply {
-                put("id", p.id)
-                put("name", p.name)
-                put("backgroundEnabled", p.backgroundEnabled)
-                if (p.colorHex != null) put("colorHex", p.colorHex)
-                put("opacity", p.opacity.toDouble())
-                put("blurDp", p.blurDp.toDouble())
-                put("cornerRadiusDp", p.cornerRadiusDp)
-                put("showBorder", p.showBorder)
-                if (p.borderColorHex != null) put("borderColorHex", p.borderColorHex)
-                put("borderWidthDp", p.borderWidthDp.toDouble())
-            }
-            arr.put(obj)
+            arr.put(
+                JSONObject().apply {
+                    put("id", p.id)
+                    put("name", p.name)
+                    put("savedAtMs", p.savedAtMs)
+                    put("snapshotJson", p.snapshotJson)
+                }
+            )
         }
         return arr.toString()
     }
 
-    private fun parseBackgroundProfiles(raw: String?): List<BackgroundProfile>? {
-        if (raw.isNullOrBlank()) return null
+    private fun parseConfigProfiles(raw: String?): List<ConfigProfile> {
+        if (raw.isNullOrBlank()) return emptyList()
         return runCatching {
             val arr = JSONArray(raw)
-            val list = mutableListOf<BackgroundProfile>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                list.add(
-                    BackgroundProfile(
-                        id = obj.optString("id", "profile_$i"),
-                        name = obj.optString("name", "Profile $i"),
-                        backgroundEnabled = obj.optBoolean("backgroundEnabled", false),
-                        colorHex = if (obj.has("colorHex") && !obj.isNull("colorHex")) obj.optLong("colorHex") else null,
-                        opacity = obj.optDouble("opacity", 0.34).toFloat(),
-                        blurDp = obj.optDouble("blurDp", 10.0).toFloat(),
-                        cornerRadiusDp = obj.optInt("cornerRadiusDp", 22),
-                        showBorder = obj.optBoolean("showBorder", false),
-                        borderColorHex = if (obj.has("borderColorHex") && !obj.isNull("borderColorHex")) obj.optLong("borderColorHex") else null,
-                        borderWidthDp = obj.optDouble("borderWidthDp", 1.5).toFloat()
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "").takeIf { it.isNotBlank() } ?: "cfg_$i"
+                    val name = obj.optString("name", "").takeIf { it.isNotBlank() } ?: "Saved Profile"
+                    val snapshot = obj.optString("snapshotJson", "{}")
+                    if (snapshot.isBlank()) continue
+                    add(
+                        ConfigProfile(
+                            id = id,
+                            name = name,
+                            savedAtMs = obj.optLong("savedAtMs", 0L),
+                            snapshotJson = snapshot
+                        )
                     )
-                )
+                }
             }
-            list.ifEmpty { null }
-        }.getOrNull()
+        }.getOrDefault(emptyList())
+    }
+
+    companion object {
+        const val BACKUP_FORMAT_ID = "still_launcher_backup"
+        const val BACKUP_SCHEMA_VERSION = 1
     }
 
     private fun encodeLayoutSnapshot(snapshot: FormFactorLayoutSnapshot): String {

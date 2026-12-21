@@ -12,8 +12,8 @@ import com.example.data.SystemWidgetProviderItem
 import com.example.model.AccentPalette
 import com.example.model.AppKey
 import com.example.model.AppOverride
-import com.example.model.BackgroundProfile
 import com.example.model.BuiltInWidgetType
+import com.example.model.ConfigProfile
 import com.example.model.DeviceLayoutProfile
 import com.example.model.DockStyle
 import com.example.model.DrawerFolderItem
@@ -64,6 +64,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = LauncherPreferences()
+        )
+
+    val savedProfiles: StateFlow<List<ConfigProfile>> = preferencesRepository.savedProfilesFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
         )
 
     val installedApps: StateFlow<List<LauncherAppInfo>> = appsRepository.observeInstalledApps()
@@ -3250,19 +3257,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    fun applyBackgroundProfileToUniversalBackground(profile: BackgroundProfile) = updatePrefAndReapplyGlobalPreset { prefs ->
-        prefs.copy(
-            universalBackgroundEnabled = profile.backgroundEnabled,
-            universalBackgroundColorHex = profile.colorHex,
-            universalBackgroundOpacity = profile.opacity,
-            universalBackgroundBlurDp = profile.blurDp,
-            universalBackgroundCornerRadiusDp = profile.cornerRadiusDp,
-            universalBackgroundShowBorder = profile.showBorder,
-            universalBackgroundBorderColorHex = profile.borderColorHex,
-            universalBackgroundBorderWidthDp = profile.borderWidthDp
-        )
-    }
-
     fun clearGlobalStylePreset() = updatePref { prefs ->
         prefs.copy(activeGlobalStylePreset = null)
     }
@@ -5022,111 +5016,47 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun saveBackgroundProfile(name: String, style: BackgroundProfile) = updatePref { prefs ->
-        val newProfile = style.copy(id = "profile_${System.currentTimeMillis()}", name = name.trim().ifBlank { "Custom Profile" })
-        prefs.copy(backgroundProfiles = prefs.backgroundProfiles + newProfile)
+    fun saveConfigProfile(name: String, onResult: (ConfigProfile?) -> Unit = {}) {
+        viewModelScope.launch {
+            val saved = runCatching { preferencesRepository.saveConfigProfile(name) }.getOrNull()
+            onResult(saved)
+        }
     }
 
-    fun deleteBackgroundProfile(id: String) = updatePref { prefs ->
-        prefs.copy(backgroundProfiles = prefs.backgroundProfiles.filter { it.id != id })
+    fun overwriteConfigProfile(profileId: String, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val updated = runCatching { preferencesRepository.overwriteConfigProfile(profileId) }
+                .getOrDefault(false)
+            onResult(updated)
+        }
     }
 
-    fun applyBackgroundProfileToDock(profile: BackgroundProfile) = updatePref { prefs ->
-        prefs.copy(
-            dockBackgroundEnabled = profile.backgroundEnabled,
-            dockBackgroundColorHex = profile.colorHex,
-            dockBackgroundOpacity = profile.opacity,
-            dockBackgroundBlurDp = profile.blurDp,
-            dockCornerRadiusDp = profile.cornerRadiusDp,
-            dockShowBorder = profile.showBorder,
-            dockBorderColorHex = profile.borderColorHex,
-            dockBorderWidthDp = profile.borderWidthDp
-        )
+    fun applyConfigProfile(profileId: String, onResult: (Result<String>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = preferencesRepository.applyConfigProfile(profileId)
+            onResult(result)
+        }
     }
 
-    fun applyBackgroundProfileToSearchBar(profile: BackgroundProfile) = updatePref { prefs ->
-        prefs.copy(
-            searchBarMatchDock = false,
-            searchBarBackgroundEnabled = profile.backgroundEnabled,
-            searchBarColorHex = profile.colorHex,
-            searchBarOpacity = profile.opacity,
-            searchBarBlurDp = profile.blurDp,
-            searchBarCornerRadiusDp = profile.cornerRadiusDp,
-            searchBarShowBorder = profile.showBorder,
-            searchBarBorderColorHex = profile.borderColorHex,
-            searchBarBorderWidthDp = profile.borderWidthDp
-        )
+    fun deleteConfigProfile(profileId: String, onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.deleteConfigProfile(profileId) }
+            onComplete()
+        }
     }
 
-    fun applyBackgroundProfileToWidget(profile: BackgroundProfile) = updatePref { prefs ->
-        prefs.copy(
-            clockBackgroundEnabled = profile.backgroundEnabled,
-            clockBackgroundColorHex = profile.colorHex,
-            clockBackgroundOpacity = profile.opacity,
-            clockBackgroundBlurDp = profile.blurDp,
-            widgetCornerRadiusDp = profile.cornerRadiusDp,
-            widgetShowBorder = profile.showBorder,
-            widgetBorderColorHex = profile.borderColorHex,
-            widgetBorderWidthDp = profile.borderWidthDp,
-            widgets = prefs.widgets.map { w ->
-                w.copy(
-                    backgroundEnabled = profile.backgroundEnabled,
-                    backgroundColorHex = profile.colorHex,
-                    backgroundOpacity = profile.opacity,
-                    backgroundBlurDp = profile.blurDp,
-                    cornerRadiusDp = profile.cornerRadiusDp,
-                    showBorder = profile.showBorder,
-                    borderColorHex = profile.borderColorHex,
-                    borderWidthDp = profile.borderWidthDp
-                )
-            }
-        )
+    fun exportFullBackupJson(onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            val result = runCatching { preferencesRepository.exportFullBackupJson() }
+            onResult(result)
+        }
     }
 
-    fun applyBackgroundProfileToDrawerFolder(profile: BackgroundProfile) = updatePref { prefs ->
-        val folderRadiusPct = ((profile.cornerRadiusDp.coerceIn(0, 36) / 36f) * 44f + 6f)
-            .toInt()
-            .coerceIn(6, 50)
-        prefs.copy(
-            drawerCategorySearchSyncEnabled = false,
-            drawerFolderCustomBackground = false,
-            drawerFolderBackgroundEnabled = profile.backgroundEnabled,
-            drawerFolderColorHex = profile.colorHex,
-            drawerFolderBackgroundOpacity = profile.opacity,
-            drawerFolderBackgroundBlurDp = profile.blurDp,
-            drawerFolderCornerRadiusDp = folderRadiusPct,
-            drawerFolderShowBorder = profile.showBorder,
-            drawerFolderBorderColorHex = profile.borderColorHex,
-            drawerFolderBorderWidthDp = profile.borderWidthDp,
-            drawerSearchBarBackgroundEnabled = profile.backgroundEnabled,
-            drawerSearchBarColorHex = profile.colorHex,
-            drawerSearchBarOpacity = profile.opacity,
-            drawerSearchBarBlurDp = profile.blurDp,
-            drawerSearchBarCornerRadiusDp = profile.cornerRadiusDp,
-            drawerSearchBarShowBorder = profile.showBorder,
-            drawerSearchBarBorderColorHex = profile.borderColorHex,
-            drawerSearchBarBorderWidthDp = profile.borderWidthDp
-        )
-    }
-
-    fun applyBackgroundProfileToCategory(profile: BackgroundProfile) = updatePref { prefs ->
-        prefs.copy(
-            drawerCategoryBgEnabled = profile.backgroundEnabled,
-            drawerCategoryBgColorHex = profile.colorHex,
-            drawerCategoryBgOpacity = profile.opacity,
-            drawerCategoryBgBlurDp = profile.blurDp,
-            drawerFolderCornerRadiusDp = profile.cornerRadiusDp
-        )
-    }
-
-    fun applyBackgroundProfileToDrawer(profile: BackgroundProfile) = updatePref { prefs ->
-        prefs.copy(
-            drawerBackgroundEnabled = profile.backgroundEnabled,
-            drawerBackgroundColorHex = profile.colorHex,
-            drawerBackgroundOpacity = profile.opacity,
-            drawerBackgroundBlurDp = profile.blurDp,
-            drawerFolderCornerRadiusDp = profile.cornerRadiusDp
-        )
+    fun importFullBackupJson(rawJson: String, onResult: (Result<Int>) -> Unit) {
+        viewModelScope.launch {
+            val result = preferencesRepository.importFullBackupJson(rawJson)
+            onResult(result)
+        }
     }
 
     fun setSeparateTabletLayoutEnabled(enabled: Boolean) = updatePref { prefs ->

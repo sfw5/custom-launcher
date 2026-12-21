@@ -5286,4 +5286,129 @@ class ExampleRobolectricTest {
         val shelfBounds = composeTestRule.onNodeWithTag("home_dock_container").fetchSemanticsNode().boundsInRoot
         assertTrue("Expected 3D shelf dock bounds to be non-empty, was $shelfBounds", shelfBounds.width > 40f && shelfBounds.height > 40f)
     }
+
+    @Test
+    fun miscellaneousTab_savedProfiles_backupImport_noBackgroundProfiles_andDrawerSpacing_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    activeGlobalStylePreset = com.example.model.GlobalStylePreset.CUSTOM.name,
+                    dockStyle = com.example.model.DockStyle.RECTANGLE,
+                    drawerGridColumns = 4,
+                    themeTextSizeSp = 14
+                )
+            }
+        }
+
+        // Verify expanded drawer spacing metrics fit comfortably across form factors
+        val phoneMetrics = com.example.ui.theme.calculateAdaptiveLayoutMetrics(
+            androidx.compose.ui.unit.Dp(412f),
+            androidx.compose.ui.unit.Dp(915f)
+        )
+        val medLandMetrics = com.example.ui.theme.calculateAdaptiveLayoutMetrics(
+            androidx.compose.ui.unit.Dp(760f),
+            androidx.compose.ui.unit.Dp(540f)
+        )
+        val expLandMetrics = com.example.ui.theme.calculateAdaptiveLayoutMetrics(
+            androidx.compose.ui.unit.Dp(1280f),
+            androidx.compose.ui.unit.Dp(800f)
+        )
+        assertTrue(phoneMetrics.drawerHorizontalPadding.value >= 18f && phoneMetrics.drawerCategorySpacing.value >= 18f)
+        assertTrue(medLandMetrics.drawerHorizontalPadding.value >= 24f && medLandMetrics.drawerCategorySpacing.value >= 18f)
+        assertTrue(expLandMetrics.drawerHorizontalPadding.value >= 28f && expLandMetrics.drawerCategorySpacing.value >= 20f)
+
+        // Open Settings and verify background profile dropdowns are gone
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_backgrounds_section")
+        composeTestRule.onNodeWithTag("universal_bg_profile_dropdown").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("dock_bg_profile_dropdown").assertDoesNotExist()
+
+        // Verify Gestures tab was renamed to "Miscellaneous"
+        composeTestRule.onNodeWithTag("settings_tab_gestures").assertIsDisplayed()
+        composeTestRule.onNode(
+            hasTestTag("settings_tab_gestures") and hasText("Miscellaneous")
+        ).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_tab_gestures").performClick()
+        composeTestRule.waitForIdle()
+
+        // Verify Saved Profiles and Backup & Import sections appear at bottom of Miscellaneous tab
+        scrollSettingsToTag("misc_saved_profiles_section")
+        composeTestRule.onNodeWithTag("misc_saved_profiles_section").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("misc_saved_profiles_empty").assertIsDisplayed()
+
+        // Save a named configuration profile through the UI
+        composeTestRule.onNodeWithTag("misc_save_profile_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("misc_save_profile_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("misc_save_profile_name_input").performTextInput("Work Setup")
+        composeTestRule.onNodeWithTag("misc_save_profile_confirm_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.savedProfilesFlow.first().any { it.name == "Work Setup" } }
+        }
+        val savedProfile = runBlocking { repo.savedProfilesFlow.first().first { it.name == "Work Setup" } }
+
+        // Mutate preferences, then load the saved profile via UI and verify full restoration
+        runBlocking {
+            repo.update {
+                it.copy(
+                    dockStyle = com.example.model.DockStyle.SHELF_3D,
+                    drawerGridColumns = 6,
+                    themeTextSizeSp = 10
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("misc_profile_apply_${savedProfile.id}")
+        composeTestRule.onNodeWithTag("misc_profile_apply_${savedProfile.id}").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                val p = repo.preferencesFlow.first()
+                p.dockStyle == com.example.model.DockStyle.RECTANGLE &&
+                    p.drawerGridColumns == 4 &&
+                    p.themeTextSizeSp == 14
+            }
+        }
+
+        // Scroll to Backup & Import section and verify controls exist
+        scrollSettingsToTag("misc_backup_import_section")
+        composeTestRule.onNodeWithTag("misc_backup_export_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("misc_backup_import_button").assertIsDisplayed()
+
+        // Verify full backup JSON export + clear/mutate + import round-trip (including savedProfiles)
+        val backupJson = runBlocking { repo.exportFullBackupJson() }
+        assertTrue(backupJson.contains("still_launcher_backup"))
+        assertTrue(backupJson.contains("Work Setup"))
+
+        val invalidResult = runBlocking { repo.importFullBackupJson("{not valid json") }
+        assertTrue("Invalid backup JSON should fail cleanly", invalidResult.isFailure)
+
+        runBlocking {
+            repo.clearAll()
+            repo.deleteConfigProfile(savedProfile.id)
+            repo.update {
+                it.copy(
+                    dockStyle = com.example.model.DockStyle.NONE,
+                    drawerGridColumns = 2,
+                    themeTextSizeSp = 9
+                )
+            }
+        }
+        assertTrue(runBlocking { repo.savedProfilesFlow.first().isEmpty() })
+
+        val importResult = runBlocking { repo.importFullBackupJson(backupJson) }
+        assertTrue("Expected backup import to succeed: $importResult", importResult.isSuccess)
+        val restoredPrefs = runBlocking { repo.preferencesFlow.first() }
+        val restoredProfiles = runBlocking { repo.savedProfilesFlow.first() }
+        assertEquals(com.example.model.DockStyle.RECTANGLE, restoredPrefs.dockStyle)
+        assertEquals(4, restoredPrefs.drawerGridColumns)
+        assertEquals(14, restoredPrefs.themeTextSizeSp)
+        assertTrue(restoredProfiles.any { it.name == "Work Setup" })
+    }
 }

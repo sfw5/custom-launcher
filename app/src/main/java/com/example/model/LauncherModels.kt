@@ -361,17 +361,11 @@ data class DrawerFolderItem(
     val colorHex: Long? = null
 )
 
-data class BackgroundProfile(
-    val id: String = "profile_${System.currentTimeMillis()}",
+data class ConfigProfile(
+    val id: String,
     val name: String,
-    val backgroundEnabled: Boolean = false,
-    val colorHex: Long? = null,
-    val opacity: Float = 0.34f,
-    val blurDp: Float = 10f,
-    val cornerRadiusDp: Int = 22,
-    val showBorder: Boolean = false,
-    val borderColorHex: Long? = null,
-    val borderWidthDp: Float = 1.5f
+    val savedAtMs: Long,
+    val snapshotJson: String
 )
 
 data class FormFactorLayoutSnapshot(
@@ -436,11 +430,6 @@ data class LauncherPreferences(
     val phoneLayoutSnapshot: FormFactorLayoutSnapshot? = null,
     val tabletLayoutSnapshot: FormFactorLayoutSnapshot? = null,
     val appearanceHomeSyncEnabled: Boolean = false,
-    val backgroundProfiles: List<BackgroundProfile> = listOf(
-        BackgroundProfile(id = "default", name = "Default Frosted", backgroundEnabled = true, opacity = 0.34f, blurDp = 10f, cornerRadiusDp = 22, showBorder = true),
-        BackgroundProfile(id = "solid", name = "Solid Matte", backgroundEnabled = true, opacity = 0.95f, blurDp = 0f, cornerRadiusDp = 22, showBorder = false),
-        BackgroundProfile(id = "clear", name = "Clear Glass", backgroundEnabled = false, opacity = 0.0f, blurDp = 0f, cornerRadiusDp = 22, showBorder = false)
-    ),
     val appearanceThemeSyncEnabled: Boolean = true,
     val appearanceTextSyncEnabled: Boolean = true,
     val appearanceDockSyncEnabled: Boolean = true,

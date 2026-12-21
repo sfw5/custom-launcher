@@ -383,7 +383,7 @@ fun AppDrawerScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = adaptive.drawerContentMaxWidth)
-                    .padding(horizontal = if (isGridMode && !adaptive.isTablet) 8.dp else adaptive.drawerHorizontalPadding)
+                    .padding(horizontal = if (isGridMode && !adaptive.isTablet) 14.dp else adaptive.drawerHorizontalPadding)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             while (true) {
@@ -627,7 +627,7 @@ fun AppDrawerScreen(
                                     LazyColumn(
                                         state = listState,
                                         userScrollEnabled = !isDraggingApp,
-                                        contentPadding = PaddingValues(vertical = 8.dp),
+                                        contentPadding = PaddingValues(vertical = 12.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxHeight()
@@ -651,7 +651,7 @@ fun AppDrawerScreen(
                                                     key = { row -> "recent_row_${row.first().key.serialized()}" }
                                                 ) { rowApps ->
                                                     Row(
-                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         rowApps.forEach { app ->
@@ -708,7 +708,7 @@ fun AppDrawerScreen(
                                                 key = { row -> "row_${row.first().key.serialized()}" }
                                             ) { rowApps ->
                                                 Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                                                     modifier = Modifier.fillMaxWidth()
                                                 ) {
                                                     rowApps.forEach { app ->
@@ -779,12 +779,16 @@ fun AppDrawerScreen(
                             }
                             val drawerAccentColor = drawerContentColor(preferences)
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                val hSpacing = if (adaptive.isTablet) 12.dp else 2.dp
+                                val hSpacing = if (adaptive.isTablet) 18.dp else 10.dp
+                                val vSpacing = if (adaptive.isTablet) 16.dp else 10.dp
+                                val verticalPad = if (adaptive.isTablet) 16.dp else 12.dp
                                 val cellWidth = ((maxWidth - hSpacing * (cols - 1)) / cols).coerceAtLeast(44.dp)
                                 val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
                                 val prelimCellHeight = (preferences.drawerIconSizeDp + labelExtra + if (adaptive.isTablet) 22 else 14).dp
-                                val rowsPerPage = (maxHeight / prelimCellHeight).toInt().coerceIn(2, 8)
-                                val cellHeight = (maxHeight / rowsPerPage).coerceIn(prelimCellHeight, if (adaptive.isTablet) 146.dp else 180.dp)
+                                val usableGridHeight = (maxHeight - verticalPad * 2).coerceAtLeast(160.dp)
+                                val rowsPerPage = ((usableGridHeight + vSpacing) / (prelimCellHeight + vSpacing)).toInt().coerceIn(2, 8)
+                                val cellHeight = ((usableGridHeight - vSpacing * (rowsPerPage - 1)) / rowsPerPage)
+                                    .coerceIn(prelimCellHeight, if (adaptive.isTablet) 154.dp else 184.dp)
                                 val iconDp = adaptive.adaptiveDrawerIconSizeDp(
                                     requestedDp = preferences.drawerIconSizeDp,
                                     cellWidth = cellWidth,
@@ -795,8 +799,8 @@ fun AppDrawerScreen(
                                     state = gridState,
                                     columns = GridCells.Fixed(cols),
                                     userScrollEnabled = !isDraggingApp,
-                                    contentPadding = PaddingValues(vertical = if (adaptive.isTablet) 10.dp else 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 8.dp else 0.dp),
+                                    contentPadding = PaddingValues(vertical = verticalPad),
+                                    verticalArrangement = Arrangement.spacedBy(vSpacing),
                                     horizontalArrangement = Arrangement.spacedBy(hSpacing),
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -1065,16 +1069,18 @@ private fun HorizontalPagedDrawerContent(
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
         }
         val cols = adaptive.effectiveDrawerGridColumns(preferences.drawerGridColumns)
-        val hSpacing = if (adaptive.isTablet) 12.dp else 2.dp
+        val hSpacing = if (adaptive.isTablet) 18.dp else 10.dp
+        val vSpacing = if (adaptive.isTablet) 12.dp else 8.dp
         val cellWidth = ((maxWidth - hSpacing * (cols - 1)) / cols).coerceAtLeast(44.dp)
         val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
         val prelimCellHeight = (preferences.drawerIconSizeDp + labelExtra + if (adaptive.isTablet) 20 else 12).dp
         val showRecentSection = recentApps.isNotEmpty()
         val recentRowHeight = prelimCellHeight.coerceAtMost(if (adaptive.isTablet) 128.dp else 112.dp)
-        val recentBlockReserveDp = if (showRecentSection) recentRowHeight + 34.dp else 0.dp
-        val availableHeightDp = (maxHeight - 28.dp - recentBlockReserveDp).coerceAtLeast(160.dp)
-        val rowsPerPage = (availableHeightDp / prelimCellHeight).toInt().coerceIn(2, 8)
-        val rowCellHeight = (availableHeightDp / rowsPerPage).coerceAtLeast(48.dp)
+        val recentBlockReserveDp = if (showRecentSection) recentRowHeight + 36.dp else 0.dp
+        val pageVerticalPad = if (adaptive.isTablet) 14.dp else 10.dp
+        val availableHeightDp = (maxHeight - pageVerticalPad * 2 - 22.dp - recentBlockReserveDp).coerceAtLeast(160.dp)
+        val rowsPerPage = ((availableHeightDp + vSpacing) / (prelimCellHeight + vSpacing)).toInt().coerceIn(2, 8)
+        val rowCellHeight = ((availableHeightDp - vSpacing * (rowsPerPage - 1)) / rowsPerPage).coerceAtLeast(48.dp)
         val iconDp = adaptive.adaptiveDrawerIconSizeDp(
             requestedDp = preferences.drawerIconSizeDp,
             cellWidth = cellWidth,
@@ -1154,9 +1160,10 @@ private fun HorizontalPagedDrawerContent(
                 val pageApps = pages.getOrElse(pageIndex) { emptyList() }
                 val gridRows = remember(pageApps, cols) { pageApps.chunked(cols) }
                 Column(
+                    verticalArrangement = Arrangement.spacedBy(vSpacing),
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(vertical = if (adaptive.isTablet) 8.dp else 4.dp)
+                        .padding(vertical = pageVerticalPad)
                 ) {
                     for (rowIdx in 0 until rowsPerPage) {
                         val rowApps = gridRows.getOrNull(rowIdx)
