@@ -32,7 +32,8 @@ enum class GlobalStylePreset(
     DEFAULT("Still Default", "Balanced frosted glass & sage", 0xFF548264L, 22),
     FROSTED_CLEAR("Frosted Clear", "Low-opacity translucent mist", 0xFF7FA393L, 22),
     ROUNDED("Rounded Pill", "Soft pill corners & clean tint", 0xFF4A6F94L, 34),
-    MATTE_SOLID("Matte Solid", "Opaque cards, fastest render", 0xFF93733FL, 16)
+    MATTE_SOLID("Matte Solid", "Opaque cards, fastest render", 0xFF93733FL, 16),
+    CUSTOM("Custom", "Personalized universal styling", 0xFF6C7A89L, 22)
 }
 
 enum class WallpaperStyle(val displayName: String) {
@@ -441,6 +442,15 @@ data class LauncherPreferences(
     val appearancePageDotsSyncEnabled: Boolean = true,
     val drawerCategorySearchSyncEnabled: Boolean = false,
     val installNewAppsToHomeScreen: Boolean = true,
+
+    val universalBackgroundEnabled: Boolean = true,
+    val universalBackgroundColorHex: Long? = null,
+    val universalBackgroundOpacity: Float = 0.34f,
+    val universalBackgroundBlurDp: Float = 10f,
+    val universalBackgroundCornerRadiusDp: Int = 22,
+    val universalBackgroundShowBorder: Boolean = true,
+    val universalBackgroundBorderColorHex: Long? = null,
+    val universalBackgroundBorderWidthDp: Float = 1.5f,
 
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val accentPalette: AccentPalette = AccentPalette.SAGE,

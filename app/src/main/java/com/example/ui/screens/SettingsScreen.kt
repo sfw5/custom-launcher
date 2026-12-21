@@ -752,13 +752,13 @@ fun SettingsScreen(
                         val isBackgroundPresetActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
                         item(key = "home_global_presets_section") {
                             SettingsToggleDropdownCard(
-                                title = "Background Presets",
-                                subtitle = "Apply one preset style across Dock, Widgets, Search Bar, and Drawer",
+                                title = "Universal Background",
+                                subtitle = "Apply one unified style or custom background across Dock, Widgets, Search Bar, and Drawer",
                                 icon = Icons.Outlined.AutoAwesome,
                                 checked = isBackgroundPresetActive,
                                 onCheckedChange = { enabled ->
                                     if (enabled) {
-                                        viewModel.applyGlobalStylePreset(GlobalStylePreset.DEFAULT)
+                                        viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
                                     } else {
                                         viewModel.clearGlobalStylePreset()
                                     }
@@ -771,7 +771,65 @@ fun SettingsScreen(
                                     activePresetName = preferences.activeGlobalStylePreset,
                                     onSelectPreset = viewModel::applyGlobalStylePreset
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (preferences.activeGlobalStylePreset == GlobalStylePreset.CUSTOM.name) {
+                                    SurfaceBackgroundControls(
+                                        backgroundEnabled = preferences.universalBackgroundEnabled,
+                                        colorHex = preferences.universalBackgroundColorHex,
+                                        opacity = preferences.universalBackgroundOpacity,
+                                        blurDp = preferences.universalBackgroundBlurDp,
+                                        cornerRadiusDp = preferences.universalBackgroundCornerRadiusDp,
+                                        showBorder = preferences.universalBackgroundShowBorder,
+                                        borderColorHex = preferences.universalBackgroundBorderColorHex,
+                                        borderWidthDp = preferences.universalBackgroundBorderWidthDp,
+                                        borderSubtitle = "Draw a crisp outline around universal background surfaces",
+                                        tagPrefix = "universal_bg",
+                                        enabled = true,
+                                        disabledNotice = null,
+                                        showProfiles = true,
+                                        profiles = preferences.backgroundProfiles,
+                                        onApplyProfile = viewModel::applyBackgroundProfileToUniversalBackground,
+                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
+                                        onSaveProfile = { name ->
+                                            viewModel.saveBackgroundProfile(
+                                                name = name,
+                                                style = BackgroundProfile(
+                                                    name = name,
+                                                    backgroundEnabled = preferences.universalBackgroundEnabled,
+                                                    colorHex = preferences.universalBackgroundColorHex,
+                                                    opacity = preferences.universalBackgroundOpacity,
+                                                    blurDp = preferences.universalBackgroundBlurDp,
+                                                    cornerRadiusDp = preferences.universalBackgroundCornerRadiusDp,
+                                                    showBorder = preferences.universalBackgroundShowBorder,
+                                                    borderColorHex = preferences.universalBackgroundBorderColorHex,
+                                                    borderWidthDp = preferences.universalBackgroundBorderWidthDp
+                                                )
+                                            )
+                                        },
+                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                            viewModel.applyUniversalBackgroundDesignPreset(
+                                                backgroundEnabled = enabled,
+                                                opacity = opacity,
+                                                blurDp = blur,
+                                                cornerRadiusDp = radius,
+                                                showBorder = showBorder,
+                                                colorHex = color,
+                                                updateColor = updateColor
+                                            )
+                                        },
+                                        onSelectColorHex = viewModel::setUniversalBackgroundColorHex,
+                                        onChangeOpacity = viewModel::setUniversalBackgroundOpacity,
+                                        onChangeBlurDp = viewModel::setUniversalBackgroundBlurDp,
+                                        onChangeCornerRadiusDp = viewModel::setUniversalBackgroundCornerRadiusDp,
+                                        onToggleBorder = viewModel::setUniversalBackgroundShowBorder,
+                                        onSelectBorderColorHex = viewModel::setUniversalBackgroundBorderColorHex,
+                                        onChangeBorderWidthDp = viewModel::setUniversalBackgroundBorderWidthDp,
+                                        onResetStyle = {
+                                            viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                }
                                 Text(
                                     text = "Text style is universal across the launcher. Use the Overwrite Preset toggle inside any background section to customize it separately.",
                                     style = MaterialTheme.typography.bodySmall,

@@ -219,6 +219,14 @@ class PreferencesRepository(private val context: Context) {
         val ACTIVE_LAYOUT_PROFILE = stringPreferencesKey("active_layout_profile")
         val PHONE_LAYOUT_SNAPSHOT_JSON = stringPreferencesKey("phone_layout_snapshot_json")
         val TABLET_LAYOUT_SNAPSHOT_JSON = stringPreferencesKey("tablet_layout_snapshot_json")
+        val UNIVERSAL_BG_ENABLED = booleanPreferencesKey("universal_bg_enabled")
+        val UNIVERSAL_BG_COLOR_HEX = stringPreferencesKey("universal_bg_color_hex")
+        val UNIVERSAL_BG_OPACITY = floatPreferencesKey("universal_bg_opacity")
+        val UNIVERSAL_BG_BLUR_DP = floatPreferencesKey("universal_bg_blur_dp")
+        val UNIVERSAL_BG_CORNER_RADIUS_DP = intPreferencesKey("universal_bg_corner_radius_dp")
+        val UNIVERSAL_BG_SHOW_BORDER = booleanPreferencesKey("universal_bg_show_border")
+        val UNIVERSAL_BG_BORDER_COLOR_HEX = stringPreferencesKey("universal_bg_border_color_hex")
+        val UNIVERSAL_BG_BORDER_WIDTH_DP = floatPreferencesKey("universal_bg_border_width_dp")
     }
 
     val preferencesFlow: Flow<LauncherPreferences> = context.launcherDataStore.data.map { prefs ->
@@ -236,6 +244,22 @@ class PreferencesRepository(private val context: Context) {
             } else {
                 prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = "NONE"
             }
+            prefs[Keys.UNIVERSAL_BG_ENABLED] = next.universalBackgroundEnabled
+            if (next.universalBackgroundColorHex != null) {
+                prefs[Keys.UNIVERSAL_BG_COLOR_HEX] = next.universalBackgroundColorHex.toString()
+            } else {
+                prefs.remove(Keys.UNIVERSAL_BG_COLOR_HEX)
+            }
+            prefs[Keys.UNIVERSAL_BG_OPACITY] = next.universalBackgroundOpacity
+            prefs[Keys.UNIVERSAL_BG_BLUR_DP] = next.universalBackgroundBlurDp
+            prefs[Keys.UNIVERSAL_BG_CORNER_RADIUS_DP] = next.universalBackgroundCornerRadiusDp
+            prefs[Keys.UNIVERSAL_BG_SHOW_BORDER] = next.universalBackgroundShowBorder
+            if (next.universalBackgroundBorderColorHex != null) {
+                prefs[Keys.UNIVERSAL_BG_BORDER_COLOR_HEX] = next.universalBackgroundBorderColorHex.toString()
+            } else {
+                prefs.remove(Keys.UNIVERSAL_BG_BORDER_COLOR_HEX)
+            }
+            prefs[Keys.UNIVERSAL_BG_BORDER_WIDTH_DP] = next.universalBackgroundBorderWidthDp
             prefs[Keys.SEPARATE_TABLET_LAYOUT_ENABLED] = next.separateTabletLayoutEnabled
             prefs[Keys.ACTIVE_LAYOUT_PROFILE] = next.activeLayoutProfile.name
             val activeSnapshot = next.toLayoutSnapshot()
@@ -545,6 +569,14 @@ class PreferencesRepository(private val context: Context) {
             backgroundProfiles = parseBackgroundProfiles(prefs[Keys.BACKGROUND_PROFILES_JSON]) ?: LauncherPreferences().backgroundProfiles,
             drawerCategorySearchSyncEnabled = prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] ?: false,
             installNewAppsToHomeScreen = prefs[Keys.INSTALL_NEW_APPS_TO_HOME_SCREEN] ?: true,
+            universalBackgroundEnabled = prefs[Keys.UNIVERSAL_BG_ENABLED] ?: true,
+            universalBackgroundColorHex = prefs[Keys.UNIVERSAL_BG_COLOR_HEX]?.toLongOrNull(),
+            universalBackgroundOpacity = prefs[Keys.UNIVERSAL_BG_OPACITY] ?: 0.34f,
+            universalBackgroundBlurDp = prefs[Keys.UNIVERSAL_BG_BLUR_DP] ?: 10f,
+            universalBackgroundCornerRadiusDp = (prefs[Keys.UNIVERSAL_BG_CORNER_RADIUS_DP] ?: 22).coerceIn(0, 36),
+            universalBackgroundShowBorder = prefs[Keys.UNIVERSAL_BG_SHOW_BORDER] ?: true,
+            universalBackgroundBorderColorHex = prefs[Keys.UNIVERSAL_BG_BORDER_COLOR_HEX]?.toLongOrNull(),
+            universalBackgroundBorderWidthDp = (prefs[Keys.UNIVERSAL_BG_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             themeMode = enumOrDefault(prefs[Keys.THEME_MODE], ThemeMode.SYSTEM),
             accentPalette = enumOrDefault(prefs[Keys.ACCENT_PALETTE], AccentPalette.SAGE),
             dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: false,

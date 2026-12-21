@@ -2992,9 +2992,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val showDockLabels: Boolean = false
     )
 
-    private fun globalPresetSurfaceStyle(preset: GlobalStylePreset): GlobalPresetSurfaceStyle {
+    private fun globalPresetSurfaceStyle(preset: GlobalStylePreset, prefs: LauncherPreferences): GlobalPresetSurfaceStyle {
         val d = LauncherPreferences()
         return when (preset) {
+            GlobalStylePreset.CUSTOM -> GlobalPresetSurfaceStyle(
+                themeMode = prefs.themeMode,
+                accentPalette = prefs.accentPalette,
+                typographyPreset = prefs.typographyPreset,
+                wallpaperStyle = prefs.wallpaperStyle,
+                bgEnabled = prefs.universalBackgroundEnabled,
+                colorHex = prefs.universalBackgroundColorHex,
+                opacity = prefs.universalBackgroundOpacity,
+                blurDp = prefs.universalBackgroundBlurDp,
+                cornerRadiusDp = prefs.universalBackgroundCornerRadiusDp,
+                showBorder = prefs.universalBackgroundShowBorder,
+                borderColorHex = prefs.universalBackgroundBorderColorHex,
+                borderWidthDp = prefs.universalBackgroundBorderWidthDp,
+                folderColorHex = prefs.universalBackgroundColorHex,
+                folderCornerRadiusDp = prefs.universalBackgroundCornerRadiusDp,
+                drawerBgEnabled = prefs.universalBackgroundEnabled,
+                drawerBgColorHex = prefs.universalBackgroundColorHex,
+                drawerBgOpacity = prefs.universalBackgroundOpacity,
+                drawerBgBlurDp = prefs.universalBackgroundBlurDp,
+                textShadow = prefs.themeTextShadowEnabled
+            )
             GlobalStylePreset.DEFAULT -> GlobalPresetSurfaceStyle(
                 themeMode = d.themeMode,
                 accentPalette = d.accentPalette,
@@ -3083,10 +3104,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return runCatching { GlobalStylePreset.valueOf(raw) }.getOrNull()
     }
 
-    fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
-        val s = globalPresetSurfaceStyle(preset)
-        prefs.copy(
-            activeGlobalStylePreset = preset.name,
+    private fun applySurfaceStyleToPrefs(prefs: LauncherPreferences, s: GlobalPresetSurfaceStyle): LauncherPreferences {
+        return prefs.copy(
             themeMode = s.themeMode,
             accentPalette = s.accentPalette,
             typographyPreset = s.typographyPreset,
@@ -3170,6 +3189,66 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerBackgroundColorHex = if (!prefs.drawerBackgroundOverwrite) s.drawerBgColorHex else prefs.drawerBackgroundColorHex,
             drawerBackgroundOpacity = if (!prefs.drawerBackgroundOverwrite) s.drawerBgOpacity else prefs.drawerBackgroundOpacity,
             drawerBackgroundBlurDp = if (!prefs.drawerBackgroundOverwrite) s.drawerBgBlurDp else prefs.drawerBackgroundBlurDp
+        )
+    }
+
+    fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
+        val interim = prefs.copy(activeGlobalStylePreset = preset.name)
+        val s = globalPresetSurfaceStyle(preset, interim)
+        applySurfaceStyleToPrefs(interim, s)
+    }
+
+    private fun updatePrefAndReapplyGlobalPreset(transform: (LauncherPreferences) -> LauncherPreferences) {
+        updatePref { current ->
+            val updated = transform(current)
+            val preset = activeGlobalStylePresetOrNull(updated)
+            if (preset != null) {
+                val s = globalPresetSurfaceStyle(preset, updated)
+                applySurfaceStyleToPrefs(updated, s)
+            } else {
+                updated
+            }
+        }
+    }
+
+    fun setUniversalBackgroundEnabled(enabled: Boolean) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundEnabled = enabled) }
+    fun setUniversalBackgroundColorHex(colorHex: Long?) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundColorHex = colorHex) }
+    fun setUniversalBackgroundOpacity(opacity: Float) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundOpacity = opacity.coerceIn(0f, 1f)) }
+    fun setUniversalBackgroundBlurDp(blurDp: Float) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundBlurDp = blurDp.coerceIn(0f, 24f)) }
+    fun setUniversalBackgroundCornerRadiusDp(radius: Int) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundCornerRadiusDp = radius.coerceIn(0, 36)) }
+    fun setUniversalBackgroundShowBorder(show: Boolean) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundShowBorder = show) }
+    fun setUniversalBackgroundBorderColorHex(colorHex: Long?) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundBorderColorHex = colorHex) }
+    fun setUniversalBackgroundBorderWidthDp(width: Float) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundBorderWidthDp = width.coerceIn(0.5f, 5f)) }
+
+    fun applyUniversalBackgroundDesignPreset(
+        backgroundEnabled: Boolean,
+        opacity: Float,
+        blurDp: Float,
+        cornerRadiusDp: Int?,
+        showBorder: Boolean,
+        colorHex: Long?,
+        updateColor: Boolean
+    ) = updatePrefAndReapplyGlobalPreset { prefs ->
+        prefs.copy(
+            universalBackgroundEnabled = backgroundEnabled,
+            universalBackgroundOpacity = opacity,
+            universalBackgroundBlurDp = blurDp,
+            universalBackgroundCornerRadiusDp = cornerRadiusDp ?: prefs.universalBackgroundCornerRadiusDp,
+            universalBackgroundShowBorder = showBorder,
+            universalBackgroundColorHex = if (updateColor) colorHex else prefs.universalBackgroundColorHex
+        )
+    }
+
+    fun applyBackgroundProfileToUniversalBackground(profile: BackgroundProfile) = updatePrefAndReapplyGlobalPreset { prefs ->
+        prefs.copy(
+            universalBackgroundEnabled = profile.backgroundEnabled,
+            universalBackgroundColorHex = profile.colorHex,
+            universalBackgroundOpacity = profile.opacity,
+            universalBackgroundBlurDp = profile.blurDp,
+            universalBackgroundCornerRadiusDp = profile.cornerRadiusDp,
+            universalBackgroundShowBorder = profile.showBorder,
+            universalBackgroundBorderColorHex = profile.borderColorHex,
+            universalBackgroundBorderWidthDp = profile.borderWidthDp
         )
     }
 
@@ -3603,7 +3682,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDockBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
         val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
         if (preset != null) {
-            val s = globalPresetSurfaceStyle(preset)
+            val s = globalPresetSurfaceStyle(preset, prefs)
             prefs.copy(
                 dockBackgroundOverwrite = false,
                 dockBackgroundEnabled = s.bgEnabled,
@@ -3622,7 +3701,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setWidgetBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
         val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
         if (preset != null) {
-            val s = globalPresetSurfaceStyle(preset)
+            val s = globalPresetSurfaceStyle(preset, prefs)
             prefs.copy(
                 widgetBackgroundOverwrite = false,
                 clockBackgroundEnabled = s.bgEnabled,
@@ -3654,7 +3733,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setSearchBarBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
         val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
         if (preset != null) {
-            val s = globalPresetSurfaceStyle(preset)
+            val s = globalPresetSurfaceStyle(preset, prefs)
             prefs.copy(
                 searchBarBackgroundOverwrite = false,
                 searchBarMatchDock = false,
@@ -3674,7 +3753,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDrawerBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
         val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
         if (preset != null) {
-            val s = globalPresetSurfaceStyle(preset)
+            val s = globalPresetSurfaceStyle(preset, prefs)
             prefs.copy(
                 drawerBackgroundOverwrite = false,
                 drawerBackgroundEnabled = s.drawerBgEnabled,
@@ -3689,7 +3768,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDrawerFolderBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
         val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
         if (preset != null) {
-            val s = globalPresetSurfaceStyle(preset)
+            val s = globalPresetSurfaceStyle(preset, prefs)
             prefs.copy(
                 drawerFolderBackgroundOverwrite = false,
                 drawerFolderBackgroundEnabled = s.bgEnabled,
