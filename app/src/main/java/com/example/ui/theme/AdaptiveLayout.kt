@@ -102,15 +102,15 @@ data class AdaptiveLayoutMetrics(
     ): Int {
         val screenScale = when (windowClass) {
             LayoutWindowClass.COMPACT -> if (containerWidth < 360.dp) 0.94f else 1f
-            LayoutWindowClass.MEDIUM -> 1.04f
-            LayoutWindowClass.EXPANDED -> 1.08f
+            LayoutWindowClass.MEDIUM -> 1.12f
+            LayoutWindowClass.EXPANDED -> 1.20f
         }
         val maxFitW = (cellWidth - 10.dp).value
         val maxFitH = (cellHeight - labelReserveDp - 12.dp).value
         val maxUpper = when (windowClass) {
             LayoutWindowClass.COMPACT -> 68
-            LayoutWindowClass.MEDIUM -> 74
-            LayoutWindowClass.EXPANDED -> 82
+            LayoutWindowClass.MEDIUM -> 84
+            LayoutWindowClass.EXPANDED -> 92
         }
         val maxCellFit = minOf(maxFitW, maxFitH).toInt().coerceIn(28, maxUpper)
         return kotlin.math.round(requestedDp.coerceIn(36, 84) * screenScale)
@@ -168,7 +168,7 @@ fun calculateAdaptiveLayoutMetrics(
             drawerSearchBarMaxWidth = 600.dp,
             drawerHorizontalPadding = 18.dp,
             drawerCategoryColumns = 2,
-            drawerCategoryCardMaxSide = 200.dp,
+            drawerCategoryCardMaxSide = 240.dp,
             drawerCategorySpacing = 18.dp,
             drawerGridColumnBoost = 0,
             drawerListMaxWidth = 600.dp,
@@ -206,11 +206,11 @@ fun calculateAdaptiveLayoutMetrics(
             homeDockOuterPaddingH = 24.dp,
             homeDockInnerPaddingV = 10.dp,
             homeIconMaxSizeDp = 74,
-            drawerContentMaxWidth = if (isLandscapeLike) containerWidth.coerceAtMost(820.dp) else 760.dp,
+            drawerContentMaxWidth = if (isLandscapeLike) containerWidth.coerceAtMost(960.dp) else 820.dp,
             drawerSearchBarMaxWidth = 560.dp,
             drawerHorizontalPadding = if (isLandscapeLike) 24.dp else 28.dp,
             drawerCategoryColumns = if (isLandscapeLike) 5 else 3,
-            drawerCategoryCardMaxSide = if (isLandscapeLike) 118.dp else 188.dp,
+            drawerCategoryCardMaxSide = if (isLandscapeLike) 240.dp else 260.dp,
             drawerCategorySpacing = if (isLandscapeLike) 18.dp else 22.dp,
             drawerGridColumnBoost = 1,
             drawerListMaxWidth = 640.dp,
@@ -249,9 +249,9 @@ fun calculateAdaptiveLayoutMetrics(
             homeDockInnerPaddingV = 10.dp,
             homeIconMaxSizeDp = 76,
             drawerContentMaxWidth = when {
-                isLandscapeLike -> containerWidth.coerceAtMost(1280.dp)
-                containerWidth >= 1160.dp -> 1120.dp
-                else -> 1020.dp
+                isLandscapeLike -> containerWidth.coerceAtMost(1440.dp)
+                containerWidth >= 1160.dp -> 1200.dp
+                else -> 1080.dp
             },
             drawerSearchBarMaxWidth = 620.dp,
             drawerHorizontalPadding = if (isLandscapeLike) 28.dp else 36.dp,
@@ -261,11 +261,7 @@ fun calculateAdaptiveLayoutMetrics(
                 containerWidth >= 1120.dp -> 5
                 else -> 4
             },
-            drawerCategoryCardMaxSide = when {
-                isLandscapeLike && containerWidth >= 1040.dp -> 122.dp
-                isLandscapeLike -> 116.dp
-                else -> 184.dp
-            },
+            drawerCategoryCardMaxSide = 260.dp,
             drawerCategorySpacing = if (isLandscapeLike) 20.dp else 24.dp,
             drawerGridColumnBoost = 2,
             drawerListMaxWidth = 860.dp,

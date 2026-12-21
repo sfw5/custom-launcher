@@ -123,7 +123,7 @@ import com.example.ui.components.drawerLabelTextStyle
 import kotlin.math.roundToInt
 
 private val STANDARD_DRAWER_FOLDER_CORNER_RADIUS = 22.dp
-private val STANDARD_DRAWER_FOLDER_PADDING = 12.dp
+private val STANDARD_DRAWER_FOLDER_PADDING = 4.dp
 internal data class DrawerFolderVisualMetrics(
     val miniIconSize: Dp,
     val innerPadding: Dp,
@@ -133,7 +133,7 @@ internal data class DrawerFolderVisualMetrics(
 internal fun resolveDrawerFolderMiniIconDp(
     drawerIconSizeDp: Int,
     cardFitRatio: Float = 1f
-): Dp = (drawerIconSizeDp.coerceIn(36, 84) * 0.86f * cardFitRatio.coerceIn(0.55f, 1.06f))
+): Dp = (drawerIconSizeDp.coerceIn(36, 84) * 1.04f * cardFitRatio.coerceIn(0.55f, 1.55f))
     .coerceAtLeast(16f)
     .dp
 
@@ -141,6 +141,7 @@ internal fun resolveDrawerFolderMiniIconDp(
  * Keeps Folder Size (`folderScale`) and Drawer Icon Size (`drawerIconSizeDp`) strictly independent:
  * - `drawerIconSizeDp` + screen/card proportions (`cardFitRatio`) set the 2x2 app icon size inside folders.
  * - `folderScale` scales only the folder container and surrounding padding/gap.
+ * Defaults to a tight, small bezel between the category box edge and the 2x2 app icons.
  * Padding yields before icons ever shrink so changing Folder Size never alters icon sizes.
  */
 internal fun resolveDrawerFolderMetrics(
@@ -148,14 +149,15 @@ internal fun resolveDrawerFolderMetrics(
     folderScale: Float,
     roundnessPercent: Int,
     drawerIconSizeDp: Int,
-    cardFitRatio: Float = 1f
+    cardFitRatio: Float = 1f,
+    bezelPaddingDp: Int = 4
 ): DrawerFolderVisualMetrics {
     val desiredMiniIcon = resolveDrawerFolderMiniIconDp(drawerIconSizeDp, cardFitRatio = cardFitRatio)
-    val normalizedSize = ((folderScale.coerceIn(0.65f, 1.10f) - 0.65f) / (1.10f - 0.65f)).coerceIn(0f, 1f)
-    val extraRoundPad = ((roundnessPercent.coerceIn(6, 50) - 34).coerceAtLeast(0) * 0.18f).dp
-    val padRatio = cardFitRatio.coerceIn(0.65f, 1.05f)
-    val targetInnerPad = ((4f + (8f * normalizedSize)) * padRatio).dp + extraRoundPad * padRatio
-    val targetGap = ((4f + (6f * normalizedSize)) * padRatio).dp
+    val extraRoundPad = ((roundnessPercent.coerceIn(6, 50) - 38).coerceAtLeast(0) * 0.12f).dp
+    val padRatio = cardFitRatio.coerceIn(0.65f, 1.0f)
+    val baseBezel = bezelPaddingDp.coerceIn(2, 24).toFloat()
+    val targetInnerPad = (baseBezel * padRatio).dp + extraRoundPad * padRatio
+    val targetGap = ((baseBezel * 0.85f).coerceIn(2f, 8f) * padRatio).dp
     val targetOverhead = targetInnerPad * 2 + targetGap
     val leftover = (availableSide - desiredMiniIcon * 2).coerceAtLeast(2.dp)
     val padScale = if (targetOverhead > leftover && targetOverhead > 0.dp) {
@@ -174,7 +176,7 @@ internal fun resolveDrawerFolderMetrics(
         iconSpacing = effectiveIconSpacing
     )
 }
-private val STANDARD_DRAWER_FOLDER_ICON_SPACING = 8.dp
+private val STANDARD_DRAWER_FOLDER_ICON_SPACING = 4.dp
 
 const val RECENTLY_UPDATED_FOLDER_ID = "auto_recently_updated"
 const val RECENTLY_UPDATED_FOLDER_NAME = "Recent & Updated"
@@ -509,43 +511,92 @@ fun AppDrawerCategoryFoldersGrid(
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
         }
         val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
-        val folderWidthFraction = folderScale.coerceIn(0.65f, 1.0f)
-        val targetCols = adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
-        val gridSpacing = when {
-            targetCols >= 6 -> maxOf(14.dp, adaptive.drawerCategorySpacing)
-            adaptive.isTablet -> adaptive.drawerCategorySpacing
-            targetCols >= 4 -> 14.dp
-            else -> adaptive.drawerCategorySpacing
+        val folderWidthFraction = if (adaptive.isTablet) {
+            (folderScale * 1.12f).coerceIn(0.65f, 1.0f)
+        } else {
+            (folderScale * 1.06f).coerceIn(0.65f, 1.0f)
         }
-        val availableW = (maxWidth - 16.dp).coerceAtLeast(140.dp)
-        val widthBasedSide = (availableW - (gridSpacing * (targetCols - 1))) / targetCols
+        val targetCols = adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
+        val minGridSpacing = when {
+            targetCols >= 6 -> maxOf(10.dp, adaptive.drawerCategorySpacing * 0.6f)
+            adaptive.isTablet -> adaptive.drawerCategorySpacing * 0.65f
+            targetCols >= 4 -> 10.dp
+            else -> 12.dp
+        }
+        val availableW = maxWidth.coerceAtLeast(140.dp)
+        val widthBasedSide = ((availableW - (minGridSpacing * (targetCols - 1))) / targetCols)
+            .coerceAtLeast(48.dp)
         val showLabels = preferences.showAppLabelsDrawer && !preferences.themeHideText
         val labelReserve = if (showLabels) (preferences.effectiveDrawerLabelSizeSp + 14).dp else 0.dp
         val rowCount = ((folders.size + targetCols - 1) / targetCols).coerceAtLeast(1)
         val desiredVisibleRows = if (adaptive.isLandscapeLike) {
-            rowCount.coerceIn(2, 3)
+            rowCount.coerceIn(1, 3)
         } else {
             rowCount.coerceIn(2, 4)
         }
+        val baseTopPad = 10.dp
+        val baseBottomPad = 14.dp
         val heightBasedSide = if (maxHeight.value.isFinite()) {
-            val usableH = (maxHeight - 40.dp - (gridSpacing * (desiredVisibleRows - 1))).coerceAtLeast(140.dp)
-            ((usableH / desiredVisibleRows) - labelReserve).coerceAtLeast(56.dp)
+            val usableH = (maxHeight - baseTopPad - baseBottomPad - (minGridSpacing * (desiredVisibleRows - 1)))
+                .coerceAtLeast(140.dp)
+            (((usableH / desiredVisibleRows) - labelReserve) / folderWidthFraction)
+                .coerceAtLeast(56.dp)
         } else {
             adaptive.drawerCategoryCardMaxSide
         }
         val adaptiveMaxSide = if (targetCols <= 2 && !adaptive.isTablet) {
-            widthBasedSide.coerceAtMost(210.dp)
+            widthBasedSide.coerceAtMost(260.dp)
         } else {
             adaptive.drawerCategoryCardMaxSide
         }
         val computedCardSide = minOf(widthBasedSide, heightBasedSide, adaptiveMaxSide)
             .coerceIn(48.dp, widthBasedSide)
-        val cardFitRatio = (computedCardSide.value / 156f).coerceIn(0.55f, 1.04f)
+        val cardFitRatio = ((computedCardSide * folderWidthFraction).value / 128f).coerceIn(0.55f, 1.55f)
+
+        // Evenly distribute remaining horizontal width across columns
         val expandedRowSpacing = if (targetCols > 1) {
             val remainingW = (availableW - computedCardSide * targetCols).coerceAtLeast(0.dp)
-            (remainingW / (targetCols - 1)).coerceIn(gridSpacing, gridSpacing + 28.dp)
+            val fullSpanGap = (remainingW / (targetCols - 1)).coerceAtLeast(minGridSpacing)
+            if (fullSpanGap > minGridSpacing * 2.2f) {
+                (remainingW / (targetCols + 1)).coerceAtLeast(minGridSpacing)
+            } else {
+                fullSpanGap
+            }
         } else {
-            gridSpacing
+            0.dp
+        }
+
+        // Evenly distribute vertical spacing to fill the viewport height when all rows fit on screen
+        val rowBlockHeight = (computedCardSide * folderWidthFraction) + labelReserve
+        val minAllRowsHeight = (rowBlockHeight * rowCount) + (minGridSpacing * (rowCount - 1).coerceAtLeast(0))
+        val verticalSpaceAvailable = if (maxHeight.value.isFinite()) {
+            (maxHeight - baseTopPad - baseBottomPad).coerceAtLeast(rowBlockHeight)
+        } else {
+            minAllRowsHeight
+        }
+        val fitsOnOneScreen = maxHeight.value.isFinite() && minAllRowsHeight <= verticalSpaceAvailable
+        val evenVerticalGap = if (fitsOnOneScreen && rowCount > 1) {
+            val rawExtra = (maxHeight - (rowBlockHeight * rowCount)).coerceAtLeast(0.dp)
+            val balanced = rawExtra / (rowCount + 1)
+            if (balanced >= minGridSpacing) {
+                balanced.coerceAtMost(56.dp)
+            } else {
+                ((maxHeight - baseTopPad - baseBottomPad - (rowBlockHeight * rowCount)) / (rowCount - 1))
+                    .coerceAtLeast(minGridSpacing)
+            }
+        } else {
+            adaptive.drawerCategorySpacing.coerceAtLeast(minGridSpacing)
+        }
+        val effectiveTopPad = if (fitsOnOneScreen) {
+            if (rowCount > 1) evenVerticalGap.coerceIn(baseTopPad, 40.dp)
+            else ((maxHeight - rowBlockHeight) / 2f).coerceAtLeast(baseTopPad)
+        } else {
+            baseTopPad
+        }
+        val effectiveBottomPad = if (fitsOnOneScreen && rowCount > 1) {
+            evenVerticalGap.coerceIn(baseBottomPad, 40.dp)
+        } else {
+            baseBottomPad
         }
 
         if (folders.isEmpty()) {
@@ -616,11 +667,11 @@ fun AppDrawerCategoryFoldersGrid(
             }
         } else {
         Column(
-            verticalArrangement = Arrangement.spacedBy(gridSpacing),
+            verticalArrangement = Arrangement.spacedBy(evenVerticalGap),
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(folderScrollState)
-                .padding(top = 12.dp, bottom = 28.dp)
+                .padding(top = effectiveTopPad, bottom = effectiveBottomPad)
         ) {
             val rows = folders.chunked(targetCols)
             rows.forEach { rowFolders ->
@@ -716,7 +767,8 @@ fun AppDrawerCategoryFoldersGrid(
                                             folderScale = folderScale,
                                             roundnessPercent = roundnessPercent,
                                             drawerIconSizeDp = preferences.drawerIconSizeDp,
-                                            cardFitRatio = cardFitRatio
+                                            cardFitRatio = cardFitRatio,
+                                            bezelPaddingDp = preferences.drawerFolderPaddingDp
                                         )
                                         val miniIconSize = metrics.miniIconSize
                                         Column(

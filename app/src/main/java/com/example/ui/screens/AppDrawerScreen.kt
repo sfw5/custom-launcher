@@ -788,7 +788,7 @@ fun AppDrawerScreen(
                                 val usableGridHeight = (maxHeight - verticalPad * 2).coerceAtLeast(160.dp)
                                 val rowsPerPage = ((usableGridHeight + vSpacing) / (prelimCellHeight + vSpacing)).toInt().coerceIn(2, 8)
                                 val cellHeight = ((usableGridHeight - vSpacing * (rowsPerPage - 1)) / rowsPerPage)
-                                    .coerceIn(prelimCellHeight, if (adaptive.isTablet) 154.dp else 184.dp)
+                                    .coerceIn(prelimCellHeight, if (adaptive.isTablet) 196.dp else 184.dp)
                                 val iconDp = adaptive.adaptiveDrawerIconSizeDp(
                                     requestedDp = preferences.drawerIconSizeDp,
                                     cellWidth = cellWidth,
@@ -1075,7 +1075,7 @@ private fun HorizontalPagedDrawerContent(
         val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
         val prelimCellHeight = (preferences.drawerIconSizeDp + labelExtra + if (adaptive.isTablet) 20 else 12).dp
         val showRecentSection = recentApps.isNotEmpty()
-        val recentRowHeight = prelimCellHeight.coerceAtMost(if (adaptive.isTablet) 128.dp else 112.dp)
+        val recentRowHeight = prelimCellHeight.coerceAtMost(if (adaptive.isTablet) 156.dp else 116.dp)
         val recentBlockReserveDp = if (showRecentSection) recentRowHeight + 36.dp else 0.dp
         val pageVerticalPad = if (adaptive.isTablet) 14.dp else 10.dp
         val availableHeightDp = (maxHeight - pageVerticalPad * 2 - 22.dp - recentBlockReserveDp).coerceAtLeast(160.dp)

@@ -161,7 +161,7 @@ class ExampleRobolectricTest {
         // Snug category folder sizing defaults
         assertEquals(56, defaults.drawerIconSizeDp)
         assertEquals(0.85f, defaults.drawerFolderSizeScale, 0.001f)
-        assertEquals(10, defaults.drawerFolderPaddingDp)
+        assertEquals(4, defaults.drawerFolderPaddingDp)
         assertEquals(24, defaults.drawerFolderCornerRadiusDp)
         // Category Folders is the default App Drawer layout & Alpine Dawn is the detailed default wallpaper
         assertEquals(com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS, defaults.drawerLayoutMode)
@@ -5318,6 +5318,25 @@ class ExampleRobolectricTest {
         assertTrue(phoneMetrics.drawerHorizontalPadding.value >= 18f && phoneMetrics.drawerCategorySpacing.value >= 18f)
         assertTrue(medLandMetrics.drawerHorizontalPadding.value >= 24f && medLandMetrics.drawerCategorySpacing.value >= 18f)
         assertTrue(expLandMetrics.drawerHorizontalPadding.value >= 28f && expLandMetrics.drawerCategorySpacing.value >= 20f)
+        assertTrue(medLandMetrics.drawerCategoryCardMaxSide.value >= 220f)
+        assertTrue(expLandMetrics.drawerCategoryCardMaxSide.value >= 240f)
+        assertTrue(phoneMetrics.drawerCategoryCardMaxSide.value >= 220f)
+        val tightFolderMetrics = com.example.ui.screens.resolveDrawerFolderMetrics(
+            availableSide = androidx.compose.ui.unit.Dp(156f),
+            folderScale = 0.85f,
+            roundnessPercent = 24,
+            drawerIconSizeDp = 56,
+            cardFitRatio = 156f / 128f,
+            bezelPaddingDp = 4
+        )
+        assertTrue(
+            "Expected tight default inner bezel (<= 5dp), got ${tightFolderMetrics.innerPadding}",
+            tightFolderMetrics.innerPadding.value <= 5f
+        )
+        assertTrue(
+            "Expected mini icons to fill the folder snugly (>= 68dp), got ${tightFolderMetrics.miniIconSize}",
+            tightFolderMetrics.miniIconSize.value >= 68f
+        )
 
         // Open Settings and verify background profile dropdowns are gone
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()

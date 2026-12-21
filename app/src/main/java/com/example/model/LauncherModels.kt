@@ -555,7 +555,7 @@ data class LauncherPreferences(
     val drawerLabelHighContrast: Boolean = false,
     val drawerFolderColorHex: Long? = 0xFFFFFFFFL,
     val drawerFolderSizeScale: Float = 0.85f,
-    val drawerFolderPaddingDp: Int = 10,
+    val drawerFolderPaddingDp: Int = 4,
     val drawerFolderCornerRadiusDp: Int = 24,
     val drawerFolderBackgroundEnabled: Boolean = true,
     val drawerFolderCustomBackground: Boolean = false,

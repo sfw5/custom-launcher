@@ -4366,7 +4366,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
     fun setDrawerFolderSizeScale(scale: Float) = updatePref { it.copy(drawerFolderSizeScale = scale.coerceIn(0.65f, 1.10f)) }
-    fun setDrawerFolderPaddingDp(paddingDp: Int) = updatePref { it.copy(drawerFolderPaddingDp = paddingDp.coerceIn(6, 24)) }
+    fun setDrawerFolderPaddingDp(paddingDp: Int) = updatePref { it.copy(drawerFolderPaddingDp = paddingDp.coerceIn(2, 24)) }
     fun setDrawerFolderCornerRadiusDp(radiusDp: Int, syncDrawerSearchBar: Boolean = false) = updatePref { prefs ->
         val clampedPct = radiusDp.coerceIn(6, 50)
         val searchDp = (((clampedPct - 6) / 44f) * 36f).roundToInt().coerceIn(0, 36)

@@ -816,7 +816,7 @@ class PreferencesRepository(private val context: Context) {
                 else -> rawFolderColor.toLongOrNull()
             },
             drawerFolderSizeScale = (prefs[Keys.DRAWER_FOLDER_SIZE_SCALE] ?: 0.85f).coerceIn(0.65f, 1.10f),
-            drawerFolderPaddingDp = (prefs[Keys.DRAWER_FOLDER_PADDING_DP] ?: 10).coerceIn(6, 24),
+            drawerFolderPaddingDp = (prefs[Keys.DRAWER_FOLDER_PADDING_DP] ?: 4).coerceIn(2, 24),
             drawerFolderCornerRadiusDp = (prefs[Keys.DRAWER_FOLDER_CORNER_RADIUS_DP] ?: 24).coerceIn(6, 50),
             drawerFolderBackgroundEnabled = prefs[Keys.DRAWER_FOLDER_BG_ENABLED] ?: true,
             drawerFolderCustomBackground = prefs[Keys.DRAWER_FOLDER_CUSTOM_BG] ?: false,

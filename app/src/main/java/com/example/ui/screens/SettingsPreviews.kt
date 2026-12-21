@@ -1434,8 +1434,8 @@ internal fun AppDrawerPreviewCard(
                                 val folderWidthFraction = folderScale.coerceIn(0.65f, 1.0f)
                                 val gridSpacing = when {
                                     previewCols >= 4 -> 8.dp
-                                    folderScale > 1.0f -> (14f - (folderScale - 1.0f) * 60f).coerceIn(8f, 14f).dp
-                                    else -> 14.dp
+                                    folderScale > 1.0f -> (12f - (folderScale - 1.0f) * 40f).coerceIn(8f, 12f).dp
+                                    else -> 12.dp
                                 }
 
                                 Row(
@@ -1485,7 +1485,8 @@ internal fun AppDrawerPreviewCard(
                                                         availableSide = availableSide,
                                                         folderScale = folderScale,
                                                         roundnessPercent = roundnessPercent,
-                                                        drawerIconSizeDp = preferences.drawerIconSizeDp
+                                                        drawerIconSizeDp = preferences.drawerIconSizeDp,
+                                                        bezelPaddingDp = preferences.drawerFolderPaddingDp
                                                     )
                                                     val miniIconSize = metrics.miniIconSize
                                                     Column(
