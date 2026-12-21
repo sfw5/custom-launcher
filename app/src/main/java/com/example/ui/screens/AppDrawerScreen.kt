@@ -249,14 +249,6 @@ fun AppDrawerScreen(
     val latestIsDrawerBeingPulled by rememberUpdatedState(isDrawerBeingPulled)
     val latestOnDragDrawerDelta by rememberUpdatedState(onDragDrawerDelta)
     val latestOnSettleDrawerAfterDrag by rememberUpdatedState(onSettleDrawerAfterDrag)
-    val latestAllowFallbackSwipeDown by rememberUpdatedState(
-        openFolder == null &&
-            !isDraggingApp &&
-            !showCategoriesEditor &&
-            !creatingDrawerFolder &&
-            editingDrawerFolder == null &&
-            !showFolderStylePopup
-    )
 
     val pullStartSlopPx = with(LocalDensity.current) { 22.dp.toPx() }
     val drawerNestedScrollConnection = remember(pullStartSlopPx) {
@@ -354,88 +346,6 @@ fun AppDrawerScreen(
         )
     }
 
-    val drawerFallbackSwipeDownSlopPx = with(LocalDensity.current) { 28.dp.toPx() }
-    val drawerFallbackSwipeDownModifier = Modifier.pointerInput(drawerFallbackSwipeDownSlopPx) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false)
-            if (!latestAllowFallbackSwipeDown) return@awaitEachGesture
-
-            val velocityTracker = VelocityTracker()
-            velocityTracker.addPosition(down.uptimeMillis, down.position)
-            val startPos = down.position
-            var lastPos = down.position
-            var pullingDown = false
-            var settled = false
-
-            try {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Main)
-                    val pressedCount = event.changes.count { it.pressed }
-                    if (pressedCount > 1) {
-                        if (pullingDown) {
-                            settled = true
-                            latestOnSettleDrawerAfterDrag(0f)
-                        }
-                        return@awaitEachGesture
-                    }
-
-                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                    velocityTracker.addPosition(change.uptimeMillis, change.position)
-
-                    if (!change.pressed) {
-                        if (pullingDown) {
-                            change.consume()
-                        }
-                        break
-                    }
-
-                    if (!latestAllowFallbackSwipeDown || (!pullingDown && change.isConsumed)) {
-                        if (pullingDown) {
-                            settled = true
-                            latestOnSettleDrawerAfterDrag(0f)
-                        }
-                        return@awaitEachGesture
-                    }
-
-                    val totalDx = change.position.x - startPos.x
-                    val totalDy = change.position.y - startPos.y
-                    val dy = change.position.y - lastPos.y
-                    lastPos = change.position
-
-                    if (!pullingDown) {
-                        if (kotlin.math.abs(totalDx) > drawerFallbackSwipeDownSlopPx &&
-                            kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy) * 1.15f
-                        ) {
-                            return@awaitEachGesture
-                        }
-                        if (totalDy >= drawerFallbackSwipeDownSlopPx &&
-                            totalDy >= kotlin.math.abs(totalDx) * 1.6f
-                        ) {
-                            pullingDown = true
-                            change.consume()
-                            latestOnDragDrawerDelta(totalDy - drawerFallbackSwipeDownSlopPx)
-                        }
-                    } else {
-                        change.consume()
-                        if (dy != 0f) {
-                            latestOnDragDrawerDelta(dy)
-                        }
-                    }
-                }
-
-                if (pullingDown) {
-                    val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
-                    settled = true
-                    latestOnSettleDrawerAfterDrag(vy)
-                }
-            } finally {
-                if (pullingDown && !settled) {
-                    latestOnSettleDrawerAfterDrag(0f)
-                }
-            }
-        }
-    }
-
     val latestBlockUnderlyingDrawer by rememberUpdatedState(openFolder != null && !isDraggingApp)
 
     FrostedDrawerContainer(
@@ -448,23 +358,17 @@ fun AppDrawerScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { /* Absorb clicks on empty background without stealing gestures */ }
                 .pointerInput(drawerNestedScrollConnection) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                         drawerNestedScrollConnection.resetGesture()
                     }
                 }
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Final)
-                            event.changes.forEach { it.consume() }
-                            if (event.changes.none { it.pressed }) break
-                        }
-                    }
-                }
                 .nestedScroll(drawerNestedScrollConnection)
-                .then(drawerFallbackSwipeDownModifier)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .imePadding(),

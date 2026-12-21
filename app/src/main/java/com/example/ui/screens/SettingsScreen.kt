@@ -867,7 +867,7 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("home_layout_locked_toggle")
                                 )
                                 ToggleRow(
-                                    title = "Install Apps to Home Screen",
+                                    title = "Add New Apps to Home Screen",
                                     subtitle = "Automatically add newly installed apps to an open Home slot",
                                     checked = preferences.installNewAppsToHomeScreen,
                                     onCheckedChange = viewModel::setInstallNewAppsToHomeScreen,

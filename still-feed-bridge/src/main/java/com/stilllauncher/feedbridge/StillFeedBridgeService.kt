@@ -329,6 +329,9 @@ class StillFeedBridgeService : Service() {
                             it.copy(upstreamHasContent = true)
                         }
                     }
+                    if (hasReceivedRealStatusCallback && (lastKnownOverlayStatus and 1) != 0) {
+                        launcherCallback?.let { cb -> runCatching { cb.overlayStatusChanged(lastKnownOverlayStatus) } }
+                    }
                     recordForwardedCall()
                 }.onFailure { err ->
                     Log.w(TAG, "Failed to replay pending attach to Google App", err)
@@ -640,6 +643,9 @@ class StillFeedBridgeService : Service() {
             val adapter = upstreamAdapter
             if (adapter != null) {
                 forwardUnit("windowAttached") { dispatchAttachToUpstream(it, attach) }
+                if (hasReceivedRealStatusCallback && (lastKnownOverlayStatus and 1) != 0) {
+                    callbacks?.let { cb -> runCatching { cb.overlayStatusChanged(lastKnownOverlayStatus) } }
+                }
             }
         }
 

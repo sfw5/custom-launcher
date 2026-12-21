@@ -888,7 +888,8 @@ fun HomeActionsSheet(
     onOpenWidgets: () -> Unit,
     onOpenPageManager: () -> Unit,
     onOpenWallpapers: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onAddNewAppsToHome: () -> Unit = {}
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -907,6 +908,14 @@ fun HomeActionsSheet(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
             )
+            SheetActionRow(
+                icon = Icons.Outlined.Apps,
+                label = "Add New Apps to Home",
+                modifier = Modifier.testTag("home_action_add_new_apps")
+            ) {
+                onDismiss()
+                onAddNewAppsToHome()
+            }
             SheetActionRow(
                 icon = Icons.Outlined.Widgets,
                 label = "Widgets",

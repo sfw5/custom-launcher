@@ -1197,6 +1197,9 @@ object StillFeedBridgeClient {
                         isConnecting = false
                         cancelScheduledFailover()
                         diagnosticNote = "Google App overlay active ($telemetry)"
+                        runOnMainThread {
+                            statusListener?.invoke(isServiceConnected, true)
+                        }
                     } else if (!isReleaseDirect) {
                         diagnosticNote = "Window attached to $activeTargetPackage ($telemetry); awaiting overlay status"
                     } else {

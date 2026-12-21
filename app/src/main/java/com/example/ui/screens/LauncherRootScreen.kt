@@ -2985,6 +2985,15 @@ private fun LauncherPagerHome(
     if (showHomeActions) {
         HomeActionsSheet(
             onDismiss = { showHomeActions = false },
+            onAddNewAppsToHome = {
+                val added = viewModel.addNewAppsToHome(activeHomePageIndex)
+                val msg = if (added > 0) {
+                    "Added $added new app${if (added > 1) "s" else ""} to Home"
+                } else {
+                    "All recent apps are already on Home"
+                }
+                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+            },
             onOpenWidgets = {
                 viewModel.refreshSystemWidgets()
                 showWidgetPicker = true

@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.example.ui.screens.findRecentlyUpdatedApps
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -178,6 +179,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         }
                     }
                 }
+        }
+
+        // Automatically add newly installed apps to the home screen if preference is enabled
+        viewModelScope.launch {
+            var previousKeys: Set<String>? = null
+            installedApps.collect { apps ->
+                if (apps.isEmpty()) return@collect
+                val currentKeys = apps.map { it.key.serialized() }.toSet()
+                val prev = previousKeys
+                previousKeys = currentKeys
+                if (prev != null) {
+                    val currentPrefs = preferences.value
+                    if (currentPrefs.installNewAppsToHomeScreen && currentPrefs.initializedDefaults) {
+                        val newApps = apps.filter {
+                            it.key.serialized() !in prev && !it.isInternalSettings
+                        }
+                        if (newApps.isNotEmpty()) {
+                            val homeKeys = currentPrefs.effectiveHomePages.flatten().filter { it.isNotBlank() }.toSet() + currentPrefs.dockKeys.toSet()
+                            newApps.forEach { newApp ->
+                                if (newApp.key.serialized() !in homeKeys) {
+                                    pinAppFromDrawerToHome(newApp.key)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // Keep AppWidgetHost clean only AFTER real persisted preferences load from DataStore
@@ -727,6 +755,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
+    }
+
+    /**
+     * Finds newly installed or recently updated apps that are not yet placed on any
+     * home screen page (or dock) and pins them into free spaces on [pageIndex].
+     * Returns the count of newly pinned apps.
+     */
+    fun addNewAppsToHome(pageIndex: Int = 0): Int {
+        val currentApps = installedApps.value
+        if (currentApps.isEmpty()) return 0
+        val prefs = preferences.value
+        val allHomeKeys = prefs.effectiveHomePages.flatten().filter { it.isNotBlank() }.toSet() + prefs.dockKeys.toSet()
+        val recentApps = findRecentlyUpdatedApps(currentApps)
+        val candidates = recentApps.filter { !it.isInternalSettings && it.key.serialized() !in allHomeKeys }
+        val toAdd = if (candidates.isNotEmpty()) candidates else {
+            currentApps.filter { !it.isInternalSettings && it.key.serialized() !in allHomeKeys }
+                .sortedByDescending { maxOf(it.firstInstallTimeMs, it.lastUpdateTimeMs) }
+                .take(4)
+        }
+        if (toAdd.isEmpty()) return 0
+        toAdd.forEach { app ->
+            pinAppFromDrawerToHome(app.key, pageIndex = pageIndex)
+        }
+        return toAdd.size
     }
 
     fun moveAppToHomeSlot(
