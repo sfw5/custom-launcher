@@ -483,7 +483,10 @@ fun AppDrawerCategoryFoldersGrid(
 
     BoxWithConstraints(
         contentAlignment = Alignment.TopCenter,
-        modifier = modifier.fillMaxSize()
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .testTag("drawer_category_folders_grid")
     ) {
         val adaptive = remember(maxWidth, maxHeight) {
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
@@ -492,154 +495,152 @@ fun AppDrawerCategoryFoldersGrid(
         val folderWidthFraction = folderScale.coerceIn(0.65f, 1.0f)
         val gridSpacing = if (adaptive.isTablet) {
             adaptive.drawerCategorySpacing
-        } else if (folderScale > 1.0f) {
-            (14f - (folderScale - 1.0f) * 60f).coerceIn(8f, 14f).dp
         } else {
-            14.dp
+            12.dp
         }
-        val gridColumns = GridCells.Fixed(adaptive.drawerCategoryColumns)
+        val targetCols = adaptive.drawerCategoryColumns.coerceIn(2, 6)
+        val availableW = maxWidth - (adaptive.drawerHorizontalPadding * 2)
+        val computedCardSide = ((availableW - (gridSpacing * (targetCols - 1))) / targetCols).coerceIn(120.dp, adaptive.drawerCategoryCardMaxSide)
 
-        LazyVerticalGrid(
-            state = gridState,
-            columns = gridColumns,
-            contentPadding = PaddingValues(
-                vertical = if (adaptive.isTablet) 14.dp else 8.dp,
-                horizontal = if (adaptive.isTablet) 6.dp else 2.dp
-            ),
+        Column(
             verticalArrangement = Arrangement.spacedBy(gridSpacing),
-            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("drawer_category_folders_grid")
+            modifier = Modifier.fillMaxWidth()
         ) {
-            items(folders, key = { it.id }) { folder ->
-                val effectiveColorHex = folder.colorHex ?: preferences.drawerFolderColorHex
-                val bgOpacity = preferences.drawerFolderBackgroundOpacity.coerceIn(0f, 1f)
-                val bgBlurDp = preferences.drawerFolderBackgroundBlurDp.coerceIn(0f, 24f)
-                val folderBorder = when {
-                    preferences.drawerFolderBorderColorHex != null -> Color(preferences.drawerFolderBorderColorHex)
-                    !preferences.drawerFolderBackgroundEnabled && effectiveColorHex != null -> Color(effectiveColorHex)
-                    !preferences.drawerFolderBackgroundEnabled -> contentTint.copy(alpha = 0.80f)
-                    effectiveColorHex != null -> Color(effectiveColorHex).copy(alpha = 0.55f)
-                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                }
-
-                val interactionSource = remember { MutableInteractionSource() }
-                val isPressed by interactionSource.collectIsPressedAsState()
-                var folderBounds by remember(folder.id) { mutableStateOf<Rect?>(null) }
-                val pressScale by animateFloatAsState(
-                    targetValue = if (isPressed) 0.94f else 1f,
-                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
-                    label = "drawer_folder_press_scale"
-                )
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .onGloballyPositioned { coords -> folderBounds = coords.boundsInRoot() }
-                        .graphicsLayer {
-                            scaleX = pressScale
-                            scaleY = pressScale
-                        }
-                        .clip(RoundedCornerShape(18.dp))
-                        .combinedClickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { onOpenFolder(folder) },
-                            onLongClick = if (!preferences.homeLayoutLocked) {
-                                {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onCustomizeFolder(folder, folderBounds)
-                                }
-                            } else null
-                        )
-                        .testTag("drawer_folder_${folder.name.lowercase().replace(" ", "_")}")
+            val rows = folders.chunked(targetCols)
+            rows.forEach { rowFolders ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing, Alignment.CenterHorizontally),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
-                        folder.apps.sumOf { app ->
-                            if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
+                    rowFolders.forEach { folder ->
+                        val effectiveColorHex = folder.colorHex ?: preferences.drawerFolderColorHex
+                        val bgOpacity = preferences.drawerFolderBackgroundOpacity.coerceIn(0f, 1f)
+                        val bgBlurDp = preferences.drawerFolderBackgroundBlurDp.coerceIn(0f, 24f)
+                        val folderBorder = when {
+                            preferences.drawerFolderBorderColorHex != null -> Color(preferences.drawerFolderBorderColorHex)
+                            !preferences.drawerFolderBackgroundEnabled && effectiveColorHex != null -> Color(effectiveColorHex)
+                            !preferences.drawerFolderBackgroundEnabled -> contentTint.copy(alpha = 0.80f)
+                            effectiveColorHex != null -> Color(effectiveColorHex).copy(alpha = 0.55f)
+                            else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                         }
-                    } else {
-                        0
-                    }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(folderWidthFraction)
-                            .widthIn(max = adaptive.drawerCategoryCardMaxSide)
-                            .aspectRatio(1f)
-                    ) {
-                        FrostedFolderContainer(
-                            preferences = preferences,
-                            colorHex = effectiveColorHex,
-                            backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
-                            opacity = bgOpacity,
-                            blurDp = bgBlurDp,
-                            shape = folderShape,
-                            showBorder = preferences.drawerFolderShowBorder,
-                            borderColor = folderBorder,
-                            borderWidth = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f).dp,
-                            modifier = Modifier.fillMaxSize()
+
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val isPressed by interactionSource.collectIsPressedAsState()
+                        var folderBounds by remember(folder.id) { mutableStateOf<Rect?>(null) }
+                        val pressScale by animateFloatAsState(
+                            targetValue = if (isPressed) 0.94f else 1f,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
+                            label = "drawer_folder_press_scale"
+                        )
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .width(computedCardSide)
+                                .onGloballyPositioned { coords -> folderBounds = coords.boundsInRoot() }
+                                .graphicsLayer {
+                                    scaleX = pressScale
+                                    scaleY = pressScale
+                                }
+                                .clip(RoundedCornerShape(18.dp))
+                                .combinedClickable(
+                                    interactionSource = interactionSource,
+                                    indication = null,
+                                    onClick = { onOpenFolder(folder) },
+                                    onLongClick = if (!preferences.homeLayoutLocked) {
+                                        {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onCustomizeFolder(folder, folderBounds)
+                                        }
+                                    } else null
+                                )
+                                .testTag("drawer_folder_${folder.name.lowercase().replace(" ", "_")}")
                         ) {
-                        val previewApps = folder.apps.take(4)
-                        if (previewApps.isEmpty()) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                Text(
-                                    text = "Empty",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = contentTint.copy(alpha = 0.55f)
-                                )
+                            val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
+                                folder.apps.sumOf { app ->
+                                    if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
+                                }
+                            } else {
+                                0
                             }
-                        } else {
-                            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                val availableSide = minOf(maxWidth, maxHeight)
-                                val metrics = resolveDrawerFolderMetrics(
-                                    availableSide = availableSide,
-                                    folderScale = folderScale,
-                                    roundnessPercent = roundnessPercent,
-                                    drawerIconSizeDp = preferences.drawerIconSizeDp
-                                )
-                                val miniIconSize = metrics.miniIconSize
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(
-                                        metrics.iconSpacing,
-                                        Alignment.CenterVertically
-                                    ),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(metrics.innerPadding)
+                            Box(
+                                modifier = Modifier
+                                    .width(computedCardSide * folderWidthFraction)
+                                    .aspectRatio(1f)
+                            ) {
+                                FrostedFolderContainer(
+                                    preferences = preferences,
+                                    colorHex = effectiveColorHex,
+                                    backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
+                                    opacity = bgOpacity,
+                                    blurDp = bgBlurDp,
+                                    shape = folderShape,
+                                    showBorder = preferences.drawerFolderShowBorder,
+                                    borderColor = folderBorder,
+                                    borderWidth = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f).dp,
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
-                                    for (row in 0..1) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(
+                                val previewApps = folder.apps.take(4)
+                                if (previewApps.isEmpty()) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        Text(
+                                            text = "Empty",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = contentTint.copy(alpha = 0.55f)
+                                        )
+                                    }
+                                } else {
+                                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                        val availableSide = minOf(maxWidth, maxHeight)
+                                        val metrics = resolveDrawerFolderMetrics(
+                                            availableSide = availableSide,
+                                            folderScale = folderScale,
+                                            roundnessPercent = roundnessPercent,
+                                            drawerIconSizeDp = preferences.drawerIconSizeDp
+                                        )
+                                        val miniIconSize = metrics.miniIconSize
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(
                                                 metrics.iconSpacing,
-                                                Alignment.CenterHorizontally
+                                                Alignment.CenterVertically
                                             ),
-                                            modifier = Modifier.fillMaxWidth()
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(metrics.innerPadding)
                                         ) {
-                                            for (col in 0..1) {
-                                                val app = previewApps.getOrNull(row * 2 + col)
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
-                                                    modifier = Modifier.size(miniIconSize)
+                                            for (row in 0..1) {
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(
+                                                        metrics.iconSpacing,
+                                                        Alignment.CenterHorizontally
+                                                    ),
+                                                    modifier = Modifier.fillMaxWidth()
                                                 ) {
-                                                    if (app != null) {
-                                                        val override = preferences.appOverrides[app.key.serialized()]
-                                                        val ext = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
-                                                            ?: externalIconMap[app.key.packageName]
-                                                        ThemedAppIcon(
-                                                            app = app,
-                                                            iconPackStyle = preferences.iconPackStyle,
-                                                            size = miniIconSize,
-                                                            override = override,
-                                                            externalDrawable = ext
-                                                        )
-                                                    } else {
-                                                        Spacer(modifier = Modifier.size(miniIconSize))
+                                                    for (col in 0..1) {
+                                                        val app = previewApps.getOrNull(row * 2 + col)
+                                                        Box(
+                                                            contentAlignment = Alignment.Center,
+                                                            modifier = Modifier.size(miniIconSize)
+                                                        ) {
+                                                            if (app != null) {
+                                                                val override = preferences.appOverrides[app.key.serialized()]
+                                                                val ext = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
+                                                                    ?: externalIconMap[app.key.packageName]
+                                                                ThemedAppIcon(
+                                                                    app = app,
+                                                                    iconPackStyle = preferences.iconPackStyle,
+                                                                    size = miniIconSize,
+                                                                    override = override,
+                                                                    externalDrawable = ext
+                                                                )
+                                                            } else {
+                                                                Spacer(modifier = Modifier.size(miniIconSize))
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -647,28 +648,28 @@ fun AppDrawerCategoryFoldersGrid(
                                     }
                                 }
                             }
+                            if (folderBadgeTotal > 0) {
+                                NotificationBadgeIndicator(
+                                    count = folderBadgeTotal,
+                                    style = preferences.notificationBadgeStyle,
+                                    colorHex = preferences.notificationBadgeColorHex,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                )
+                            }
+                        }
+
+                        if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            AppLabelText(
+                                text = "${folder.name} (${folder.apps.size})",
+                                style = drawerLabelTextStyle(preferences),
+                                highContrast = preferences.effectiveDrawerLabelHighContrast,
+                                maxLines = 1
+                            )
                         }
                     }
-                    if (folderBadgeTotal > 0) {
-                        NotificationBadgeIndicator(
-                            count = folderBadgeTotal,
-                            style = preferences.notificationBadgeStyle,
-                            colorHex = preferences.notificationBadgeColorHex,
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                        )
-                    }
-                }
-
-                if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    AppLabelText(
-                        text = "${folder.name} (${folder.apps.size})",
-                        style = drawerLabelTextStyle(preferences),
-                        highContrast = preferences.effectiveDrawerLabelHighContrast,
-                        maxLines = 1
-                    )
                 }
             }
         }
