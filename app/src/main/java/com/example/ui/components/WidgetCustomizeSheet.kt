@@ -1242,45 +1242,7 @@ fun WidgetCustomizeSheet(
                             )
                         }
 
-                        if (target is CustomizeTarget.SearchBar) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = "Size",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "Search Bar Width (${if (preferences.searchBarWidthPercent == 0) "Auto" else "${preferences.searchBarWidthPercent}%"})",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Slider(
-                                value = if (preferences.searchBarWidthPercent == 0) 20f else preferences.searchBarWidthPercent.coerceIn(25, 100).toFloat(),
-                                onValueChange = { raw ->
-                                    val v = raw.roundToInt()
-                                    viewModel.setSearchBarWidthPercent(if (v < 25) 0 else v)
-                                },
-                                valueRange = 20f..100f,
-                                modifier = Modifier.testTag("customize_search_bar_width_slider")
-                            )
-                            Text(
-                                text = "Search Bar Height (${if (preferences.searchBarHeightDp == 0) "Auto" else "${preferences.searchBarHeightDp} dp"})",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Slider(
-                                value = if (preferences.searchBarHeightDp == 0) 32f else preferences.searchBarHeightDp.coerceIn(36, 80).toFloat(),
-                                onValueChange = { raw ->
-                                    val v = raw.roundToInt()
-                                    viewModel.setSearchBarHeightDp(if (v < 36) 0 else v)
-                                },
-                                valueRange = 32f..80f,
-                                modifier = Modifier.testTag("customize_search_bar_height_slider")
-                            )
-                        }
+
 
                         // Built-in widget text & font customization
                         if (widgetItem != null && widgetItem.builtInType != null) {

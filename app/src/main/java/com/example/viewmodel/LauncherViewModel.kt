@@ -3800,12 +3800,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setSearchBarAppIconColorHex(hex: Long?) =
         updatePref { it.copy(searchBarAppIconColorHex = hex) }
     fun setSearchBarPosition(position: SearchBarPosition) = updatePref { it.copy(searchBarPosition = position) }
-    fun setSearchBarWidthPercent(percent: Int) = updatePref {
-        it.copy(searchBarWidthPercent = if (percent <= 0) 0 else percent.coerceIn(25, 100))
-    }
-    fun setSearchBarHeightDp(heightDp: Int) = updatePref {
-        it.copy(searchBarHeightDp = if (heightDp <= 0) 0 else heightDp.coerceIn(36, 80))
-    }
     fun setSearchBarBackgroundEnabled(enabled: Boolean) {
         _lastFocusedSurface.value = SyncSource.SEARCH_BAR
         updatePref { prefs ->

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -136,16 +137,8 @@ internal fun AppearanceLivePreviewCard(
             else -> "Search apps & web"
         }
         val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-        val previewBarHeight = if (preferences.searchBarHeightDp > 0) {
-            (preferences.searchBarHeightDp * 0.58f).coerceIn(22f, 44f).dp
-        } else {
-            null
-        }
-        val previewWidthFrac = if (preferences.searchBarWidthPercent > 0) {
-            (preferences.searchBarWidthPercent / 100f).coerceIn(0.25f, 1f)
-        } else {
-            null
-        }
+        val previewBarHeight: Dp? = null
+        val previewWidthFrac: Float? = null
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -789,16 +782,8 @@ internal fun LiveStylePreviewCard(
             else -> "Search apps & web"
         }
         val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-        val previewBarHeight = if (preferences.searchBarHeightDp > 0) {
-            (preferences.searchBarHeightDp * 0.60f).coerceIn(22f, 46f).dp
-        } else {
-            null
-        }
-        val previewWidthFrac = if (preferences.searchBarWidthPercent > 0) {
-            (preferences.searchBarWidthPercent / 100f).coerceIn(0.25f, 1f)
-        } else {
-            null
-        }
+        val previewBarHeight: Dp? = null
+        val previewWidthFrac: Float? = null
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier

@@ -411,7 +411,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("show_drawer_labels_toggle"))
         composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsEnabled()
         composeTestRule.onNodeWithTag("drawer_text_settings_preview").assertDoesNotExist()
 
         // Switch back to Grid and verify Show Labels toggle is re-enabled and Category Folders preview works

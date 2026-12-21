@@ -100,8 +100,6 @@ class PreferencesRepository(private val context: Context) {
         val SEARCH_BAR_SHOW_BORDER = booleanPreferencesKey("search_bar_show_border")
         val SEARCH_BAR_BORDER_COLOR_HEX = stringPreferencesKey("search_bar_border_color_hex")
         val SEARCH_BAR_BORDER_WIDTH_DP = floatPreferencesKey("search_bar_border_width_dp")
-        val SEARCH_BAR_WIDTH_PERCENT = intPreferencesKey("search_bar_width_percent")
-        val SEARCH_BAR_HEIGHT_DP = intPreferencesKey("search_bar_height_dp")
         val SHOW_DRAWER_ARROW = booleanPreferencesKey("show_drawer_arrow")
         val SHOW_DOCK = booleanPreferencesKey("show_dock")
         val DOCK_COLUMNS = intPreferencesKey("dock_columns")
@@ -368,8 +366,6 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.SEARCH_BAR_BORDER_COLOR_HEX)
             }
             prefs[Keys.SEARCH_BAR_BORDER_WIDTH_DP] = next.searchBarBorderWidthDp.coerceIn(0.5f, 5f)
-            prefs[Keys.SEARCH_BAR_WIDTH_PERCENT] = if (next.searchBarWidthPercent <= 0) 0 else next.searchBarWidthPercent.coerceIn(25, 100)
-            prefs[Keys.SEARCH_BAR_HEIGHT_DP] = if (next.searchBarHeightDp <= 0) 0 else next.searchBarHeightDp.coerceIn(36, 80)
             prefs[Keys.SEARCH_BAR_BG_OVERWRITE] = next.searchBarBackgroundOverwrite
             prefs[Keys.SHOW_DRAWER_ARROW] = next.showDrawerArrow
             prefs[Keys.SHOW_DOCK] = next.showDock
@@ -626,8 +622,6 @@ class PreferencesRepository(private val context: Context) {
             searchBarShowBorder = prefs[Keys.SEARCH_BAR_SHOW_BORDER] ?: true,
             searchBarBorderColorHex = prefs[Keys.SEARCH_BAR_BORDER_COLOR_HEX]?.toLongOrNull(),
             searchBarBorderWidthDp = (prefs[Keys.SEARCH_BAR_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
-            searchBarWidthPercent = (prefs[Keys.SEARCH_BAR_WIDTH_PERCENT] ?: 0).let { if (it <= 0) 0 else it.coerceIn(25, 100) },
-            searchBarHeightDp = (prefs[Keys.SEARCH_BAR_HEIGHT_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(36, 80) },
             searchBarBackgroundOverwrite = prefs[Keys.SEARCH_BAR_BG_OVERWRITE] ?: false,
             showDrawerArrow = prefs[Keys.SHOW_DRAWER_ARROW] ?: true,
             showDock = prefs[Keys.SHOW_DOCK] ?: true,
@@ -1134,8 +1128,6 @@ class PreferencesRepository(private val context: Context) {
             put("drawerIconSizeDp", snapshot.drawerIconSizeDp.coerceIn(40, 84))
             put("searchBarStyle", snapshot.searchBarStyle.name)
             put("searchBarPosition", snapshot.searchBarPosition.name)
-            put("searchBarWidthPercent", if (snapshot.searchBarWidthPercent <= 0) 0 else snapshot.searchBarWidthPercent.coerceIn(25, 100))
-            put("searchBarHeightDp", if (snapshot.searchBarHeightDp <= 0) 0 else snapshot.searchBarHeightDp.coerceIn(36, 80))
             put("homePages", JSONArray(encodeHomePages(pages)))
             put("homeFolders", JSONObject(encodeHomeFolders(snapshot.homeFolders)))
             put("defaultHomePageIndex", snapshot.defaultHomePageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
@@ -1172,8 +1164,6 @@ class PreferencesRepository(private val context: Context) {
                 drawerIconSizeDp = obj.optInt("drawerIconSizeDp", 56).coerceIn(40, 84),
                 searchBarStyle = enumOrDefault(obj.optString("searchBarStyle", "").takeIf { it.isNotBlank() }, SearchBarStyle.COMPACT_BAR),
                 searchBarPosition = enumOrDefault(obj.optString("searchBarPosition", "").takeIf { it.isNotBlank() }, SearchBarPosition.ABOVE_DOCK),
-                searchBarWidthPercent = obj.optInt("searchBarWidthPercent", 0).let { if (it <= 0) 0 else it.coerceIn(25, 100) },
-                searchBarHeightDp = obj.optInt("searchBarHeightDp", 0).let { if (it <= 0) 0 else it.coerceIn(36, 80) },
                 pinnedHomeKeys = pages.firstOrNull().orEmpty(),
                 homePages = pages,
                 homeFolders = parseHomeFolders(foldersRaw),

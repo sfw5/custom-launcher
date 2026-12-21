@@ -413,13 +413,7 @@ fun HomeScreen(
                     onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
                         .padding(horizontal = adaptive.homeGridMarginH)
-                        .then(
-                            if (preferences.searchBarWidthPercent == 0) {
-                                Modifier.widthIn(max = adaptive.homeSearchBarMaxWidth)
-                            } else {
-                                Modifier.fillMaxWidth()
-                            }
-                        )
+                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
                         .testTag("home_search_bar_top")
                 )
             }
@@ -1236,13 +1230,7 @@ fun StationaryHomeBottomBar(
                     onClick = onGoogleSearchClick,
                     onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
-                        .then(
-                            if (preferences.searchBarWidthPercent == 0) {
-                                Modifier.widthIn(max = adaptive.homeSearchBarMaxWidth)
-                            } else {
-                                Modifier.fillMaxWidth()
-                            }
-                        )
+                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
                         .testTag("home_search_bar_above_dock")
                 )
                 Spacer(modifier = Modifier.height(if (adaptive.isTablet) 6.dp else 4.dp))
@@ -1514,13 +1502,7 @@ fun StationaryHomeBottomBar(
                     onClick = onGoogleSearchClick,
                     onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
-                        .then(
-                            if (preferences.searchBarWidthPercent == 0) {
-                                Modifier.widthIn(max = adaptive.homeSearchBarMaxWidth)
-                            } else {
-                                Modifier.fillMaxWidth()
-                            }
-                        )
+                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
                         .testTag("home_search_bar_under_dock")
                 )
             }
@@ -1538,8 +1520,6 @@ private fun PersistentGoogleSearchBar(
 ) {
     val isGoogleMode = preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH
     val style = preferences.searchBarStyle
-    val customWidthPercent = preferences.searchBarWidthPercent
-    val customHeightDp = preferences.searchBarHeightDp
     val contentTint = searchBarContentColor(preferences)
     val showLabel = preferences.showSearchBarLabels && !preferences.themeHideText
     val promptLabel = when {
@@ -1626,27 +1606,15 @@ private fun PersistentGoogleSearchBar(
     ) {
         when (style) {
             SearchBarStyle.CIRCLE_BUTTON, SearchBarStyle.SQUIRCLE_BUTTON -> {
-                val targetHeight = if (customHeightDp > 0) customHeightDp.dp else 44.dp
+                val targetHeight = 44.dp
                 val badgeSize = (targetHeight * 0.62f).coerceIn(22.dp, 46.dp)
                 val iconSize = (badgeSize * 0.64f).coerceIn(14.dp, 28.dp)
-                val containerSizeMod = if (customWidthPercent > 0) {
-                    Modifier
-                        .fillMaxWidth(customWidthPercent / 100f)
-                        .height(targetHeight)
-                } else {
-                    Modifier.size(targetHeight)
-                }
+                val containerSizeMod = Modifier.size(targetHeight)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .then(
-                            if (customWidthPercent > 0) {
-                                Modifier.fillMaxWidth(customWidthPercent / 100f).height(targetHeight.coerceAtLeast(48.dp))
-                            } else {
-                                Modifier.size(targetHeight.coerceAtLeast(48.dp))
-                            }
-                        )
+                        .size(targetHeight.coerceAtLeast(48.dp))
                         .clip(containerShape)
                         .onGloballyPositioned { coords ->
                             if (coords.isAttached) {
@@ -1662,11 +1630,7 @@ private fun PersistentGoogleSearchBar(
                     FrostedSearchBarContainer(
                         preferences = preferences,
                         shape = containerShape,
-                        modifier = if (customWidthPercent > 0) {
-                            Modifier.fillMaxWidth().height(targetHeight)
-                        } else {
-                            containerSizeMod
-                        }
+                        modifier = containerSizeMod
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
@@ -1679,14 +1643,10 @@ private fun PersistentGoogleSearchBar(
             }
 
             SearchBarStyle.MINI_PILL -> {
-                val targetHeight = if (customHeightDp > 0) customHeightDp.dp else 40.dp
+                val targetHeight = 40.dp
                 val badgeSize = (targetHeight * 0.56f).coerceIn(20.dp, 40.dp)
                 val iconSize = (badgeSize * 0.64f).coerceIn(12.dp, 24.dp)
-                val widthMod = if (customWidthPercent > 0) {
-                    Modifier.fillMaxWidth(customWidthPercent / 100f)
-                } else {
-                    Modifier.wrapContentWidth()
-                }
+                val widthMod = Modifier.wrapContentWidth()
                 FrostedSearchBarContainer(
                     preferences = preferences,
                     shape = containerShape,
@@ -1746,17 +1706,11 @@ private fun PersistentGoogleSearchBar(
 
             SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> {
                 val isCompact = style == SearchBarStyle.COMPACT_BAR
-                val barHeight = if (customHeightDp > 0) {
-                    customHeightDp.dp
-                } else if (isCompact) {
-                    42.dp
+                val barHeight = if (isCompact) 42.dp else 46.dp
+                val barWidthMod = if (isCompact) {
+                    Modifier.widthIn(min = 196.dp, max = 264.dp).fillMaxWidth(0.72f)
                 } else {
-                    46.dp
-                }
-                val barWidthMod = when {
-                    customWidthPercent > 0 -> Modifier.fillMaxWidth(customWidthPercent / 100f)
-                    isCompact -> Modifier.widthIn(min = 196.dp, max = 264.dp).fillMaxWidth(0.72f)
-                    else -> Modifier.fillMaxWidth()
+                    Modifier.fillMaxWidth()
                 }
                 val badgeSize = (barHeight * 0.56f).coerceIn(20.dp, 42.dp)
                 val iconSize = (badgeSize * 0.64f).coerceIn(13.dp, 26.dp)
