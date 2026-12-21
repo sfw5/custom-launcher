@@ -19,6 +19,7 @@ import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
 import com.example.model.FeedConnectionMode
 import com.example.model.FormFactorLayoutSnapshot
+import com.example.model.normalizeDrawerColumns
 import com.example.model.GestureAction
 import com.example.model.GestureBinding
 import com.example.model.GlobalStylePreset
@@ -650,7 +651,7 @@ class PreferencesRepository(private val context: Context) {
             syncAllWidgetBackgrounds = prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] ?: false,
             drawerLayoutMode = enumOrDefault(prefs[Keys.DRAWER_LAYOUT_MODE], DrawerLayoutMode.CATEGORY_FOLDERS),
             drawerScrollDirection = enumOrDefault(prefs[Keys.DRAWER_SCROLL_DIRECTION], DrawerScrollDirection.VERTICAL),
-            drawerGridColumns = (prefs[Keys.DRAWER_GRID_COLUMNS] ?: 4).coerceIn(3, 6),
+            drawerGridColumns = normalizeDrawerColumns(prefs[Keys.DRAWER_GRID_COLUMNS] ?: 0),
             drawerIconSizeDp = (prefs[Keys.DRAWER_ICON_SIZE_DP] ?: 56).coerceIn(36, 84),
             drawerSearchAtBottom = prefs[Keys.DRAWER_SEARCH_BOTTOM] ?: false,
             drawerSearchBarBackgroundEnabled = prefs[Keys.DRAWER_SEARCH_BAR_BG_ENABLED] ?: true,
@@ -1124,7 +1125,7 @@ class PreferencesRepository(private val context: Context) {
             put("dockIconSizeDp", snapshot.dockIconSizeDp.coerceIn(36, 84))
             put("dockWidthPercent", if (snapshot.dockWidthPercent <= 0) 0 else snapshot.dockWidthPercent.coerceIn(40, 100))
             put("dockHeightDp", if (snapshot.dockHeightDp <= 0) 0 else snapshot.dockHeightDp.coerceIn(52, 180))
-            put("drawerGridColumns", snapshot.drawerGridColumns.coerceIn(3, 6))
+            put("drawerGridColumns", normalizeDrawerColumns(snapshot.drawerGridColumns))
             put("drawerIconSizeDp", snapshot.drawerIconSizeDp.coerceIn(40, 84))
             put("searchBarStyle", snapshot.searchBarStyle.name)
             put("searchBarPosition", snapshot.searchBarPosition.name)
@@ -1160,7 +1161,7 @@ class PreferencesRepository(private val context: Context) {
                 dockIconSizeDp = obj.optInt("dockIconSizeDp", 52).coerceIn(36, 84),
                 dockWidthPercent = obj.optInt("dockWidthPercent", 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
                 dockHeightDp = obj.optInt("dockHeightDp", 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },
-                drawerGridColumns = obj.optInt("drawerGridColumns", 4).coerceIn(3, 6),
+                drawerGridColumns = normalizeDrawerColumns(obj.optInt("drawerGridColumns", 0)),
                 drawerIconSizeDp = obj.optInt("drawerIconSizeDp", 56).coerceIn(40, 84),
                 searchBarStyle = enumOrDefault(obj.optString("searchBarStyle", "").takeIf { it.isNotBlank() }, SearchBarStyle.COMPACT_BAR),
                 searchBarPosition = enumOrDefault(obj.optString("searchBarPosition", "").takeIf { it.isNotBlank() }, SearchBarPosition.ABOVE_DOCK),

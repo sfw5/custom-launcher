@@ -82,6 +82,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -135,7 +136,6 @@ import com.example.data.StillFeedBridgeClient
 import com.example.model.AccentPalette
 import com.example.model.AppKey
 import com.example.model.BackgroundProfile
-import com.example.model.DeviceLayoutProfile
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
 import com.example.model.ExternalIconPackInfo
@@ -195,7 +195,7 @@ private val GRID_SIZE_PRESETS = listOf(
     6 to 6
 )
 
-private val DRAWER_COLUMN_OPTIONS = listOf(3, 4, 5, 6)
+private val DRAWER_COLUMN_OPTIONS = listOf(0, 2, 3, 4, 5, 6)
 private val DOCK_COLUMN_OPTIONS = listOf(3, 4, 5, 6, 7)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -231,6 +231,28 @@ fun SettingsScreen(
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showManageBadgesDialog by remember { mutableStateOf(false) }
     var editingGesture by remember { mutableStateOf<GestureSettingTarget?>(null) }
+    var editingSettingsDrawerFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
+    var creatingSettingsDrawerFolder by remember { mutableStateOf(false) }
+    var settingsFolderSessionKey by remember { mutableStateOf(0) }
+
+    val settingsVisibleApps = remember(installedApps, preferences.hiddenKeys, preferences.appOverrides) {
+        installedApps.filter { app ->
+            app.key.serialized() !in preferences.hiddenKeys
+        }.sortedBy { app ->
+            (preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label).lowercase()
+        }
+    }
+    val (effectiveDrawerFolders, autoDrawerFolderSeed) = remember(
+        settingsVisibleApps,
+        preferences.drawerFolders,
+        preferences.drawerFoldersCustomized,
+        preferences.drawerRecentCategoryHidden
+    ) {
+        resolveEffectiveDrawerFolders(settingsVisibleApps, preferences)
+    }
+    val editableDrawerFolders = remember(effectiveDrawerFolders) {
+        effectiveDrawerFolders.filter { it.id != RECENTLY_UPDATED_FOLDER_ID }
+    }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -465,6 +487,7 @@ fun SettingsScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -848,59 +871,7 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Home,
                                 sectionTag = "settings_home_layout_section"
                             ) {
-                                SettingsSubheader("Device Layouts")
-                                ToggleRow(
-                                    title = "Separate Phone & Tablet Layouts",
-                                    subtitle = if (preferences.separateTabletLayoutEnabled) {
-                                        "Active: ${preferences.activeLayoutProfile.displayName} layout (auto-switches at 600dp)"
-                                    } else {
-                                        "Share one layout across all screen sizes"
-                                    },
-                                    checked = preferences.separateTabletLayoutEnabled,
-                                    onCheckedChange = viewModel::setSeparateTabletLayoutEnabled,
-                                    modifier = Modifier.testTag("separate_tablet_layout_toggle")
-                                )
-                                if (preferences.separateTabletLayoutEnabled) {
-                                    val otherProfile = if (preferences.activeLayoutProfile == DeviceLayoutProfile.PHONE) {
-                                        DeviceLayoutProfile.TABLET
-                                    } else {
-                                        DeviceLayoutProfile.PHONE
-                                    }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = RoundedCornerShape(50),
-                                            color = MaterialTheme.colorScheme.secondaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.testTag("active_layout_profile_badge")
-                                        ) {
-                                            Text(
-                                                text = "${preferences.activeLayoutProfile.displayName} active",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                            )
-                                        }
-                                        OutlinedButton(
-                                            onClick = viewModel::copyCurrentLayoutToOtherProfile,
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("copy_layout_to_other_profile_button")
-                                        ) {
-                                            Text(
-                                                text = "Copy to ${otherProfile.displayName}",
-                                                maxLines = 1
-                                            )
-                                        }
-                                    }
-                                }
-
-                                SettingsSubheader("Grid Size", showTopDivider = true)
+                                SettingsSubheader("Grid Size")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -1174,16 +1145,36 @@ fun SettingsScreen(
                                 )
 
 
+                                SettingsSubheader("Search Bar Background", showTopDivider = true)
                                 if (isBackgroundPresetActive) {
                                     ToggleRow(
                                         title = "Overwrite Preset",
-                                        subtitle = "Customize Search Bar background separately from the active preset",
+                                        subtitle = "Customize Search Bar background and icon separately from the active preset",
                                         checked = preferences.searchBarBackgroundOverwrite,
                                         onCheckedChange = viewModel::setSearchBarBackgroundOverwrite,
                                         modifier = Modifier.testTag("search_bar_bg_overwrite_toggle")
                                     )
                                 }
                                 if (!isBackgroundPresetActive || preferences.searchBarBackgroundOverwrite) {
+                                    if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                        ToggleRow(
+                                            title = "Monochrome Google Icon",
+                                            subtitle = "Match the Google G icon tint to your bar theme",
+                                            checked = preferences.searchBarGoogleIconMonochrome,
+                                            onCheckedChange = viewModel::setSearchBarGoogleIconMonochrome,
+                                            modifier = Modifier.testTag("search_bar_google_mono_toggle")
+                                        )
+                                    } else {
+                                        SettingGroupLabel("Search Icon Color")
+                                        SurfaceColorSwatchRow(
+                                            selectedHex = preferences.searchBarAppIconColorHex,
+                                            defaultSwatchColor = MaterialTheme.colorScheme.primary,
+                                            rowTag = "search_bar_app_color_row",
+                                            itemTagPrefix = "search_bar_app_color",
+                                            onSelectHex = viewModel::setSearchBarAppIconColorHex
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     SurfaceBackgroundControls(
                                         backgroundEnabled = preferences.searchBarBackgroundEnabled,
                                         colorHex = preferences.searchBarColorHex,
@@ -2199,6 +2190,40 @@ fun SettingsScreen(
                                     }
                                 }
 
+                                SettingsSubheader("Columns", showTopDivider = true)
+                                val resolvedDrawerCols = when (preferences.drawerLayoutMode) {
+                                    DrawerLayoutMode.CATEGORY_FOLDERS -> adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
+                                    DrawerLayoutMode.MINIMAL_LIST -> adaptive.effectiveDrawerListColumns(preferences.drawerGridColumns)
+                                    DrawerLayoutMode.CLEAN_GRID -> adaptive.effectiveDrawerGridColumns(preferences.drawerGridColumns)
+                                }
+                                Text(
+                                    text = if (preferences.drawerGridColumns <= 0) {
+                                        "Auto adjusts columns to screen bounds ($resolvedDrawerCols on this screen)"
+                                    } else {
+                                        "Showing $resolvedDrawerCols columns"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("drawer_columns_row")
+                                ) {
+                                    DRAWER_COLUMN_OPTIONS.forEach { cols ->
+                                        val isAuto = cols == 0
+                                        FilterChip(
+                                            selected = preferences.drawerGridColumns == cols,
+                                            onClick = { viewModel.setDrawerGridColumns(cols) },
+                                            label = { Text(if (isAuto) "Auto" else "$cols Columns") },
+                                            modifier = Modifier.testTag(
+                                                if (isAuto) "drawer_grid_cols_auto" else "drawer_grid_cols_$cols"
+                                            )
+                                        )
+                                    }
+                                }
+
                                 if (preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID) {
                                     SettingsSubheader("Page Direction", showTopDivider = true)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2208,21 +2233,6 @@ fun SettingsScreen(
                                                 onClick = { viewModel.setDrawerScrollDirection(dir) },
                                                 label = { Text(dir.displayName) },
                                                 modifier = Modifier.testTag("drawer_scroll_${dir.name.lowercase()}")
-                                            )
-                                        }
-                                    }
-
-                                    SettingsSubheader("Drawer Grid Columns", showTopDivider = true)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        DRAWER_COLUMN_OPTIONS.forEach { cols ->
-                                            FilterChip(
-                                                selected = preferences.drawerGridColumns == cols,
-                                                onClick = { viewModel.setDrawerGridColumns(cols) },
-                                                label = { Text("$cols Columns") },
-                                                modifier = Modifier.testTag("drawer_grid_cols_$cols")
                                             )
                                         }
                                     }
@@ -2236,6 +2246,117 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setDrawerSearchAtBottom,
                                     modifier = Modifier.testTag("drawer_search_bottom_toggle")
                                 )
+                            }
+                        }
+
+                        item(key = "drawer_folders_manage_section") {
+                            SettingsDropdownSectionCard(
+                                title = "Category Folders",
+                                subtitle = "Pick apps for folders one at a time, add new folders, or remove all",
+                                icon = Icons.Outlined.FolderOpen,
+                                sectionTag = "drawer_folders_manage_card"
+                            ) {
+                                Text(
+                                    text = if (effectiveDrawerFolders.isEmpty()) {
+                                        "No category folders. Create folders and pick apps one at a time."
+                                    } else {
+                                        "${effectiveDrawerFolders.size} active ${if (effectiveDrawerFolders.size == 1) "folder" else "folders"}"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.testTag("settings_folders_summary_text")
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                Button(
+                                    onClick = {
+                                        val firstEditable = editableDrawerFolders.firstOrNull()
+                                        if (firstEditable != null) {
+                                            editingSettingsDrawerFolder = firstEditable
+                                        } else {
+                                            settingsFolderSessionKey++
+                                            creatingSettingsDrawerFolder = true
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_pick_folder_apps_button")
+                                ) {
+                                    Text(
+                                        if (editableDrawerFolders.isNotEmpty()) {
+                                            "Select Apps for Folders"
+                                        } else {
+                                            "Create First Folder & Pick Apps"
+                                        }
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            settingsFolderSessionKey++
+                                            creatingSettingsDrawerFolder = true
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_new_folder_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Add,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("New Folder")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { viewModel.resetDrawerFoldersToAuto() },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_auto_sort_folders_button")
+                                    ) {
+                                        Text("Auto-Sort")
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = { viewModel.removeAllDrawerFolders() },
+                                    enabled = effectiveDrawerFolders.isNotEmpty(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_remove_all_folders_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Remove All Folders")
+                                }
+
+                                if (editableDrawerFolders.isNotEmpty()) {
+                                    SettingsSubheader("Folders (tap to pick apps)", showTopDivider = true)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("settings_folder_chips_row")
+                                    ) {
+                                        editableDrawerFolders.forEach { folder ->
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = { editingSettingsDrawerFolder = folder },
+                                                label = { Text("${folder.name} (${folder.apps.size})") },
+                                                modifier = Modifier.testTag("settings_folder_chip_${folder.id}")
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -2444,6 +2565,8 @@ fun SettingsScreen(
                         }
 
                         item(key = "drawer_folder_style_section") {
+                            val folderClear = !preferences.drawerFolderBackgroundEnabled &&
+                                !preferences.drawerFolderShowBorder
                             val folderOutline = !preferences.drawerFolderBackgroundEnabled &&
                                 preferences.drawerFolderShowBorder
                             val folderSolid = preferences.drawerFolderBackgroundEnabled &&
@@ -2467,6 +2590,90 @@ fun SettingsScreen(
                                     )
                                 }
                                 if (!isBackgroundPresetActive || preferences.drawerFolderBackgroundOverwrite) {
+                                if (isBackgroundPresetActive && preferences.backgroundProfiles.isNotEmpty()) {
+                                    val folderCornerAsDp = (((preferences.drawerFolderCornerRadiusDp - 6).coerceAtLeast(0) / 44f) * 36f)
+                                        .roundToInt().coerceIn(0, 36)
+                                    val matchingFolderProfile = remember(
+                                        preferences.backgroundProfiles,
+                                        preferences.drawerFolderBackgroundEnabled,
+                                        preferences.drawerFolderColorHex,
+                                        preferences.drawerFolderBackgroundOpacity,
+                                        preferences.drawerFolderBackgroundBlurDp,
+                                        folderCornerAsDp,
+                                        preferences.drawerFolderShowBorder
+                                    ) {
+                                        preferences.backgroundProfiles.firstOrNull { profile ->
+                                            matchesProfile(
+                                                profile = profile,
+                                                backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
+                                                colorHex = preferences.drawerFolderColorHex,
+                                                opacity = preferences.drawerFolderBackgroundOpacity,
+                                                blurDp = preferences.drawerFolderBackgroundBlurDp,
+                                                cornerRadiusDp = folderCornerAsDp,
+                                                showBorder = preferences.drawerFolderShowBorder
+                                            )
+                                        }
+                                    }
+                                    var showSaveFolderProfileDialog by remember { mutableStateOf(false) }
+                                    var folderProfileNameInput by remember { mutableStateOf("") }
+                                    BackgroundProfileDropdown(
+                                        profiles = preferences.backgroundProfiles,
+                                        matchingProfile = matchingFolderProfile,
+                                        tagPrefix = "settings_folder",
+                                        onApplyProfile = viewModel::applyBackgroundProfileToDrawerFolder,
+                                        onRequestSaveProfile = { showSaveFolderProfileDialog = true },
+                                        onDeleteProfile = viewModel::deleteBackgroundProfile
+                                    )
+                                    if (showSaveFolderProfileDialog) {
+                                        AlertDialog(
+                                            onDismissRequest = { showSaveFolderProfileDialog = false },
+                                            title = { Text("Save Background Profile") },
+                                            text = {
+                                                OutlinedTextField(
+                                                    value = folderProfileNameInput,
+                                                    onValueChange = { folderProfileNameInput = it },
+                                                    placeholder = { Text("Profile name (e.g. Soft Glass)") },
+                                                    singleLine = true
+                                                )
+                                            },
+                                            confirmButton = {
+                                                TextButton(
+                                                    onClick = {
+                                                        if (folderProfileNameInput.isNotBlank()) {
+                                                            viewModel.saveBackgroundProfile(
+                                                                name = folderProfileNameInput,
+                                                                style = BackgroundProfile(
+                                                                    name = folderProfileNameInput,
+                                                                    backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
+                                                                    colorHex = preferences.drawerFolderColorHex,
+                                                                    opacity = preferences.drawerFolderBackgroundOpacity,
+                                                                    blurDp = preferences.drawerFolderBackgroundBlurDp,
+                                                                    cornerRadiusDp = folderCornerAsDp,
+                                                                    showBorder = preferences.drawerFolderShowBorder,
+                                                                    borderColorHex = preferences.drawerFolderBorderColorHex,
+                                                                    borderWidthDp = preferences.drawerFolderBorderWidthDp
+                                                                )
+                                                            )
+                                                            folderProfileNameInput = ""
+                                                            showSaveFolderProfileDialog = false
+                                                        }
+                                                    }
+                                                ) {
+                                                    Text("Save")
+                                                }
+                                            },
+                                            dismissButton = {
+                                                TextButton(onClick = { showSaveFolderProfileDialog = false }) {
+                                                    Text("Cancel")
+                                                }
+                                            }
+                                        )
+                                    }
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(vertical = 12.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    )
+                                }
                                 SettingsSubheader("Background Preset")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2513,6 +2720,19 @@ fun SettingsScreen(
                                         },
                                         label = { Text("Outline") },
                                         modifier = Modifier.testTag("settings_folder_preset_outline")
+                                    )
+                                    FilterChip(
+                                        selected = folderClear,
+                                        onClick = {
+                                            viewModel.applyDrawerFolderStylePreset(
+                                                backgroundEnabled = false,
+                                                opacity = 0f,
+                                                blurDp = 0f,
+                                                showBorder = false
+                                            )
+                                        },
+                                        label = { Text("Clear") },
+                                        modifier = Modifier.testTag("settings_folder_preset_clear")
                                     )
                                 }
 
@@ -2644,7 +2864,8 @@ fun SettingsScreen(
                                     if (preferences.drawerFolderShowBorder) {
                                         SettingsSubheader("Border Color")
                                         val borderSwatches = remember {
-                                            listOf(
+                                            listOf<Pair<String, Long?>>(
+                                                "Auto" to null,
                                                 "White" to 0xFFFFFFFFL,
                                                 "Alabaster" to 0xFFF4F1EAL,
                                                 "Ink" to 0xFF1F2220L,
@@ -2661,9 +2882,9 @@ fun SettingsScreen(
                                             modifier = Modifier.testTag("settings_folder_border_color_row")
                                         ) {
                                             items(borderSwatches) { (name, hex) ->
-                                                val isSameAsFill = folderSolid && preferences.drawerFolderColorHex == hex
+                                                val isSameAsFill = hex != null && folderSolid && preferences.drawerFolderColorHex == hex
                                                 val selected = preferences.drawerFolderBorderColorHex == hex && !isSameAsFill
-                                                val swatchColor = Color(hex)
+                                                val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceContainerHighest
                                                 Box(
                                                     contentAlignment = Alignment.Center,
                                                     modifier = Modifier
@@ -3684,6 +3905,50 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+
+    if (creatingSettingsDrawerFolder) {
+        CustomizeDrawerFolderDialog(
+            existingFolder = null,
+            allApps = settingsVisibleApps,
+            preferences = preferences,
+            externalIconMap = externalIconMap,
+            editorSessionKey = settingsFolderSessionKey,
+            onDismiss = { creatingSettingsDrawerFolder = false },
+            onSave = { name, appKeys, colorHex ->
+                viewModel.createDrawerFolder(name, appKeys, colorHex, autoDrawerFolderSeed)
+            },
+            onSaveAndCreateAnother = { name, appKeys, colorHex ->
+                viewModel.createDrawerFolder(name, appKeys, colorHex, autoDrawerFolderSeed)
+                settingsFolderSessionKey++
+            }
+        )
+    }
+
+    editingSettingsDrawerFolder?.let { targetFolder ->
+        CustomizeDrawerFolderDialog(
+            existingFolder = targetFolder,
+            allApps = settingsVisibleApps,
+            preferences = preferences,
+            externalIconMap = externalIconMap,
+            editorSessionKey = settingsFolderSessionKey,
+            folderQueue = editableDrawerFolders,
+            onSelectQueueFolder = { nextFolder ->
+                editingSettingsDrawerFolder = nextFolder
+            },
+            onSaveAndNext = { name, appKeys, colorHex, nextFolder ->
+                viewModel.updateDrawerFolder(targetFolder.id, name, appKeys, colorHex, autoDrawerFolderSeed)
+                editingSettingsDrawerFolder = nextFolder
+            },
+            onDismiss = { editingSettingsDrawerFolder = null },
+            onSave = { name, appKeys, colorHex ->
+                viewModel.updateDrawerFolder(targetFolder.id, name, appKeys, colorHex, autoDrawerFolderSeed)
+            },
+            onDelete = {
+                viewModel.deleteDrawerFolder(targetFolder.id, autoDrawerFolderSeed)
+            }
+        )
+    }
     }
 }
 

@@ -22,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -162,7 +163,6 @@ fun AppDrawerScreen(
     onRenameDrawerFolder: (folderId: String, newName: String, seed: List<DrawerFolderItem>) -> Unit = { _, _, _ -> },
     onDeleteDrawerFolder: (folderId: String, seed: List<DrawerFolderItem>) -> Unit = { _, _ -> },
     onResetDrawerFolders: () -> Unit = {},
-    onCustomizeDrawerFolder: (folderId: String?, bounds: Rect?) -> Unit = { _, _ -> },
     onCustomizeDrawerSearchBar: (bounds: Rect?) -> Unit = {},
     onSetFolderColor: (Long?) -> Unit = {},
     onSetFolderBackgroundEnabled: (Boolean) -> Unit = {},
@@ -188,6 +188,7 @@ fun AppDrawerScreen(
     }
     var editingDrawerFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
     var creatingDrawerFolder by remember { mutableStateOf(false) }
+    var creatingFolderSessionKey by remember { mutableIntStateOf(0) }
     var showCategoriesEditor by remember { mutableStateOf(false) }
     var showFolderStylePopup by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
@@ -358,10 +359,9 @@ fun AppDrawerScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { /* Absorb clicks on empty background without stealing gestures */ }
+                .pointerInput(Unit) {
+                    detectTapGestures { /* Absorb taps on empty background without merging child semantics or stealing drags */ }
+                }
                 .pointerInput(drawerNestedScrollConnection) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -562,9 +562,14 @@ fun AppDrawerScreen(
                                 externalIconMap = externalIconMap,
                                 gridState = folderGridState,
                                 onOpenFolder = { folder -> updateActiveFolderId(folder.id) },
-                                onCustomizeFolder = { folder, bounds ->
-                                    onCustomizeDrawerFolder(folder.id, bounds)
-                                }
+                                onCustomizeFolder = { folder, _ ->
+                                    editingDrawerFolder = folder
+                                },
+                                onCreateNewFolder = {
+                                    creatingFolderSessionKey++
+                                    creatingDrawerFolder = true
+                                },
+                                onResetAutoFolders = onResetDrawerFolders
                             )
                         }
                         preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID &&
@@ -590,7 +595,7 @@ fun AppDrawerScreen(
                             )
                         }
                         preferences.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST -> {
-                            val listCols = adaptive.drawerListColumns
+                            val listCols = adaptive.effectiveDrawerListColumns(preferences.drawerGridColumns)
                             val recentApps = remember(visibleApps, preferences.recentAppKeys, listCols) {
                                 resolveDrawerRecentApps(
                                     visibleApps = visibleApps,
@@ -774,18 +779,25 @@ fun AppDrawerScreen(
                             }
                             val drawerAccentColor = drawerContentColor(preferences)
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
+                                val hSpacing = if (adaptive.isTablet) 12.dp else 2.dp
+                                val cellWidth = ((maxWidth - hSpacing * (cols - 1)) / cols).coerceAtLeast(44.dp)
                                 val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
-                                val minCellHeight = (iconDp + labelExtra + if (adaptive.isTablet) 22 else 14).dp
-                                val rowsPerPage = (maxHeight / minCellHeight).toInt().coerceIn(2, 8)
-                                val cellHeight = (maxHeight / rowsPerPage).coerceIn(minCellHeight, if (adaptive.isTablet) 146.dp else 180.dp)
+                                val prelimCellHeight = (preferences.drawerIconSizeDp + labelExtra + if (adaptive.isTablet) 22 else 14).dp
+                                val rowsPerPage = (maxHeight / prelimCellHeight).toInt().coerceIn(2, 8)
+                                val cellHeight = (maxHeight / rowsPerPage).coerceIn(prelimCellHeight, if (adaptive.isTablet) 146.dp else 180.dp)
+                                val iconDp = adaptive.adaptiveDrawerIconSizeDp(
+                                    requestedDp = preferences.drawerIconSizeDp,
+                                    cellWidth = cellWidth,
+                                    cellHeight = cellHeight,
+                                    labelReserveDp = labelExtra.dp
+                                )
                                 LazyVerticalGrid(
                                     state = gridState,
                                     columns = GridCells.Fixed(cols),
                                     userScrollEnabled = !isDraggingApp,
                                     contentPadding = PaddingValues(vertical = if (adaptive.isTablet) 10.dp else 4.dp),
                                     verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 8.dp else 0.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(hSpacing),
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .testTag("drawer_vertical_grid")
@@ -818,6 +830,7 @@ fun AppDrawerScreen(
                                                 onStartAppDrag = onStartAppDrag,
                                                 onUpdateAppDrag = onUpdateAppDrag,
                                                 onEndAppDrag = onEndAppDrag,
+                                                iconSizeDpOverride = iconDp,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(cellHeight)
@@ -852,6 +865,7 @@ fun AppDrawerScreen(
                                             onStartAppDrag = onStartAppDrag,
                                             onUpdateAppDrag = onUpdateAppDrag,
                                             onEndAppDrag = onEndAppDrag,
+                                            iconSizeDpOverride = iconDp,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .height(cellHeight)
@@ -949,19 +963,35 @@ fun AppDrawerScreen(
                     allApps = visibleApps,
                     preferences = preferences,
                     externalIconMap = externalIconMap,
+                    editorSessionKey = creatingFolderSessionKey,
                     onDismiss = { creatingDrawerFolder = false },
                     onSave = { name, appKeys, colorHex ->
                         onCreateDrawerFolder(name, appKeys, colorHex, autoFolderSeed)
+                    },
+                    onSaveAndCreateAnother = { name, appKeys, colorHex ->
+                        onCreateDrawerFolder(name, appKeys, colorHex, autoFolderSeed)
+                        creatingFolderSessionKey++
                     }
                 )
             }
 
+            val editableFoldersQueue = remember(resolvedFolders) {
+                resolvedFolders.filter { it.id != RECENTLY_UPDATED_FOLDER_ID }
+            }
             editingDrawerFolder?.let { targetFolder ->
                 CustomizeDrawerFolderDialog(
                     existingFolder = targetFolder,
                     allApps = visibleApps,
                     preferences = preferences,
                     externalIconMap = externalIconMap,
+                    folderQueue = editableFoldersQueue,
+                    onSelectQueueFolder = { nextFolder ->
+                        editingDrawerFolder = nextFolder
+                    },
+                    onSaveAndNext = { name, appKeys, colorHex, nextFolder ->
+                        onUpdateDrawerFolder(targetFolder.id, name, appKeys, colorHex, autoFolderSeed)
+                        editingDrawerFolder = nextFolder
+                    },
                     onDismiss = { editingDrawerFolder = null },
                     onSave = { name, appKeys, colorHex ->
                         onUpdateDrawerFolder(targetFolder.id, name, appKeys, colorHex, autoFolderSeed)
@@ -1035,14 +1065,28 @@ private fun HorizontalPagedDrawerContent(
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
         }
         val cols = adaptive.effectiveDrawerGridColumns(preferences.drawerGridColumns)
-        val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
+        val hSpacing = if (adaptive.isTablet) 12.dp else 2.dp
+        val cellWidth = ((maxWidth - hSpacing * (cols - 1)) / cols).coerceAtLeast(44.dp)
         val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
-        val minCellHeight = (iconDp + labelExtra + if (adaptive.isTablet) 20 else 12).dp
+        val prelimCellHeight = (preferences.drawerIconSizeDp + labelExtra + if (adaptive.isTablet) 20 else 12).dp
         val showRecentSection = recentApps.isNotEmpty()
-        val recentRowHeight = minCellHeight.coerceAtMost(if (adaptive.isTablet) 128.dp else 112.dp)
+        val recentRowHeight = prelimCellHeight.coerceAtMost(if (adaptive.isTablet) 128.dp else 112.dp)
         val recentBlockReserveDp = if (showRecentSection) recentRowHeight + 34.dp else 0.dp
         val availableHeightDp = (maxHeight - 28.dp - recentBlockReserveDp).coerceAtLeast(160.dp)
-        val rowsPerPage = (availableHeightDp / minCellHeight).toInt().coerceIn(2, 8)
+        val rowsPerPage = (availableHeightDp / prelimCellHeight).toInt().coerceIn(2, 8)
+        val rowCellHeight = (availableHeightDp / rowsPerPage).coerceAtLeast(48.dp)
+        val iconDp = adaptive.adaptiveDrawerIconSizeDp(
+            requestedDp = preferences.drawerIconSizeDp,
+            cellWidth = cellWidth,
+            cellHeight = rowCellHeight,
+            labelReserveDp = labelExtra.dp
+        )
+        val recentIconDp = adaptive.adaptiveDrawerIconSizeDp(
+            requestedDp = preferences.drawerIconSizeDp,
+            cellWidth = cellWidth,
+            cellHeight = recentRowHeight,
+            labelReserveDp = labelExtra.dp
+        )
         val itemsPerPage = cols * rowsPerPage
         val pages = remember(apps, itemsPerPage) {
             if (apps.isEmpty()) listOf(emptyList()) else apps.chunked(itemsPerPage)
@@ -1067,7 +1111,7 @@ private fun HorizontalPagedDrawerContent(
                         .testTag("drawer_grid_recent_header")
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(hSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1084,6 +1128,7 @@ private fun HorizontalPagedDrawerContent(
                             onStartAppDrag = onStartAppDrag,
                             onUpdateAppDrag = onUpdateAppDrag,
                             onEndAppDrag = onEndAppDrag,
+                            iconSizeDpOverride = recentIconDp,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -1117,7 +1162,7 @@ private fun HorizontalPagedDrawerContent(
                         val rowApps = gridRows.getOrNull(rowIdx)
                         if (rowApps != null) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(hSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1133,6 +1178,7 @@ private fun HorizontalPagedDrawerContent(
                                         onStartAppDrag = onStartAppDrag,
                                         onUpdateAppDrag = onUpdateAppDrag,
                                         onEndAppDrag = onEndAppDrag,
+                                        iconSizeDpOverride = iconDp,
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxHeight()
@@ -1263,6 +1309,7 @@ internal fun DrawerGridAppTile(
     onUpdateAppDrag: (Offset) -> Unit,
     onEndAppDrag: (cancelled: Boolean) -> Unit,
     labelColorOverride: Color? = null,
+    iconSizeDpOverride: Int? = null,
     isInteractive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
@@ -1292,7 +1339,7 @@ internal fun DrawerGridAppTile(
         ThemedAppIcon(
             app = app,
             iconPackStyle = preferences.iconPackStyle,
-            size = preferences.drawerIconSizeDp.coerceIn(36, 84).dp,
+            size = (iconSizeDpOverride ?: preferences.drawerIconSizeDp).coerceIn(28, 84).dp,
             override = override,
             externalDrawable = externalDrawable,
             showNotificationDot = badgeCount > 0,
@@ -1411,7 +1458,7 @@ private fun Modifier.drawerAppDragGesture(
 
                 val touchSlop = viewConfiguration.touchSlop
                 val holdSlop = touchSlop * 0.75f
-                val longPressTimeout = maxOf(viewConfiguration.longPressTimeoutMillis, 550L)
+                val longPressTimeout = viewConfiguration.longPressTimeoutMillis
 
                 var tapped = false
                 var lastPosition = down.position

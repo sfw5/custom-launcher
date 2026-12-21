@@ -465,16 +465,13 @@ fun LauncherRoot(
             DeviceLayoutProfile.PHONE
         }
 
-        LaunchedEffect(preferencesLoaded, preferences.separateTabletLayoutEnabled, detectedLayoutProfile) {
+        LaunchedEffect(preferencesLoaded, detectedLayoutProfile) {
             if (!preferencesLoaded) return@LaunchedEffect
             if (!hasSyncedInitialLayoutProfile) {
                 hasSyncedInitialLayoutProfile = true
-                if (preferences.separateTabletLayoutEnabled) {
-                    viewModel.onDetectedLayoutProfile(detectedLayoutProfile)
-                }
+                viewModel.onDetectedLayoutProfile(detectedLayoutProfile)
                 return@LaunchedEffect
             }
-            if (!preferences.separateTabletLayoutEnabled) return@LaunchedEffect
             delay(120L)
             viewModel.onDetectedLayoutProfile(detectedLayoutProfile)
         }
@@ -2095,14 +2092,6 @@ private fun LauncherPagerHome(
                             },
                             onDoubleTapEmptySpace = { executeGestureAction(preferences.doubleTapAction) },
                             onGoogleSearchClick = handleSearchBarClick,
-                            onCustomizeSearchBar = { bounds ->
-                                if (!preferences.homeLayoutLocked) {
-                                    customizeTarget = CustomizeTarget.SearchBar(
-                                        position = preferences.searchBarPosition,
-                                        targetBoundsInRoot = bounds
-                                    )
-                                }
-                            },
                             onUpdateQuickNote = viewModel::updateQuickNote,
                             onUpdateWidget = { updated -> viewModel.updateWidgetItem(updated.id) { updated } },
                             onClearQuickNote = { viewModel.updateQuickNote("") },
@@ -2243,14 +2232,6 @@ private fun LauncherPagerHome(
                     },
                     onOpenDrawerClick = ::openDrawer,
                     onGoogleSearchClick = handleSearchBarClick,
-                    onCustomizeSearchBar = { bounds ->
-                        if (!preferences.homeLayoutLocked) {
-                            customizeTarget = CustomizeTarget.SearchBar(
-                                position = preferences.searchBarPosition,
-                                targetBoundsInRoot = bounds
-                            )
-                        }
-                    },
                     onCustomizeDock = { bounds ->
                         if (!preferences.homeLayoutLocked) {
                             customizeTarget = CustomizeTarget.Dock(bounds)
@@ -2440,11 +2421,6 @@ private fun LauncherPagerHome(
                     onRenameDrawerFolder = viewModel::renameDrawerFolder,
                     onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
                     onResetDrawerFolders = viewModel::resetDrawerFoldersToAuto,
-                    onCustomizeDrawerFolder = { folderId, bounds ->
-                        if (!preferences.homeLayoutLocked) {
-                            customizeTarget = CustomizeTarget.DrawerFolder(folderId, bounds)
-                        }
-                    },
                     onCustomizeDrawerSearchBar = { bounds ->
                         if (!preferences.homeLayoutLocked) {
                             customizeTarget = CustomizeTarget.DrawerSearchBar(

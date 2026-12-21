@@ -140,6 +140,7 @@ fun HomeFolderGridTile(
     onDragMove: (Offset) -> Unit,
     onDragEnd: (Offset) -> Unit,
     onChildTouchChanged: (Boolean) -> Unit = {},
+    maxFolderSizeDp: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -268,14 +269,18 @@ fun HomeFolderGridTile(
     ) {
         val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.60f, 1.10f)
         val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
-        // Keep app icons inside the folder at a fixed size; only shrink/grow the folder background & padding
-        val miniSize = ((preferences.iconSizeDp - 16) / 2).coerceIn(14, 24).dp
+        val maxFitDp = (maxFolderSizeDp ?: 76).coerceIn(36, 84)
+        val effectiveIconDp = preferences.iconSizeDp.coerceIn(32, maxFitDp)
+        // Keep app icons inside the folder proportional to the cell/icon bounds; scale background & padding by folderScale
+        val miniSize = ((effectiveIconDp - 16) / 2).coerceIn(12, 26).dp
         val normalizedSize = ((folderScale - 0.60f) / (1.10f - 0.60f)).coerceIn(0f, 1f)
         val extraRoundPad = if (roundnessPercent >= 40) 2.dp else 0.dp
         val tilePadding = (1.5f + 4.5f * normalizedSize).dp + extraRoundPad
         val miniGap = (1.5f + 2.5f * normalizedSize).dp
         val minBgForIcons = (miniSize.value * 2f) + (tilePadding.value * 2f) + miniGap.value
-        val folderTileDp = (preferences.iconSizeDp * folderScale).coerceIn(minBgForIcons, 76f).dp
+        val folderTileDp = (effectiveIconDp * folderScale)
+            .coerceIn(minBgForIcons, maxOf(minBgForIcons, maxFitDp.toFloat()))
+            .dp
 
         val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
             apps.sumOf { app ->

@@ -375,7 +375,7 @@ data class FormFactorLayoutSnapshot(
     val dockIconSizeDp: Int = 52,
     val dockWidthPercent: Int = 0,
     val dockHeightDp: Int = 0,
-    val drawerGridColumns: Int = 4,
+    val drawerGridColumns: Int = 0,
     val drawerIconSizeDp: Int = 56,
     val searchBarStyle: SearchBarStyle = SearchBarStyle.COMPACT_BAR,
     val searchBarPosition: SearchBarPosition = SearchBarPosition.ABOVE_DOCK,
@@ -412,13 +412,15 @@ data class FormFactorLayoutSnapshot(
             iconSizeDp = if (target == DeviceLayoutProfile.TABLET) 56 else 52,
             dockColumns = 5,
             dockIconSizeDp = 52,
-            drawerGridColumns = if (target == DeviceLayoutProfile.TABLET) 5 else 4,
+            drawerGridColumns = normalizeDrawerColumns(drawerGridColumns),
             drawerIconSizeDp = if (target == DeviceLayoutProfile.TABLET) 58 else 56,
             searchBarStyle = SearchBarStyle.COMPACT_BAR,
             widgets = clampedWidgets
         )
     }
 }
+
+fun normalizeDrawerColumns(value: Int): Int = if (value <= 0) 0 else value.coerceIn(2, 6)
 
 data class LauncherPreferences(
     val activeGlobalStylePreset: String? = null,
@@ -527,7 +529,7 @@ data class LauncherPreferences(
     val syncAllWidgetBackgrounds: Boolean = false,
     val drawerLayoutMode: DrawerLayoutMode = DrawerLayoutMode.CATEGORY_FOLDERS,
     val drawerScrollDirection: DrawerScrollDirection = DrawerScrollDirection.VERTICAL,
-    val drawerGridColumns: Int = 4,
+    val drawerGridColumns: Int = 0,
     val drawerIconSizeDp: Int = 56,
     val drawerSearchAtBottom: Boolean = false,
     val drawerSearchBarBackgroundEnabled: Boolean = true,
@@ -664,7 +666,7 @@ data class LauncherPreferences(
             dockIconSizeDp = dockIconSizeDp.coerceIn(36, 84),
             dockWidthPercent = dockWidthPercent.let { if (it <= 0) 0 else it.coerceIn(40, 100) },
             dockHeightDp = dockHeightDp.let { if (it <= 0) 0 else it.coerceIn(52, 180) },
-            drawerGridColumns = drawerGridColumns.coerceIn(3, 6),
+            drawerGridColumns = normalizeDrawerColumns(drawerGridColumns),
             drawerIconSizeDp = drawerIconSizeDp.coerceIn(40, 84),
             searchBarStyle = searchBarStyle,
             searchBarPosition = searchBarPosition,
@@ -689,7 +691,7 @@ data class LauncherPreferences(
             dockIconSizeDp = snapshot.dockIconSizeDp.coerceIn(36, 84),
             dockWidthPercent = snapshot.dockWidthPercent.let { if (it <= 0) 0 else it.coerceIn(40, 100) },
             dockHeightDp = snapshot.dockHeightDp.let { if (it <= 0) 0 else it.coerceIn(52, 180) },
-            drawerGridColumns = snapshot.drawerGridColumns.coerceIn(3, 6),
+            drawerGridColumns = normalizeDrawerColumns(snapshot.drawerGridColumns),
             drawerIconSizeDp = snapshot.drawerIconSizeDp.coerceIn(40, 84),
             searchBarStyle = snapshot.searchBarStyle,
             searchBarPosition = snapshot.searchBarPosition,

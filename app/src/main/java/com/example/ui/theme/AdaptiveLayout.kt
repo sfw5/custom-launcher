@@ -68,13 +68,54 @@ data class AdaptiveLayoutMetrics(
     val isExpanded: Boolean
         get() = windowClass == LayoutWindowClass.EXPANDED
 
-    fun effectiveDrawerGridColumns(baseColumns: Int): Int {
-        val safeBase = baseColumns.coerceIn(3, 6)
+    fun effectiveDrawerGridColumns(configuredColumns: Int): Int {
+        if (configuredColumns in 2..6) return configuredColumns
         return when (windowClass) {
-            LayoutWindowClass.COMPACT -> safeBase
-            LayoutWindowClass.MEDIUM -> (safeBase + drawerGridColumnBoost).coerceIn(4, 7)
-            LayoutWindowClass.EXPANDED -> (safeBase + drawerGridColumnBoost).coerceIn(5, 8)
+            LayoutWindowClass.COMPACT -> if (isLandscapeLike && containerWidth >= 520.dp) 5 else 4
+            LayoutWindowClass.MEDIUM -> if (isLandscapeLike) 6 else 5
+            LayoutWindowClass.EXPANDED -> if (isLandscapeLike && containerWidth >= 1040.dp) 7 else 6
         }
+    }
+
+    fun effectiveDrawerCategoryColumns(configuredColumns: Int): Int {
+        if (configuredColumns in 2..6) return configuredColumns
+        return drawerCategoryColumns.coerceIn(2, 8)
+    }
+
+    fun effectiveDrawerOpenedFolderColumns(configuredColumns: Int): Int {
+        if (configuredColumns in 2..6) return configuredColumns.coerceIn(2, 6)
+        return drawerOpenedFolderColumns.coerceIn(3, 6)
+    }
+
+    fun effectiveDrawerListColumns(configuredColumns: Int): Int {
+        if (configuredColumns in 2..6) {
+            return if (isTablet) configuredColumns.coerceIn(1, 2) else 1
+        }
+        return drawerListColumns.coerceIn(1, 2)
+    }
+
+    fun adaptiveDrawerIconSizeDp(
+        requestedDp: Int,
+        cellWidth: Dp,
+        cellHeight: Dp,
+        labelReserveDp: Dp
+    ): Int {
+        val screenScale = when (windowClass) {
+            LayoutWindowClass.COMPACT -> if (containerWidth < 360.dp) 0.94f else 1f
+            LayoutWindowClass.MEDIUM -> 1.04f
+            LayoutWindowClass.EXPANDED -> 1.08f
+        }
+        val maxFitW = (cellWidth - 10.dp).value
+        val maxFitH = (cellHeight - labelReserveDp - 12.dp).value
+        val maxUpper = when (windowClass) {
+            LayoutWindowClass.COMPACT -> 68
+            LayoutWindowClass.MEDIUM -> 74
+            LayoutWindowClass.EXPANDED -> 82
+        }
+        val maxCellFit = minOf(maxFitW, maxFitH).toInt().coerceIn(28, maxUpper)
+        return kotlin.math.round(requestedDp.coerceIn(36, 84) * screenScale)
+            .toInt()
+            .coerceIn(28, maxCellFit)
     }
 }
 

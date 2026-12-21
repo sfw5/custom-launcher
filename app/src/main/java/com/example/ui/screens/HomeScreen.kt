@@ -213,7 +213,6 @@ fun HomeScreen(
     onLongPressEmptySpace: () -> Unit,
     onDoubleTapEmptySpace: () -> Unit,
     onGoogleSearchClick: () -> Unit,
-    onCustomizeSearchBar: (Rect?) -> Unit = {},
     onUpdateQuickNote: (String) -> Unit,
     onUpdateWidget: (HomeWidgetItem) -> Unit = {},
     onClearQuickNote: () -> Unit = { onUpdateQuickNote("") },
@@ -410,7 +409,6 @@ fun HomeScreen(
                 PersistentGoogleSearchBar(
                     preferences = preferences,
                     onClick = onGoogleSearchClick,
-                    onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
                         .padding(horizontal = adaptive.homeGridMarginH)
                         .widthIn(max = adaptive.homeSearchBarMaxWidth)
@@ -558,6 +556,19 @@ fun HomeScreen(
                         val offsetX = gridMarginH + (cellW + gapX) * colIdx
                         val offsetY = gridMarginTop + (cellH + gapY) * rowIdx
 
+                        val cellMaxIcon = minOf(
+                            cellH.value - if (preferences.showAppLabelsHome && !preferences.themeHideText) 24f else 8f,
+                            cellW.value - 8f
+                        ).toInt().coerceIn(36, adaptive.homeIconMaxSizeDp)
+                        val homeScreenScale = when {
+                            adaptive.isExpanded -> 1.06f
+                            adaptive.isTablet -> 1.03f
+                            else -> 1f
+                        }
+                        val maxIconForCell = kotlin.math.round(preferences.iconSizeDp * homeScreenScale)
+                            .toInt()
+                            .coerceIn(32, cellMaxIcon)
+
                         if (homeFolder != null) {
                             val folderApps = homeFolder.appKeys.mapNotNull { appsByKey[it] }
                             val isBeingDragged = draggingFolder?.id == homeFolder.id
@@ -610,6 +621,7 @@ fun HomeScreen(
                                     onDragMove = onUpdateFolderDrag,
                                     onDragEnd = onEndFolderDrag,
                                     onChildTouchChanged = { active -> childTouchActive = active },
+                                    maxFolderSizeDp = cellMaxIcon,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -620,11 +632,6 @@ fun HomeScreen(
                                 ?: externalIconMap[app.key.packageName]
                             val isBeingDragged = draggingApp?.key == app.key
                             val isFolderMergeTarget = isHovered && draggingApp != null && !isBeingDragged
-                            val cellMaxIcon = minOf(
-                                cellH.value - if (preferences.showAppLabelsHome && !preferences.themeHideText) 24f else 8f,
-                                cellW.value - 8f
-                            ).toInt().coerceIn(36, adaptive.homeIconMaxSizeDp)
-                            val maxIconForCell = preferences.iconSizeDp.coerceIn(32, cellMaxIcon)
 
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -1094,7 +1101,6 @@ fun StationaryHomeBottomBar(
     onSelectHomePage: (Int) -> Unit,
     onOpenDrawerClick: () -> Unit,
     onGoogleSearchClick: () -> Unit,
-    onCustomizeSearchBar: (Rect?) -> Unit = {},
     onCustomizeDock: (Rect?) -> Unit = {},
     onLaunchApp: (LauncherAppInfo) -> Unit,
     onLongPressApp: (LauncherAppInfo, Offset) -> Unit,
@@ -1228,7 +1234,6 @@ fun StationaryHomeBottomBar(
                 PersistentGoogleSearchBar(
                     preferences = preferences,
                     onClick = onGoogleSearchClick,
-                    onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
                         .widthIn(max = adaptive.homeSearchBarMaxWidth)
                         .testTag("home_search_bar_above_dock")
@@ -1500,7 +1505,6 @@ fun StationaryHomeBottomBar(
                 PersistentGoogleSearchBar(
                     preferences = preferences,
                     onClick = onGoogleSearchClick,
-                    onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
                         .widthIn(max = adaptive.homeSearchBarMaxWidth)
                         .testTag("home_search_bar_under_dock")
@@ -1510,12 +1514,10 @@ fun StationaryHomeBottomBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PersistentGoogleSearchBar(
     preferences: LauncherPreferences,
     onClick: () -> Unit,
-    onLongClick: (Rect?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isGoogleMode = preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH
@@ -1527,8 +1529,6 @@ private fun PersistentGoogleSearchBar(
         isGoogleMode -> "Search Google"
         else -> "Search apps & web"
     }
-    val haptic = LocalHapticFeedback.current
-    var barBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
     val rawRadiusDp = (if (preferences.searchBarMatchDock) {
         preferences.dockCornerRadiusDp
     } else {
@@ -1591,13 +1591,6 @@ private fun PersistentGoogleSearchBar(
         }
     }
 
-    val longClickAction: (() -> Unit)? = if (!preferences.homeLayoutLocked) {
-        {
-            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            onLongClick(barBoundsInRoot)
-        }
-    } else null
-
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -1616,15 +1609,7 @@ private fun PersistentGoogleSearchBar(
                         .minimumInteractiveComponentSize()
                         .size(targetHeight.coerceAtLeast(48.dp))
                         .clip(containerShape)
-                        .onGloballyPositioned { coords ->
-                            if (coords.isAttached) {
-                                barBoundsInRoot = coords.boundsInRoot()
-                            }
-                        }
-                        .combinedClickable(
-                            onClick = onClick,
-                            onLongClick = longClickAction
-                        )
+                        .clickable(onClick = onClick)
                         .testTag("home_persistent_search_bar")
                 ) {
                     FrostedSearchBarContainer(
@@ -1654,15 +1639,7 @@ private fun PersistentGoogleSearchBar(
                         .minimumInteractiveComponentSize()
                         .then(widthMod)
                         .height(targetHeight)
-                        .onGloballyPositioned { coords ->
-                            if (coords.isAttached) {
-                                barBoundsInRoot = coords.boundsInRoot()
-                            }
-                        }
-                        .combinedClickable(
-                            onClick = onClick,
-                            onLongClick = longClickAction
-                        )
+                        .clickable(onClick = onClick)
                         .testTag("home_persistent_search_bar")
                 ) {
                     Row(
@@ -1722,15 +1699,7 @@ private fun PersistentGoogleSearchBar(
                         .minimumInteractiveComponentSize()
                         .then(barWidthMod)
                         .height(barHeight)
-                        .onGloballyPositioned { coords ->
-                            if (coords.isAttached) {
-                                barBoundsInRoot = coords.boundsInRoot()
-                            }
-                        }
-                        .combinedClickable(
-                            onClick = onClick,
-                            onLongClick = longClickAction
-                        )
+                        .clickable(onClick = onClick)
                         .testTag("home_persistent_search_bar")
                 ) {
                     Row(

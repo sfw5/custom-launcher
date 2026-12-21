@@ -1337,6 +1337,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun removeAllDrawerFolders() {
+        updatePref { prefs ->
+            prefs.copy(
+                drawerFolders = emptyList(),
+                drawerFoldersCustomized = true,
+                drawerRecentCategoryHidden = true
+            )
+        }
+    }
+
     fun renameDrawerFolder(
         folderId: String,
         newName: String,
@@ -4827,7 +4837,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         prefs.copy(drawerScrollDirection = safeDirection)
     }
-    fun setDrawerGridColumns(cols: Int) = updatePref { it.copy(drawerGridColumns = cols.coerceIn(3, 6)) }
+    fun setDrawerGridColumns(cols: Int) = updatePref {
+        it.copy(drawerGridColumns = com.example.model.normalizeDrawerColumns(cols))
+    }
     fun setDrawerIconSizeDp(size: Int) = updatePref { it.copy(drawerIconSizeDp = size.coerceIn(36, 84)) }
     fun setDrawerSearchAtBottom(bottom: Boolean) = updatePref { it.copy(drawerSearchAtBottom = bottom) }
     fun setSwipeUpAction(binding: GestureBinding) = updatePref { it.copy(swipeUpAction = binding) }
@@ -5065,6 +5077,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun applyBackgroundProfileToDrawerFolder(profile: BackgroundProfile) = updatePref { prefs ->
+        val folderRadiusPct = ((profile.cornerRadiusDp.coerceIn(0, 36) / 36f) * 44f + 6f)
+            .toInt()
+            .coerceIn(6, 50)
+        prefs.copy(
+            drawerCategorySearchSyncEnabled = false,
+            drawerFolderCustomBackground = false,
+            drawerFolderBackgroundEnabled = profile.backgroundEnabled,
+            drawerFolderColorHex = profile.colorHex,
+            drawerFolderBackgroundOpacity = profile.opacity,
+            drawerFolderBackgroundBlurDp = profile.blurDp,
+            drawerFolderCornerRadiusDp = folderRadiusPct,
+            drawerFolderShowBorder = profile.showBorder,
+            drawerFolderBorderColorHex = profile.borderColorHex,
+            drawerFolderBorderWidthDp = profile.borderWidthDp,
+            drawerSearchBarBackgroundEnabled = profile.backgroundEnabled,
+            drawerSearchBarColorHex = profile.colorHex,
+            drawerSearchBarOpacity = profile.opacity,
+            drawerSearchBarBlurDp = profile.blurDp,
+            drawerSearchBarCornerRadiusDp = profile.cornerRadiusDp,
+            drawerSearchBarShowBorder = profile.showBorder,
+            drawerSearchBarBorderColorHex = profile.borderColorHex,
+            drawerSearchBarBorderWidthDp = profile.borderWidthDp
+        )
+    }
+
     fun applyBackgroundProfileToCategory(profile: BackgroundProfile) = updatePref { prefs ->
         prefs.copy(
             drawerCategoryBgEnabled = profile.backgroundEnabled,
@@ -5107,7 +5145,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onDetectedLayoutProfile(detected: DeviceLayoutProfile) = updatePref { prefs ->
-        if (!prefs.separateTabletLayoutEnabled || prefs.activeLayoutProfile == detected) {
+        if (prefs.activeLayoutProfile == detected) {
             return@updatePref prefs
         }
         val outgoingSnapshot = prefs.toLayoutSnapshot()
@@ -5127,30 +5165,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             incomingSnapshot
         }
         prefs.applyLayoutSnapshot(incomingSnapshot).copy(
+            separateTabletLayoutEnabled = true,
             activeLayoutProfile = detected,
             phoneLayoutSnapshot = updatedPhone,
             tabletLayoutSnapshot = updatedTablet
         )
-    }
-
-    fun copyCurrentLayoutToOtherProfile() = updatePref { prefs ->
-        val currentSnapshot = prefs.toLayoutSnapshot()
-        val target = when (prefs.activeLayoutProfile) {
-            DeviceLayoutProfile.PHONE -> DeviceLayoutProfile.TABLET
-            DeviceLayoutProfile.TABLET -> DeviceLayoutProfile.PHONE
-        }
-        val adaptedCopy = currentSnapshot.withDefaultsFor(target)
-        if (target == DeviceLayoutProfile.TABLET) {
-            prefs.copy(
-                phoneLayoutSnapshot = currentSnapshot,
-                tabletLayoutSnapshot = adaptedCopy
-            )
-        } else {
-            prefs.copy(
-                phoneLayoutSnapshot = adaptedCopy,
-                tabletLayoutSnapshot = currentSnapshot
-            )
-        }
     }
 
     fun resetHomeAndDrawerLayout() = updatePref { prefs ->
@@ -5160,12 +5179,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
         val isTablet = prefs.activeLayoutProfile == DeviceLayoutProfile.TABLET
         prefs.copy(
+            separateTabletLayoutEnabled = true,
             gridColumns = if (isTablet) 6 else 4,
             gridRows = 5,
             iconSizeDp = if (isTablet) 56 else 52,
             dockColumns = 5,
             dockIconSizeDp = 52,
-            drawerGridColumns = if (isTablet) 5 else 4,
+            drawerGridColumns = 0,
             drawerIconSizeDp = if (isTablet) 58 else 56,
             searchBarStyle = SearchBarStyle.COMPACT_BAR,
             homePages = listOf(emptyList()),

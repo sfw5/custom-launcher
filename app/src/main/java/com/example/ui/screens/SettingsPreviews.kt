@@ -1195,7 +1195,7 @@ internal fun AppDrawerPreviewCard(
     // True-to-scale viewport showing the exact sizes, columns, folders, and typography of AppDrawerScreen
     val previewHeight = 284.dp
     val isGridMode = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID
-    val cols = preferences.drawerGridColumns.coerceIn(3, 6)
+    val cols = if (preferences.drawerGridColumns in 2..6) preferences.drawerGridColumns else 4
     val contentTint = drawerContentColor(preferences)
     val gridLabelStyle = drawerLabelTextStyle(preferences)
     val listLabelStyle = drawerLabelTextStyle(
@@ -1397,25 +1397,31 @@ internal fun AppDrawerPreviewCard(
                             }
 
                             DrawerLayoutMode.CATEGORY_FOLDERS -> {
+                                val previewCols = if (preferences.drawerGridColumns in 2..6) {
+                                    preferences.drawerGridColumns.coerceIn(2, 4)
+                                } else {
+                                    2
+                                }
                                 val folders = remember(
                                     drawerApps,
                                     preferences.drawerFolders,
                                     preferences.drawerFoldersCustomized,
-                                    preferences.drawerRecentCategoryHidden
+                                    preferences.drawerRecentCategoryHidden,
+                                    previewCols
                                 ) {
                                     resolveEffectiveDrawerFolders(
                                         apps = drawerApps,
                                         preferences = preferences
-                                    ).first.take(2)
+                                    ).first.take(previewCols)
                                 }
                                 val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
                                 val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
                                 val folderShape = RoundedCornerShape(percent = roundnessPercent)
                                 val folderWidthFraction = folderScale.coerceIn(0.65f, 1.0f)
-                                val gridSpacing = if (folderScale > 1.0f) {
-                                    (14f - (folderScale - 1.0f) * 60f).coerceIn(8f, 14f).dp
-                                } else {
-                                    14.dp
+                                val gridSpacing = when {
+                                    previewCols >= 4 -> 8.dp
+                                    folderScale > 1.0f -> (14f - (folderScale - 1.0f) * 60f).coerceIn(8f, 14f).dp
+                                    else -> 14.dp
                                 }
 
                                 Row(
@@ -1541,8 +1547,10 @@ internal fun AppDrawerPreviewCard(
                                         .fillMaxSize()
                                         .testTag("preview_drawer_grid")
                                 ) {
-                                    val gridIconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
+                                    val cellWidthEst = ((maxWidth - 8.dp) / cols).coerceAtLeast(40.dp)
                                     val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
+                                    val maxFitIconDp = (cellWidthEst.value - 8f).toInt().coerceIn(28, 84)
+                                    val gridIconDp = preferences.drawerIconSizeDp.coerceIn(28, maxFitIconDp)
                                     val minCellHeight = (gridIconDp + labelExtra + 12).dp
                                     val rowsToShow = (maxHeight / minCellHeight).toInt().coerceIn(1, 3)
                                     val rows = drawerApps.take(cols * rowsToShow).chunked(cols)

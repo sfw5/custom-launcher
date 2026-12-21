@@ -87,8 +87,6 @@ import com.example.model.BuiltInWidgetType
 import com.example.model.HomeFolderOpenStyle
 import com.example.model.HomeWidgetItem
 import com.example.model.LauncherPreferences
-import com.example.model.SearchBarMode
-import com.example.model.SearchBarPosition
 import com.example.model.TypographyPreset
 import com.example.ui.theme.DockColorSwatches
 import com.example.ui.theme.IconLabelColorSwatches
@@ -109,18 +107,8 @@ sealed interface CustomizeTarget {
         override val targetBoundsInRoot: Rect? = null
     ) : CustomizeTarget
 
-    data class SearchBar(
-        val position: SearchBarPosition,
-        override val targetBoundsInRoot: Rect? = null
-    ) : CustomizeTarget
-
     data class HomeFolder(
         val folderId: String,
-        override val targetBoundsInRoot: Rect? = null
-    ) : CustomizeTarget
-
-    data class DrawerFolder(
-        val folderId: String? = null,
         override val targetBoundsInRoot: Rect? = null
     ) : CustomizeTarget
 
@@ -213,52 +201,6 @@ fun WidgetCustomizeSheet(
             borderColorHex = preferences.dockBorderColorHex,
             borderWidthDp = preferences.dockBorderWidthDp
         )
-        is CustomizeTarget.SearchBar -> SurfaceStyleSnapshot(
-            key = "search_bar",
-            title = "Customize Search Bar",
-            sectionHeading = "Search Bar Design",
-            resetButtonLabel = "Reset Bar",
-            backgroundEnabled = if (preferences.searchBarMatchDock) {
-                preferences.dockBackgroundEnabled
-            } else {
-                preferences.searchBarBackgroundEnabled
-            },
-            backgroundColorHex = if (preferences.searchBarMatchDock) {
-                preferences.dockBackgroundColorHex
-            } else {
-                preferences.searchBarColorHex
-            },
-            backgroundOpacity = if (preferences.searchBarMatchDock) {
-                preferences.dockBackgroundOpacity
-            } else {
-                preferences.searchBarOpacity
-            },
-            backgroundBlurDp = if (preferences.searchBarMatchDock) {
-                preferences.dockBackgroundBlurDp
-            } else {
-                preferences.searchBarBlurDp
-            },
-            cornerRadiusDp = if (preferences.searchBarMatchDock) {
-                preferences.dockCornerRadiusDp
-            } else {
-                preferences.searchBarCornerRadiusDp
-            },
-            showBorder = if (preferences.searchBarMatchDock) {
-                preferences.dockShowBorder
-            } else {
-                preferences.searchBarShowBorder
-            },
-            borderColorHex = if (preferences.searchBarMatchDock) {
-                preferences.dockBorderColorHex
-            } else {
-                preferences.searchBarBorderColorHex
-            },
-            borderWidthDp = if (preferences.searchBarMatchDock) {
-                preferences.dockBorderWidthDp
-            } else {
-                preferences.searchBarBorderWidthDp
-            }
-        )
         is CustomizeTarget.HomeFolder -> {
             val openStyle = homeFolder!!.openStyle ?: preferences.homeFolderOpenStyle
             if (openStyle == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN) {
@@ -296,24 +238,6 @@ fun WidgetCustomizeSheet(
                     borderWidthDp = preferences.drawerFolderBorderWidthDp
                 )
             }
-        }
-        is CustomizeTarget.DrawerFolder -> {
-            val folderRadiusAsDp = (((preferences.drawerFolderCornerRadiusDp - 6).coerceAtLeast(0) / 44f) * 36f)
-                .roundToInt().coerceIn(0, 36)
-            SurfaceStyleSnapshot(
-                key = "drawer_folder_${target.folderId ?: "all"}",
-                title = "Customize",
-                sectionHeading = "Design",
-                resetButtonLabel = "Reset",
-                backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
-                backgroundColorHex = preferences.drawerFolderColorHex,
-                backgroundOpacity = preferences.drawerFolderBackgroundOpacity,
-                backgroundBlurDp = preferences.drawerFolderBackgroundBlurDp,
-                cornerRadiusDp = folderRadiusAsDp,
-                showBorder = preferences.drawerFolderShowBorder,
-                borderColorHex = preferences.drawerFolderBorderColorHex,
-                borderWidthDp = preferences.drawerFolderBorderWidthDp
-            )
         }
         is CustomizeTarget.DrawerSearchBar -> SurfaceStyleSnapshot(
             key = "drawer_search_bar",
@@ -364,8 +288,7 @@ fun WidgetCustomizeSheet(
 
     var justSyncedAll by remember(snapshot.key) { mutableStateOf(false) }
 
-    val isFolderTarget = target is CustomizeTarget.HomeFolder ||
-        target is CustomizeTarget.DrawerFolder
+    val isFolderTarget = target is CustomizeTarget.HomeFolder
     val isFullscreenFolder = target is CustomizeTarget.HomeFolder &&
         ((homeFolder?.openStyle ?: preferences.homeFolderOpenStyle) == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN)
     val isPopupFolderTarget = isFolderTarget && !isFullscreenFolder
@@ -375,7 +298,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBackgroundEnabled(target.widgetId, enabled)
             is CustomizeTarget.Dock -> viewModel.setDockBackgroundEnabled(enabled)
-            is CustomizeTarget.SearchBar -> viewModel.setSearchBarBackgroundEnabled(enabled)
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.setFullscreenFolderBackgroundEnabled(enabled)
@@ -383,7 +305,6 @@ fun WidgetCustomizeSheet(
                     viewModel.setDrawerFolderBackgroundEnabled(enabled)
                 }
             }
-            is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBackgroundEnabled(enabled)
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBackgroundEnabled(enabled)
         }
     }
@@ -393,7 +314,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBackgroundColorHex(target.widgetId, hex)
             is CustomizeTarget.Dock -> viewModel.setDockBackgroundColorHex(hex)
-            is CustomizeTarget.SearchBar -> viewModel.setSearchBarColorHex(hex)
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.setFullscreenFolderColorHex(hex)
@@ -402,7 +322,6 @@ fun WidgetCustomizeSheet(
                 }
                 viewModel.setHomeFolderColor(target.folderId, null)
             }
-            is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderColorHex(hex)
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarColorHex(hex)
         }
     }
@@ -412,7 +331,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBackgroundOpacity(target.widgetId, opacity)
             is CustomizeTarget.Dock -> viewModel.setDockBackgroundOpacity(opacity)
-            is CustomizeTarget.SearchBar -> viewModel.setSearchBarOpacity(opacity)
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.setFullscreenFolderBackgroundOpacity(opacity)
@@ -420,7 +338,6 @@ fun WidgetCustomizeSheet(
                     viewModel.setDrawerFolderBackgroundOpacity(opacity)
                 }
             }
-            is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBackgroundOpacity(opacity)
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarOpacity(opacity)
         }
     }
@@ -430,7 +347,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBackgroundBlurDp(target.widgetId, blurDp)
             is CustomizeTarget.Dock -> viewModel.setDockBackgroundBlurDp(blurDp)
-            is CustomizeTarget.SearchBar -> viewModel.setSearchBarBlurDp(blurDp)
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.setFullscreenFolderBackgroundBlurDp(blurDp)
@@ -438,7 +354,6 @@ fun WidgetCustomizeSheet(
                     viewModel.setDrawerFolderBackgroundBlurDp(blurDp)
                 }
             }
-            is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBackgroundBlurDp(blurDp)
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBlurDp(blurDp)
         }
     }
@@ -449,7 +364,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemCornerRadiusDp(target.widgetId, clamped)
             is CustomizeTarget.Dock -> viewModel.setDockCornerRadiusDp(clamped)
-            is CustomizeTarget.SearchBar -> viewModel.setSearchBarCornerRadiusDp(clamped)
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.setFullscreenFolderCornerRadiusDp(clamped)
@@ -457,10 +371,6 @@ fun WidgetCustomizeSheet(
                     val pct = ((clamped / 36f) * 44f + 6f).roundToInt().coerceIn(6, 50)
                     viewModel.setDrawerFolderCornerRadiusDp(pct)
                 }
-            }
-            is CustomizeTarget.DrawerFolder -> {
-                val pct = ((clamped / 36f) * 44f + 6f).roundToInt().coerceIn(6, 50)
-                viewModel.setDrawerFolderCornerRadiusDp(pct)
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarCornerRadiusDp(clamped)
         }
@@ -471,7 +381,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemShowBorder(target.widgetId, show)
             is CustomizeTarget.Dock -> viewModel.setDockShowBorder(show)
-            is CustomizeTarget.SearchBar -> viewModel.setSearchBarShowBorder(show)
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.setFullscreenFolderShowBorder(show)
@@ -479,7 +388,6 @@ fun WidgetCustomizeSheet(
                     viewModel.setDrawerFolderShowBorder(show)
                 }
             }
-            is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderShowBorder(show)
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarShowBorder(show)
         }
     }
@@ -489,7 +397,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBorderColorHex(target.widgetId, hex)
             is CustomizeTarget.Dock -> viewModel.setDockBorderColorHex(hex)
-            is CustomizeTarget.SearchBar -> viewModel.setSearchBarBorderColorHex(hex)
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.setFullscreenFolderBorderColorHex(hex)
@@ -497,7 +404,6 @@ fun WidgetCustomizeSheet(
                     viewModel.setDrawerFolderBorderColorHex(hex)
                 }
             }
-            is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBorderColorHex(hex)
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBorderColorHex(hex)
         }
     }
@@ -508,7 +414,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBorderWidthDp(target.widgetId, clamped)
             is CustomizeTarget.Dock -> viewModel.setDockBorderWidthDp(clamped)
-            is CustomizeTarget.SearchBar -> viewModel.setSearchBarBorderWidthDp(clamped)
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.setFullscreenFolderBorderWidthDp(clamped)
@@ -516,7 +421,6 @@ fun WidgetCustomizeSheet(
                     viewModel.setDrawerFolderBorderWidthDp(clamped)
                 }
             }
-            is CustomizeTarget.DrawerFolder -> viewModel.setDrawerFolderBorderWidthDp(clamped)
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBorderWidthDp(clamped)
         }
     }
@@ -558,18 +462,6 @@ fun WidgetCustomizeSheet(
                     viewModel.setDockBackgroundColorHex(colorHex)
                 }
             }
-            is CustomizeTarget.SearchBar -> {
-                viewModel.applySearchBarDesignPreset(
-                    backgroundEnabled = backgroundEnabled,
-                    opacity = opacity,
-                    blurDp = blurDp,
-                    cornerRadiusDp = cornerRadiusDp,
-                    showBorder = showBorder
-                )
-                if (updateColor) {
-                    viewModel.setSearchBarColorHex(colorHex)
-                }
-            }
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.applyFullscreenFolderDesignPreset(
@@ -599,17 +491,6 @@ fun WidgetCustomizeSheet(
                     }
                 }
             }
-            is CustomizeTarget.DrawerFolder -> {
-                viewModel.applyFolderDesignPreset(
-                    backgroundEnabled = backgroundEnabled,
-                    opacity = opacity,
-                    blurDp = blurDp,
-                    cornerRadiusPct = null,
-                    showBorder = showBorder,
-                    colorHex = colorHex,
-                    updateColor = updateColor
-                )
-            }
             is CustomizeTarget.DrawerSearchBar -> {
                 viewModel.applyDrawerSearchBarDesignPreset(
                     backgroundEnabled = backgroundEnabled,
@@ -630,7 +511,6 @@ fun WidgetCustomizeSheet(
         when (target) {
             is CustomizeTarget.Widget -> viewModel.resetWidgetStyle(target.widgetId)
             is CustomizeTarget.Dock -> viewModel.resetDockStyle()
-            is CustomizeTarget.SearchBar -> viewModel.resetSearchBarStyle()
             is CustomizeTarget.HomeFolder -> {
                 if (isFullscreenFolder) {
                     viewModel.resetFullscreenFolderStyle()
@@ -638,7 +518,6 @@ fun WidgetCustomizeSheet(
                     viewModel.resetDrawerFolderStyle()
                 }
             }
-            is CustomizeTarget.DrawerFolder -> viewModel.resetDrawerFolderStyle()
             is CustomizeTarget.DrawerSearchBar -> viewModel.resetDrawerSearchBarStyle()
         }
     }
@@ -660,43 +539,20 @@ fun WidgetCustomizeSheet(
                     }
                     true to clearance.coerceIn(220.dp, 420.dp)
                 }
-                is CustomizeTarget.SearchBar -> {
-                    if (target.position == SearchBarPosition.TOP) {
-                        val clearance = if (bounds != null && bounds.bottom > 0f) {
-                            screenHeightDp - with(density) { bounds.bottom.toDp() } - 36.dp
-                        } else {
-                            screenHeightDp * 0.62f
-                        }
-                        false to clearance.coerceIn(240.dp, 440.dp)
-                    } else {
-                        val clearance = if (bounds != null && bounds.top > 0f) {
-                            with(density) { bounds.top.toDp() } - 36.dp
-                        } else {
-                            screenHeightDp * 0.54f
-                        }
-                        true to clearance.coerceIn(220.dp, 400.dp)
-                    }
-                }
                 is CustomizeTarget.DrawerSearchBar -> {
-                    if (!target.searchAtBottom) {
-                        val clearance = if (bounds != null && bounds.bottom > 0f) {
-                            screenHeightDp - with(density) { bounds.bottom.toDp() } - 36.dp
+                    val clearance = if (bounds != null && bounds.height > 0f) {
+                        if (target.searchAtBottom) {
+                            with(density) { bounds.top.toDp() } - 32.dp
                         } else {
-                            screenHeightDp * 0.62f
+                            screenHeightDp - with(density) { bounds.bottom.toDp() } - 32.dp
                         }
-                        false to clearance.coerceIn(240.dp, 440.dp)
                     } else {
-                        val clearance = if (bounds != null && bounds.top > 0f) {
-                            with(density) { bounds.top.toDp() } - 36.dp
-                        } else {
-                            screenHeightDp * 0.54f
-                        }
-                        true to clearance.coerceIn(220.dp, 400.dp)
+                        screenHeightDp * 0.56f
                     }
+                    target.searchAtBottom to clearance.coerceIn(220.dp, 420.dp)
                 }
                 is CustomizeTarget.Widget,
-                is CustomizeTarget.HomeFolder,
-                is CustomizeTarget.DrawerFolder -> {
+                is CustomizeTarget.HomeFolder -> {
                     if (bounds != null && bounds.height > 0f) {
                         val topSpace = with(density) { bounds.top.toDp() } - 28.dp
                         val bottomSpace = screenHeightDp - with(density) { bounds.bottom.toDp() } - 28.dp
@@ -777,41 +633,6 @@ fun WidgetCustomizeSheet(
                             .verticalScroll(rememberScrollState())
                             .padding(horizontal = 18.dp, vertical = 12.dp)
                     ) {
-                        // Persistent Search Bar icon customization (mode-specific)
-                        if (target is CustomizeTarget.SearchBar) {
-                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                Text(
-                                    text = "Google Icon",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                CustomizeToggleRow(
-                                    title = "Monochrome Icon",
-                                    subtitle = "Tint the Google G icon to match search bar text",
-                                    checked = preferences.searchBarGoogleIconMonochrome,
-                                    onCheckedChange = viewModel::setSearchBarGoogleIconMonochrome,
-                                    modifier = Modifier.testTag("customize_search_bar_google_mono_toggle")
-                                )
-                            } else {
-                                Text(
-                                    text = "Search Icon Color",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                CustomizeColorRow(
-                                    selectedHex = preferences.searchBarAppIconColorHex,
-                                    onSelectHex = viewModel::setSearchBarAppIconColorHex,
-                                    rowTag = "customize_search_bar_app_color_row",
-                                    itemTagPrefix = "customize_search_bar_app_color_"
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(10.dp))
-                        }
-
                         // Home Folder display mode (Fullscreen vs Window Popup)
                         if (target is CustomizeTarget.HomeFolder && homeFolder != null) {
                             val currentOpenStyle = homeFolder.openStyle ?: preferences.homeFolderOpenStyle
@@ -1456,11 +1277,7 @@ fun WidgetCustomizeSheet(
                                     if (target is CustomizeTarget.Widget) {
                                         viewModel.syncAllFromWidget(target.widgetId)
                                     } else {
-                                        val textHex = if (target is CustomizeTarget.SearchBar) {
-                                            preferences.searchBarAppIconColorHex
-                                        } else {
-                                            preferences.effectiveHomeLabelColorHex
-                                        }
+                                        val textHex = preferences.effectiveHomeLabelColorHex
                                         viewModel.syncAllFromDesign(
                                             backgroundEnabled = snapshot.backgroundEnabled,
                                             backgroundColorHex = snapshot.backgroundColorHex,

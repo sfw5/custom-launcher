@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,7 +39,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -54,6 +58,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
@@ -64,12 +69,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -93,8 +100,11 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -120,12 +130,16 @@ internal data class DrawerFolderVisualMetrics(
     val iconSpacing: Dp
 )
 
-internal fun resolveDrawerFolderMiniIconDp(drawerIconSizeDp: Int): Dp =
-    (drawerIconSizeDp.coerceIn(36, 84) * 0.88f).dp
+internal fun resolveDrawerFolderMiniIconDp(
+    drawerIconSizeDp: Int,
+    cardFitRatio: Float = 1f
+): Dp = (drawerIconSizeDp.coerceIn(36, 84) * 0.86f * cardFitRatio.coerceIn(0.55f, 1.06f))
+    .coerceAtLeast(16f)
+    .dp
 
 /**
  * Keeps Folder Size (`folderScale`) and Drawer Icon Size (`drawerIconSizeDp`) strictly independent:
- * - `drawerIconSizeDp` sets the 2x2 app icon size inside folders.
+ * - `drawerIconSizeDp` + screen/card proportions (`cardFitRatio`) set the 2x2 app icon size inside folders.
  * - `folderScale` scales only the folder container and surrounding padding/gap.
  * Padding yields before icons ever shrink so changing Folder Size never alters icon sizes.
  */
@@ -133,13 +147,15 @@ internal fun resolveDrawerFolderMetrics(
     availableSide: Dp,
     folderScale: Float,
     roundnessPercent: Int,
-    drawerIconSizeDp: Int
+    drawerIconSizeDp: Int,
+    cardFitRatio: Float = 1f
 ): DrawerFolderVisualMetrics {
-    val desiredMiniIcon = resolveDrawerFolderMiniIconDp(drawerIconSizeDp)
+    val desiredMiniIcon = resolveDrawerFolderMiniIconDp(drawerIconSizeDp, cardFitRatio = cardFitRatio)
     val normalizedSize = ((folderScale.coerceIn(0.65f, 1.10f) - 0.65f) / (1.10f - 0.65f)).coerceIn(0f, 1f)
     val extraRoundPad = ((roundnessPercent.coerceIn(6, 50) - 34).coerceAtLeast(0) * 0.18f).dp
-    val targetInnerPad = (4f + (8f * normalizedSize)).dp + extraRoundPad
-    val targetGap = (4f + (6f * normalizedSize)).dp
+    val padRatio = cardFitRatio.coerceIn(0.65f, 1.05f)
+    val targetInnerPad = ((4f + (8f * normalizedSize)) * padRatio).dp + extraRoundPad * padRatio
+    val targetGap = ((4f + (6f * normalizedSize)) * padRatio).dp
     val targetOverhead = targetInnerPad * 2 + targetGap
     val leftover = (availableSide - desiredMiniIcon * 2).coerceAtLeast(2.dp)
     val padScale = if (targetOverhead > leftover && targetOverhead > 0.dp) {
@@ -150,7 +166,7 @@ internal fun resolveDrawerFolderMetrics(
     val effectiveInnerPadding = targetInnerPad * padScale
     val effectiveIconSpacing = targetGap * padScale
     val maxFitIcon = ((availableSide - effectiveInnerPadding * 2 - effectiveIconSpacing) / 2f)
-        .coerceAtLeast(18.dp)
+        .coerceAtLeast(16.dp)
     val miniIconSize = minOf(desiredMiniIcon, maxFitIcon)
     return DrawerFolderVisualMetrics(
         miniIconSize = miniIconSize,
@@ -431,6 +447,10 @@ fun resolveEffectiveDrawerFolders(
         resolvedPersisted
     }
 
+    if (resolvedBase.isEmpty()) {
+        return emptyList<DrawerCategoryFolder>() to autoSeed
+    }
+
     val assignedKeys = resolvedBase.flatMap { folder ->
         if (folder.id == RECENTLY_UPDATED_FOLDER_ID) emptyList() else folder.apps.map { it.key.serialized() }
     }.toSet()
@@ -443,12 +463,7 @@ fun resolveEffectiveDrawerFolders(
             val updatedOther = existingOther.copy(apps = existingOther.apps + unassignedApps.filter { app -> app !in existingOther.apps })
             resolvedBase.toMutableList().apply { set(otherIndex, updatedOther) }
         } else {
-            resolvedBase + DrawerCategoryFolder(
-                id = "other_unassigned",
-                name = "Other",
-                apps = unassignedApps,
-                colorHex = null
-            )
+            resolvedBase
         }
     } else {
         resolvedBase
@@ -466,6 +481,8 @@ fun AppDrawerCategoryFoldersGrid(
     gridState: LazyGridState,
     onOpenFolder: (DrawerCategoryFolder) -> Unit,
     onCustomizeFolder: (DrawerCategoryFolder, Rect?) -> Unit = { _, _ -> },
+    onCreateNewFolder: (() -> Unit)? = null,
+    onResetAutoFolders: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val (folders, _) = remember(
@@ -493,28 +510,105 @@ fun AppDrawerCategoryFoldersGrid(
         }
         val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
         val folderWidthFraction = folderScale.coerceIn(0.65f, 1.0f)
-        val gridSpacing = if (adaptive.isTablet) {
-            adaptive.drawerCategorySpacing
-        } else {
-            12.dp
+        val targetCols = adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
+        val gridSpacing = when {
+            targetCols >= 6 -> 10.dp
+            adaptive.isTablet -> adaptive.drawerCategorySpacing
+            targetCols >= 4 -> 10.dp
+            else -> 12.dp
         }
-        val targetCols = adaptive.drawerCategoryColumns.coerceIn(2, 8)
-        val availableW = (maxWidth - 8.dp).coerceAtLeast(160.dp)
+        val availableW = (maxWidth - 8.dp).coerceAtLeast(140.dp)
         val widthBasedSide = (availableW - (gridSpacing * (targetCols - 1))) / targetCols
         val showLabels = preferences.showAppLabelsDrawer && !preferences.themeHideText
         val labelReserve = if (showLabels) (preferences.effectiveDrawerLabelSizeSp + 14).dp else 0.dp
         val rowCount = ((folders.size + targetCols - 1) / targetCols).coerceAtLeast(1)
-        val desiredVisibleRows = rowCount.coerceIn(2, 3)
-        val heightBasedSide = if (adaptive.isTablet && adaptive.isLandscapeLike && maxHeight.value.isFinite()) {
-            val usableH = (maxHeight - 24.dp - (gridSpacing * (desiredVisibleRows - 1))).coerceAtLeast(180.dp)
-            ((usableH / desiredVisibleRows) - labelReserve).coerceAtLeast(84.dp)
+        val desiredVisibleRows = if (adaptive.isLandscapeLike) {
+            rowCount.coerceIn(2, 3)
+        } else {
+            rowCount.coerceIn(2, 4)
+        }
+        val heightBasedSide = if (maxHeight.value.isFinite()) {
+            val usableH = (maxHeight - 24.dp - (gridSpacing * (desiredVisibleRows - 1))).coerceAtLeast(140.dp)
+            ((usableH / desiredVisibleRows) - labelReserve).coerceAtLeast(56.dp)
         } else {
             adaptive.drawerCategoryCardMaxSide
         }
-        val minCardSide = if (adaptive.isTablet && adaptive.isLandscapeLike) 84.dp else 112.dp
-        val computedCardSide = minOf(widthBasedSide, heightBasedSide, adaptive.drawerCategoryCardMaxSide)
-            .coerceAtLeast(minCardSide)
+        val adaptiveMaxSide = if (targetCols <= 2 && !adaptive.isTablet) {
+            widthBasedSide.coerceAtMost(210.dp)
+        } else {
+            adaptive.drawerCategoryCardMaxSide
+        }
+        val computedCardSide = minOf(widthBasedSide, heightBasedSide, adaptiveMaxSide)
+            .coerceIn(48.dp, widthBasedSide)
+        val cardFitRatio = (computedCardSide.value / 156f).coerceIn(0.55f, 1.04f)
 
+        if (folders.isEmpty()) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp)
+                    .testTag("drawer_folders_empty_state")
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 4.dp,
+                    modifier = Modifier.widthIn(max = 360.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.FolderOpen,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp)
+                        )
+                        Text(
+                            text = "No category folders",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Create folders and pick apps one at a time, or auto-sort your apps into categories.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (onCreateNewFolder != null) {
+                                Button(
+                                    onClick = onCreateNewFolder,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("drawer_empty_new_folder_button")
+                                ) {
+                                    Text("New Folder")
+                                }
+                            }
+                            if (onResetAutoFolders != null) {
+                                OutlinedButton(
+                                    onClick = onResetAutoFolders,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("drawer_empty_autosort_button")
+                                ) {
+                                    Text("Auto-Sort")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
         Column(
             verticalArrangement = Arrangement.spacedBy(gridSpacing),
             modifier = Modifier
@@ -615,7 +709,8 @@ fun AppDrawerCategoryFoldersGrid(
                                             availableSide = availableSide,
                                             folderScale = folderScale,
                                             roundnessPercent = roundnessPercent,
-                                            drawerIconSizeDp = preferences.drawerIconSizeDp
+                                            drawerIconSizeDp = preferences.drawerIconSizeDp,
+                                            cardFitRatio = cardFitRatio
                                         )
                                         val miniIconSize = metrics.miniIconSize
                                         Column(
@@ -689,6 +784,7 @@ fun AppDrawerCategoryFoldersGrid(
                 }
             }
         }
+    }
     }
     }
 }
@@ -1494,52 +1590,67 @@ fun CategoryFolderModalOverlay(
                         }
                     }
                 } else {
-                    val cols = if (adaptive.isTablet) {
-                        maxOf(preferences.drawerGridColumns.coerceIn(3, 5), adaptive.drawerOpenedFolderColumns)
-                    } else {
-                        preferences.drawerGridColumns.coerceIn(3, 5)
-                    }
-                    LazyVerticalGrid(
-                        columns = GridCells.Fixed(cols),
-                        verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 22.dp else 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 14.dp else 8.dp),
-                        contentPadding = PaddingValues(bottom = 28.dp),
+                    val cols = adaptive.effectiveDrawerOpenedFolderColumns(preferences.drawerGridColumns)
+                    val hSpacing = if (adaptive.isTablet) 14.dp else 8.dp
+                    val vSpacing = if (adaptive.isTablet) 22.dp else 16.dp
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
-                        items(folder.apps, key = { it.key.serialized() }) { app ->
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                DrawerGridAppTile(
-                                    app = app,
-                                    preferences = preferences,
-                                    externalIconMap = externalIconMap,
-                                    onLaunchApp = {
-                                        if (latestIsInteractive) {
-                                            if (!preferences.drawerRememberPosition) {
-                                                onDismiss()
+                        val cellWidth = ((maxWidth - hSpacing * (cols - 1)) / cols).coerceAtLeast(44.dp)
+                        val labelReserve = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
+                            (preferences.effectiveDrawerLabelSizeSp * 2 + 8).dp
+                        } else {
+                            10.dp
+                        }
+                        val iconDp = adaptive.adaptiveDrawerIconSizeDp(
+                            requestedDp = preferences.drawerIconSizeDp,
+                            cellWidth = cellWidth,
+                            cellHeight = (cellWidth + labelReserve + 12.dp).coerceAtMost(maxHeight),
+                            labelReserveDp = labelReserve
+                        )
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(cols),
+                            verticalArrangement = Arrangement.spacedBy(vSpacing),
+                            horizontalArrangement = Arrangement.spacedBy(hSpacing),
+                            contentPadding = PaddingValues(bottom = 28.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(folder.apps, key = { it.key.serialized() }) { app ->
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    DrawerGridAppTile(
+                                        app = app,
+                                        preferences = preferences,
+                                        externalIconMap = externalIconMap,
+                                        onLaunchApp = {
+                                            if (latestIsInteractive) {
+                                                if (!preferences.drawerRememberPosition) {
+                                                    onDismiss()
+                                                }
+                                                onLaunchApp(it)
                                             }
-                                            onLaunchApp(it)
-                                        }
-                                    },
-                                    onLongPressApp = onLongPressApp,
-                                    onStartAppDrag = { dragged, offset ->
-                                        // Keep the folder overlay mounted (visually faded to 0f) until drag ends
-                                        // so the tile's pointerInput coroutine is never cancelled mid-drag.
-                                        onStartAppDrag(dragged, offset)
-                                    },
-                                    onUpdateAppDrag = onUpdateAppDrag,
-                                    onEndAppDrag = { cancelled ->
-                                        onEndAppDrag(cancelled)
-                                        onDismiss()
-                                    },
-                                    labelColorOverride = overlayContentColor,
-                                    isInteractive = isInteractive && !isDraggingApp,
-                                    modifier = Modifier.widthIn(min = 48.dp)
-                                )
+                                        },
+                                        onLongPressApp = onLongPressApp,
+                                        onStartAppDrag = { dragged, offset ->
+                                            // Keep the folder overlay mounted (visually faded to 0f) until drag ends
+                                            // so the tile's pointerInput coroutine is never cancelled mid-drag.
+                                            onStartAppDrag(dragged, offset)
+                                        },
+                                        onUpdateAppDrag = onUpdateAppDrag,
+                                        onEndAppDrag = { cancelled ->
+                                            onEndAppDrag(cancelled)
+                                            onDismiss()
+                                        },
+                                        labelColorOverride = overlayContentColor,
+                                        iconSizeDpOverride = iconDp,
+                                        isInteractive = isInteractive && !isDraggingApp,
+                                        modifier = Modifier.widthIn(min = 48.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1551,6 +1662,7 @@ fun CategoryFolderModalOverlay(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomizeDrawerFolderDialog(
     existingFolder: DrawerCategoryFolder?,
@@ -1559,16 +1671,26 @@ fun CustomizeDrawerFolderDialog(
     externalIconMap: Map<String, Drawable>,
     onDismiss: () -> Unit,
     onSave: (name: String, selectedAppKeys: List<String>, colorHex: Long?) -> Unit,
-    onDelete: (() -> Unit)? = null
+    onDelete: (() -> Unit)? = null,
+    editorSessionKey: Int = 0,
+    folderQueue: List<DrawerCategoryFolder> = emptyList(),
+    onSelectQueueFolder: ((DrawerCategoryFolder) -> Unit)? = null,
+    onSaveAndNext: ((name: String, selectedAppKeys: List<String>, colorHex: Long?, nextFolder: DrawerCategoryFolder) -> Unit)? = null,
+    onSaveAndCreateAnother: ((name: String, selectedAppKeys: List<String>, colorHex: Long?) -> Unit)? = null
 ) {
-    val initialSelectedKeys = remember(existingFolder?.id) {
+    val initialSelectedKeys = remember(existingFolder?.id, editorSessionKey) {
         existingFolder?.apps?.map { it.key.serialized() }?.toSet() ?: emptySet()
     }
-    var name by remember(existingFolder?.id) { mutableStateOf(existingFolder?.name ?: "") }
-    var selectedKeys by remember(existingFolder?.id) { mutableStateOf(initialSelectedKeys) }
-    var selectedColor by remember(existingFolder?.id) { mutableStateOf(existingFolder?.colorHex) }
-    var search by remember { mutableStateOf("") }
-    var showOnlySelected by remember { mutableStateOf(false) }
+    var name by remember(existingFolder?.id, editorSessionKey) { mutableStateOf(existingFolder?.name ?: "") }
+    var selectedKeys by remember(existingFolder?.id, editorSessionKey) { mutableStateOf(initialSelectedKeys) }
+    var selectedColor by remember(existingFolder?.id, editorSessionKey) { mutableStateOf(existingFolder?.colorHex) }
+    var search by remember(existingFolder?.id, editorSessionKey) { mutableStateOf("") }
+    var showOnlySelected by remember(existingFolder?.id, editorSessionKey) { mutableStateOf(false) }
+
+    val queueIndex = remember(folderQueue, existingFolder?.id) {
+        if (existingFolder == null) -1 else folderQueue.indexOfFirst { it.id == existingFolder.id }
+    }
+    val nextQueueFolder = if (queueIndex >= 0) folderQueue.getOrNull(queueIndex + 1) else null
 
     val filteredApps = remember(allApps, search, showOnlySelected, selectedKeys, initialSelectedKeys, preferences.appOverrides) {
         val q = search.trim().lowercase()
@@ -1608,7 +1730,7 @@ fun CustomizeDrawerFolderDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.88f)
-                .widthIn(max = 580.dp)
+                .widthIn(max = 600.dp)
                 .pointerInput(Unit) { detectTapGestures {} }
                 .testTag("drawer_folder_edit_dialog")
         ) {
@@ -1617,7 +1739,7 @@ fun CustomizeDrawerFolderDialog(
                     .fillMaxSize()
                     .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
-                // Compact header row
+                // Header row with title, selection count, and step indicator
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1629,12 +1751,13 @@ fun CustomizeDrawerFolderDialog(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            text = if (existingFolder == null) "New Folder" else "Edit Folder",
+                            text = if (existingFolder == null) "New Folder" else "Select Folder Apps",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -1645,8 +1768,27 @@ fun CustomizeDrawerFolderDialog(
                                 text = "${selectedKeys.size} apps",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
+                        }
+                        if (queueIndex >= 0 && folderQueue.size > 1) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .semantics(mergeDescendants = true) {}
+                                    .testTag("drawer_folder_step_indicator")
+                            ) {
+                                Text(
+                                    text = "${queueIndex + 1}/${folderQueue.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
                         }
                     }
                     if (onDelete != null) {
@@ -1661,6 +1803,37 @@ fun CustomizeDrawerFolderDialog(
                                 imageVector = Icons.Outlined.DeleteOutline,
                                 contentDescription = "Delete folder",
                                 tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+
+                // Quick folder stepper strip for selecting apps one folder at a time
+                if (existingFolder != null && folderQueue.size > 1 && onSelectQueueFolder != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("drawer_folder_queue_row")
+                    ) {
+                        items(folderQueue, key = { it.id }) { qFolder ->
+                            val isCurrent = qFolder.id == existingFolder.id
+                            FilterChip(
+                                selected = isCurrent,
+                                onClick = {
+                                    if (!isCurrent) {
+                                        onSelectQueueFolder(qFolder)
+                                    }
+                                },
+                                label = {
+                                    Text(
+                                        text = "${qFolder.name} (${qFolder.apps.size})",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                modifier = Modifier.testTag("drawer_folder_queue_chip_${qFolder.id}")
                             )
                         }
                     }
@@ -1699,7 +1872,8 @@ fun CustomizeDrawerFolderDialog(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(24.dp)
+                                .minimumInteractiveComponentSize()
+                                .size(26.dp)
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .border(
@@ -1745,43 +1919,51 @@ fun CustomizeDrawerFolderDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                    LazyColumn(
-                        contentPadding = PaddingValues(vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .testTag("drawer_folder_apps_list")
                     ) {
-                        val autoApps = existingFolder.apps
-                        items(autoApps, key = { it.key.serialized() }) { app ->
-                            val key = app.key.serialized()
-                            val override = preferences.appOverrides[key]
-                            val ext = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
-                                ?: externalIconMap[app.key.packageName]
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 7.dp)
-                                    .testTag("drawer_folder_app_row_${app.key.packageName}")
-                            ) {
-                                ThemedAppIcon(
-                                    app = app,
-                                    iconPackStyle = preferences.iconPackStyle,
-                                    size = 38.dp,
-                                    override = override,
-                                    externalDrawable = ext
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = override?.customLabel ?: app.label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
+                        val gridCols = if (maxWidth >= 460.dp) 5 else 4
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(gridCols),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("drawer_folder_apps_list")
+                        ) {
+                            val autoApps = existingFolder.apps
+                            items(autoApps, key = { it.key.serialized() }) { app ->
+                                val key = app.key.serialized()
+                                val override = preferences.appOverrides[key]
+                                val ext = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
+                                    ?: externalIconMap[app.key.packageName]
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(4.dp)
+                                        .testTag("drawer_folder_app_row_${app.key.packageName}")
+                                ) {
+                                    ThemedAppIcon(
+                                        app = app,
+                                        iconPackStyle = preferences.iconPackStyle,
+                                        size = 42.dp,
+                                        override = override,
+                                        externalDrawable = ext
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = override?.customLabel ?: app.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                             }
                         }
                     }
@@ -1821,90 +2003,157 @@ fun CustomizeDrawerFolderDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
-                    // Spacious full-weight app list occupying most of the modal
-                    LazyColumn(
-                        contentPadding = PaddingValues(vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    // App selection grid with checkmark badges
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .testTag("drawer_folder_apps_list")
                     ) {
-                    if (filteredApps.isEmpty()) {
-                        item {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 28.dp)
-                            ) {
-                                Text(
-                                    text = if (showOnlySelected) "No apps selected yet" else "No matching apps",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    } else {
-                        items(filteredApps, key = { it.key.serialized() }) { app ->
-                            val key = app.key.serialized()
-                            val checked = key in selectedKeys
-                            val override = preferences.appOverrides[key]
-                            val ext = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
-                                ?: externalIconMap[app.key.packageName]
-                            val rowBg = if (checked) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        val gridCols = if (maxWidth >= 460.dp) 5 else 4
+                        LazyVerticalGrid(
+                            columns = GridCells.Fixed(gridCols),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("drawer_folder_apps_list")
+                        ) {
+                            if (filteredApps.isEmpty()) {
+                                item(span = { GridItemSpan(gridCols) }) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 28.dp)
+                                    ) {
+                                        Text(
+                                            text = if (showOnlySelected) "No apps selected yet" else "No matching apps",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
                             } else {
-                                Color.Transparent
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(rowBg)
-                                    .clickable {
-                                        selectedKeys = if (checked) selectedKeys - key else selectedKeys + key
+                                items(filteredApps, key = { it.key.serialized() }) { app ->
+                                    val key = app.key.serialized()
+                                    val checked = key in selectedKeys
+                                    val override = preferences.appOverrides[key]
+                                    val ext = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
+                                        ?: externalIconMap[app.key.packageName]
+                                    val labelText = override?.customLabel ?: app.label
+                                    val tileBg = if (checked) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    } else {
+                                        Color.Transparent
                                     }
-                                    .padding(horizontal = 8.dp, vertical = 7.dp)
-                                    .testTag("drawer_folder_app_row_${app.key.packageName}")
-                            ) {
-                                ThemedAppIcon(
-                                    app = app,
-                                    iconPackStyle = preferences.iconPackStyle,
-                                    size = 38.dp,
-                                    override = override,
-                                    externalDrawable = ext
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = override?.customLabel ?: app.label,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Checkbox(
-                                    checked = checked,
-                                    onCheckedChange = { isChecked ->
-                                        selectedKeys = if (isChecked) selectedKeys + key else selectedKeys - key
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(tileBg)
+                                            .then(
+                                                if (checked) {
+                                                    Modifier.border(
+                                                        width = 1.5.dp,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        shape = RoundedCornerShape(14.dp)
+                                                    )
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .semantics { selected = checked }
+                                            .clickable {
+                                                selectedKeys = if (checked) selectedKeys - key else selectedKeys + key
+                                            }
+                                            .padding(horizontal = 4.dp, vertical = 8.dp)
+                                            .testTag("drawer_folder_app_row_${app.key.packageName}")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.size(54.dp)
+                                        ) {
+                                            ThemedAppIcon(
+                                                app = app,
+                                                iconPackStyle = preferences.iconPackStyle,
+                                                size = 42.dp,
+                                                override = override,
+                                                externalDrawable = ext
+                                            )
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(20.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (checked) {
+                                                            MaterialTheme.colorScheme.primary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+                                                        }
+                                                    )
+                                                    .border(
+                                                        width = if (checked) 1.5.dp else 1.dp,
+                                                        color = if (checked) {
+                                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                                        } else {
+                                                            MaterialTheme.colorScheme.outlineVariant
+                                                        },
+                                                        shape = CircleShape
+                                                    )
+                                                    .then(
+                                                        if (checked) {
+                                                            Modifier.testTag("drawer_folder_app_checked_${app.key.packageName}")
+                                                        } else {
+                                                            Modifier
+                                                        }
+                                                    )
+                                            ) {
+                                                if (checked) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Check,
+                                                        contentDescription = "Selected $labelText",
+                                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                                        modifier = Modifier.size(13.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = labelText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center
+                                        )
                                     }
-                                )
+                                }
                             }
                         }
                     }
-                }
                 }
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Row(
+                fun orderedSelectedKeys(): List<String> {
+                    return if (isAutoRecentFolder) {
+                        emptyList()
+                    } else {
+                        allApps.map { it.key.serialized() }.filter { it in selectedKeys }
+                    }
+                }
+
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (selectedKeys.isNotEmpty() && !isAutoRecentFolder) {
                         TextButton(
@@ -1913,28 +2162,50 @@ fun CustomizeDrawerFolderDialog(
                         ) {
                             Text("Clear all")
                         }
-                    } else {
-                        Spacer(modifier = Modifier.width(1.dp))
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = onDismiss) {
-                            Text("Cancel")
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Button(
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel")
+                    }
+                    if (nextQueueFolder != null && onSaveAndNext != null) {
+                        FilledTonalButton(
                             onClick = {
-                                val ordered = if (isAutoRecentFolder) {
-                                    emptyList()
-                                } else {
-                                    allApps.map { it.key.serialized() }.filter { it in selectedKeys }
-                                }
-                                onSave(name.trim().ifBlank { "Folder" }, ordered, selectedColor)
-                                onDismiss()
+                                onSaveAndNext(
+                                    name.trim().ifBlank { "Folder" },
+                                    orderedSelectedKeys(),
+                                    selectedColor,
+                                    nextQueueFolder
+                                )
                             },
-                            modifier = Modifier.testTag("drawer_folder_save_button")
+                            modifier = Modifier.testTag("drawer_folder_save_next_button")
                         ) {
-                            Text("Save")
+                            Text("Save & Next")
                         }
+                    } else if (existingFolder == null && onSaveAndCreateAnother != null) {
+                        FilledTonalButton(
+                            onClick = {
+                                onSaveAndCreateAnother(
+                                    name.trim().ifBlank { "Folder" },
+                                    orderedSelectedKeys(),
+                                    selectedColor
+                                )
+                            },
+                            modifier = Modifier.testTag("drawer_folder_save_add_another_button")
+                        ) {
+                            Text("Save & Add")
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            onSave(
+                                name.trim().ifBlank { "Folder" },
+                                orderedSelectedKeys(),
+                                selectedColor
+                            )
+                            onDismiss()
+                        },
+                        modifier = Modifier.testTag("drawer_folder_save_button")
+                    ) {
+                        Text("Save")
                     }
                 }
             }

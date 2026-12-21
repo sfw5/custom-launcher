@@ -432,7 +432,7 @@ private fun describeProfileStyle(profile: BackgroundProfile): String {
     }
 }
 
-private fun matchesProfile(
+internal fun matchesProfile(
     profile: BackgroundProfile,
     backgroundEnabled: Boolean,
     colorHex: Long?,
