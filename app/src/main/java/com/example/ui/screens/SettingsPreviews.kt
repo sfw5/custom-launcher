@@ -136,6 +136,16 @@ internal fun AppearanceLivePreviewCard(
             else -> "Search apps & web"
         }
         val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+        val previewBarHeight = if (preferences.searchBarHeightDp > 0) {
+            (preferences.searchBarHeightDp * 0.58f).coerceIn(22f, 44f).dp
+        } else {
+            null
+        }
+        val previewWidthFrac = if (preferences.searchBarWidthPercent > 0) {
+            (preferences.searchBarWidthPercent / 100f).coerceIn(0.25f, 1f)
+        } else {
+            null
+        }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -144,13 +154,17 @@ internal fun AppearanceLivePreviewCard(
         ) {
             when (style) {
                 SearchBarStyle.CIRCLE_BUTTON, SearchBarStyle.SQUIRCLE_BUTTON -> {
+                    val h = previewBarHeight ?: 28.dp
+                    val sizeMod = if (previewWidthFrac != null) {
+                        Modifier.fillMaxWidth(previewWidthFrac).height(h)
+                    } else {
+                        Modifier.size(h)
+                    }
                     FrostedSearchBarContainer(
                         preferences = preferences,
                         shape = effectiveShape,
                         isPreview = true,
-                        modifier = Modifier
-                            .size(28.dp)
-                            .testTag("appearance_preview_search_bar")
+                        modifier = sizeMod.testTag("appearance_preview_search_bar")
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
@@ -172,13 +186,17 @@ internal fun AppearanceLivePreviewCard(
                     }
                 }
                 SearchBarStyle.MINI_PILL -> {
+                    val widthMod = if (previewWidthFrac != null) {
+                        Modifier.fillMaxWidth(previewWidthFrac)
+                    } else {
+                        Modifier.wrapContentWidth()
+                    }
                     FrostedSearchBarContainer(
                         preferences = preferences,
                         shape = effectiveShape,
                         isPreview = true,
-                        modifier = Modifier
-                            .wrapContentWidth()
-                            .height(26.dp)
+                        modifier = widthMod
+                            .height(previewBarHeight ?: 26.dp)
                             .testTag("appearance_preview_search_bar")
                     ) {
                         Row(
@@ -222,8 +240,8 @@ internal fun AppearanceLivePreviewCard(
                         shape = effectiveShape,
                         isPreview = true,
                         modifier = Modifier
-                            .fillMaxWidth(if (isCompact) 0.68f else 1f)
-                            .height(if (isCompact) 26.dp else 28.dp)
+                            .fillMaxWidth(previewWidthFrac ?: if (isCompact) 0.68f else 1f)
+                            .height(previewBarHeight ?: if (isCompact) 26.dp else 28.dp)
                             .testTag("appearance_preview_search_bar")
                     ) {
                         Row(
@@ -493,24 +511,29 @@ internal fun AppearanceLivePreviewCard(
 
                     if (preferences.showDock) {
                         val previewDockCols = preferences.dockColumns.coerceIn(3, 7)
-                        val baseIconSize = (22f + ((preferences.iconSizeDp.coerceIn(40, 84) - 40f) / 44f) * 10f).dp
-                        val dockPreviewIconSize = when {
-                            previewDockCols >= 7 -> baseIconSize * 0.75f
-                            previewDockCols == 6 -> baseIconSize * 0.85f
-                            else -> baseIconSize
-                        }
+                        val dockPreviewIconSize = (20f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 14f).dp
                         val visibleDockApps = dockApps.take(previewDockCols)
+                        val previewDockWidthMod = if (preferences.dockWidthPercent > 0) {
+                            Modifier.fillMaxWidth((preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f))
+                        } else {
+                            Modifier.wrapContentWidth()
+                        }
+                        val previewDockHeightMod = if (preferences.dockHeightDp > 0) {
+                            Modifier.height((preferences.dockHeightDp * 0.45f).coerceIn(28f, 72f).dp)
+                        } else {
+                            Modifier
+                        }
                         FrostedDockContainer(
                             preferences = preferences,
                             shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
                             isPreview = true,
-                            modifier = Modifier
-                                .wrapContentWidth()
+                            modifier = previewDockWidthMod
+                                .then(previewDockHeightMod)
                                 .testTag("appearance_preview_dock")
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .wrapContentWidth()
+                                    .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
@@ -766,6 +789,16 @@ internal fun LiveStylePreviewCard(
             else -> "Search apps & web"
         }
         val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+        val previewBarHeight = if (preferences.searchBarHeightDp > 0) {
+            (preferences.searchBarHeightDp * 0.60f).coerceIn(22f, 46f).dp
+        } else {
+            null
+        }
+        val previewWidthFrac = if (preferences.searchBarWidthPercent > 0) {
+            (preferences.searchBarWidthPercent / 100f).coerceIn(0.25f, 1f)
+        } else {
+            null
+        }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -774,13 +807,17 @@ internal fun LiveStylePreviewCard(
         ) {
             when (style) {
                 SearchBarStyle.CIRCLE_BUTTON, SearchBarStyle.SQUIRCLE_BUTTON -> {
+                    val h = previewBarHeight ?: 30.dp
+                    val sizeMod = if (previewWidthFrac != null) {
+                        Modifier.fillMaxWidth(previewWidthFrac).height(h)
+                    } else {
+                        Modifier.size(h)
+                    }
                     FrostedSearchBarContainer(
                         preferences = preferences,
                         shape = effectiveShape,
                         isPreview = true,
-                        modifier = Modifier
-                            .size(30.dp)
-                            .testTag("preview_search_bar")
+                        modifier = sizeMod.testTag("preview_search_bar")
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                             if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
@@ -802,13 +839,17 @@ internal fun LiveStylePreviewCard(
                     }
                 }
                 SearchBarStyle.MINI_PILL -> {
+                    val widthMod = if (previewWidthFrac != null) {
+                        Modifier.fillMaxWidth(previewWidthFrac)
+                    } else {
+                        Modifier.wrapContentWidth()
+                    }
                     FrostedSearchBarContainer(
                         preferences = preferences,
                         shape = effectiveShape,
                         isPreview = true,
-                        modifier = Modifier
-                            .wrapContentWidth()
-                            .height(28.dp)
+                        modifier = widthMod
+                            .height(previewBarHeight ?: 28.dp)
                             .testTag("preview_search_bar")
                     ) {
                         Row(
@@ -852,8 +893,8 @@ internal fun LiveStylePreviewCard(
                         shape = effectiveShape,
                         isPreview = true,
                         modifier = Modifier
-                            .fillMaxWidth(if (isCompact) 0.68f else 1f)
-                            .height(if (isCompact) 28.dp else 30.dp)
+                            .fillMaxWidth(previewWidthFrac ?: if (isCompact) 0.68f else 1f)
+                            .height(previewBarHeight ?: if (isCompact) 28.dp else 30.dp)
                             .testTag("preview_search_bar")
                     ) {
                         Row(
@@ -1085,20 +1126,26 @@ internal fun LiveStylePreviewCard(
 
                     if (preferences.showDock) {
                         val previewDockCols = preferences.dockColumns.coerceIn(3, 7)
-                        val dockPreviewIconSize = when {
-                            previewDockCols >= 7 -> previewIconSize * 0.72f
-                            previewDockCols == 6 -> previewIconSize * 0.84f
-                            else -> previewIconSize
+                        val dockPreviewIconSize = (22f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 16f).dp
+                        val previewDockWidthMod = if (preferences.dockWidthPercent > 0) {
+                            Modifier.fillMaxWidth((preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f))
+                        } else {
+                            Modifier.wrapContentWidth()
+                        }
+                        val previewDockHeightMod = if (preferences.dockHeightDp > 0) {
+                            Modifier.height((preferences.dockHeightDp * 0.48f).coerceIn(30f, 78f).dp)
+                        } else {
+                            Modifier
                         }
                         FrostedDockContainer(
                             preferences = preferences,
                             shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
                             isPreview = true,
-                            modifier = Modifier.wrapContentWidth()
+                            modifier = previewDockWidthMod.then(previewDockHeightMod)
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .wrapContentWidth()
+                                    .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                                     .padding(horizontal = if (previewDockCols >= 6) 6.dp else 10.dp, vertical = 6.dp)
                                     .testTag("preview_dock_row"),
                                 horizontalArrangement = Arrangement.spacedBy(if (previewDockCols >= 6) 4.dp else 8.dp, Alignment.CenterHorizontally),

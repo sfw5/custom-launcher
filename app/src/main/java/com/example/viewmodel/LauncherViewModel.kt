@@ -331,8 +331,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             if (prefs.notificationBadgeAutoClear && (prefs.appBadgeCounts[app.key.packageName] ?: 0) > 0) {
                 clearAppBadge(app.key.packageName)
             }
+            recordRecentAppLaunch(app.key.serialized())
             appsRepository.launchApp(app.key, sourceView, sourceBounds)
         }
+    }
+
+    private fun recordRecentAppLaunch(serializedKey: String) = updatePref { prefs ->
+        val updated = buildList {
+            add(serializedKey)
+            prefs.recentAppKeys.forEach { existing ->
+                if (existing != serializedKey && size < 12) add(existing)
+            }
+        }
+        if (updated == prefs.recentAppKeys) prefs else prefs.copy(recentAppKeys = updated)
     }
 
     // --- Home Pages & Page Manager ---
@@ -2905,116 +2916,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setThemeMode(mode: ThemeMode) = updatePref { it.copy(themeMode = mode) }
     fun setAppearanceHomeSyncEnabled(enabled: Boolean) = updatePref { it.copy(appearanceHomeSyncEnabled = enabled) }
 
-    fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
-        val d = LauncherPreferences()
-        fun applySurfaceBundle(
-            themeMode: ThemeMode,
-            accentPalette: AccentPalette,
-            typographyPreset: TypographyPreset,
-            wallpaperStyle: WallpaperStyle? = null,
-            bgEnabled: Boolean,
-            colorHex: Long?,
-            opacity: Float,
-            blurDp: Float,
-            cornerRadiusDp: Int,
-            showBorder: Boolean,
-            borderColorHex: Long?,
-            borderWidthDp: Float,
-            folderColorHex: Long?,
-            folderCornerRadiusDp: Int,
-            drawerBgEnabled: Boolean,
-            drawerBgColorHex: Long?,
-            drawerBgOpacity: Float,
-            drawerBgBlurDp: Float,
-            textShadow: Boolean = true,
-            showHomeLabels: Boolean = true,
-            showDockLabels: Boolean = false
-        ): LauncherPreferences {
-            return prefs.copy(
-                activeGlobalStylePreset = preset.name,
-                themeMode = themeMode,
-                accentPalette = accentPalette,
-                typographyPreset = typographyPreset,
-                wallpaperStyle = wallpaperStyle ?: prefs.wallpaperStyle,
-                showAppLabelsHome = showHomeLabels,
-                showDockLabels = showDockLabels,
-                showSearchBarLabels = true,
-                showAppLabelsDrawer = true,
-                themeTextShadowEnabled = textShadow,
-                iconLabelUseTheme = true,
-                iconLabelFontPreset = typographyPreset,
-                iconLabelShadowEnabled = textShadow,
-                drawerLabelUseTheme = true,
-                drawerLabelFontPreset = typographyPreset,
-                drawerLabelShadowEnabled = textShadow,
-                // Dock
-                dockBackgroundEnabled = bgEnabled,
-                dockBackgroundColorHex = colorHex,
-                dockBackgroundOpacity = opacity,
-                dockBackgroundBlurDp = blurDp,
-                dockCornerRadiusDp = cornerRadiusDp,
-                dockShowBorder = showBorder,
-                dockBorderColorHex = borderColorHex,
-                dockBorderWidthDp = borderWidthDp,
-                // Persistent Search Bar
-                searchBarBackgroundEnabled = bgEnabled,
-                searchBarColorHex = colorHex,
-                searchBarOpacity = opacity,
-                searchBarBlurDp = blurDp,
-                searchBarCornerRadiusDp = cornerRadiusDp,
-                searchBarShowBorder = showBorder,
-                searchBarBorderColorHex = borderColorHex,
-                searchBarBorderWidthDp = borderWidthDp,
-                // Drawer Search Bar
-                drawerSearchBarBackgroundEnabled = bgEnabled,
-                drawerSearchBarColorHex = colorHex,
-                drawerSearchBarOpacity = opacity,
-                drawerSearchBarBlurDp = blurDp,
-                drawerSearchBarCornerRadiusDp = cornerRadiusDp,
-                drawerSearchBarShowBorder = showBorder,
-                drawerSearchBarBorderColorHex = borderColorHex,
-                drawerSearchBarBorderWidthDp = borderWidthDp,
-                // Home Widget Style + all existing widgets
-                clockBackgroundEnabled = bgEnabled,
-                clockBackgroundColorHex = colorHex,
-                clockBackgroundOpacity = opacity,
-                clockBackgroundBlurDp = blurDp,
-                widgetCornerRadiusDp = cornerRadiusDp,
-                widgetShowBorder = showBorder,
-                widgetBorderColorHex = borderColorHex,
-                widgetBorderWidthDp = borderWidthDp,
-                widgets = prefs.widgets.map { w ->
-                    w.copy(
-                        backgroundEnabled = bgEnabled,
-                        backgroundColorHex = colorHex,
-                        backgroundOpacity = opacity,
-                        backgroundBlurDp = blurDp,
-                        cornerRadiusDp = cornerRadiusDp,
-                        showBorder = showBorder,
-                        borderColorHex = borderColorHex,
-                        borderWidthDp = borderWidthDp,
-                        fontPreset = null
-                    )
-                },
-                // Drawer Category Tiles
-                drawerFolderBackgroundEnabled = bgEnabled,
-                drawerFolderColorHex = folderColorHex,
-                drawerFolderBackgroundOpacity = opacity,
-                drawerFolderBackgroundBlurDp = blurDp,
-                drawerFolderCornerRadiusDp = folderCornerRadiusDp,
-                drawerFolderShowBorder = showBorder,
-                drawerFolderBorderColorHex = borderColorHex,
-                drawerFolderBorderWidthDp = borderWidthDp,
-                // Drawer Background
-                drawerBackgroundEnabled = drawerBgEnabled,
-                drawerBackgroundColorHex = drawerBgColorHex,
-                drawerBackgroundOpacity = drawerBgOpacity,
-                drawerBackgroundBlurDp = drawerBgBlurDp
-            )
-        }
+    private data class GlobalPresetSurfaceStyle(
+        val themeMode: ThemeMode,
+        val accentPalette: AccentPalette,
+        val typographyPreset: TypographyPreset,
+        val wallpaperStyle: WallpaperStyle? = null,
+        val bgEnabled: Boolean,
+        val colorHex: Long?,
+        val opacity: Float,
+        val blurDp: Float,
+        val cornerRadiusDp: Int,
+        val showBorder: Boolean,
+        val borderColorHex: Long?,
+        val borderWidthDp: Float,
+        val folderColorHex: Long?,
+        val folderCornerRadiusDp: Int,
+        val drawerBgEnabled: Boolean,
+        val drawerBgColorHex: Long?,
+        val drawerBgOpacity: Float,
+        val drawerBgBlurDp: Float,
+        val textShadow: Boolean = true,
+        val showHomeLabels: Boolean = true,
+        val showDockLabels: Boolean = false
+    )
 
-        when (preset) {
-            GlobalStylePreset.DEFAULT -> applySurfaceBundle(
+    private fun globalPresetSurfaceStyle(preset: GlobalStylePreset): GlobalPresetSurfaceStyle {
+        val d = LauncherPreferences()
+        return when (preset) {
+            GlobalStylePreset.DEFAULT -> GlobalPresetSurfaceStyle(
                 themeMode = d.themeMode,
                 accentPalette = d.accentPalette,
                 typographyPreset = d.typographyPreset,
@@ -3034,7 +2963,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgOpacity = d.drawerBackgroundOpacity,
                 drawerBgBlurDp = d.drawerBackgroundBlurDp
             )
-            GlobalStylePreset.FROSTED_CLEAR -> applySurfaceBundle(
+            GlobalStylePreset.FROSTED_CLEAR -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.SYSTEM,
                 accentPalette = AccentPalette.SLATE,
                 typographyPreset = TypographyPreset.GEOMETRIC_SANS,
@@ -3054,7 +2983,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgBlurDp = 0f,
                 textShadow = true
             )
-            GlobalStylePreset.ROUNDED -> applySurfaceBundle(
+            GlobalStylePreset.ROUNDED -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.SYSTEM,
                 accentPalette = AccentPalette.SLATE,
                 typographyPreset = TypographyPreset.GEOMETRIC_SANS,
@@ -3074,7 +3003,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgBlurDp = 0f,
                 textShadow = true
             )
-            GlobalStylePreset.MATTE_SOLID -> applySurfaceBundle(
+            GlobalStylePreset.MATTE_SOLID -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.SYSTEM,
                 accentPalette = AccentPalette.SAND,
                 typographyPreset = TypographyPreset.GEOMETRIC_SANS,
@@ -3095,6 +3024,101 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 textShadow = false
             )
         }
+    }
+
+    private fun activeGlobalStylePresetOrNull(prefs: LauncherPreferences): GlobalStylePreset? {
+        val raw = prefs.activeGlobalStylePreset?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching { GlobalStylePreset.valueOf(raw) }.getOrNull()
+    }
+
+    fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
+        val s = globalPresetSurfaceStyle(preset)
+        prefs.copy(
+            activeGlobalStylePreset = preset.name,
+            themeMode = s.themeMode,
+            accentPalette = s.accentPalette,
+            typographyPreset = s.typographyPreset,
+            wallpaperStyle = s.wallpaperStyle ?: prefs.wallpaperStyle,
+            showAppLabelsHome = s.showHomeLabels,
+            showDockLabels = s.showDockLabels,
+            showSearchBarLabels = true,
+            showAppLabelsDrawer = true,
+            themeTextShadowEnabled = s.textShadow,
+            iconLabelUseTheme = true,
+            iconLabelFontPreset = s.typographyPreset,
+            iconLabelShadowEnabled = s.textShadow,
+            drawerLabelUseTheme = true,
+            drawerLabelFontPreset = s.typographyPreset,
+            drawerLabelShadowEnabled = s.textShadow,
+            // Dock
+            dockBackgroundEnabled = if (!prefs.dockBackgroundOverwrite) s.bgEnabled else prefs.dockBackgroundEnabled,
+            dockBackgroundColorHex = if (!prefs.dockBackgroundOverwrite) s.colorHex else prefs.dockBackgroundColorHex,
+            dockBackgroundOpacity = if (!prefs.dockBackgroundOverwrite) s.opacity else prefs.dockBackgroundOpacity,
+            dockBackgroundBlurDp = if (!prefs.dockBackgroundOverwrite) s.blurDp else prefs.dockBackgroundBlurDp,
+            dockCornerRadiusDp = if (!prefs.dockBackgroundOverwrite) s.cornerRadiusDp else prefs.dockCornerRadiusDp,
+            dockShowBorder = if (!prefs.dockBackgroundOverwrite) s.showBorder else prefs.dockShowBorder,
+            dockBorderColorHex = if (!prefs.dockBackgroundOverwrite) s.borderColorHex else prefs.dockBorderColorHex,
+            dockBorderWidthDp = if (!prefs.dockBackgroundOverwrite) s.borderWidthDp else prefs.dockBorderWidthDp,
+            // Persistent Search Bar
+            searchBarMatchDock = if (!prefs.searchBarBackgroundOverwrite) false else prefs.searchBarMatchDock,
+            searchBarBackgroundEnabled = if (!prefs.searchBarBackgroundOverwrite) s.bgEnabled else prefs.searchBarBackgroundEnabled,
+            searchBarColorHex = if (!prefs.searchBarBackgroundOverwrite) s.colorHex else prefs.searchBarColorHex,
+            searchBarOpacity = if (!prefs.searchBarBackgroundOverwrite) s.opacity else prefs.searchBarOpacity,
+            searchBarBlurDp = if (!prefs.searchBarBackgroundOverwrite) s.blurDp else prefs.searchBarBlurDp,
+            searchBarCornerRadiusDp = if (!prefs.searchBarBackgroundOverwrite) s.cornerRadiusDp else prefs.searchBarCornerRadiusDp,
+            searchBarShowBorder = if (!prefs.searchBarBackgroundOverwrite) s.showBorder else prefs.searchBarShowBorder,
+            searchBarBorderColorHex = if (!prefs.searchBarBackgroundOverwrite) s.borderColorHex else prefs.searchBarBorderColorHex,
+            searchBarBorderWidthDp = if (!prefs.searchBarBackgroundOverwrite) s.borderWidthDp else prefs.searchBarBorderWidthDp,
+            // Drawer Search Bar
+            drawerSearchBarBackgroundEnabled = if (!prefs.drawerFolderBackgroundOverwrite) s.bgEnabled else prefs.drawerSearchBarBackgroundEnabled,
+            drawerSearchBarColorHex = if (!prefs.drawerFolderBackgroundOverwrite) s.colorHex else prefs.drawerSearchBarColorHex,
+            drawerSearchBarOpacity = if (!prefs.drawerFolderBackgroundOverwrite) s.opacity else prefs.drawerSearchBarOpacity,
+            drawerSearchBarBlurDp = if (!prefs.drawerFolderBackgroundOverwrite) s.blurDp else prefs.drawerSearchBarBlurDp,
+            drawerSearchBarCornerRadiusDp = if (!prefs.drawerFolderBackgroundOverwrite) s.cornerRadiusDp else prefs.drawerSearchBarCornerRadiusDp,
+            drawerSearchBarShowBorder = if (!prefs.drawerFolderBackgroundOverwrite) s.showBorder else prefs.drawerSearchBarShowBorder,
+            drawerSearchBarBorderColorHex = if (!prefs.drawerFolderBackgroundOverwrite) s.borderColorHex else prefs.drawerSearchBarBorderColorHex,
+            drawerSearchBarBorderWidthDp = if (!prefs.drawerFolderBackgroundOverwrite) s.borderWidthDp else prefs.drawerSearchBarBorderWidthDp,
+            // Home Widget Style + all existing widgets
+            clockBackgroundEnabled = if (!prefs.widgetBackgroundOverwrite) s.bgEnabled else prefs.clockBackgroundEnabled,
+            clockBackgroundColorHex = if (!prefs.widgetBackgroundOverwrite) s.colorHex else prefs.clockBackgroundColorHex,
+            clockBackgroundOpacity = if (!prefs.widgetBackgroundOverwrite) s.opacity else prefs.clockBackgroundOpacity,
+            clockBackgroundBlurDp = if (!prefs.widgetBackgroundOverwrite) s.blurDp else prefs.clockBackgroundBlurDp,
+            widgetCornerRadiusDp = if (!prefs.widgetBackgroundOverwrite) s.cornerRadiusDp else prefs.widgetCornerRadiusDp,
+            widgetShowBorder = if (!prefs.widgetBackgroundOverwrite) s.showBorder else prefs.widgetShowBorder,
+            widgetBorderColorHex = if (!prefs.widgetBackgroundOverwrite) s.borderColorHex else prefs.widgetBorderColorHex,
+            widgetBorderWidthDp = if (!prefs.widgetBackgroundOverwrite) s.borderWidthDp else prefs.widgetBorderWidthDp,
+            widgets = if (!prefs.widgetBackgroundOverwrite) {
+                prefs.widgets.map { w ->
+                    w.copy(
+                        backgroundEnabled = s.bgEnabled,
+                        backgroundColorHex = s.colorHex,
+                        backgroundOpacity = s.opacity,
+                        backgroundBlurDp = s.blurDp,
+                        cornerRadiusDp = s.cornerRadiusDp,
+                        showBorder = s.showBorder,
+                        borderColorHex = s.borderColorHex,
+                        borderWidthDp = s.borderWidthDp,
+                        fontPreset = null
+                    )
+                }
+            } else {
+                prefs.widgets
+            },
+            // Drawer Category Tiles
+            drawerFolderBackgroundEnabled = if (!prefs.drawerFolderBackgroundOverwrite) s.bgEnabled else prefs.drawerFolderBackgroundEnabled,
+            drawerFolderColorHex = if (!prefs.drawerFolderBackgroundOverwrite) s.folderColorHex else prefs.drawerFolderColorHex,
+            drawerFolderBackgroundOpacity = if (!prefs.drawerFolderBackgroundOverwrite) s.opacity else prefs.drawerFolderBackgroundOpacity,
+            drawerFolderBackgroundBlurDp = if (!prefs.drawerFolderBackgroundOverwrite) s.blurDp else prefs.drawerFolderBackgroundBlurDp,
+            drawerFolderCornerRadiusDp = if (!prefs.drawerFolderBackgroundOverwrite) s.folderCornerRadiusDp else prefs.drawerFolderCornerRadiusDp,
+            drawerFolderShowBorder = if (!prefs.drawerFolderBackgroundOverwrite) s.showBorder else prefs.drawerFolderShowBorder,
+            drawerFolderBorderColorHex = if (!prefs.drawerFolderBackgroundOverwrite) s.borderColorHex else prefs.drawerFolderBorderColorHex,
+            drawerFolderBorderWidthDp = if (!prefs.drawerFolderBackgroundOverwrite) s.borderWidthDp else prefs.drawerFolderBorderWidthDp,
+            // Drawer Background
+            drawerBackgroundEnabled = if (!prefs.drawerBackgroundOverwrite) s.drawerBgEnabled else prefs.drawerBackgroundEnabled,
+            drawerBackgroundColorHex = if (!prefs.drawerBackgroundOverwrite) s.drawerBgColorHex else prefs.drawerBackgroundColorHex,
+            drawerBackgroundOpacity = if (!prefs.drawerBackgroundOverwrite) s.drawerBgOpacity else prefs.drawerBackgroundOpacity,
+            drawerBackgroundBlurDp = if (!prefs.drawerBackgroundOverwrite) s.drawerBgBlurDp else prefs.drawerBackgroundBlurDp
+        )
     }
 
     fun clearGlobalStylePreset() = updatePref { prefs ->
@@ -3524,6 +3548,119 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun clearAllAppBadges() = updatePref { prefs ->
         if (prefs.appBadgeCounts.isEmpty()) prefs else prefs.copy(appBadgeCounts = emptyMap())
     }
+    fun setDockBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
+        val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
+        if (preset != null) {
+            val s = globalPresetSurfaceStyle(preset)
+            prefs.copy(
+                dockBackgroundOverwrite = false,
+                dockBackgroundEnabled = s.bgEnabled,
+                dockBackgroundColorHex = s.colorHex,
+                dockBackgroundOpacity = s.opacity,
+                dockBackgroundBlurDp = s.blurDp,
+                dockCornerRadiusDp = s.cornerRadiusDp,
+                dockShowBorder = s.showBorder,
+                dockBorderColorHex = s.borderColorHex,
+                dockBorderWidthDp = s.borderWidthDp
+            )
+        } else {
+            prefs.copy(dockBackgroundOverwrite = enabled)
+        }
+    }
+    fun setWidgetBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
+        val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
+        if (preset != null) {
+            val s = globalPresetSurfaceStyle(preset)
+            prefs.copy(
+                widgetBackgroundOverwrite = false,
+                clockBackgroundEnabled = s.bgEnabled,
+                clockBackgroundColorHex = s.colorHex,
+                clockBackgroundOpacity = s.opacity,
+                clockBackgroundBlurDp = s.blurDp,
+                widgetCornerRadiusDp = s.cornerRadiusDp,
+                widgetShowBorder = s.showBorder,
+                widgetBorderColorHex = s.borderColorHex,
+                widgetBorderWidthDp = s.borderWidthDp,
+                widgets = prefs.widgets.map { w ->
+                    w.copy(
+                        backgroundEnabled = s.bgEnabled,
+                        backgroundColorHex = s.colorHex,
+                        backgroundOpacity = s.opacity,
+                        backgroundBlurDp = s.blurDp,
+                        cornerRadiusDp = s.cornerRadiusDp,
+                        showBorder = s.showBorder,
+                        borderColorHex = s.borderColorHex,
+                        borderWidthDp = s.borderWidthDp,
+                        fontPreset = null
+                    )
+                }
+            )
+        } else {
+            prefs.copy(widgetBackgroundOverwrite = enabled)
+        }
+    }
+    fun setSearchBarBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
+        val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
+        if (preset != null) {
+            val s = globalPresetSurfaceStyle(preset)
+            prefs.copy(
+                searchBarBackgroundOverwrite = false,
+                searchBarMatchDock = false,
+                searchBarBackgroundEnabled = s.bgEnabled,
+                searchBarColorHex = s.colorHex,
+                searchBarOpacity = s.opacity,
+                searchBarBlurDp = s.blurDp,
+                searchBarCornerRadiusDp = s.cornerRadiusDp,
+                searchBarShowBorder = s.showBorder,
+                searchBarBorderColorHex = s.borderColorHex,
+                searchBarBorderWidthDp = s.borderWidthDp
+            )
+        } else {
+            prefs.copy(searchBarBackgroundOverwrite = enabled)
+        }
+    }
+    fun setDrawerBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
+        val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
+        if (preset != null) {
+            val s = globalPresetSurfaceStyle(preset)
+            prefs.copy(
+                drawerBackgroundOverwrite = false,
+                drawerBackgroundEnabled = s.drawerBgEnabled,
+                drawerBackgroundColorHex = s.drawerBgColorHex,
+                drawerBackgroundOpacity = s.drawerBgOpacity,
+                drawerBackgroundBlurDp = s.drawerBgBlurDp
+            )
+        } else {
+            prefs.copy(drawerBackgroundOverwrite = enabled)
+        }
+    }
+    fun setDrawerFolderBackgroundOverwrite(enabled: Boolean) = updatePref { prefs ->
+        val preset = if (!enabled) activeGlobalStylePresetOrNull(prefs) else null
+        if (preset != null) {
+            val s = globalPresetSurfaceStyle(preset)
+            prefs.copy(
+                drawerFolderBackgroundOverwrite = false,
+                drawerFolderBackgroundEnabled = s.bgEnabled,
+                drawerFolderColorHex = s.folderColorHex,
+                drawerFolderBackgroundOpacity = s.opacity,
+                drawerFolderBackgroundBlurDp = s.blurDp,
+                drawerFolderCornerRadiusDp = s.folderCornerRadiusDp,
+                drawerFolderShowBorder = s.showBorder,
+                drawerFolderBorderColorHex = s.borderColorHex,
+                drawerFolderBorderWidthDp = s.borderWidthDp,
+                drawerSearchBarBackgroundEnabled = s.bgEnabled,
+                drawerSearchBarColorHex = s.colorHex,
+                drawerSearchBarOpacity = s.opacity,
+                drawerSearchBarBlurDp = s.blurDp,
+                drawerSearchBarCornerRadiusDp = s.cornerRadiusDp,
+                drawerSearchBarShowBorder = s.showBorder,
+                drawerSearchBarBorderColorHex = s.borderColorHex,
+                drawerSearchBarBorderWidthDp = s.borderWidthDp
+            )
+        } else {
+            prefs.copy(drawerFolderBackgroundOverwrite = enabled)
+        }
+    }
     fun setPersistentSearchBarEnabled(enabled: Boolean) = updatePref { it.copy(persistentSearchBarEnabled = enabled) }
     fun setSearchBarMode(mode: SearchBarMode) = updatePref { it.copy(searchBarMode = mode) }
     fun setSearchBarStyle(style: SearchBarStyle) = updatePref { it.copy(searchBarStyle = style) }
@@ -3532,6 +3669,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setSearchBarAppIconColorHex(hex: Long?) =
         updatePref { it.copy(searchBarAppIconColorHex = hex) }
     fun setSearchBarPosition(position: SearchBarPosition) = updatePref { it.copy(searchBarPosition = position) }
+    fun setSearchBarWidthPercent(percent: Int) = updatePref {
+        it.copy(searchBarWidthPercent = if (percent <= 0) 0 else percent.coerceIn(25, 100))
+    }
+    fun setSearchBarHeightDp(heightDp: Int) = updatePref {
+        it.copy(searchBarHeightDp = if (heightDp <= 0) 0 else heightDp.coerceIn(36, 80))
+    }
     fun setSearchBarBackgroundEnabled(enabled: Boolean) {
         _lastFocusedSurface.value = SyncSource.SEARCH_BAR
         updatePref { prefs ->
@@ -3643,6 +3786,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDockColumns(cols: Int) = updatePref { prefs ->
         val clamped = cols.coerceIn(3, 7)
         prefs.copy(dockColumns = clamped)
+    }
+    fun setDockWidthPercent(percent: Int) = updatePref {
+        it.copy(dockWidthPercent = if (percent <= 0) 0 else percent.coerceIn(40, 100))
+    }
+    fun setDockHeightDp(heightDp: Int) = updatePref {
+        it.copy(dockHeightDp = if (heightDp <= 0) 0 else heightDp.coerceIn(52, 180))
     }
     fun setDockBackgroundEnabled(enabled: Boolean) {
         _lastFocusedSurface.value = SyncSource.DOCK
@@ -4754,6 +4903,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun applyBackgroundProfileToSearchBar(profile: BackgroundProfile) = updatePref { prefs ->
         prefs.copy(
+            searchBarMatchDock = false,
             searchBarBackgroundEnabled = profile.backgroundEnabled,
             searchBarColorHex = profile.colorHex,
             searchBarOpacity = profile.opacity,

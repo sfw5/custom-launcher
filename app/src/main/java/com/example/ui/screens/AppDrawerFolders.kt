@@ -481,11 +481,11 @@ fun AppDrawerCategoryFoldersGrid(
     val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
     val folderShape = RoundedCornerShape(percent = roundnessPercent)
 
+    val folderScrollState = rememberScrollState()
     BoxWithConstraints(
         contentAlignment = Alignment.TopCenter,
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .testTag("drawer_category_folders_grid")
     ) {
         val adaptive = remember(maxWidth, maxHeight) {
@@ -499,12 +499,15 @@ fun AppDrawerCategoryFoldersGrid(
             12.dp
         }
         val targetCols = adaptive.drawerCategoryColumns.coerceIn(2, 6)
-        val availableW = maxWidth - (adaptive.drawerHorizontalPadding * 2)
+        val availableW = (maxWidth - (adaptive.drawerHorizontalPadding * 2)).coerceAtLeast(160.dp)
         val computedCardSide = ((availableW - (gridSpacing * (targetCols - 1))) / targetCols).coerceIn(120.dp, adaptive.drawerCategoryCardMaxSide)
 
         Column(
             verticalArrangement = Arrangement.spacedBy(gridSpacing),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(folderScrollState)
+                .padding(top = 6.dp, bottom = 24.dp)
         ) {
             val rows = folders.chunked(targetCols)
             rows.forEach { rowFolders ->

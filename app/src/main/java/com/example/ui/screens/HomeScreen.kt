@@ -19,9 +19,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -411,7 +413,13 @@ fun HomeScreen(
                     onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
                         .padding(horizontal = adaptive.homeGridMarginH)
-                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
+                        .then(
+                            if (preferences.searchBarWidthPercent == 0) {
+                                Modifier.widthIn(max = adaptive.homeSearchBarMaxWidth)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            }
+                        )
                         .testTag("home_search_bar_top")
                 )
             }
@@ -1228,7 +1236,13 @@ fun StationaryHomeBottomBar(
                     onClick = onGoogleSearchClick,
                     onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
-                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
+                        .then(
+                            if (preferences.searchBarWidthPercent == 0) {
+                                Modifier.widthIn(max = adaptive.homeSearchBarMaxWidth)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            }
+                        )
                         .testTag("home_search_bar_above_dock")
                 )
                 Spacer(modifier = Modifier.height(if (adaptive.isTablet) 6.dp else 4.dp))
@@ -1236,51 +1250,94 @@ fun StationaryHomeBottomBar(
 
             if (preferences.showDock && (dockApps.isNotEmpty() || isDraggingApp)) {
                 Spacer(modifier = Modifier.height(4.dp))
-                val dockIconSizeDp = when {
-                    adaptive.isTablet && dockCols >= 7 -> minOf(preferences.dockIconSizeDp, 48)
-                    adaptive.isTablet && dockCols == 6 -> minOf(preferences.dockIconSizeDp, 52)
-                    adaptive.isTablet -> preferences.dockIconSizeDp.coerceIn(44, 58)
-                    dockCols >= 7 -> minOf(preferences.dockIconSizeDp, 38)
-                    dockCols == 6 -> minOf(preferences.dockIconSizeDp, 44)
-                    else -> preferences.dockIconSizeDp
-                }
+                val requestedDockIconSizeDp = preferences.dockIconSizeDp.coerceIn(36, 84)
                 val showDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                val labelExtraDp = if (showDockLabels) (preferences.effectiveHomeLabelSizeSp + 16) else 8
                 val dockHorizontalPadding = when {
                     adaptive.isTablet -> 14.dp
                     dockCols >= 6 -> 8.dp
                     else -> 10.dp
                 }
+                val dockVerticalPadding = adaptive.homeDockInnerPaddingV
                 val dockSlotGap = when {
                     adaptive.isTablet -> 8.dp
-                    dockCols >= 6 -> 2.dp
-                    else -> 4.dp
+                    dockCols >= 6 -> 4.dp
+                    else -> 6.dp
                 }
+                val dockRowGap = 4.dp
                 val dockShape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp)
                 var dockChildTouchActive by remember { mutableStateOf(false) }
                 val dockSlotCount = (if (isDraggingApp) dockCols else dockApps.size).coerceAtLeast(1)
+                val customWidthPercent = preferences.dockWidthPercent
+                val customHeightDp = preferences.dockHeightDp
 
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    val maxAllowedContainerW = minOf(maxWidth, adaptive.homeDockMaxWidth)
-                    val totalGapsW = dockSlotGap * (dockSlotCount - 1).coerceAtLeast(0)
-                    val idealSlotW = (dockIconSizeDp + if (showDockLabels) 20 else 12).dp
-                    val maxFittingSlotW = ((maxAllowedContainerW - (dockHorizontalPadding * 2) - totalGapsW) / dockSlotCount)
-                        .coerceAtLeast(36.dp)
-                    val effectiveSlotW = minOf(idealSlotW, maxFittingSlotW)
-                    val dockSlotHeight = if (showDockLabels) {
-                        (dockIconSizeDp + preferences.effectiveHomeLabelSizeSp + 16).dp
+                    val targetContainerMaxW = if (customWidthPercent > 0) {
+                        (maxWidth * (customWidthPercent / 100f)).coerceIn(120.dp, maxWidth)
                     } else {
-                        (dockIconSizeDp + 8).dp
+                        maxWidth
+                    }
+                    val idealSlotW = (requestedDockIconSizeDp + if (showDockLabels) 20 else 12).dp
+                    val singleRowSlotHeight = (requestedDockIconSizeDp + labelExtraDp).dp
+                    val innerAvailableH = if (customHeightDp > 0) {
+                        (customHeightDp.dp - (dockVerticalPadding * 2)).coerceAtLeast(36.dp)
+                    } else {
+                        singleRowSlotHeight
+                    }
+                    val totalSingleRowW = (idealSlotW * dockSlotCount) +
+                        (dockSlotGap * (dockSlotCount - 1).coerceAtLeast(0)) +
+                        (dockHorizontalPadding * 2)
+                    val maxSlotsPerRow = (((targetContainerMaxW - (dockHorizontalPadding * 2) + dockSlotGap) /
+                        (idealSlotW + dockSlotGap)).toInt()).coerceAtLeast(1)
+                    val rowsFittingInHeight = if (customHeightDp > 0) {
+                        (((innerAvailableH + dockRowGap) / (singleRowSlotHeight + dockRowGap)).toInt()).coerceAtLeast(1)
+                    } else {
+                        1
+                    }
+                    val effectiveRowCount = if (totalSingleRowW > targetContainerMaxW && rowsFittingInHeight >= 2) {
+                        ((dockSlotCount + maxSlotsPerRow - 1) / maxSlotsPerRow).coerceIn(2, rowsFittingInHeight)
+                    } else {
+                        1
+                    }
+                    val slotsPerRow = (dockSlotCount + effectiveRowCount - 1) / effectiveRowCount
+                    val effectiveRowHeight = if (customHeightDp > 0) {
+                        val availablePerRow = ((innerAvailableH - dockRowGap * (effectiveRowCount - 1)) / effectiveRowCount)
+                            .coerceAtLeast(36.dp)
+                        minOf(singleRowSlotHeight, availablePerRow)
+                    } else {
+                        singleRowSlotHeight
+                    }
+                    val renderedIconSizeDp = (effectiveRowHeight.value.toInt() - labelExtraDp)
+                        .coerceIn(28, requestedDockIconSizeDp)
+                    val effectiveSlotW = (renderedIconSizeDp + if (showDockLabels) 20 else 12).dp
+                    val widestRowContentW = (effectiveSlotW * slotsPerRow) +
+                        (dockSlotGap * (slotsPerRow - 1).coerceAtLeast(0)) +
+                        (dockHorizontalPadding * 2)
+                    val needsHorizontalScroll = widestRowContentW > targetContainerMaxW
+                    val dockScrollState = rememberScrollState()
+
+                    val containerWidthMod = if (customWidthPercent > 0) {
+                        Modifier.width(targetContainerMaxW)
+                    } else {
+                        Modifier
+                            .wrapContentWidth()
+                            .widthIn(max = targetContainerMaxW)
+                    }
+                    val containerHeightMod = if (customHeightDp > 0) {
+                        Modifier.height(customHeightDp.dp)
+                    } else {
+                        Modifier
                     }
 
                     FrostedDockContainer(
                         preferences = preferences,
                         shape = dockShape,
                         modifier = Modifier
-                            .wrapContentWidth()
-                            .widthIn(max = maxAllowedContainerW)
+                            .then(containerWidthMod)
+                            .then(containerHeightMod)
                             .onGloballyPositioned { coords ->
                                 if (coords.isAttached) {
                                     val rect = coords.boundsInRoot()
@@ -1303,104 +1360,145 @@ fun StationaryHomeBottomBar(
                             )
                             .testTag("home_dock_container")
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .wrapContentWidth()
-                                .padding(
-                                    horizontal = dockHorizontalPadding,
-                                    vertical = adaptive.homeDockInnerPaddingV
-                                ),
-                            horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            for (dockIdx in 0 until dockSlotCount) {
-                                val target = HomeDropTarget.DockSlot(dockIdx)
-                                val app = dockApps.getOrNull(dockIdx)
-                                val isHovered = isDraggingApp && hoveredDropTarget == target
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .width(effectiveSlotW)
-                                        .height(dockSlotHeight)
-                                        .testTag("home_dock_slot_$dockIdx")
-                                        .onGloballyPositioned { coords ->
-                                            onDockSlotBoundsChanged(target, coords.boundsInRoot())
+                        @Composable
+                        fun DockSlotItem(dockIdx: Int) {
+                            val target = HomeDropTarget.DockSlot(dockIdx)
+                            val app = dockApps.getOrNull(dockIdx)
+                            val isHovered = isDraggingApp && hoveredDropTarget == target
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .width(effectiveSlotW)
+                                    .height(effectiveRowHeight)
+                                    .testTag("home_dock_slot_$dockIdx")
+                                    .onGloballyPositioned { coords ->
+                                        onDockSlotBoundsChanged(target, coords.boundsInRoot())
+                                    }
+                                    .then(
+                                        if (isDraggingApp) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(
+                                                    if (isHovered) {
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f)
+                                                    }
+                                                )
+                                                .border(
+                                                    width = if (isHovered) 2.dp else 1.dp,
+                                                    color = if (isHovered) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                    },
+                                                    shape = RoundedCornerShape(16.dp)
+                                                )
+                                        } else {
+                                            Modifier
                                         }
-                                        .then(
-                                            if (isDraggingApp) {
-                                                Modifier
-                                                    .clip(RoundedCornerShape(16.dp))
-                                                    .background(
-                                                        if (isHovered) {
-                                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                                        } else {
-                                                            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f)
-                                                        }
-                                                    )
-                                                    .border(
-                                                        width = if (isHovered) 2.dp else 1.dp,
-                                                        color = if (isHovered) {
-                                                            MaterialTheme.colorScheme.primary
-                                                        } else {
-                                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                                        },
-                                                        shape = RoundedCornerShape(16.dp)
-                                                    )
-                                            } else {
-                                                Modifier
+                                    )
+                            ) {
+                                if (app != null) {
+                                    val override = preferences.appOverrides[app.key.serialized()]
+                                    val displayLabel = override?.customLabel ?: app.label
+                                    val externalDrawable = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
+                                        ?: externalIconMap[app.key.packageName]
+                                    val isBeingDragged = draggingApp?.key == app.key
+                                    HomeAppTile(
+                                        app = app,
+                                        displayLabel = displayLabel,
+                                        preferences = preferences,
+                                        override = override,
+                                        externalDrawable = externalDrawable,
+                                        showLabel = showDockLabels,
+                                        showRemoveButton = !preferences.homeLayoutLocked && contextMenuAppKey == app.key && onRemoveContextApp != null,
+                                        allowEditAndDrag = !preferences.homeLayoutLocked,
+                                        onRemoveClick = { onRemoveContextApp?.invoke(app) },
+                                        onClick = { onLaunchApp(app) },
+                                        onLongClick = { anchor -> onLongPressApp(app, anchor) },
+                                        onLongClickWithBounds = { anchor, iconBounds ->
+                                            onLongPressAppWithBounds?.invoke(app, anchor, iconBounds)
+                                                ?: onLongPressApp(app, anchor)
+                                        },
+                                        onStartDrag = onStartAppDrag,
+                                        onUpdateDrag = onUpdateAppDrag,
+                                        onEndDrag = onEndAppDrag,
+                                        onChildTouchChanged = { active -> dockChildTouchActive = active },
+                                        iconSizeDpOverride = renderedIconSizeDp,
+                                        labelColorOverride = dockContentColor(preferences),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .graphicsLayer {
+                                                alpha = if (isBeingDragged) 0.22f else 1f
                                             }
-                                        )
-                                ) {
-                                    if (app != null) {
-                                        val override = preferences.appOverrides[app.key.serialized()]
-                                        val displayLabel = override?.customLabel ?: app.label
-                                        val externalDrawable = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
-                                            ?: externalIconMap[app.key.packageName]
-                                        val isBeingDragged = draggingApp?.key == app.key
-                                        HomeAppTile(
-                                            app = app,
-                                            displayLabel = displayLabel,
-                                            preferences = preferences,
-                                            override = override,
-                                            externalDrawable = externalDrawable,
-                                            showLabel = showDockLabels,
-                                            showRemoveButton = !preferences.homeLayoutLocked && contextMenuAppKey == app.key && onRemoveContextApp != null,
-                                            allowEditAndDrag = !preferences.homeLayoutLocked,
-                                            onRemoveClick = { onRemoveContextApp?.invoke(app) },
-                                            onClick = { onLaunchApp(app) },
-                                            onLongClick = { anchor -> onLongPressApp(app, anchor) },
-                                            onLongClickWithBounds = { anchor, iconBounds ->
-                                                onLongPressAppWithBounds?.invoke(app, anchor, iconBounds)
-                                                    ?: onLongPressApp(app, anchor)
+                                    )
+                                } else {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Add,
+                                            contentDescription = "Drop app in dock",
+                                            tint = if (isHovered) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                                             },
-                                            onStartDrag = onStartAppDrag,
-                                            onUpdateDrag = onUpdateAppDrag,
-                                            onEndDrag = onEndAppDrag,
-                                            onChildTouchChanged = { active -> dockChildTouchActive = active },
-                                            iconSizeDpOverride = dockIconSizeDp,
-                                            labelColorOverride = dockContentColor(preferences),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .graphicsLayer {
-                                                    alpha = if (isBeingDragged) 0.22f else 1f
-                                                }
+                                            modifier = Modifier.size(18.dp)
                                         )
-                                    } else {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier.fillMaxSize()
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Add,
-                                                contentDescription = "Drop app in dock",
-                                                tint = if (isHovered) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                                                },
-                                                modifier = Modifier.size(18.dp)
-                                            )
+                                    }
+                                }
+                            }
+                        }
+
+                        Box(
+                            contentAlignment = if (needsHorizontalScroll) Alignment.CenterStart else Alignment.Center,
+                            modifier = Modifier
+                                .then(if (customWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                                .then(if (customHeightDp > 0) Modifier.fillMaxHeight() else Modifier)
+                                .then(if (needsHorizontalScroll) Modifier.horizontalScroll(dockScrollState) else Modifier)
+                        ) {
+                            if (effectiveRowCount > 1) {
+                                Column(
+                                    modifier = Modifier
+                                        .then(if (customWidthPercent > 0 && !needsHorizontalScroll) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                                        .padding(
+                                            horizontal = dockHorizontalPadding,
+                                            vertical = dockVerticalPadding
+                                        ),
+                                    verticalArrangement = Arrangement.spacedBy(dockRowGap, Alignment.CenterVertically),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    for (rowIdx in 0 until effectiveRowCount) {
+                                        val startIdx = rowIdx * slotsPerRow
+                                        val endIdx = minOf(startIdx + slotsPerRow, dockSlotCount)
+                                        if (startIdx < endIdx) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                for (dockIdx in startIdx until endIdx) {
+                                                    DockSlotItem(dockIdx)
+                                                }
+                                            }
                                         }
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .then(if (customWidthPercent > 0 && !needsHorizontalScroll) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                                        .padding(
+                                            horizontal = dockHorizontalPadding,
+                                            vertical = dockVerticalPadding
+                                        ),
+                                    horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    for (dockIdx in 0 until dockSlotCount) {
+                                        DockSlotItem(dockIdx)
                                     }
                                 }
                             }
@@ -1416,7 +1514,13 @@ fun StationaryHomeBottomBar(
                     onClick = onGoogleSearchClick,
                     onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
-                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
+                        .then(
+                            if (preferences.searchBarWidthPercent == 0) {
+                                Modifier.widthIn(max = adaptive.homeSearchBarMaxWidth)
+                            } else {
+                                Modifier.fillMaxWidth()
+                            }
+                        )
                         .testTag("home_search_bar_under_dock")
                 )
             }
@@ -1434,6 +1538,8 @@ private fun PersistentGoogleSearchBar(
 ) {
     val isGoogleMode = preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH
     val style = preferences.searchBarStyle
+    val customWidthPercent = preferences.searchBarWidthPercent
+    val customHeightDp = preferences.searchBarHeightDp
     val contentTint = searchBarContentColor(preferences)
     val showLabel = preferences.showSearchBarLabels && !preferences.themeHideText
     val promptLabel = when {
@@ -1520,11 +1626,27 @@ private fun PersistentGoogleSearchBar(
     ) {
         when (style) {
             SearchBarStyle.CIRCLE_BUTTON, SearchBarStyle.SQUIRCLE_BUTTON -> {
+                val targetHeight = if (customHeightDp > 0) customHeightDp.dp else 44.dp
+                val badgeSize = (targetHeight * 0.62f).coerceIn(22.dp, 46.dp)
+                val iconSize = (badgeSize * 0.64f).coerceIn(14.dp, 28.dp)
+                val containerSizeMod = if (customWidthPercent > 0) {
+                    Modifier
+                        .fillMaxWidth(customWidthPercent / 100f)
+                        .height(targetHeight)
+                } else {
+                    Modifier.size(targetHeight)
+                }
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .size(48.dp)
+                        .then(
+                            if (customWidthPercent > 0) {
+                                Modifier.fillMaxWidth(customWidthPercent / 100f).height(targetHeight.coerceAtLeast(48.dp))
+                            } else {
+                                Modifier.size(targetHeight.coerceAtLeast(48.dp))
+                            }
+                        )
                         .clip(containerShape)
                         .onGloballyPositioned { coords ->
                             if (coords.isAttached) {
@@ -1540,26 +1662,38 @@ private fun PersistentGoogleSearchBar(
                     FrostedSearchBarContainer(
                         preferences = preferences,
                         shape = containerShape,
-                        modifier = Modifier.size(44.dp)
+                        modifier = if (customWidthPercent > 0) {
+                            Modifier.fillMaxWidth().height(targetHeight)
+                        } else {
+                            containerSizeMod
+                        }
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier.fillMaxSize()
                         ) {
-                            leadingIcon(28.dp, 18.dp)
+                            leadingIcon(badgeSize, iconSize)
                         }
                     }
                 }
             }
 
             SearchBarStyle.MINI_PILL -> {
+                val targetHeight = if (customHeightDp > 0) customHeightDp.dp else 40.dp
+                val badgeSize = (targetHeight * 0.56f).coerceIn(20.dp, 40.dp)
+                val iconSize = (badgeSize * 0.64f).coerceIn(12.dp, 24.dp)
+                val widthMod = if (customWidthPercent > 0) {
+                    Modifier.fillMaxWidth(customWidthPercent / 100f)
+                } else {
+                    Modifier.wrapContentWidth()
+                }
                 FrostedSearchBarContainer(
                     preferences = preferences,
                     shape = containerShape,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
-                        .wrapContentWidth()
-                        .height(40.dp)
+                        .then(widthMod)
+                        .height(targetHeight)
                         .onGloballyPositioned { coords ->
                             if (coords.isAttached) {
                                 barBoundsInRoot = coords.boundsInRoot()
@@ -1578,7 +1712,7 @@ private fun PersistentGoogleSearchBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                     ) {
-                        leadingIcon(22.dp, 14.dp)
+                        leadingIcon(badgeSize, iconSize)
                         if (showLabel) {
                             val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
                             val searchPromptSize = (preferences.effectiveHomeLabelSizeSp + 1).coerceIn(11, 16).sp
@@ -1603,7 +1737,7 @@ private fun PersistentGoogleSearchBar(
                                 imageVector = Icons.Outlined.Search,
                                 contentDescription = promptLabel,
                                 tint = accentTint,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size((targetHeight * 0.44f).coerceIn(16.dp, 28.dp))
                             )
                         }
                     }
@@ -1612,12 +1746,21 @@ private fun PersistentGoogleSearchBar(
 
             SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> {
                 val isCompact = style == SearchBarStyle.COMPACT_BAR
-                val barHeight = if (isCompact) 42.dp else 46.dp
-                val barWidthMod = if (isCompact) {
-                    Modifier.widthIn(min = 196.dp, max = 264.dp).fillMaxWidth(0.72f)
+                val barHeight = if (customHeightDp > 0) {
+                    customHeightDp.dp
+                } else if (isCompact) {
+                    42.dp
                 } else {
-                    Modifier.fillMaxWidth()
+                    46.dp
                 }
+                val barWidthMod = when {
+                    customWidthPercent > 0 -> Modifier.fillMaxWidth(customWidthPercent / 100f)
+                    isCompact -> Modifier.widthIn(min = 196.dp, max = 264.dp).fillMaxWidth(0.72f)
+                    else -> Modifier.fillMaxWidth()
+                }
+                val badgeSize = (barHeight * 0.56f).coerceIn(20.dp, 42.dp)
+                val iconSize = (badgeSize * 0.64f).coerceIn(13.dp, 26.dp)
+                val trailingIconSize = (barHeight * 0.44f).coerceIn(17.dp, 30.dp)
                 FrostedSearchBarContainer(
                     preferences = preferences,
                     shape = containerShape,
@@ -1644,7 +1787,7 @@ private fun PersistentGoogleSearchBar(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            leadingIcon(if (isCompact) 24.dp else 26.dp, if (isCompact) 15.dp else 17.dp)
+                            leadingIcon(badgeSize, iconSize)
                             if (showLabel) {
                                 Spacer(modifier = Modifier.width(if (isCompact) 10.dp else 12.dp))
                                 val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
@@ -1672,7 +1815,7 @@ private fun PersistentGoogleSearchBar(
                             imageVector = Icons.Outlined.Search,
                             contentDescription = promptLabel,
                             tint = accentTint,
-                            modifier = Modifier.size(if (isCompact) 19.dp else 21.dp)
+                            modifier = Modifier.size(trailingIconSize)
                         )
                     }
                 }

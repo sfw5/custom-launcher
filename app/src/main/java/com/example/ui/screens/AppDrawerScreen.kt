@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -257,15 +258,33 @@ fun AppDrawerScreen(
             !showFolderStylePopup
     )
 
-    val drawerNestedScrollConnection = remember {
+    val pullStartSlopPx = with(LocalDensity.current) { 22.dp.toPx() }
+    val drawerNestedScrollConnection = remember(pullStartSlopPx) {
         object : NestedScrollConnection {
             private var childConsumedVerticalScroll = false
             private var activePullSession = false
+            private var pendingPullDownPx = 0f
+
+            fun resetGesture() {
+                childConsumedVerticalScroll = false
+                activePullSession = false
+                pendingPullDownPx = 0f
+            }
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source == NestedScrollSource.UserInput && (activePullSession || latestIsDrawerBeingPulled())) {
+                    // If the user reverses upward back to fully open, release control to the child scrollable immediately
+                    if (available.y < 0f && !latestIsDrawerBeingPulled()) {
+                        activePullSession = false
+                        pendingPullDownPx = 0f
+                        return Offset.Zero
+                    }
                     activePullSession = true
                     latestOnDragDrawerDelta(available.y)
+                    if (available.y < 0f && !latestIsDrawerBeingPulled()) {
+                        activePullSession = false
+                        pendingPullDownPx = 0f
+                    }
                     return Offset(0f, available.y)
                 }
                 return Offset.Zero
@@ -279,10 +298,23 @@ fun AppDrawerScreen(
                 if (source == NestedScrollSource.UserInput) {
                     if (kotlin.math.abs(consumed.y) > 0.5f) {
                         childConsumedVerticalScroll = true
+                        pendingPullDownPx = 0f
                     } else if (available.y > 0f && !childConsumedVerticalScroll) {
-                        activePullSession = true
-                        latestOnDragDrawerDelta(available.y)
-                        return Offset(0f, available.y)
+                        pendingPullDownPx += available.y
+                        if (pendingPullDownPx >= pullStartSlopPx) {
+                            val overflow = if (!activePullSession) {
+                                pendingPullDownPx - pullStartSlopPx
+                            } else {
+                                available.y
+                            }
+                            activePullSession = true
+                            if (overflow > 0f) {
+                                latestOnDragDrawerDelta(overflow)
+                            }
+                            return Offset(0f, available.y)
+                        }
+                    } else if (available.y < 0f) {
+                        pendingPullDownPx = 0f
                     }
                 }
                 return Offset.Zero
@@ -290,8 +322,7 @@ fun AppDrawerScreen(
 
             override suspend fun onPreFling(available: Velocity): Velocity {
                 val shouldSettle = activePullSession || latestIsDrawerBeingPulled()
-                childConsumedVerticalScroll = false
-                activePullSession = false
+                resetGesture()
                 if (shouldSettle) {
                     latestOnSettleDrawerAfterDrag(available.y)
                     return available
@@ -300,8 +331,7 @@ fun AppDrawerScreen(
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                childConsumedVerticalScroll = false
-                activePullSession = false
+                resetGesture()
                 return Velocity.Zero
             }
         }
@@ -324,7 +354,7 @@ fun AppDrawerScreen(
         )
     }
 
-    val drawerFallbackSwipeDownSlopPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val drawerFallbackSwipeDownSlopPx = with(LocalDensity.current) { 28.dp.toPx() }
     val drawerFallbackSwipeDownModifier = Modifier.pointerInput(drawerFallbackSwipeDownSlopPx) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
@@ -379,11 +409,11 @@ fun AppDrawerScreen(
                             return@awaitEachGesture
                         }
                         if (totalDy >= drawerFallbackSwipeDownSlopPx &&
-                            totalDy >= kotlin.math.abs(totalDx) * 1.2f
+                            totalDy >= kotlin.math.abs(totalDx) * 1.6f
                         ) {
                             pullingDown = true
                             change.consume()
-                            latestOnDragDrawerDelta(totalDy)
+                            latestOnDragDrawerDelta(totalDy - drawerFallbackSwipeDownSlopPx)
                         }
                     } else {
                         change.consume()
@@ -418,6 +448,12 @@ fun AppDrawerScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .pointerInput(drawerNestedScrollConnection) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        drawerNestedScrollConnection.resetGesture()
+                    }
+                }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         while (true) {
@@ -630,8 +666,13 @@ fun AppDrawerScreen(
                         preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID &&
                             preferences.drawerScrollDirection == DrawerScrollDirection.HORIZONTAL &&
                             query.isBlank() -> {
+                            val cols = adaptive.effectiveDrawerGridColumns(preferences.drawerGridColumns)
+                            val recentGridApps = remember(visibleApps, preferences.recentAppKeys, cols) {
+                                resolveDrawerRecentApps(visibleApps, preferences.recentAppKeys, maxCount = cols)
+                            }
                             HorizontalPagedDrawerContent(
                                 apps = visibleApps,
+                                recentApps = recentGridApps,
                                 preferences = preferences,
                                 externalIconMap = externalIconMap,
                                 initialPage = savedHorizontalPage,
@@ -645,8 +686,14 @@ fun AppDrawerScreen(
                             )
                         }
                         preferences.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST -> {
-                            val recentApps = remember(visibleApps) { findRecentlyUpdatedApps(visibleApps) }
                             val listCols = adaptive.drawerListColumns
+                            val recentApps = remember(visibleApps, preferences.recentAppKeys, listCols) {
+                                resolveDrawerRecentApps(
+                                    visibleApps = visibleApps,
+                                    recentAppKeys = preferences.recentAppKeys,
+                                    maxCount = if (listCols > 1) 6 else 5
+                                )
+                            }
                             val showRecentBlock = query.isBlank() && recentApps.isNotEmpty()
                             val recentRows = remember(recentApps, listCols) {
                                 if (listCols > 1) recentApps.chunked(listCols) else emptyList()
@@ -680,11 +727,13 @@ fun AppDrawerScreen(
                                         if (showRecentBlock) {
                                             item(key = "header_recent_apps") {
                                                 Text(
-                                                    text = "Recent Apps",
+                                                    text = "Recent",
                                                     style = MaterialTheme.typography.labelMedium,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                                        .testTag("drawer_list_recent_header")
                                                 )
                                             }
                                             if (listCols > 1) {
@@ -812,6 +861,14 @@ fun AppDrawerScreen(
                         }
                         else -> {
                             val cols = adaptive.effectiveDrawerGridColumns(preferences.drawerGridColumns)
+                            val recentGridApps = remember(visibleApps, preferences.recentAppKeys, cols, query) {
+                                if (query.isBlank()) {
+                                    resolveDrawerRecentApps(visibleApps, preferences.recentAppKeys, maxCount = cols)
+                                } else {
+                                    emptyList()
+                                }
+                            }
+                            val drawerAccentColor = drawerContentColor(preferences)
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
                                 val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
@@ -829,6 +886,58 @@ fun AppDrawerScreen(
                                         .fillMaxSize()
                                         .testTag("drawer_vertical_grid")
                                 ) {
+                                    if (recentGridApps.isNotEmpty()) {
+                                        item(
+                                            key = "header_grid_recent",
+                                            span = { GridItemSpan(maxLineSpan) }
+                                        ) {
+                                            Text(
+                                                text = "Recent",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = drawerAccentColor.copy(alpha = 0.88f),
+                                                modifier = Modifier
+                                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                                    .testTag("drawer_grid_recent_header")
+                                            )
+                                        }
+                                        items(
+                                            items = recentGridApps,
+                                            key = { "recent_grid_${it.key.serialized()}" }
+                                        ) { app ->
+                                            DrawerGridAppTile(
+                                                app = app,
+                                                preferences = preferences,
+                                                externalIconMap = externalIconMap,
+                                                onLaunchApp = onLaunchApp,
+                                                onLongPressApp = onLongPressApp,
+                                                onStartAppDrag = onStartAppDrag,
+                                                onUpdateAppDrag = onUpdateAppDrag,
+                                                onEndAppDrag = onEndAppDrag,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(cellHeight)
+                                            )
+                                        }
+                                        item(
+                                            key = "divider_grid_recent",
+                                            span = { GridItemSpan(maxLineSpan) }
+                                        ) {
+                                            Column(modifier = Modifier.fillMaxWidth()) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    color = drawerAccentColor.copy(alpha = 0.18f)
+                                                )
+                                                Text(
+                                                    text = "All Apps",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = drawerAccentColor.copy(alpha = 0.88f),
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                     items(visibleApps, key = { it.key.serialized() }) { app ->
                                         DrawerGridAppTile(
                                             app = app,
@@ -962,9 +1071,50 @@ fun AppDrawerScreen(
     }
 }
 
+private fun resolveDrawerRecentApps(
+    visibleApps: List<LauncherAppInfo>,
+    recentAppKeys: List<String>,
+    maxCount: Int
+): List<LauncherAppInfo> {
+    if (maxCount <= 0 || visibleApps.isEmpty()) return emptyList()
+    val byKey = visibleApps.associateBy { it.key.serialized() }
+    val result = mutableListOf<LauncherAppInfo>()
+    val seen = mutableSetOf<String>()
+
+    recentAppKeys.forEach { key ->
+        if (result.size >= maxCount) return@forEach
+        val app = byKey[key]
+        if (app != null && !app.isInternalSettings && seen.add(key)) {
+            result.add(app)
+        }
+    }
+
+    if (result.size < maxCount) {
+        findRecentlyUpdatedApps(visibleApps).forEach { app ->
+            if (result.size >= maxCount) return@forEach
+            val key = app.key.serialized()
+            if (!app.isInternalSettings && seen.add(key)) {
+                result.add(app)
+            }
+        }
+    }
+
+    if (result.isEmpty()) {
+        visibleApps
+            .asSequence()
+            .filter { !it.isInternalSettings }
+            .sortedByDescending { maxOf(it.firstInstallTimeMs, it.lastUpdateTimeMs) }
+            .take(maxCount)
+            .forEach { result.add(it) }
+    }
+
+    return result
+}
+
 @Composable
 private fun HorizontalPagedDrawerContent(
     apps: List<LauncherAppInfo>,
+    recentApps: List<LauncherAppInfo>,
     preferences: LauncherPreferences,
     externalIconMap: Map<String, Drawable>,
     initialPage: Int,
@@ -980,11 +1130,14 @@ private fun HorizontalPagedDrawerContent(
         val adaptive = remember(maxWidth, maxHeight) {
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
         }
-        val availableHeightDp = (maxHeight - 28.dp).coerceAtLeast(180.dp)
         val cols = adaptive.effectiveDrawerGridColumns(preferences.drawerGridColumns)
         val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
         val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
         val minCellHeight = (iconDp + labelExtra + if (adaptive.isTablet) 20 else 12).dp
+        val showRecentSection = recentApps.isNotEmpty()
+        val recentRowHeight = minCellHeight.coerceAtMost(if (adaptive.isTablet) 128.dp else 112.dp)
+        val recentBlockReserveDp = if (showRecentSection) recentRowHeight + 34.dp else 0.dp
+        val availableHeightDp = (maxHeight - 28.dp - recentBlockReserveDp).coerceAtLeast(160.dp)
         val rowsPerPage = (availableHeightDp / minCellHeight).toInt().coerceIn(2, 8)
         val itemsPerPage = cols * rowsPerPage
         val pages = remember(apps, itemsPerPage) {
@@ -999,6 +1152,48 @@ private fun HorizontalPagedDrawerContent(
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
+            if (showRecentSection) {
+                Text(
+                    text = "Recent",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = dotTint.copy(alpha = 0.88f),
+                    modifier = Modifier
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .testTag("drawer_grid_recent_header")
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(recentRowHeight)
+                ) {
+                    val rowApps = recentApps.take(cols)
+                    rowApps.forEach { app ->
+                        DrawerGridAppTile(
+                            app = app,
+                            preferences = preferences,
+                            externalIconMap = externalIconMap,
+                            onLaunchApp = onLaunchApp,
+                            onLongPressApp = onLongPressApp,
+                            onStartAppDrag = onStartAppDrag,
+                            onUpdateAppDrag = onUpdateAppDrag,
+                            onEndAppDrag = onEndAppDrag,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+                    repeat((cols - rowApps.size).coerceAtLeast(0)) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    color = dotTint.copy(alpha = 0.18f)
+                )
+            }
             HorizontalPager(
                 state = pagerState,
                 userScrollEnabled = !isDraggingApp,
@@ -1008,7 +1203,7 @@ private fun HorizontalPagedDrawerContent(
                     .testTag("drawer_horizontal_pager")
             ) { pageIndex ->
                 val pageApps = pages.getOrElse(pageIndex) { emptyList() }
-                val gridRows = pageApps.chunked(cols)
+                val gridRows = remember(pageApps, cols) { pageApps.chunked(cols) }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()

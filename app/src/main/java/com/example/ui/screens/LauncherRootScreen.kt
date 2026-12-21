@@ -608,9 +608,9 @@ private fun LauncherPagerHome(
         installedApps.associateBy { it.key.serialized() }
     }
 
-    val drawerProgress = remember { Animatable(0f) } // 0 = closed, 1 = open
-    val liveDrawerDragProgress = remember { mutableFloatStateOf(0f) }
+    val drawerProgressState = remember { mutableFloatStateOf(0f) } // 0 = closed, 1 = open
     var isDrawerDragInProgress by remember { mutableStateOf(false) }
+    var isDrawerAnimating by remember { mutableStateOf(false) }
     var drawerAnimJob by remember { mutableStateOf<Job?>(null) }
     var latestDrawerContainerHeightPx by remember { mutableFloatStateOf(1000f) }
     val drawerListState = rememberLazyListState()
@@ -788,53 +788,61 @@ private fun LauncherPagerHome(
         }
     }
 
-    fun currentDrawerProgress(): Float =
-        if (isDrawerDragInProgress) liveDrawerDragProgress.floatValue else drawerProgress.value
+    fun currentDrawerProgress(): Float = drawerProgressState.floatValue
 
     fun snapDrawerProgress(target: Float) {
         val clamped = target.coerceIn(0f, 1f)
         if (!isDrawerDragInProgress) {
             drawerAnimJob?.cancel()
             drawerAnimJob = null
+            isDrawerAnimating = false
             isDrawerDragInProgress = true
         }
-        liveDrawerDragProgress.floatValue = clamped
+        drawerProgressState.floatValue = clamped
     }
 
     fun snapDrawerClosedImmediately() {
         isDrawerDragInProgress = false
-        liveDrawerDragProgress.floatValue = 0f
+        isDrawerAnimating = false
         drawerAnimJob?.cancel()
-        drawerAnimJob = coroutineScope.launch {
-            drawerProgress.snapTo(0f)
-        }
+        drawerAnimJob = null
+        drawerProgressState.floatValue = 0f
     }
 
     fun openDrawerWithVelocity(initialVelocityPxPerSec: Float) {
         val startProgress = currentDrawerProgress().coerceIn(0f, 1f)
         isDrawerDragInProgress = false
-        liveDrawerDragProgress.floatValue = startProgress
         drawerAnimJob?.cancel()
-        val distancePx = (latestDrawerContainerHeightPx * 0.45f).coerceAtLeast(240f)
+        val distancePx = (latestDrawerContainerHeightPx * 0.28f).coerceIn(160f, 520f)
         val initialVelocity = if (initialVelocityPxPerSec < 0f) {
-            (-initialVelocityPxPerSec / distancePx).coerceIn(0f, 6.5f)
+            (-initialVelocityPxPerSec / distancePx).coerceIn(0f, 12f)
         } else {
             0f
         }
+        if (startProgress >= 0.999f) {
+            drawerProgressState.floatValue = 1f
+            isDrawerAnimating = false
+            drawerAnimJob = null
+            return
+        }
+        isDrawerAnimating = true
         drawerAnimJob = coroutineScope.launch {
-            drawerProgress.snapTo(startProgress)
-            if (startProgress < 0.999f) {
-                drawerProgress.animateTo(
+            try {
+                animate(
+                    initialValue = startProgress,
                     targetValue = 1f,
                     initialVelocity = initialVelocity,
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium
+                        stiffness = 1800f
                     )
-                )
+                ) { value, _ ->
+                    drawerProgressState.floatValue = value.coerceIn(0f, 1f)
+                }
+                drawerProgressState.floatValue = 1f
+            } finally {
+                isDrawerAnimating = false
             }
-            drawerProgress.snapTo(1f)
-            liveDrawerDragProgress.floatValue = 1f
         }
     }
 
@@ -843,33 +851,38 @@ private fun LauncherPagerHome(
     fun closeDrawerWithVelocity(initialVelocityPxPerSec: Float) {
         val startProgress = currentDrawerProgress().coerceIn(0f, 1f)
         isDrawerDragInProgress = false
-        liveDrawerDragProgress.floatValue = startProgress
         drawerAnimJob?.cancel()
-        val distancePx = (latestDrawerContainerHeightPx * 0.45f).coerceAtLeast(240f)
+        val distancePx = (latestDrawerContainerHeightPx * 0.28f).coerceIn(160f, 520f)
         val initialVelocity = if (initialVelocityPxPerSec > 0f) {
-            (-initialVelocityPxPerSec / distancePx).coerceIn(-6.5f, 0f)
+            (-initialVelocityPxPerSec / distancePx).coerceIn(-12f, 0f)
         } else {
             0f
         }
+        isDrawerAnimating = true
         drawerAnimJob = coroutineScope.launch {
-            drawerProgress.snapTo(startProgress)
-            if (startProgress > 0.001f) {
-                drawerProgress.animateTo(
-                    targetValue = 0f,
-                    initialVelocity = initialVelocity,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMedium
-                    )
-                )
-            }
-            drawerProgress.snapTo(0f)
-            liveDrawerDragProgress.floatValue = 0f
-            if (!preferences.drawerRememberPosition) {
-                drawerListState.scrollToItem(0)
-                drawerGridState.scrollToItem(0)
-                drawerHorizontalPage = 0
-                drawerActiveFolderId = null
+            try {
+                if (startProgress > 0.001f) {
+                    animate(
+                        initialValue = startProgress,
+                        targetValue = 0f,
+                        initialVelocity = initialVelocity,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = 1800f
+                        )
+                    ) { value, _ ->
+                        drawerProgressState.floatValue = value.coerceIn(0f, 1f)
+                    }
+                }
+                drawerProgressState.floatValue = 0f
+                if (!preferences.drawerRememberPosition) {
+                    drawerListState.scrollToItem(0)
+                    drawerGridState.scrollToItem(0)
+                    drawerHorizontalPage = 0
+                    drawerActiveFolderId = null
+                }
+            } finally {
+                isDrawerAnimating = false
             }
         }
     }
@@ -905,16 +918,21 @@ private fun LauncherPagerHome(
     // Failsafe settlement: guarantees the App Drawer never stays stranded partway open
     LaunchedEffect(
         isDrawerDragInProgress,
-        drawerProgress.isRunning,
+        isDrawerAnimating,
         draggingApp,
         draggingFolder,
         draggingWidget
     ) {
         val draggingItem = draggingApp != null || draggingFolder != null || draggingWidget != null
-        if (!isDrawerDragInProgress && !drawerProgress.isRunning && drawerAnimJob?.isActive != true && !draggingItem) {
+        if (!isDrawerDragInProgress && !isDrawerAnimating && drawerAnimJob?.isActive != true && !draggingItem) {
             val v = currentDrawerProgress()
             if (v > 0.005f && v < 0.995f) {
-                if (v >= 0.25f) openDrawer() else closeDrawer()
+                delay(180L)
+                val latestDragging = draggingApp != null || draggingFolder != null || draggingWidget != null
+                val latestV = currentDrawerProgress()
+                if (!isDrawerDragInProgress && !isDrawerAnimating && drawerAnimJob?.isActive != true && !latestDragging && latestV > 0.005f && latestV < 0.995f) {
+                    if (latestV >= 0.25f) openDrawer() else closeDrawer()
+                }
             }
         }
     }
@@ -1226,6 +1244,9 @@ private fun LauncherPagerHome(
         val isDrawerOpenForBack by remember {
             derivedStateOf { currentDrawerProgress() > 0.1f }
         }
+        val isFeedOpenForBack by remember {
+            derivedStateOf { feedOverlayProgress > 0.05f }
+        }
 
         // Back button closes active popups/folders/drawer/feed, cancels active drag, or returns to default Home page
         BackHandler(
@@ -1238,7 +1259,7 @@ private fun LauncherPagerHome(
                     activeHomeFolderId != null ||
                     showQuickSearch ||
                     isDrawerOpenForBack ||
-                    feedOverlayProgress > 0.05f ||
+                    isFeedOpenForBack ||
                     pagerState.currentPage != defaultPagerIndex
                 )
         ) {
@@ -1582,7 +1603,10 @@ private fun LauncherPagerHome(
             )
 
             // Solid 100% opaque theme-colored backdrop sliding in lockstep behind Google Discover
-            if (hasFeedPage && feedOverlayProgress > 0.001f) {
+            val isFeedBackdropVisible by remember {
+                derivedStateOf { feedOverlayProgress > 0.001f }
+            }
+            if (hasFeedPage && isFeedBackdropVisible) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1645,11 +1669,11 @@ private fun LauncherPagerHome(
             )
             val dragDistanceToOpenPx = (containerHeightPx * 0.22f)
                 .coerceIn(120f, with(density) { 210.dp.toPx() })
-            val upwardSlopPx = with(density) { 12.dp.toPx() }
-            val downwardSlopPx = with(density) { 14.dp.toPx() }
+            val upwardSlopPx = with(density) { 8.dp.toPx() }
+            val downwardSlopPx = with(density) { 10.dp.toPx() }
             val horizontalYieldSlopPx = with(density) { 8.dp.toPx() }
-            val swipeUpTriggerDistancePx = with(density) { 16.dp.toPx() }
-            val swipeDownThresholdPx = with(density) { 32.dp.toPx() }
+            val swipeUpTriggerDistancePx = with(density) { 14.dp.toPx() }
+            val swipeDownThresholdPx = with(density) { 28.dp.toPx() }
             val multiTouchPanThresholdPx = with(density) { 72.dp.toPx() }
             val latestDragDistanceToOpenPx by rememberUpdatedState(dragDistanceToOpenPx)
             val latestUpwardSlopPx by rememberUpdatedState(upwardSlopPx)
@@ -1665,22 +1689,11 @@ private fun LauncherPagerHome(
                 customizeTarget != null ||
                 showHomeActions ||
                 showPageManager
-            val latestFeedSwipeEnabled by rememberUpdatedState(
-                FeedOverlayGestureLogic.canStartHomeFeedSwipe(
-                    hasFeedPage = hasFeedPage,
-                    currentPage = pagerState.currentPage,
-                    currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
-                    effectiveDrawerProgress = if (isDraggingAny) 0f else currentDrawerProgress().coerceIn(0f, 1f),
-                    isDraggingAny = isDraggingAny,
-                    anyWidgetEditing = anyWidgetEditing,
-                    hasBlockingModalOrOverlay = hasBlockingFeedOverlayModal
-                )
-            )
+            val latestHasBlockingFeedOverlayModal by rememberUpdatedState(hasBlockingFeedOverlayModal)
             val latestFeedDragStillAllowed by rememberUpdatedState(
                 hasFeedPage && !isDraggingAny && !anyWidgetEditing && !hasBlockingFeedOverlayModal
             )
             val latestContainerWidthPx by rememberUpdatedState(containerWidthPx)
-            val latestFeedOverlayProgress by rememberUpdatedState(feedOverlayProgress)
             val latestOpenNativeFeedOverlay by rememberUpdatedState(onOpenNativeFeedOverlay)
             val feedHorizontalLockSlopPx = with(density) { 5.dp.toPx() }
             val feedVerticalYieldSlopPx = with(density) { 18.dp.toPx() }
@@ -1694,10 +1707,20 @@ private fun LauncherPagerHome(
                         horizontalLockSlopPx = feedHorizontalLockSlopPx,
                         verticalYieldSlopPx = feedVerticalYieldSlopPx,
                         getWidthPx = { latestContainerWidthPx },
-                        isEnabled = { latestFeedSwipeEnabled },
+                        isEnabled = {
+                            FeedOverlayGestureLogic.canStartHomeFeedSwipe(
+                                hasFeedPage = latestHasFeedPage,
+                                currentPage = pagerState.currentPage,
+                                currentPageOffsetFraction = pagerState.currentPageOffsetFraction,
+                                effectiveDrawerProgress = if (latestIsDraggingAny) 0f else currentDrawerProgress().coerceIn(0f, 1f),
+                                isDraggingAny = latestIsDraggingAny,
+                                anyWidgetEditing = latestAnyWidgetEditing,
+                                hasBlockingModalOrOverlay = latestHasBlockingFeedOverlayModal
+                            )
+                        },
                         isDragStillAllowed = { latestFeedDragStillAllowed },
                         getIsFeedDragging = { latestIsFeedDragging },
-                        getFeedOverlayProgress = { latestFeedOverlayProgress },
+                        getFeedOverlayProgress = { feedOverlayProgress },
                         getHasWindowFocus = { latestHasWindowFocus },
                         onForceResetOverlayProgress = {
                             forceResetFeedOverlayProgress()
@@ -1801,9 +1824,11 @@ private fun LauncherPagerHome(
                     )
             ) {
             // Horizontal Pager: Multi-page Home Screens (real Home pages only — zero fake blank page)
-            val latestBlockHomeUnderDrawer by rememberUpdatedState(
-                !isDrawerClosedForHome && !isDraggingAny && currentDrawerProgress() >= 0.90f
-            )
+            val latestBlockHomeUnderDrawer by remember {
+                derivedStateOf {
+                    !isDrawerClosedForHome && !latestIsDraggingAny && currentDrawerProgress() >= 0.90f
+                }
+            }
             HorizontalPager(
                 state = pagerState,
                 beyondViewportPageCount = 0,
@@ -2185,9 +2210,12 @@ private fun LauncherPagerHome(
             }
 
             // Stationary Dock + Page Dots + Bottom Search Bar (slides cleanly in 1:1 lockstep with Home when Google Discover opens)
+            val isFeedMostlyOpen by remember {
+                derivedStateOf { feedOverlayProgress > 0.5f }
+            }
             if (isHomeBottomBarMounted) {
                 StationaryHomeBottomBar(
-                    activeHomePageIndex = if (hasFeedPage && feedOverlayProgress > 0.5f) -1 else activeHomePageIndex,
+                    activeHomePageIndex = if (hasFeedPage && isFeedMostlyOpen) -1 else activeHomePageIndex,
                     homePageCount = homePages.size,
                     preferences = preferences,
                     appsByKey = appsByKey,
@@ -2345,7 +2373,8 @@ private fun LauncherPagerHome(
                 derivedStateOf { currentDrawerProgress() > 0.002f || isDraggingAppFromDrawer }
             }
             if (isDrawerMounted) {
-                val drawerDragDistancePx = (containerHeightPx * 0.45f).coerceAtLeast(180f)
+                val drawerDragDistancePx = (containerHeightPx * 0.40f)
+                    .coerceIn(220f, with(density) { 360.dp.toPx() })
                 AppDrawerScreen(
                     apps = installedApps,
                     preferences = preferences,
@@ -2369,7 +2398,8 @@ private fun LauncherPagerHome(
                     onSettleDrawerAfterDrag = { velocityY ->
                         if (!isDraggingAppFromDrawer) {
                             val current = currentDrawerProgress()
-                            val shouldClose = (current < 0.82f && velocityY >= -180f) || velocityY > 220f
+                            val shouldClose = (current < 0.72f && velocityY >= -250f) ||
+                                (velocityY > 750f && current < 0.96f)
                             if (shouldClose) {
                                 closeDrawerWithVelocity(velocityY)
                             } else {

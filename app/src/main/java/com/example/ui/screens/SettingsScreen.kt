@@ -771,6 +771,15 @@ fun SettingsScreen(
                                     activePresetName = preferences.activeGlobalStylePreset,
                                     onSelectPreset = viewModel::applyGlobalStylePreset
                                 )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Text style is universal across the launcher. Use the Overwrite Preset toggle inside any background section to customize it separately.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .testTag("global_preset_universal_text_notice")
+                                )
                             }
                         }
 
@@ -934,59 +943,106 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("show_dock_labels_toggle")
                                 )
                                 SettingsSubheader("Dock Background", showTopDivider = true)
-                                SurfaceBackgroundControls(
-                                    backgroundEnabled = preferences.dockBackgroundEnabled,
-                                    colorHex = preferences.dockBackgroundColorHex,
-                                    opacity = preferences.dockBackgroundOpacity,
-                                    blurDp = preferences.dockBackgroundBlurDp,
-                                    cornerRadiusDp = preferences.dockCornerRadiusDp,
-                                    showBorder = preferences.dockShowBorder,
-                                    borderColorHex = preferences.dockBorderColorHex,
-                                    borderWidthDp = preferences.dockBorderWidthDp,
-                                    borderSubtitle = "Draw a crisp outline around the Dock",
-                                    tagPrefix = "dock_bg",
-                                    enabled = !isBackgroundPresetActive,
-                                    disabledNotice = "Disabled while Background Presets is active. Turn off Background Presets to customize.",
-                                    showProfiles = isBackgroundPresetActive,
-                                    profiles = preferences.backgroundProfiles,
-                                    onApplyProfile = viewModel::applyBackgroundProfileToDock,
-                                    onDeleteProfile = viewModel::deleteBackgroundProfile,
-                                    onSaveProfile = { name ->
-                                        viewModel.saveBackgroundProfile(
-                                            name = name,
-                                            style = BackgroundProfile(
-                                                name = name,
-                                                backgroundEnabled = preferences.dockBackgroundEnabled,
-                                                colorHex = preferences.dockBackgroundColorHex,
-                                                opacity = preferences.dockBackgroundOpacity,
-                                                blurDp = preferences.dockBackgroundBlurDp,
-                                                cornerRadiusDp = preferences.dockCornerRadiusDp,
-                                                showBorder = preferences.dockShowBorder,
-                                                borderColorHex = preferences.dockBorderColorHex,
-                                                borderWidthDp = preferences.dockBorderWidthDp
-                                            )
-                                        )
-                                    },
-                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                        viewModel.applyDockDesignPreset(
-                                            backgroundEnabled = enabled,
-                                            opacity = opacity,
-                                            blurDp = blur,
-                                            cornerRadiusDp = radius,
-                                            showBorder = showBorder,
-                                            colorHex = color,
-                                            updateColor = updateColor
-                                        )
-                                    },
-                                    onSelectColorHex = viewModel::setDockBackgroundColorHex,
-                                    onChangeOpacity = viewModel::setDockBackgroundOpacity,
-                                    onChangeBlurDp = viewModel::setDockBackgroundBlurDp,
-                                    onChangeCornerRadiusDp = viewModel::setDockCornerRadiusDp,
-                                    onToggleBorder = viewModel::setDockShowBorder,
-                                    onSelectBorderColorHex = viewModel::setDockBorderColorHex,
-                                    onChangeBorderWidthDp = viewModel::setDockBorderWidthDp,
-                                    onResetStyle = viewModel::resetDockStyle
+                                SettingsSliderHeader(
+                                    label = "Dock Background Width",
+                                    valueText = if (preferences.dockWidthPercent == 0) "Auto" else "${preferences.dockWidthPercent}%"
                                 )
+                                Slider(
+                                    value = if (preferences.dockWidthPercent == 0) 35f else preferences.dockWidthPercent.coerceIn(40, 100).toFloat(),
+                                    onValueChange = { raw ->
+                                        val v = raw.roundToInt()
+                                        viewModel.setDockWidthPercent(if (v < 40) 0 else v)
+                                    },
+                                    valueRange = 35f..100f,
+                                    modifier = Modifier.testTag("dock_bg_width_slider")
+                                )
+                                SettingsSliderHeader(
+                                    label = "Dock Background Height",
+                                    valueText = if (preferences.dockHeightDp == 0) "Auto" else "${preferences.dockHeightDp} dp"
+                                )
+                                Slider(
+                                    value = if (preferences.dockHeightDp == 0) 48f else preferences.dockHeightDp.coerceIn(52, 180).toFloat(),
+                                    onValueChange = { raw ->
+                                        val v = raw.roundToInt()
+                                        viewModel.setDockHeightDp(if (v < 52) 0 else v)
+                                    },
+                                    valueRange = 48f..180f,
+                                    modifier = Modifier.testTag("dock_bg_height_slider")
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                if (isBackgroundPresetActive) {
+                                    ToggleRow(
+                                        title = "Overwrite Preset",
+                                        subtitle = "Customize Dock background separately from the active preset",
+                                        checked = preferences.dockBackgroundOverwrite,
+                                        onCheckedChange = viewModel::setDockBackgroundOverwrite,
+                                        modifier = Modifier.testTag("dock_bg_overwrite_toggle")
+                                    )
+                                }
+                                if (!isBackgroundPresetActive || preferences.dockBackgroundOverwrite) {
+                                    SurfaceBackgroundControls(
+                                        backgroundEnabled = preferences.dockBackgroundEnabled,
+                                        colorHex = preferences.dockBackgroundColorHex,
+                                        opacity = preferences.dockBackgroundOpacity,
+                                        blurDp = preferences.dockBackgroundBlurDp,
+                                        cornerRadiusDp = preferences.dockCornerRadiusDp,
+                                        showBorder = preferences.dockShowBorder,
+                                        borderColorHex = preferences.dockBorderColorHex,
+                                        borderWidthDp = preferences.dockBorderWidthDp,
+                                        borderSubtitle = "Draw a crisp outline around the Dock",
+                                        tagPrefix = "dock_bg",
+                                        enabled = true,
+                                        disabledNotice = null,
+                                        showProfiles = isBackgroundPresetActive,
+                                        profiles = preferences.backgroundProfiles,
+                                        onApplyProfile = viewModel::applyBackgroundProfileToDock,
+                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
+                                        onSaveProfile = { name ->
+                                            viewModel.saveBackgroundProfile(
+                                                name = name,
+                                                style = BackgroundProfile(
+                                                    name = name,
+                                                    backgroundEnabled = preferences.dockBackgroundEnabled,
+                                                    colorHex = preferences.dockBackgroundColorHex,
+                                                    opacity = preferences.dockBackgroundOpacity,
+                                                    blurDp = preferences.dockBackgroundBlurDp,
+                                                    cornerRadiusDp = preferences.dockCornerRadiusDp,
+                                                    showBorder = preferences.dockShowBorder,
+                                                    borderColorHex = preferences.dockBorderColorHex,
+                                                    borderWidthDp = preferences.dockBorderWidthDp
+                                                )
+                                            )
+                                        },
+                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                            viewModel.applyDockDesignPreset(
+                                                backgroundEnabled = enabled,
+                                                opacity = opacity,
+                                                blurDp = blur,
+                                                cornerRadiusDp = radius,
+                                                showBorder = showBorder,
+                                                colorHex = color,
+                                                updateColor = updateColor
+                                            )
+                                        },
+                                        onSelectColorHex = viewModel::setDockBackgroundColorHex,
+                                        onChangeOpacity = viewModel::setDockBackgroundOpacity,
+                                        onChangeBlurDp = viewModel::setDockBackgroundBlurDp,
+                                        onChangeCornerRadiusDp = viewModel::setDockCornerRadiusDp,
+                                        onToggleBorder = viewModel::setDockShowBorder,
+                                        onSelectBorderColorHex = viewModel::setDockBorderColorHex,
+                                        onChangeBorderWidthDp = viewModel::setDockBorderWidthDp,
+                                        onResetStyle = viewModel::resetDockStyle
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Dock background settings.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .testTag("dock_bg_preset_notice")
+                                    )
+                                }
                             }
                         }
 
@@ -1059,12 +1115,116 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("show_search_bar_labels_toggle")
                                 )
 
+                                SettingsSubheader("Search Bar Background", showTopDivider = true)
+                                SettingsSliderHeader(
+                                    label = "Search Bar Width",
+                                    valueText = if (preferences.searchBarWidthPercent == 0) "Auto" else "${preferences.searchBarWidthPercent}%"
+                                )
+                                Slider(
+                                    value = if (preferences.searchBarWidthPercent == 0) 20f else preferences.searchBarWidthPercent.coerceIn(25, 100).toFloat(),
+                                    onValueChange = { raw ->
+                                        val v = raw.roundToInt()
+                                        viewModel.setSearchBarWidthPercent(if (v < 25) 0 else v)
+                                    },
+                                    valueRange = 20f..100f,
+                                    modifier = Modifier.testTag("search_bar_width_slider")
+                                )
+                                SettingsSliderHeader(
+                                    label = "Search Bar Height",
+                                    valueText = if (preferences.searchBarHeightDp == 0) "Auto" else "${preferences.searchBarHeightDp} dp"
+                                )
+                                Slider(
+                                    value = if (preferences.searchBarHeightDp == 0) 32f else preferences.searchBarHeightDp.coerceIn(36, 80).toFloat(),
+                                    onValueChange = { raw ->
+                                        val v = raw.roundToInt()
+                                        viewModel.setSearchBarHeightDp(if (v < 36) 0 else v)
+                                    },
+                                    valueRange = 32f..80f,
+                                    modifier = Modifier.testTag("search_bar_height_slider")
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                if (isBackgroundPresetActive) {
+                                    ToggleRow(
+                                        title = "Overwrite Preset",
+                                        subtitle = "Customize Search Bar background separately from the active preset",
+                                        checked = preferences.searchBarBackgroundOverwrite,
+                                        onCheckedChange = viewModel::setSearchBarBackgroundOverwrite,
+                                        modifier = Modifier.testTag("search_bar_bg_overwrite_toggle")
+                                    )
+                                }
+                                if (!isBackgroundPresetActive || preferences.searchBarBackgroundOverwrite) {
+                                    SurfaceBackgroundControls(
+                                        backgroundEnabled = preferences.searchBarBackgroundEnabled,
+                                        colorHex = preferences.searchBarColorHex,
+                                        opacity = preferences.searchBarOpacity,
+                                        blurDp = preferences.searchBarBlurDp,
+                                        cornerRadiusDp = preferences.searchBarCornerRadiusDp,
+                                        showBorder = preferences.searchBarShowBorder,
+                                        borderColorHex = preferences.searchBarBorderColorHex,
+                                        borderWidthDp = preferences.searchBarBorderWidthDp,
+                                        borderSubtitle = "Draw a crisp outline around the Search Bar",
+                                        tagPrefix = "search_bar_bg",
+                                        enabled = true,
+                                        disabledNotice = null,
+                                        showProfiles = isBackgroundPresetActive,
+                                        profiles = preferences.backgroundProfiles,
+                                        onApplyProfile = viewModel::applyBackgroundProfileToSearchBar,
+                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
+                                        onSaveProfile = { name ->
+                                            viewModel.saveBackgroundProfile(
+                                                name = name,
+                                                style = BackgroundProfile(
+                                                    name = name,
+                                                    backgroundEnabled = preferences.searchBarBackgroundEnabled,
+                                                    colorHex = preferences.searchBarColorHex,
+                                                    opacity = preferences.searchBarOpacity,
+                                                    blurDp = preferences.searchBarBlurDp,
+                                                    cornerRadiusDp = preferences.searchBarCornerRadiusDp,
+                                                    showBorder = preferences.searchBarShowBorder,
+                                                    borderColorHex = preferences.searchBarBorderColorHex,
+                                                    borderWidthDp = preferences.searchBarBorderWidthDp
+                                                )
+                                            )
+                                        },
+                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                            viewModel.applySearchBarDesignPreset(
+                                                backgroundEnabled = enabled,
+                                                opacity = opacity,
+                                                blurDp = blur,
+                                                cornerRadiusDp = radius,
+                                                showBorder = showBorder,
+                                                colorHex = color,
+                                                updateColor = updateColor
+                                            )
+                                        },
+                                        onSelectColorHex = viewModel::setSearchBarColorHex,
+                                        onChangeOpacity = viewModel::setSearchBarOpacity,
+                                        onChangeBlurDp = viewModel::setSearchBarBlurDp,
+                                        onChangeCornerRadiusDp = viewModel::setSearchBarCornerRadiusDp,
+                                        onToggleBorder = viewModel::setSearchBarShowBorder,
+                                        onSelectBorderColorHex = viewModel::setSearchBarBorderColorHex,
+                                        onChangeBorderWidthDp = viewModel::setSearchBarBorderWidthDp,
+                                        onResetStyle = viewModel::resetSearchBarStyle
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Search Bar background settings.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .testTag("search_bar_bg_preset_notice")
+                                    )
+                                }
+
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "After a new update install, force stop the Google app once to reset the Google feed properly.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp).testTag("google_feed_troubleshooting_text")
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                                        .testTag("google_feed_troubleshooting_text")
                                 )
                             }
                         }
@@ -1077,59 +1237,79 @@ fun SettingsScreen(
                                 sectionTag = "home_widget_bg_card",
                                 initialExpanded = false
                             ) {
-                                SurfaceBackgroundControls(
-                                    backgroundEnabled = preferences.clockBackgroundEnabled,
-                                    colorHex = preferences.clockBackgroundColorHex,
-                                    opacity = preferences.clockBackgroundOpacity,
-                                    blurDp = preferences.clockBackgroundBlurDp,
-                                    cornerRadiusDp = preferences.widgetCornerRadiusDp,
-                                    showBorder = preferences.widgetShowBorder,
-                                    borderColorHex = preferences.widgetBorderColorHex,
-                                    borderWidthDp = preferences.widgetBorderWidthDp,
-                                    borderSubtitle = "Draw a crisp outline around Home widgets",
-                                    tagPrefix = "home_widget_bg",
-                                    enabled = !isBackgroundPresetActive,
-                                    disabledNotice = "Disabled while Background Presets is active. Turn off Background Presets to customize.",
-                                    showProfiles = isBackgroundPresetActive,
-                                    profiles = preferences.backgroundProfiles,
-                                    onApplyProfile = viewModel::applyBackgroundProfileToWidget,
-                                    onDeleteProfile = viewModel::deleteBackgroundProfile,
-                                    onSaveProfile = { name ->
-                                        viewModel.saveBackgroundProfile(
-                                            name = name,
-                                            style = BackgroundProfile(
+                                if (isBackgroundPresetActive) {
+                                    ToggleRow(
+                                        title = "Overwrite Preset",
+                                        subtitle = "Customize Widget background separately from the active preset",
+                                        checked = preferences.widgetBackgroundOverwrite,
+                                        onCheckedChange = viewModel::setWidgetBackgroundOverwrite,
+                                        modifier = Modifier.testTag("widget_bg_overwrite_toggle")
+                                    )
+                                }
+                                if (!isBackgroundPresetActive || preferences.widgetBackgroundOverwrite) {
+                                    SurfaceBackgroundControls(
+                                        backgroundEnabled = preferences.clockBackgroundEnabled,
+                                        colorHex = preferences.clockBackgroundColorHex,
+                                        opacity = preferences.clockBackgroundOpacity,
+                                        blurDp = preferences.clockBackgroundBlurDp,
+                                        cornerRadiusDp = preferences.widgetCornerRadiusDp,
+                                        showBorder = preferences.widgetShowBorder,
+                                        borderColorHex = preferences.widgetBorderColorHex,
+                                        borderWidthDp = preferences.widgetBorderWidthDp,
+                                        borderSubtitle = "Draw a crisp outline around Home widgets",
+                                        tagPrefix = "home_widget_bg",
+                                        enabled = true,
+                                        disabledNotice = null,
+                                        showProfiles = isBackgroundPresetActive,
+                                        profiles = preferences.backgroundProfiles,
+                                        onApplyProfile = viewModel::applyBackgroundProfileToWidget,
+                                        onDeleteProfile = viewModel::deleteBackgroundProfile,
+                                        onSaveProfile = { name ->
+                                            viewModel.saveBackgroundProfile(
                                                 name = name,
-                                                backgroundEnabled = preferences.clockBackgroundEnabled,
-                                                colorHex = preferences.clockBackgroundColorHex,
-                                                opacity = preferences.clockBackgroundOpacity,
-                                                blurDp = preferences.clockBackgroundBlurDp,
-                                                cornerRadiusDp = preferences.widgetCornerRadiusDp,
-                                                showBorder = preferences.widgetShowBorder,
-                                                borderColorHex = preferences.widgetBorderColorHex,
-                                                borderWidthDp = preferences.widgetBorderWidthDp
+                                                style = BackgroundProfile(
+                                                    name = name,
+                                                    backgroundEnabled = preferences.clockBackgroundEnabled,
+                                                    colorHex = preferences.clockBackgroundColorHex,
+                                                    opacity = preferences.clockBackgroundOpacity,
+                                                    blurDp = preferences.clockBackgroundBlurDp,
+                                                    cornerRadiusDp = preferences.widgetCornerRadiusDp,
+                                                    showBorder = preferences.widgetShowBorder,
+                                                    borderColorHex = preferences.widgetBorderColorHex,
+                                                    borderWidthDp = preferences.widgetBorderWidthDp
+                                                )
                                             )
-                                        )
-                                    },
-                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                        viewModel.applyWidgetDesignPreset(
-                                            backgroundEnabled = enabled,
-                                            opacity = opacity,
-                                            blurDp = blur,
-                                            cornerRadiusDp = radius,
-                                            showBorder = showBorder,
-                                            colorHex = color,
-                                            updateColor = updateColor
-                                        )
-                                    },
-                                    onSelectColorHex = viewModel::setWidgetBackgroundColorHex,
-                                    onChangeOpacity = viewModel::setWidgetBackgroundOpacity,
-                                    onChangeBlurDp = viewModel::setWidgetBackgroundBlurDp,
-                                    onChangeCornerRadiusDp = viewModel::setWidgetCornerRadiusDp,
-                                    onToggleBorder = viewModel::setWidgetShowBorder,
-                                    onSelectBorderColorHex = viewModel::setWidgetBorderColorHex,
-                                    onChangeBorderWidthDp = viewModel::setWidgetBorderWidthDp,
-                                    onResetStyle = viewModel::resetWidgetStyle
-                                )
+                                        },
+                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                            viewModel.applyWidgetDesignPreset(
+                                                backgroundEnabled = enabled,
+                                                opacity = opacity,
+                                                blurDp = blur,
+                                                cornerRadiusDp = radius,
+                                                showBorder = showBorder,
+                                                colorHex = color,
+                                                updateColor = updateColor
+                                            )
+                                        },
+                                        onSelectColorHex = viewModel::setWidgetBackgroundColorHex,
+                                        onChangeOpacity = viewModel::setWidgetBackgroundOpacity,
+                                        onChangeBlurDp = viewModel::setWidgetBackgroundBlurDp,
+                                        onChangeCornerRadiusDp = viewModel::setWidgetCornerRadiusDp,
+                                        onToggleBorder = viewModel::setWidgetShowBorder,
+                                        onSelectBorderColorHex = viewModel::setWidgetBorderColorHex,
+                                        onChangeBorderWidthDp = viewModel::setWidgetBorderWidthDp,
+                                        onResetStyle = viewModel::resetWidgetStyle
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Widget background settings.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .testTag("widget_bg_preset_notice")
+                                    )
+                                }
                             }
                         }
 
@@ -1690,10 +1870,19 @@ fun SettingsScreen(
                         item(key = "appearance_text_settings_section") {
                             SettingsDropdownSectionCard(
                                 title = "Labels & Text",
-                                subtitle = "Font style, size, weight, shadow, and color across your launcher",
+                                subtitle = "Universal font, size, weight, shadow, and color across your launcher",
                                 icon = Icons.Outlined.TextFields,
                                 sectionTag = "home_text_settings_section"
                             ) {
+                                Text(
+                                    text = "Text style is universal and applies across Home, Dock, Search Bar, and App Drawer.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .testTag("universal_text_style_notice")
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
                                 LabelTextSettingsControls(
                                     fontPreset = preferences.typographyPreset,
                                     onSelectFontPreset = viewModel::setTypographyPreset,
@@ -1872,6 +2061,7 @@ fun SettingsScreen(
                     }
 
                     SettingsTab.APP_DRAWER -> {
+                        val isBackgroundPresetActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
                         item(key = "drawer_layout_section") {
                             SettingsDropdownSectionCard(
                                 title = "Drawer Layout",
@@ -1980,6 +2170,16 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Layers,
                                 sectionTag = "drawer_background_card"
                             ) {
+                                if (isBackgroundPresetActive) {
+                                    ToggleRow(
+                                        title = "Overwrite Preset",
+                                        subtitle = "Customize Drawer background separately from the active preset",
+                                        checked = preferences.drawerBackgroundOverwrite,
+                                        onCheckedChange = viewModel::setDrawerBackgroundOverwrite,
+                                        modifier = Modifier.testTag("drawer_bg_overwrite_toggle")
+                                    )
+                                }
+                                if (!isBackgroundPresetActive || preferences.drawerBackgroundOverwrite) {
                                 SettingsSubheader("Background Preset")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2115,6 +2315,16 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("drawer_bg_blur_slider")
                                     )
                                 }
+                                } else {
+                                    Text(
+                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Drawer background settings.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .testTag("drawer_bg_preset_notice")
+                                    )
+                                }
                             }
                         }
 
@@ -2132,6 +2342,16 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.FolderOpen,
                                 sectionTag = "drawer_folder_style_card"
                             ) {
+                                if (isBackgroundPresetActive) {
+                                    ToggleRow(
+                                        title = "Overwrite Preset",
+                                        subtitle = "Customize Drawer category background separately from the active preset",
+                                        checked = preferences.drawerFolderBackgroundOverwrite,
+                                        onCheckedChange = viewModel::setDrawerFolderBackgroundOverwrite,
+                                        modifier = Modifier.testTag("drawer_folder_bg_overwrite_toggle")
+                                    )
+                                }
+                                if (!isBackgroundPresetActive || preferences.drawerFolderBackgroundOverwrite) {
                                 SettingsSubheader("Background Preset")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2378,6 +2598,16 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("settings_folder_style_reset_button")
                                 ) {
                                     Text("Reset Style")
+                                }
+                                } else {
+                                    Text(
+                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Drawer category background settings.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp, vertical = 4.dp)
+                                            .testTag("drawer_folder_bg_preset_notice")
+                                    )
                                 }
                             }
                         }

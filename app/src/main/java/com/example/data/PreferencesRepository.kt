@@ -100,10 +100,14 @@ class PreferencesRepository(private val context: Context) {
         val SEARCH_BAR_SHOW_BORDER = booleanPreferencesKey("search_bar_show_border")
         val SEARCH_BAR_BORDER_COLOR_HEX = stringPreferencesKey("search_bar_border_color_hex")
         val SEARCH_BAR_BORDER_WIDTH_DP = floatPreferencesKey("search_bar_border_width_dp")
+        val SEARCH_BAR_WIDTH_PERCENT = intPreferencesKey("search_bar_width_percent")
+        val SEARCH_BAR_HEIGHT_DP = intPreferencesKey("search_bar_height_dp")
         val SHOW_DRAWER_ARROW = booleanPreferencesKey("show_drawer_arrow")
         val SHOW_DOCK = booleanPreferencesKey("show_dock")
         val DOCK_COLUMNS = intPreferencesKey("dock_columns")
         val DOCK_ICON_SIZE_DP = intPreferencesKey("dock_icon_size_dp")
+        val DOCK_WIDTH_PERCENT = intPreferencesKey("dock_width_percent")
+        val DOCK_HEIGHT_DP = intPreferencesKey("dock_height_dp")
         val DOCK_BG_ENABLED = booleanPreferencesKey("dock_bg_enabled")
         val DOCK_BG_COLOR_HEX = stringPreferencesKey("dock_bg_color_hex")
         val DOCK_BG_OPACITY = floatPreferencesKey("dock_bg_opacity")
@@ -120,6 +124,9 @@ class PreferencesRepository(private val context: Context) {
         val WIDGET_SHOW_BORDER = booleanPreferencesKey("widget_show_border")
         val WIDGET_BORDER_COLOR_HEX = stringPreferencesKey("widget_border_color_hex")
         val WIDGET_BORDER_WIDTH_DP = floatPreferencesKey("widget_border_width_dp")
+        val WIDGET_BG_OVERWRITE = booleanPreferencesKey("widget_bg_overwrite")
+        val SEARCH_BAR_BG_OVERWRITE = booleanPreferencesKey("search_bar_bg_overwrite")
+        val DOCK_BG_OVERWRITE = booleanPreferencesKey("dock_bg_overwrite")
         val SYNC_ALL_WIDGET_BACKGROUNDS = booleanPreferencesKey("sync_all_widget_backgrounds")
         val DRAWER_LAYOUT_MODE = stringPreferencesKey("drawer_layout_mode")
         val DRAWER_SCROLL_DIRECTION = stringPreferencesKey("drawer_scroll_direction")
@@ -142,6 +149,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAWER_BG_BLUR_DP = floatPreferencesKey("drawer_bg_blur_dp")
         val DRAWER_BG_SHOW_BORDER = booleanPreferencesKey("drawer_bg_show_border")
         val DRAWER_BG_BORDER_WIDTH_DP = floatPreferencesKey("drawer_bg_border_width_dp")
+        val DRAWER_BG_OVERWRITE = booleanPreferencesKey("drawer_bg_overwrite")
         val DRAWER_LABEL_USE_THEME = booleanPreferencesKey("drawer_label_use_theme")
         val DRAWER_LABEL_FONT_PRESET = stringPreferencesKey("drawer_label_font_preset")
         val DRAWER_LABEL_SIZE_SP = intPreferencesKey("drawer_label_size_sp")
@@ -160,6 +168,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAWER_FOLDER_SHOW_BORDER = booleanPreferencesKey("drawer_folder_show_border")
         val DRAWER_FOLDER_BORDER_COLOR_HEX = stringPreferencesKey("drawer_folder_border_color_hex")
         val DRAWER_FOLDER_BORDER_WIDTH_DP = floatPreferencesKey("drawer_folder_border_width_dp")
+        val DRAWER_FOLDER_BG_OVERWRITE = booleanPreferencesKey("drawer_folder_bg_overwrite")
         val DRAWER_CATEGORY_BG_ENABLED = booleanPreferencesKey("drawer_category_bg_enabled")
         val DRAWER_CATEGORY_BG_USE_WALLPAPER = booleanPreferencesKey("drawer_category_bg_use_wallpaper")
         val DRAWER_CATEGORY_BG_CUSTOM_WALLPAPER_URI = stringPreferencesKey("drawer_category_bg_custom_wallpaper_uri")
@@ -195,6 +204,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAWER_FOLDERS_JSON = stringPreferencesKey("drawer_folders_json")
         val DRAWER_FOLDERS_CUSTOMIZED = booleanPreferencesKey("drawer_folders_customized")
         val DRAWER_RECENT_CATEGORY_HIDDEN = booleanPreferencesKey("drawer_recent_category_hidden")
+        val RECENT_APP_KEYS = stringPreferencesKey("recent_app_keys")
         val FEED_PLUGIN_ENABLED = booleanPreferencesKey("feed_plugin_enabled")
         val FEED_CONNECTION_MODE = stringPreferencesKey("feed_connection_mode")
         val DEFAULT_HOME_PAGE_INDEX = intPreferencesKey("default_home_page_index")
@@ -334,10 +344,15 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.SEARCH_BAR_BORDER_COLOR_HEX)
             }
             prefs[Keys.SEARCH_BAR_BORDER_WIDTH_DP] = next.searchBarBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.SEARCH_BAR_WIDTH_PERCENT] = if (next.searchBarWidthPercent <= 0) 0 else next.searchBarWidthPercent.coerceIn(25, 100)
+            prefs[Keys.SEARCH_BAR_HEIGHT_DP] = if (next.searchBarHeightDp <= 0) 0 else next.searchBarHeightDp.coerceIn(36, 80)
+            prefs[Keys.SEARCH_BAR_BG_OVERWRITE] = next.searchBarBackgroundOverwrite
             prefs[Keys.SHOW_DRAWER_ARROW] = next.showDrawerArrow
             prefs[Keys.SHOW_DOCK] = next.showDock
             prefs[Keys.DOCK_COLUMNS] = next.dockColumns.coerceIn(3, 7)
             prefs[Keys.DOCK_ICON_SIZE_DP] = next.dockIconSizeDp.coerceIn(36, 84)
+            prefs[Keys.DOCK_WIDTH_PERCENT] = if (next.dockWidthPercent <= 0) 0 else next.dockWidthPercent.coerceIn(40, 100)
+            prefs[Keys.DOCK_HEIGHT_DP] = if (next.dockHeightDp <= 0) 0 else next.dockHeightDp.coerceIn(52, 180)
             prefs[Keys.DOCK_BG_ENABLED] = next.dockBackgroundEnabled
             if (next.dockBackgroundColorHex != null) {
                 prefs[Keys.DOCK_BG_COLOR_HEX] = next.dockBackgroundColorHex.toString()
@@ -354,6 +369,7 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.DOCK_BORDER_COLOR_HEX)
             }
             prefs[Keys.DOCK_BORDER_WIDTH_DP] = next.dockBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.DOCK_BG_OVERWRITE] = next.dockBackgroundOverwrite
             prefs[Keys.CLOCK_BG_ENABLED] = next.clockBackgroundEnabled
             if (next.clockBackgroundColorHex != null) {
                 prefs[Keys.CLOCK_BG_COLOR_HEX] = next.clockBackgroundColorHex.toString()
@@ -370,6 +386,7 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.WIDGET_BORDER_COLOR_HEX)
             }
             prefs[Keys.WIDGET_BORDER_WIDTH_DP] = next.widgetBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.WIDGET_BG_OVERWRITE] = next.widgetBackgroundOverwrite
             prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] = next.syncAllWidgetBackgrounds
             prefs[Keys.DRAWER_LAYOUT_MODE] = next.drawerLayoutMode.name
             prefs[Keys.DRAWER_SCROLL_DIRECTION] = next.drawerScrollDirection.name
@@ -404,6 +421,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.DRAWER_BG_BLUR_DP] = next.drawerBackgroundBlurDp
             prefs[Keys.DRAWER_BG_SHOW_BORDER] = next.drawerBackgroundShowBorder
             prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] = next.drawerBackgroundBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.DRAWER_BG_OVERWRITE] = next.drawerBackgroundOverwrite
             prefs[Keys.DRAWER_LABEL_USE_THEME] = next.drawerLabelUseTheme
             prefs[Keys.DRAWER_LABEL_FONT_PRESET] = next.drawerLabelFontPreset.name
             prefs[Keys.DRAWER_LABEL_SIZE_SP] = next.drawerLabelSizeSp
@@ -434,6 +452,7 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.DRAWER_FOLDER_BORDER_COLOR_HEX)
             }
             prefs[Keys.DRAWER_FOLDER_BORDER_WIDTH_DP] = next.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f)
+            prefs[Keys.DRAWER_FOLDER_BG_OVERWRITE] = next.drawerFolderBackgroundOverwrite
             prefs[Keys.DRAWER_CATEGORY_BG_ENABLED] = next.drawerCategoryBgEnabled
             prefs[Keys.DRAWER_CATEGORY_BG_USE_WALLPAPER] = next.drawerCategoryBgUseWallpaper
             if (!next.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()) {
@@ -489,6 +508,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.DRAWER_FOLDERS_JSON] = encodeDrawerFolders(next.drawerFolders)
             prefs[Keys.DRAWER_FOLDERS_CUSTOMIZED] = next.drawerFoldersCustomized
             prefs[Keys.DRAWER_RECENT_CATEGORY_HIDDEN] = next.drawerRecentCategoryHidden
+            prefs[Keys.RECENT_APP_KEYS] = encodeStringList(next.recentAppKeys.take(12))
             prefs[Keys.FEED_PLUGIN_ENABLED] = next.feedPluginEnabled
             prefs[Keys.FEED_CONNECTION_MODE] = next.feedConnectionMode.name
             prefs[Keys.DEFAULT_HOME_PAGE_INDEX] = next.safeDefaultHomePageIndex
@@ -574,10 +594,15 @@ class PreferencesRepository(private val context: Context) {
             searchBarShowBorder = prefs[Keys.SEARCH_BAR_SHOW_BORDER] ?: true,
             searchBarBorderColorHex = prefs[Keys.SEARCH_BAR_BORDER_COLOR_HEX]?.toLongOrNull(),
             searchBarBorderWidthDp = (prefs[Keys.SEARCH_BAR_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            searchBarWidthPercent = (prefs[Keys.SEARCH_BAR_WIDTH_PERCENT] ?: 0).let { if (it <= 0) 0 else it.coerceIn(25, 100) },
+            searchBarHeightDp = (prefs[Keys.SEARCH_BAR_HEIGHT_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(36, 80) },
+            searchBarBackgroundOverwrite = prefs[Keys.SEARCH_BAR_BG_OVERWRITE] ?: false,
             showDrawerArrow = prefs[Keys.SHOW_DRAWER_ARROW] ?: true,
             showDock = prefs[Keys.SHOW_DOCK] ?: true,
             dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 7),
             dockIconSizeDp = (prefs[Keys.DOCK_ICON_SIZE_DP] ?: (prefs[Keys.ICON_SIZE_DP] ?: 52)).coerceIn(36, 84),
+            dockWidthPercent = (prefs[Keys.DOCK_WIDTH_PERCENT] ?: 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
+            dockHeightDp = (prefs[Keys.DOCK_HEIGHT_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },
             dockBackgroundEnabled = prefs[Keys.DOCK_BG_ENABLED] ?: true,
             dockBackgroundColorHex = prefs[Keys.DOCK_BG_COLOR_HEX]?.toLongOrNull(),
             dockBackgroundOpacity = prefs[Keys.DOCK_BG_OPACITY] ?: 0.34f,
@@ -586,6 +611,7 @@ class PreferencesRepository(private val context: Context) {
             dockShowBorder = prefs[Keys.DOCK_SHOW_BORDER] ?: true,
             dockBorderColorHex = prefs[Keys.DOCK_BORDER_COLOR_HEX]?.toLongOrNull(),
             dockBorderWidthDp = (prefs[Keys.DOCK_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            dockBackgroundOverwrite = prefs[Keys.DOCK_BG_OVERWRITE] ?: false,
             clockBackgroundEnabled = prefs[Keys.CLOCK_BG_ENABLED] ?: true,
             clockBackgroundColorHex = prefs[Keys.CLOCK_BG_COLOR_HEX]?.toLongOrNull(),
             clockBackgroundOpacity = prefs[Keys.CLOCK_BG_OPACITY] ?: 0.34f,
@@ -594,6 +620,7 @@ class PreferencesRepository(private val context: Context) {
             widgetShowBorder = prefs[Keys.WIDGET_SHOW_BORDER] ?: true,
             widgetBorderColorHex = prefs[Keys.WIDGET_BORDER_COLOR_HEX]?.toLongOrNull(),
             widgetBorderWidthDp = (prefs[Keys.WIDGET_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            widgetBackgroundOverwrite = prefs[Keys.WIDGET_BG_OVERWRITE] ?: false,
             syncAllWidgetBackgrounds = prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] ?: false,
             drawerLayoutMode = enumOrDefault(prefs[Keys.DRAWER_LAYOUT_MODE], DrawerLayoutMode.CATEGORY_FOLDERS),
             drawerScrollDirection = enumOrDefault(prefs[Keys.DRAWER_SCROLL_DIRECTION], DrawerScrollDirection.VERTICAL),
@@ -616,6 +643,7 @@ class PreferencesRepository(private val context: Context) {
             drawerBackgroundBlurDp = prefs[Keys.DRAWER_BG_BLUR_DP] ?: 0f,
             drawerBackgroundShowBorder = prefs[Keys.DRAWER_BG_SHOW_BORDER] ?: false,
             drawerBackgroundBorderWidthDp = (prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            drawerBackgroundOverwrite = prefs[Keys.DRAWER_BG_OVERWRITE] ?: false,
             drawerLabelUseTheme = prefs[Keys.DRAWER_LABEL_USE_THEME] ?: true,
             drawerLabelFontPreset = enumOrDefault(prefs[Keys.DRAWER_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
             drawerLabelSizeSp = (prefs[Keys.DRAWER_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
@@ -638,6 +666,7 @@ class PreferencesRepository(private val context: Context) {
             drawerFolderShowBorder = prefs[Keys.DRAWER_FOLDER_SHOW_BORDER] ?: true,
             drawerFolderBorderColorHex = prefs[Keys.DRAWER_FOLDER_BORDER_COLOR_HEX]?.toLongOrNull(),
             drawerFolderBorderWidthDp = (prefs[Keys.DRAWER_FOLDER_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
+            drawerFolderBackgroundOverwrite = prefs[Keys.DRAWER_FOLDER_BG_OVERWRITE] ?: false,
             drawerCategoryBgEnabled = prefs[Keys.DRAWER_CATEGORY_BG_ENABLED] ?: true,
             drawerCategoryBgUseWallpaper = prefs[Keys.DRAWER_CATEGORY_BG_USE_WALLPAPER] ?: false,
             drawerCategoryBgCustomWallpaperUri = prefs[Keys.DRAWER_CATEGORY_BG_CUSTOM_WALLPAPER_URI],
@@ -674,6 +703,7 @@ class PreferencesRepository(private val context: Context) {
             drawerFolders = parseDrawerFolders(prefs[Keys.DRAWER_FOLDERS_JSON]),
             drawerFoldersCustomized = prefs[Keys.DRAWER_FOLDERS_CUSTOMIZED] ?: false,
             drawerRecentCategoryHidden = prefs[Keys.DRAWER_RECENT_CATEGORY_HIDDEN] ?: false,
+            recentAppKeys = parseStringList(prefs[Keys.RECENT_APP_KEYS]).take(12),
             feedPluginEnabled = prefs[Keys.FEED_PLUGIN_ENABLED] ?: true,
             feedConnectionMode = enumOrDefault(prefs[Keys.FEED_CONNECTION_MODE], FeedConnectionMode.AUTO),
             defaultHomePageIndex = defaultPageIdx,
@@ -1066,10 +1096,14 @@ class PreferencesRepository(private val context: Context) {
             put("iconSizeDp", snapshot.iconSizeDp.coerceIn(40, 84))
             put("dockColumns", snapshot.dockColumns.coerceIn(3, 7))
             put("dockIconSizeDp", snapshot.dockIconSizeDp.coerceIn(36, 84))
+            put("dockWidthPercent", if (snapshot.dockWidthPercent <= 0) 0 else snapshot.dockWidthPercent.coerceIn(40, 100))
+            put("dockHeightDp", if (snapshot.dockHeightDp <= 0) 0 else snapshot.dockHeightDp.coerceIn(52, 180))
             put("drawerGridColumns", snapshot.drawerGridColumns.coerceIn(3, 6))
             put("drawerIconSizeDp", snapshot.drawerIconSizeDp.coerceIn(40, 84))
             put("searchBarStyle", snapshot.searchBarStyle.name)
             put("searchBarPosition", snapshot.searchBarPosition.name)
+            put("searchBarWidthPercent", if (snapshot.searchBarWidthPercent <= 0) 0 else snapshot.searchBarWidthPercent.coerceIn(25, 100))
+            put("searchBarHeightDp", if (snapshot.searchBarHeightDp <= 0) 0 else snapshot.searchBarHeightDp.coerceIn(36, 80))
             put("homePages", JSONArray(encodeHomePages(pages)))
             put("homeFolders", JSONObject(encodeHomeFolders(snapshot.homeFolders)))
             put("defaultHomePageIndex", snapshot.defaultHomePageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
@@ -1100,10 +1134,14 @@ class PreferencesRepository(private val context: Context) {
                 iconSizeDp = obj.optInt("iconSizeDp", 52).coerceIn(40, 84),
                 dockColumns = obj.optInt("dockColumns", 5).coerceIn(3, 7),
                 dockIconSizeDp = obj.optInt("dockIconSizeDp", 52).coerceIn(36, 84),
+                dockWidthPercent = obj.optInt("dockWidthPercent", 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
+                dockHeightDp = obj.optInt("dockHeightDp", 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },
                 drawerGridColumns = obj.optInt("drawerGridColumns", 4).coerceIn(3, 6),
                 drawerIconSizeDp = obj.optInt("drawerIconSizeDp", 56).coerceIn(40, 84),
                 searchBarStyle = enumOrDefault(obj.optString("searchBarStyle", "").takeIf { it.isNotBlank() }, SearchBarStyle.COMPACT_BAR),
                 searchBarPosition = enumOrDefault(obj.optString("searchBarPosition", "").takeIf { it.isNotBlank() }, SearchBarPosition.ABOVE_DOCK),
+                searchBarWidthPercent = obj.optInt("searchBarWidthPercent", 0).let { if (it <= 0) 0 else it.coerceIn(25, 100) },
+                searchBarHeightDp = obj.optInt("searchBarHeightDp", 0).let { if (it <= 0) 0 else it.coerceIn(36, 80) },
                 pinnedHomeKeys = pages.firstOrNull().orEmpty(),
                 homePages = pages,
                 homeFolders = parseHomeFolders(foldersRaw),

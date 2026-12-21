@@ -1191,6 +1191,97 @@ fun WidgetCustomizeSheet(
                             }
                         }
 
+                        if (target is CustomizeTarget.Dock) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Size & Layout",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Dock Background Width (${if (preferences.dockWidthPercent == 0) "Auto" else "${preferences.dockWidthPercent}%"})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = if (preferences.dockWidthPercent == 0) 35f else preferences.dockWidthPercent.coerceIn(40, 100).toFloat(),
+                                onValueChange = { raw ->
+                                    val v = raw.roundToInt()
+                                    viewModel.setDockWidthPercent(if (v < 40) 0 else v)
+                                },
+                                valueRange = 35f..100f,
+                                modifier = Modifier.testTag("customize_dock_width_slider")
+                            )
+                            Text(
+                                text = "Dock Background Height (${if (preferences.dockHeightDp == 0) "Auto" else "${preferences.dockHeightDp} dp"})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = if (preferences.dockHeightDp == 0) 48f else preferences.dockHeightDp.coerceIn(52, 180).toFloat(),
+                                onValueChange = { raw ->
+                                    val v = raw.roundToInt()
+                                    viewModel.setDockHeightDp(if (v < 52) 0 else v)
+                                },
+                                valueRange = 48f..180f,
+                                modifier = Modifier.testTag("customize_dock_height_slider")
+                            )
+                            Text(
+                                text = "Dock Icon Size (${preferences.dockIconSizeDp} dp)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = preferences.dockIconSizeDp.coerceIn(36, 84).toFloat(),
+                                onValueChange = { viewModel.setDockIconSizeDp(it.roundToInt()) },
+                                valueRange = 36f..84f,
+                                modifier = Modifier.testTag("customize_dock_icon_size_slider")
+                            )
+                        }
+
+                        if (target is CustomizeTarget.SearchBar) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Size",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Search Bar Width (${if (preferences.searchBarWidthPercent == 0) "Auto" else "${preferences.searchBarWidthPercent}%"})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = if (preferences.searchBarWidthPercent == 0) 20f else preferences.searchBarWidthPercent.coerceIn(25, 100).toFloat(),
+                                onValueChange = { raw ->
+                                    val v = raw.roundToInt()
+                                    viewModel.setSearchBarWidthPercent(if (v < 25) 0 else v)
+                                },
+                                valueRange = 20f..100f,
+                                modifier = Modifier.testTag("customize_search_bar_width_slider")
+                            )
+                            Text(
+                                text = "Search Bar Height (${if (preferences.searchBarHeightDp == 0) "Auto" else "${preferences.searchBarHeightDp} dp"})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Slider(
+                                value = if (preferences.searchBarHeightDp == 0) 32f else preferences.searchBarHeightDp.coerceIn(36, 80).toFloat(),
+                                onValueChange = { raw ->
+                                    val v = raw.roundToInt()
+                                    viewModel.setSearchBarHeightDp(if (v < 36) 0 else v)
+                                },
+                                valueRange = 32f..80f,
+                                modifier = Modifier.testTag("customize_search_bar_height_slider")
+                            )
+                        }
+
                         // Built-in widget text & font customization
                         if (widgetItem != null && widgetItem.builtInType != null) {
                             val w = widgetItem
