@@ -117,6 +117,7 @@ import com.example.data.StillFeedBridgeClient
 import com.example.data.SystemWidgetProviderItem
 import com.example.data.toConnectionPreference
 import com.example.model.BuiltInWidgetType
+import com.example.model.DeviceLayoutProfile
 import com.example.model.ExternalIconPackInfo
 import com.example.model.GestureAction
 import com.example.model.GestureBinding
@@ -455,12 +456,35 @@ fun LauncherRoot(
         }
     }
 
-    NavHost(
-        navController = navController,
-        startDestination = ROUTE_LAUNCHER,
-        enterTransition = {
-            fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.94f, animationSpec = tween(220))
-        },
+    var hasSyncedInitialLayoutProfile by remember { mutableStateOf(false) }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val detectedLayoutProfile = if (maxWidth >= 600.dp) {
+            DeviceLayoutProfile.TABLET
+        } else {
+            DeviceLayoutProfile.PHONE
+        }
+
+        LaunchedEffect(preferencesLoaded, preferences.separateTabletLayoutEnabled, detectedLayoutProfile) {
+            if (!preferencesLoaded) return@LaunchedEffect
+            if (!hasSyncedInitialLayoutProfile) {
+                hasSyncedInitialLayoutProfile = true
+                if (preferences.separateTabletLayoutEnabled) {
+                    viewModel.onDetectedLayoutProfile(detectedLayoutProfile)
+                }
+                return@LaunchedEffect
+            }
+            if (!preferences.separateTabletLayoutEnabled) return@LaunchedEffect
+            delay(120L)
+            viewModel.onDetectedLayoutProfile(detectedLayoutProfile)
+        }
+
+        NavHost(
+            navController = navController,
+            startDestination = ROUTE_LAUNCHER,
+            enterTransition = {
+                fadeIn(animationSpec = tween(200)) + scaleIn(initialScale = 0.94f, animationSpec = tween(220))
+            },
         exitTransition = {
             fadeOut(animationSpec = tween(160)) + scaleOut(targetScale = 0.97f, animationSpec = tween(180))
         },
@@ -550,6 +574,7 @@ fun LauncherRoot(
                 feedStatusSummary = feedOverlayState.summaryLabel(),
                 onNavigateBack = { navController.popBackStack() }
             )
+        }
         }
     }
 }

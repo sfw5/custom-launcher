@@ -14,6 +14,7 @@ import com.example.model.AppKey
 import com.example.model.AppOverride
 import com.example.model.BackgroundProfile
 import com.example.model.BuiltInWidgetType
+import com.example.model.DeviceLayoutProfile
 import com.example.model.DrawerFolderItem
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
@@ -32,6 +33,7 @@ import com.example.model.NotificationBadgeStyle
 import com.example.model.SearchBarMode
 import com.example.model.SearchBarPosition
 import com.example.model.ThemeMode
+import com.example.model.SearchBarStyle
 import com.example.model.TypographyPreset
 import com.example.model.WallpaperStyle
 import com.example.model.defaultClockWidgetItem
@@ -181,19 +183,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         // Keep AppWidgetHost clean only AFTER real persisted preferences load from DataStore
         viewModelScope.launch {
             preferencesRepository.preferencesFlow
-                .map { it.widgets }
+                .map { it.allReferencedAppWidgetIds() }
                 .distinctUntilChanged()
-                .collect { widgets ->
+                .collect { savedSystemIds ->
                     hasLoadedPersistedPreferences = true
                     _preferencesLoaded.value = true
-                    val savedSystemIds = widgets.mapNotNull { it.appWidgetId }.toSet()
                     widgetController.pruneOrphanedWidgets(savedSystemIds)
                     val invalidSavedIds = savedSystemIds.filter { widgetController.getProviderInfo(it) == null }.toSet()
                     if (invalidSavedIds.isNotEmpty()) {
                         invalidSavedIds.forEach { widgetController.deleteWidgetId(it) }
                         preferencesRepository.update { current ->
                             current.copy(
-                                widgets = current.widgets.filterNot { it.appWidgetId in invalidSavedIds }
+                                widgets = current.widgets.filterNot { it.appWidgetId in invalidSavedIds },
+                                phoneLayoutSnapshot = current.phoneLayoutSnapshot?.copy(
+                                    widgets = current.phoneLayoutSnapshot.widgets.filterNot { it.appWidgetId in invalidSavedIds }
+                                ),
+                                tabletLayoutSnapshot = current.tabletLayoutSnapshot?.copy(
+                                    widgets = current.tabletLayoutSnapshot.widgets.filterNot { it.appWidgetId in invalidSavedIds }
+                                )
                             )
                         }
                     } else if (isHostStarted) {
@@ -418,9 +425,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val removedPage = pages.removeAt(pageIndex)
                 val removedFolderIds = removedPage.mapNotNull { HomeFolderItem.folderIdFromSlot(it) }.toSet()
                 val remainingFolders = prefs.homeFolders.filterKeys { it !in removedFolderIds }
-                // Clean up system widget IDs on removed page & shift remaining widget page indices
+                // Clean up system widget IDs on removed page only if the other form-factor profile doesn't still use them
+                val otherProfileIds = prefs.otherProfileAppWidgetIds()
                 val widgetsToRemove = prefs.widgets.filter { it.pageIndex == pageIndex }
-                widgetsToRemove.forEach { w -> w.appWidgetId?.let { widgetController.deleteWidgetId(it) } }
+                widgetsToRemove.forEach { w ->
+                    w.appWidgetId?.takeIf { it !in otherProfileIds }?.let { widgetController.deleteWidgetId(it) }
+                }
                 val updatedWidgets = prefs.widgets
                     .filterNot { it.pageIndex == pageIndex }
                     .map { w -> if (w.pageIndex > pageIndex) w.copy(pageIndex = w.pageIndex - 1) else w }
@@ -1645,8 +1655,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
-                val defaultColSpan = cols
-                val defaultRowSpan = if (type == BuiltInWidgetType.CLOCK) 2 else 1
+                val defaultColSpan = 2.coerceAtMost(cols)
+                val defaultRowSpan = 1
                 val (targetPage, cellCol, cellRow) = findFreeWidgetPlacement(
                     preferredPage = pageIndex,
                     colSpan = defaultColSpan,
@@ -1659,10 +1669,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val finalColSpan = defaultColSpan.coerceIn(1, cols - cellCol)
                 val finalRowSpan = defaultRowSpan.coerceIn(1, rows - cellRow)
                 val defaultHeight = when (type) {
-                    BuiltInWidgetType.CLOCK -> 152
-                    BuiltInWidgetType.AT_A_GLANCE -> 96
-                    BuiltInWidgetType.QUICK_NOTE -> 126
-                    BuiltInWidgetType.DEVICE_VITALS -> 108
+                    BuiltInWidgetType.CLOCK -> 88
+                    BuiltInWidgetType.AT_A_GLANCE -> 84
+                    BuiltInWidgetType.QUICK_NOTE -> 90
+                    BuiltInWidgetType.DEVICE_VITALS -> 84
                 }
                 val synced = prefs.syncAllWidgetBackgrounds
                 val item = HomeWidgetItem(
@@ -1790,9 +1800,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             appsRepository.refreshInstalledApps()
         }
         if (!hasLoadedPersistedPreferences) return
-        val activeIds = preferences.value.widgets
-            .mapNotNull { it.appWidgetId }
-            .toSet()
+        val activeIds = preferences.value.allReferencedAppWidgetIds()
         widgetController.startListening(activeIds, allowPrune = true)
     }
 
@@ -1818,8 +1826,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
-                val estCols = (draftOverride?.colSpan ?: ((provider.providerInfo.minWidth + 30) / 70)).coerceIn(1, cols)
-                val estRows = (draftOverride?.rowSpan ?: ((provider.minHeightDp + 30) / 80)).coerceIn(1, rows)
+                val estCols = if (draftOverride != null) {
+                    draftOverride.colSpan.coerceIn(1, cols)
+                } else {
+                    ((provider.providerInfo.minWidth + 30) / 70).coerceIn(1, minOf(cols, 3))
+                }
+                val estRows = if (draftOverride != null) {
+                    draftOverride.rowSpan.coerceIn(1, rows)
+                } else {
+                    ((provider.minHeightDp + 30) / 80).coerceIn(1, 2)
+                }
                 val (targetPage, cellCol, cellRow) = findFreeWidgetPlacement(
                     preferredPage = draftOverride?.pageIndex ?: pageIndex,
                     colSpan = estCols,
@@ -1854,7 +1870,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     heightDp = (finalRows * 84).coerceIn(72, 460)
                 )
                 val nextWidgets = prefs.widgets + item
-                nextIds = nextWidgets.mapNotNull { it.appWidgetId }.toSet()
+                nextIds = prefs.allReferencedAppWidgetIds() + nextWidgets.mapNotNull { it.appWidgetId }
                 val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
                 prefs.copy(
                     widgets = nextWidgets,
@@ -1870,14 +1886,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun removeWidget(widget: HomeWidgetItem) {
-        widget.appWidgetId?.let { widgetController.deleteWidgetId(it) }
         viewModelScope.launch {
+            var shouldDeleteId: Int? = null
             preferencesRepository.update { prefs ->
+                val remaining = prefs.widgets.filterNot { it.id == widget.id }
+                val candidateId = widget.appWidgetId
+                if (candidateId != null &&
+                    candidateId !in prefs.otherProfileAppWidgetIds() &&
+                    remaining.none { it.appWidgetId == candidateId }
+                ) {
+                    shouldDeleteId = candidateId
+                }
                 prefs.copy(
-                    widgets = prefs.widgets.filterNot { it.id == widget.id },
+                    widgets = remaining,
                     clockWidgetSeeded = true
                 )
             }
+            shouldDeleteId?.let { widgetController.deleteWidgetId(it) }
         }
     }
 
@@ -3501,6 +3526,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setPersistentSearchBarEnabled(enabled: Boolean) = updatePref { it.copy(persistentSearchBarEnabled = enabled) }
     fun setSearchBarMode(mode: SearchBarMode) = updatePref { it.copy(searchBarMode = mode) }
+    fun setSearchBarStyle(style: SearchBarStyle) = updatePref { it.copy(searchBarStyle = style) }
     fun setSearchBarGoogleIconMonochrome(monochrome: Boolean) =
         updatePref { it.copy(searchBarGoogleIconMonochrome = monochrome) }
     fun setSearchBarAppIconColorHex(hex: Long?) =
@@ -4784,12 +4810,89 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    fun setSeparateTabletLayoutEnabled(enabled: Boolean) = updatePref { prefs ->
+        if (prefs.separateTabletLayoutEnabled == enabled) {
+            prefs
+        } else {
+            val currentSnapshot = prefs.toLayoutSnapshot()
+            prefs.copy(
+                separateTabletLayoutEnabled = enabled,
+                phoneLayoutSnapshot = if (prefs.activeLayoutProfile == DeviceLayoutProfile.PHONE) {
+                    currentSnapshot
+                } else {
+                    prefs.phoneLayoutSnapshot
+                },
+                tabletLayoutSnapshot = if (prefs.activeLayoutProfile == DeviceLayoutProfile.TABLET) {
+                    currentSnapshot
+                } else {
+                    prefs.tabletLayoutSnapshot
+                }
+            )
+        }
+    }
+
+    fun onDetectedLayoutProfile(detected: DeviceLayoutProfile) = updatePref { prefs ->
+        if (!prefs.separateTabletLayoutEnabled || prefs.activeLayoutProfile == detected) {
+            return@updatePref prefs
+        }
+        val outgoingSnapshot = prefs.toLayoutSnapshot()
+        val existingTarget = when (detected) {
+            DeviceLayoutProfile.PHONE -> prefs.phoneLayoutSnapshot
+            DeviceLayoutProfile.TABLET -> prefs.tabletLayoutSnapshot
+        }
+        val incomingSnapshot = existingTarget ?: outgoingSnapshot.withDefaultsFor(detected)
+        val updatedPhone = if (prefs.activeLayoutProfile == DeviceLayoutProfile.PHONE) {
+            outgoingSnapshot
+        } else {
+            incomingSnapshot
+        }
+        val updatedTablet = if (prefs.activeLayoutProfile == DeviceLayoutProfile.TABLET) {
+            outgoingSnapshot
+        } else {
+            incomingSnapshot
+        }
+        prefs.applyLayoutSnapshot(incomingSnapshot).copy(
+            activeLayoutProfile = detected,
+            phoneLayoutSnapshot = updatedPhone,
+            tabletLayoutSnapshot = updatedTablet
+        )
+    }
+
+    fun copyCurrentLayoutToOtherProfile() = updatePref { prefs ->
+        val currentSnapshot = prefs.toLayoutSnapshot()
+        val target = when (prefs.activeLayoutProfile) {
+            DeviceLayoutProfile.PHONE -> DeviceLayoutProfile.TABLET
+            DeviceLayoutProfile.TABLET -> DeviceLayoutProfile.PHONE
+        }
+        val adaptedCopy = currentSnapshot.withDefaultsFor(target)
+        if (target == DeviceLayoutProfile.TABLET) {
+            prefs.copy(
+                phoneLayoutSnapshot = currentSnapshot,
+                tabletLayoutSnapshot = adaptedCopy
+            )
+        } else {
+            prefs.copy(
+                phoneLayoutSnapshot = adaptedCopy,
+                tabletLayoutSnapshot = currentSnapshot
+            )
+        }
+    }
+
     fun resetHomeAndDrawerLayout() = updatePref { prefs ->
         val defaultPinned = listOf(
             AppKey("com.android.settings", "SettingsActivity").serialized(),
             AppKey("com.google.android.googlequicksearchbox", "SearchActivity").serialized()
         )
+        val isTablet = prefs.activeLayoutProfile == DeviceLayoutProfile.TABLET
         prefs.copy(
+            gridColumns = if (isTablet) 6 else 4,
+            gridRows = 5,
+            iconSizeDp = if (isTablet) 56 else 52,
+            dockColumns = 5,
+            dockIconSizeDp = 52,
+            drawerGridColumns = if (isTablet) 5 else 4,
+            drawerIconSizeDp = if (isTablet) 58 else 56,
+            searchBarStyle = SearchBarStyle.COMPACT_BAR,
             homePages = listOf(emptyList()),
             pinnedHomeKeys = defaultPinned,
             homeFolders = emptyMap(),

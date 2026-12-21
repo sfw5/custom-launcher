@@ -1439,10 +1439,13 @@ private fun ClockWidgetContent(
         val availH = maxHeight
         val availW = maxWidth
         val compactHeight = availH < 92.dp
-        val compactWidth = availW < 160.dp
+        val compactWidth = availW < 124.dp
+        val mediumWidth = availW < 190.dp
         val baseTimeSp = when {
-            compactWidth -> 24f
+            compactWidth -> 22f
+            mediumWidth && compactHeight -> 25f
             compactHeight -> 30f
+            mediumWidth -> 30f
             widget.clockShowSeconds -> 36f
             else -> 44f
         }
@@ -1647,93 +1650,98 @@ private fun QuickNoteWidgetContent(
     onRequestEditQuickNote: () -> Unit,
     onClearQuickNote: () -> Unit
 ) {
-    Row(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Icon(
-            imageVector = if (widget.quickNoteCompleted) {
-                Icons.Outlined.CheckCircle
-            } else {
-                Icons.Outlined.RadioButtonUnchecked
-            },
-            contentDescription = if (widget.quickNoteCompleted) "Mark note active" else "Mark note done",
-            tint = typo.contentColor.copy(alpha = if (widget.quickNoteCompleted) 0.95f else 0.78f),
-            modifier = Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .then(
-                    if (interactive) {
-                        Modifier.clickable {
-                            onUpdateWidget(widget.copy(quickNoteCompleted = !widget.quickNoteCompleted))
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
-                .testTag("widget_ctrl_note_done_${widget.id}")
-        )
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (widget.quickNoteCompleted) "Quick Note · Done" else "Quick Note",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = typo.fontFamily,
-                    fontSize = (10.5f * typo.textSizeScale).coerceIn(9f, 15f).sp,
-                    fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
-                    shadow = typo.textShadow
-                ),
-                color = typo.contentColor.copy(alpha = 0.78f),
-                maxLines = 1
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = note.ifBlank { "Tap edit to jot a calm intention…" },
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFamily = typo.fontFamily,
-                    fontSize = (13f * typo.textSizeScale).coerceIn(10f, 18.5f).sp,
-                    fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Normal,
-                    textDecoration = if (widget.quickNoteCompleted && note.isNotBlank()) {
-                        TextDecoration.LineThrough
-                    } else {
-                        TextDecoration.None
-                    },
-                    shadow = typo.textShadow
-                ),
-                color = if (note.isBlank() || widget.quickNoteCompleted) {
-                    typo.contentColor.copy(alpha = 0.68f)
-                } else {
-                    typo.contentColor
-                },
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.width(6.dp))
+        val compactWidth = maxWidth < 195.dp
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.testTag("widget_controls_note_${widget.id}")
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            BuiltInWidgetControlIcon(
-                icon = Icons.Outlined.Edit,
-                contentDescription = "Edit Quick Note",
-                contentColor = typo.contentColor,
-                interactive = interactive,
-                onClick = onRequestEditQuickNote,
-                modifier = Modifier.testTag("widget_ctrl_note_edit_${widget.id}")
+            Icon(
+                imageVector = if (widget.quickNoteCompleted) {
+                    Icons.Outlined.CheckCircle
+                } else {
+                    Icons.Outlined.RadioButtonUnchecked
+                },
+                contentDescription = if (widget.quickNoteCompleted) "Mark note active" else "Mark note done",
+                tint = typo.contentColor.copy(alpha = if (widget.quickNoteCompleted) 0.95f else 0.78f),
+                modifier = Modifier
+                    .size(if (compactWidth) 19.dp else 22.dp)
+                    .clip(CircleShape)
+                    .then(
+                        if (interactive) {
+                            Modifier.clickable {
+                                onUpdateWidget(widget.copy(quickNoteCompleted = !widget.quickNoteCompleted))
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .testTag("widget_ctrl_note_done_${widget.id}")
             )
-            if (note.isNotBlank()) {
+            Spacer(modifier = Modifier.width(if (compactWidth) 8.dp else 10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (widget.quickNoteCompleted) "Quick Note · Done" else "Quick Note",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = typo.fontFamily,
+                        fontSize = (10.5f * typo.textSizeScale).coerceIn(9f, 15f).sp,
+                        fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
+                        shadow = typo.textShadow
+                    ),
+                    color = typo.contentColor.copy(alpha = 0.78f),
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = note.ifBlank { if (compactWidth) "Tap edit…" else "Tap edit to jot a calm intention…" },
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = typo.fontFamily,
+                        fontSize = (12.5f * typo.textSizeScale).coerceIn(10f, 18.5f).sp,
+                        fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Normal,
+                        textDecoration = if (widget.quickNoteCompleted && note.isNotBlank()) {
+                            TextDecoration.LineThrough
+                        } else {
+                            TextDecoration.None
+                        },
+                        shadow = typo.textShadow
+                    ),
+                    color = if (note.isBlank() || widget.quickNoteCompleted) {
+                        typo.contentColor.copy(alpha = 0.68f)
+                    } else {
+                        typo.contentColor
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.testTag("widget_controls_note_${widget.id}")
+            ) {
                 BuiltInWidgetControlIcon(
-                    icon = Icons.Outlined.Close,
-                    contentDescription = "Clear Quick Note",
+                    icon = Icons.Outlined.Edit,
+                    contentDescription = "Edit Quick Note",
                     contentColor = typo.contentColor,
                     interactive = interactive,
-                    onClick = onClearQuickNote,
-                    modifier = Modifier.testTag("widget_ctrl_note_clear_${widget.id}")
+                    onClick = onRequestEditQuickNote,
+                    modifier = Modifier.testTag("widget_ctrl_note_edit_${widget.id}")
                 )
+                if (note.isNotBlank() && !compactWidth) {
+                    BuiltInWidgetControlIcon(
+                        icon = Icons.Outlined.Close,
+                        contentDescription = "Clear Quick Note",
+                        contentColor = typo.contentColor,
+                        interactive = interactive,
+                        onClick = onClearQuickNote,
+                        modifier = Modifier.testTag("widget_ctrl_note_clear_${widget.id}")
+                    )
+                }
             }
         }
     }
@@ -1752,109 +1760,116 @@ private fun DeviceVitalsWidgetContent(
     val networkLabel = remember(refreshTick) { readNetworkLabel(context) }
     val freeStorageGb = remember(refreshTick) { readFreeStorageGb() }
 
-    Column(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.Center
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        val compactWidth = maxWidth < 195.dp
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Center
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = if (isCharging) Icons.Outlined.BatteryChargingFull else Icons.Outlined.BatteryStd,
-                    contentDescription = null,
-                    tint = typo.contentColor,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Column {
-                    Text(
-                        text = "$batteryPct% Battery",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontFamily = typo.fontFamily,
-                            fontSize = (13f * typo.textSizeScale).coerceIn(10f, 18.5f).sp,
-                            fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
-                            shadow = typo.textShadow
-                        ),
-                        color = typo.contentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(
+                        imageVector = if (isCharging) Icons.Outlined.BatteryChargingFull else Icons.Outlined.BatteryStd,
+                        contentDescription = null,
+                        tint = typo.contentColor,
+                        modifier = Modifier.size(if (compactWidth) 18.dp else 20.dp)
                     )
-                    Text(
-                        text = "${if (isCharging) "Charging" else "On battery"} · $networkLabel",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = typo.fontFamily,
-                            fontSize = (11f * typo.textSizeScale).coerceIn(9f, 15.5f).sp,
-                            fontWeight = if (typo.textBold) FontWeight.SemiBold else FontWeight.Normal,
-                            shadow = typo.textShadow
-                        ),
-                        color = typo.contentColor.copy(alpha = 0.78f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column {
+                        Text(
+                            text = if (compactWidth) "$batteryPct%" else "$batteryPct% Battery",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = typo.fontFamily,
+                                fontSize = (13f * typo.textSizeScale).coerceIn(10f, 18.5f).sp,
+                                fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
+                                shadow = typo.textShadow
+                            ),
+                            color = typo.contentColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (compactWidth) networkLabel else "${if (isCharging) "Charging" else "On battery"} · $networkLabel",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = typo.fontFamily,
+                                fontSize = (11f * typo.textSizeScale).coerceIn(9f, 15.5f).sp,
+                                fontWeight = if (typo.textBold) FontWeight.SemiBold else FontWeight.Normal,
+                                shadow = typo.textShadow
+                            ),
+                            color = typo.contentColor.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.testTag("widget_controls_vitals_${widget.id}")
+                ) {
+                    BuiltInWidgetControlIcon(
+                        icon = Icons.Outlined.Refresh,
+                        contentDescription = "Refresh vitals",
+                        contentColor = typo.contentColor,
+                        interactive = interactive,
+                        onClick = { refreshTick++ },
+                        modifier = Modifier.testTag("widget_ctrl_vitals_refresh_${widget.id}")
                     )
+                    if (!compactWidth) {
+                        BuiltInWidgetControlIcon(
+                            icon = if (widget.vitalsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (widget.vitalsExpanded) "Collapse vitals" else "Expand vitals",
+                            contentColor = typo.contentColor,
+                            interactive = interactive,
+                            onClick = { onUpdateWidget(widget.copy(vitalsExpanded = !widget.vitalsExpanded)) },
+                            modifier = Modifier.testTag("widget_ctrl_vitals_expand_${widget.id}")
+                        )
+                        BuiltInWidgetControlIcon(
+                            icon = if (networkLabel == "Offline") Icons.Outlined.WifiOff else Icons.Outlined.Wifi,
+                            contentDescription = "Connectivity settings",
+                            contentColor = typo.contentColor,
+                            interactive = interactive,
+                            onClick = {
+                                val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                    Settings.Panel.ACTION_INTERNET_CONNECTIVITY
+                                } else {
+                                    Settings.ACTION_WIFI_SETTINGS
+                                }
+                                runCatching {
+                                    context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                }
+                            },
+                            modifier = Modifier.testTag("widget_ctrl_vitals_network_${widget.id}")
+                        )
+                    }
                 }
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.testTag("widget_controls_vitals_${widget.id}")
-            ) {
-                BuiltInWidgetControlIcon(
-                    icon = Icons.Outlined.Refresh,
-                    contentDescription = "Refresh vitals",
-                    contentColor = typo.contentColor,
-                    interactive = interactive,
-                    onClick = { refreshTick++ },
-                    modifier = Modifier.testTag("widget_ctrl_vitals_refresh_${widget.id}")
-                )
-                BuiltInWidgetControlIcon(
-                    icon = if (widget.vitalsExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (widget.vitalsExpanded) "Collapse vitals" else "Expand vitals",
-                    contentColor = typo.contentColor,
-                    interactive = interactive,
-                    onClick = { onUpdateWidget(widget.copy(vitalsExpanded = !widget.vitalsExpanded)) },
-                    modifier = Modifier.testTag("widget_ctrl_vitals_expand_${widget.id}")
-                )
-                BuiltInWidgetControlIcon(
-                    icon = if (networkLabel == "Offline") Icons.Outlined.WifiOff else Icons.Outlined.Wifi,
-                    contentDescription = "Connectivity settings",
-                    contentColor = typo.contentColor,
-                    interactive = interactive,
-                    onClick = {
-                        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            Settings.Panel.ACTION_INTERNET_CONNECTIVITY
-                        } else {
-                            Settings.ACTION_WIFI_SETTINGS
-                        }
-                        runCatching {
-                            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        }
-                    },
-                    modifier = Modifier.testTag("widget_ctrl_vitals_network_${widget.id}")
+            if (widget.vitalsExpanded) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Storage: ${freeStorageGb} GB free",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = typo.fontFamily,
+                        fontSize = (10.5f * typo.textSizeScale).coerceIn(9f, 15f).sp,
+                        fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
+                        shadow = typo.textShadow
+                    ),
+                    color = typo.contentColor.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    modifier = Modifier.testTag("widget_vitals_expanded_info_${widget.id}")
                 )
             }
-        }
-        if (widget.vitalsExpanded) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Storage: ${freeStorageGb} GB free",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = typo.fontFamily,
-                    fontSize = (10.5f * typo.textSizeScale).coerceIn(9f, 15f).sp,
-                    fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
-                    shadow = typo.textShadow
-                ),
-                color = typo.contentColor.copy(alpha = 0.82f),
-                maxLines = 1,
-                modifier = Modifier.testTag("widget_vitals_expanded_info_${widget.id}")
-            )
         }
     }
 }

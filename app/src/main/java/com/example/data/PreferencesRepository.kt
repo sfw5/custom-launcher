@@ -13,10 +13,12 @@ import com.example.model.AccentPalette
 import com.example.model.AppOverride
 import com.example.model.BackgroundProfile
 import com.example.model.BuiltInWidgetType
+import com.example.model.DeviceLayoutProfile
 import com.example.model.DrawerFolderItem
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
 import com.example.model.FeedConnectionMode
+import com.example.model.FormFactorLayoutSnapshot
 import com.example.model.GestureAction
 import com.example.model.GestureBinding
 import com.example.model.GlobalStylePreset
@@ -28,6 +30,7 @@ import com.example.model.LauncherPreferences
 import com.example.model.NotificationBadgeStyle
 import com.example.model.SearchBarMode
 import com.example.model.SearchBarPosition
+import com.example.model.SearchBarStyle
 import com.example.model.ThemeMode
 import com.example.model.TypographyPreset
 import com.example.model.WallpaperStyle
@@ -84,6 +87,7 @@ class PreferencesRepository(private val context: Context) {
         val APP_BADGE_COUNTS_JSON = stringPreferencesKey("app_badge_counts_json")
         val PERSISTENT_SEARCH_BAR = booleanPreferencesKey("persistent_search_bar")
         val SEARCH_BAR_MODE = stringPreferencesKey("search_bar_mode")
+        val SEARCH_BAR_STYLE = stringPreferencesKey("search_bar_style")
         val SEARCH_BAR_GOOGLE_ICON_MONOCHROME = booleanPreferencesKey("search_bar_google_icon_monochrome")
         val SEARCH_BAR_APP_ICON_COLOR_HEX = stringPreferencesKey("search_bar_app_icon_color_hex")
         val SEARCH_BAR_POSITION = stringPreferencesKey("search_bar_position")
@@ -201,6 +205,10 @@ class PreferencesRepository(private val context: Context) {
         val INITIALIZED_DEFAULTS = booleanPreferencesKey("initialized_defaults")
         val CLOCK_WIDGET_SEEDED = booleanPreferencesKey("clock_widget_seeded")
         val ACTIVE_GLOBAL_STYLE_PRESET = stringPreferencesKey("active_global_style_preset")
+        val SEPARATE_TABLET_LAYOUT_ENABLED = booleanPreferencesKey("separate_tablet_layout_enabled")
+        val ACTIVE_LAYOUT_PROFILE = stringPreferencesKey("active_layout_profile")
+        val PHONE_LAYOUT_SNAPSHOT_JSON = stringPreferencesKey("phone_layout_snapshot_json")
+        val TABLET_LAYOUT_SNAPSHOT_JSON = stringPreferencesKey("tablet_layout_snapshot_json")
     }
 
     val preferencesFlow: Flow<LauncherPreferences> = context.launcherDataStore.data.map { prefs ->
@@ -217,6 +225,29 @@ class PreferencesRepository(private val context: Context) {
                 prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = next.activeGlobalStylePreset
             } else {
                 prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = "NONE"
+            }
+            prefs[Keys.SEPARATE_TABLET_LAYOUT_ENABLED] = next.separateTabletLayoutEnabled
+            prefs[Keys.ACTIVE_LAYOUT_PROFILE] = next.activeLayoutProfile.name
+            val activeSnapshot = next.toLayoutSnapshot()
+            val phoneToSave = if (next.activeLayoutProfile == DeviceLayoutProfile.PHONE) {
+                activeSnapshot
+            } else {
+                next.phoneLayoutSnapshot
+            }
+            val tabletToSave = if (next.activeLayoutProfile == DeviceLayoutProfile.TABLET) {
+                activeSnapshot
+            } else {
+                next.tabletLayoutSnapshot
+            }
+            if (phoneToSave != null) {
+                prefs[Keys.PHONE_LAYOUT_SNAPSHOT_JSON] = encodeLayoutSnapshot(phoneToSave)
+            } else {
+                prefs.remove(Keys.PHONE_LAYOUT_SNAPSHOT_JSON)
+            }
+            if (tabletToSave != null) {
+                prefs[Keys.TABLET_LAYOUT_SNAPSHOT_JSON] = encodeLayoutSnapshot(tabletToSave)
+            } else {
+                prefs.remove(Keys.TABLET_LAYOUT_SNAPSHOT_JSON)
             }
             prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] = next.appearanceHomeSyncEnabled
             prefs[Keys.BACKGROUND_PROFILES_JSON] = encodeBackgroundProfiles(next.backgroundProfiles)
@@ -278,6 +309,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.APP_BADGE_COUNTS_JSON] = encodeAppBadgeCounts(next.appBadgeCounts)
             prefs[Keys.PERSISTENT_SEARCH_BAR] = next.persistentSearchBarEnabled
             prefs[Keys.SEARCH_BAR_MODE] = next.searchBarMode.name
+            prefs[Keys.SEARCH_BAR_STYLE] = next.searchBarStyle.name
             prefs[Keys.SEARCH_BAR_GOOGLE_ICON_MONOCHROME] = next.searchBarGoogleIconMonochrome
             if (next.searchBarAppIconColorHex != null) {
                 prefs[Keys.SEARCH_BAR_APP_ICON_COLOR_HEX] = next.searchBarAppIconColorHex.toString()
@@ -485,6 +517,10 @@ class PreferencesRepository(private val context: Context) {
         return LauncherPreferences(
             activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET]
                 ?.takeIf { it.isNotBlank() && it != "NONE" },
+            separateTabletLayoutEnabled = prefs[Keys.SEPARATE_TABLET_LAYOUT_ENABLED] ?: true,
+            activeLayoutProfile = enumOrDefault(prefs[Keys.ACTIVE_LAYOUT_PROFILE], DeviceLayoutProfile.PHONE),
+            phoneLayoutSnapshot = parseLayoutSnapshot(prefs[Keys.PHONE_LAYOUT_SNAPSHOT_JSON]),
+            tabletLayoutSnapshot = parseLayoutSnapshot(prefs[Keys.TABLET_LAYOUT_SNAPSHOT_JSON]),
             appearanceHomeSyncEnabled = prefs[Keys.APPEARANCE_HOME_SYNC_ENABLED] ?: false,
             backgroundProfiles = parseBackgroundProfiles(prefs[Keys.BACKGROUND_PROFILES_JSON]) ?: LauncherPreferences().backgroundProfiles,
             drawerCategorySearchSyncEnabled = prefs[Keys.DRAWER_CATEGORY_SEARCH_SYNC_ENABLED] ?: false,
@@ -525,6 +561,7 @@ class PreferencesRepository(private val context: Context) {
             appBadgeCounts = parseAppBadgeCounts(prefs[Keys.APP_BADGE_COUNTS_JSON]),
             persistentSearchBarEnabled = prefs[Keys.PERSISTENT_SEARCH_BAR] ?: true,
             searchBarMode = enumOrDefault(prefs[Keys.SEARCH_BAR_MODE], SearchBarMode.GOOGLE_SEARCH),
+            searchBarStyle = enumOrDefault(prefs[Keys.SEARCH_BAR_STYLE], SearchBarStyle.COMPACT_BAR),
             searchBarGoogleIconMonochrome = prefs[Keys.SEARCH_BAR_GOOGLE_ICON_MONOCHROME] ?: false,
             searchBarAppIconColorHex = prefs[Keys.SEARCH_BAR_APP_ICON_COLOR_HEX]?.toLongOrNull(),
             searchBarPosition = enumOrDefault(prefs[Keys.SEARCH_BAR_POSITION], SearchBarPosition.ABOVE_DOCK),
@@ -743,7 +780,7 @@ class PreferencesRepository(private val context: Context) {
                     } else {
                         null
                     }
-                    val defaultRowSpan = if (builtIn == BuiltInWidgetType.CLOCK) 2 else 1
+                    val defaultRowSpan = 1
                     add(
                         HomeWidgetItem(
                             id = obj.optString("id", "w_$i"),
@@ -754,10 +791,10 @@ class PreferencesRepository(private val context: Context) {
                             pageIndex = obj.optInt("pageIndex", 0).coerceAtLeast(0),
                             cellCol = obj.optInt("cellCol", 0).coerceIn(0, 4),
                             cellRow = obj.optInt("cellRow", (i * 2).coerceAtMost(4)).coerceIn(0, 5),
-                            colSpan = obj.optInt("colSpan", 4).coerceIn(1, 5),
+                            colSpan = obj.optInt("colSpan", 2).coerceIn(1, 6),
                             rowSpan = obj.optInt("rowSpan", defaultRowSpan).coerceIn(1, 6),
-                            heightDp = obj.optInt("heightDp", if (builtIn == BuiltInWidgetType.CLOCK) 152 else 148),
-                            widthFraction = obj.optDouble("widthFraction", 1.0).toFloat().coerceIn(0.20f, 1f),
+                            heightDp = obj.optInt("heightDp", if (builtIn == BuiltInWidgetType.CLOCK) 88 else 84),
+                            widthFraction = obj.optDouble("widthFraction", 0.5).toFloat().coerceIn(0.20f, 1f),
                             backgroundEnabled = obj.optBoolean("backgroundEnabled", false),
                             backgroundColorHex = bgColorHex,
                             backgroundOpacity = obj.optDouble("backgroundOpacity", 0.34).toFloat().coerceIn(0f, 1f),
@@ -1018,6 +1055,63 @@ class PreferencesRepository(private val context: Context) {
                 )
             }
             list.ifEmpty { null }
+        }.getOrNull()
+    }
+
+    private fun encodeLayoutSnapshot(snapshot: FormFactorLayoutSnapshot): String {
+        val pages = snapshot.effectiveHomePages
+        return JSONObject().apply {
+            put("gridColumns", snapshot.gridColumns.coerceIn(4, 6))
+            put("gridRows", snapshot.gridRows.coerceIn(4, 6))
+            put("iconSizeDp", snapshot.iconSizeDp.coerceIn(40, 84))
+            put("dockColumns", snapshot.dockColumns.coerceIn(3, 7))
+            put("dockIconSizeDp", snapshot.dockIconSizeDp.coerceIn(36, 84))
+            put("drawerGridColumns", snapshot.drawerGridColumns.coerceIn(3, 6))
+            put("drawerIconSizeDp", snapshot.drawerIconSizeDp.coerceIn(40, 84))
+            put("searchBarStyle", snapshot.searchBarStyle.name)
+            put("searchBarPosition", snapshot.searchBarPosition.name)
+            put("homePages", JSONArray(encodeHomePages(pages)))
+            put("homeFolders", JSONObject(encodeHomeFolders(snapshot.homeFolders)))
+            put("defaultHomePageIndex", snapshot.defaultHomePageIndex.coerceIn(0, (pages.size - 1).coerceAtLeast(0)))
+            put("dockKeys", JSONArray(encodeStringList(snapshot.dockKeys)))
+            put("widgets", JSONArray(encodeWidgets(snapshot.widgets)))
+            put("clockWidgetSeeded", snapshot.clockWidgetSeeded)
+        }.toString()
+    }
+
+    private fun parseLayoutSnapshot(raw: String?): FormFactorLayoutSnapshot? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val obj = JSONObject(raw)
+            val pagesRaw = obj.optJSONArray("homePages")?.toString()
+            val pages = parseHomePages(pagesRaw)?.ifEmpty { listOf(emptyList()) } ?: listOf(emptyList())
+            val foldersRaw = obj.optJSONObject("homeFolders")?.toString()
+            val dockRaw = obj.optJSONArray("dockKeys")?.toString()
+            val widgetsRaw = obj.optJSONArray("widgets")?.toString()
+            val seeded = obj.optBoolean("clockWidgetSeeded", false)
+            val widgets = if (widgetsRaw == null && !seeded) {
+                listOf(defaultClockWidgetItem())
+            } else {
+                parseWidgets(widgetsRaw)
+            }
+            FormFactorLayoutSnapshot(
+                gridColumns = obj.optInt("gridColumns", 4).coerceIn(4, 6),
+                gridRows = obj.optInt("gridRows", 5).coerceIn(4, 6),
+                iconSizeDp = obj.optInt("iconSizeDp", 52).coerceIn(40, 84),
+                dockColumns = obj.optInt("dockColumns", 5).coerceIn(3, 7),
+                dockIconSizeDp = obj.optInt("dockIconSizeDp", 52).coerceIn(36, 84),
+                drawerGridColumns = obj.optInt("drawerGridColumns", 4).coerceIn(3, 6),
+                drawerIconSizeDp = obj.optInt("drawerIconSizeDp", 56).coerceIn(40, 84),
+                searchBarStyle = enumOrDefault(obj.optString("searchBarStyle", "").takeIf { it.isNotBlank() }, SearchBarStyle.COMPACT_BAR),
+                searchBarPosition = enumOrDefault(obj.optString("searchBarPosition", "").takeIf { it.isNotBlank() }, SearchBarPosition.ABOVE_DOCK),
+                pinnedHomeKeys = pages.firstOrNull().orEmpty(),
+                homePages = pages,
+                homeFolders = parseHomeFolders(foldersRaw),
+                defaultHomePageIndex = obj.optInt("defaultHomePageIndex", 0).coerceIn(0, (pages.size - 1).coerceAtLeast(0)),
+                dockKeys = parseStringList(dockRaw),
+                widgets = widgets,
+                clockWidgetSeeded = seeded
+            )
         }.getOrNull()
     }
 }

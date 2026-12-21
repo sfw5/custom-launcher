@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -68,6 +69,7 @@ import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
 import com.example.model.SearchBarMode
 import com.example.model.SearchBarPosition
+import com.example.model.SearchBarStyle
 import com.example.model.ThemeMode
 import com.example.ui.components.AppLabelText
 import com.example.ui.components.FrostedDockContainer
@@ -117,84 +119,172 @@ internal fun AppearanceLivePreviewCard(
 
     val appearancePreviewSearchBar: @Composable (String) -> Unit = { positionTag ->
         val contentTint = searchBarContentColor(preferences)
-        val effectiveSearchRadius = (
+        val style = preferences.searchBarStyle
+        val rawRadius = (
             if (preferences.searchBarMatchDock) preferences.dockCornerRadiusDp else preferences.searchBarCornerRadiusDp
-        ).coerceIn(0, 36).dp
+        ).coerceIn(0, 36)
+        val effectiveShape = when (style) {
+            SearchBarStyle.CIRCLE_BUTTON -> CircleShape
+            SearchBarStyle.SQUIRCLE_BUTTON -> RoundedCornerShape(rawRadius.coerceIn(6, 12).dp)
+            SearchBarStyle.MINI_PILL -> RoundedCornerShape(50)
+            SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> RoundedCornerShape(rawRadius.dp)
+        }
+        val showLabel = preferences.showSearchBarLabels && !preferences.themeHideText
+        val promptText = when {
+            style == SearchBarStyle.MINI_PILL -> "Search"
+            preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH -> "Search Google"
+            else -> "Search apps & web"
+        }
+        val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
         Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(positionTag)
         ) {
-            FrostedSearchBarContainer(
-                preferences = preferences,
-                shape = RoundedCornerShape(effectiveSearchRadius),
-                isPreview = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(28.dp)
-                    .testTag("appearance_preview_search_bar")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            when (style) {
+                SearchBarStyle.CIRCLE_BUTTON, SearchBarStyle.SQUIRCLE_BUTTON -> {
+                    FrostedSearchBarContainer(
+                        preferences = preferences,
+                        shape = effectiveShape,
+                        isPreview = true,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .testTag("appearance_preview_search_bar")
                     ) {
-                        if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_google_g_logo),
-                                contentDescription = "Google",
-                                colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
-                                    ColorFilter.tint(contentTint)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                    contentDescription = "Google",
+                                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) ColorFilter.tint(contentTint) else null,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = accentTint,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                SearchBarStyle.MINI_PILL -> {
+                    FrostedSearchBarContainer(
+                        preferences = preferences,
+                        shape = effectiveShape,
+                        isPreview = true,
+                        modifier = Modifier
+                            .wrapContentWidth()
+                            .height(26.dp)
+                            .testTag("appearance_preview_search_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                    contentDescription = "Google",
+                                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) ColorFilter.tint(contentTint) else null,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = accentTint,
+                                    modifier = Modifier.size(11.dp)
+                                )
+                            }
+                            if (showLabel) {
+                                Text(
+                                    text = promptText,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset),
+                                        fontWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> {
+                    val isCompact = style == SearchBarStyle.COMPACT_BAR
+                    FrostedSearchBarContainer(
+                        preferences = preferences,
+                        shape = effectiveShape,
+                        isPreview = true,
+                        modifier = Modifier
+                            .fillMaxWidth(if (isCompact) 0.68f else 1f)
+                            .height(if (isCompact) 26.dp else 28.dp)
+                            .testTag("appearance_preview_search_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                        contentDescription = "Google",
+                                        colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
+                                            ColorFilter.tint(contentTint)
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier.size(12.dp)
+                                    )
                                 } else {
-                                    null
-                                },
-                                modifier = Modifier.size(12.dp)
-                            )
-                        } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = accentTint,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                                if (showLabel) {
+                                    val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
+                                    val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
+                                    val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
+                                        Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
+                                    } else {
+                                        null
+                                    }
+                                    val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint
+                                    Text(
+                                        text = promptText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = searchPromptFamily,
+                                            fontWeight = searchPromptWeight,
+                                            shadow = searchPromptShadow
+                                        ),
+                                        color = searchPromptColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                             Icon(
                                 imageVector = Icons.Outlined.Search,
                                 contentDescription = null,
-                                tint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint,
-                                modifier = Modifier.size(12.dp)
-                            )
-                        }
-                        val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
-                        val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
-                        val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
-                            Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
-                        } else {
-                            null
-                        }
-                        val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-                        if (preferences.showSearchBarLabels && !preferences.themeHideText) {
-                            Text(
-                                text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                    "Search Google"
-                                } else {
-                                    "Search apps & web"
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = searchPromptFamily,
-                                    fontWeight = searchPromptWeight,
-                                    shadow = searchPromptShadow
-                                ),
-                                color = searchPromptColor,
-                                maxLines = 1
+                                tint = accentTint,
+                                modifier = Modifier.size(13.dp)
                             )
                         }
                     }
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint,
-                        modifier = Modifier.size(14.dp)
-                    )
                 }
             }
         }
@@ -415,14 +505,14 @@ internal fun AppearanceLivePreviewCard(
                             shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
                             isPreview = true,
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .wrapContentWidth()
                                 .testTag("appearance_preview_dock")
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .wrapContentWidth()
                                     .padding(horizontal = 10.dp, vertical = 5.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (visibleDockApps.isNotEmpty()) {
@@ -437,7 +527,7 @@ internal fun AppearanceLivePreviewCard(
                                         val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.width(dockPreviewIconSize + 10.dp)
                                         ) {
                                             ThemedAppIcon(
                                                 app = app,
@@ -659,75 +749,171 @@ internal fun LiveStylePreviewCard(
 
     val previewSearchBar: @Composable (String) -> Unit = { positionTag ->
         val contentTint = searchBarContentColor(preferences)
-        Box(modifier = Modifier.fillMaxWidth().testTag(positionTag)) {
-            FrostedSearchBarContainer(
-                preferences = preferences,
-                shape = RoundedCornerShape(50),
-                isPreview = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(30.dp)
-                    .testTag("preview_search_bar")
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        val style = preferences.searchBarStyle
+        val rawRadius = (
+            if (preferences.searchBarMatchDock) preferences.dockCornerRadiusDp else preferences.searchBarCornerRadiusDp
+        ).coerceIn(0, 36)
+        val effectiveShape = when (style) {
+            SearchBarStyle.CIRCLE_BUTTON -> CircleShape
+            SearchBarStyle.SQUIRCLE_BUTTON -> RoundedCornerShape(rawRadius.coerceIn(6, 12).dp)
+            SearchBarStyle.MINI_PILL -> RoundedCornerShape(50)
+            SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> RoundedCornerShape(rawRadius.dp)
+        }
+        val showLabel = preferences.showSearchBarLabels && !preferences.themeHideText
+        val promptText = when {
+            style == SearchBarStyle.MINI_PILL -> "Search"
+            preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH -> "Search Google"
+            else -> "Search apps & web"
+        }
+        val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(positionTag)
+        ) {
+            when (style) {
+                SearchBarStyle.CIRCLE_BUTTON, SearchBarStyle.SQUIRCLE_BUTTON -> {
+                    FrostedSearchBarContainer(
+                        preferences = preferences,
+                        shape = effectiveShape,
+                        isPreview = true,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .testTag("preview_search_bar")
                     ) {
-                        if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_google_g_logo),
-                                contentDescription = "Google",
-                                colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
-                                    ColorFilter.tint(contentTint)
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                    contentDescription = "Google",
+                                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) ColorFilter.tint(contentTint) else null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = accentTint,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                SearchBarStyle.MINI_PILL -> {
+                    FrostedSearchBarContainer(
+                        preferences = preferences,
+                        shape = effectiveShape,
+                        isPreview = true,
+                        modifier = Modifier
+                            .wrapContentWidth()
+                            .height(28.dp)
+                            .testTag("preview_search_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                    contentDescription = "Google",
+                                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) ColorFilter.tint(contentTint) else null,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = accentTint,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
+                            if (showLabel) {
+                                Text(
+                                    text = promptText,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset),
+                                        fontWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> {
+                    val isCompact = style == SearchBarStyle.COMPACT_BAR
+                    FrostedSearchBarContainer(
+                        preferences = preferences,
+                        shape = effectiveShape,
+                        isPreview = true,
+                        modifier = Modifier
+                            .fillMaxWidth(if (isCompact) 0.68f else 1f)
+                            .height(if (isCompact) 28.dp else 30.dp)
+                            .testTag("preview_search_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                        contentDescription = "Google",
+                                        colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
+                                            ColorFilter.tint(contentTint)
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier.size(13.dp)
+                                    )
                                 } else {
-                                    null
-                                },
-                                modifier = Modifier.size(13.dp)
-                            )
-                        } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = null,
+                                        tint = accentTint,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                                if (showLabel) {
+                                    val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
+                                    val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
+                                    val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
+                                        Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
+                                    } else null
+                                    val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint
+
+                                    Text(
+                                        text = promptText,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = searchPromptFamily,
+                                            fontWeight = searchPromptWeight,
+                                            shadow = searchPromptShadow
+                                        ),
+                                        color = searchPromptColor,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                             Icon(
                                 imageVector = Icons.Outlined.Search,
                                 contentDescription = null,
-                                tint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint,
-                                modifier = Modifier.size(13.dp)
-                            )
-                        }
-                        val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
-                        val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
-                        val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
-                            Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
-                        } else null
-                        val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-
-                        if (preferences.showSearchBarLabels && !preferences.themeHideText) {
-                            Text(
-                                text = if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                    "Search Google"
-                                } else {
-                                    "Search apps & web"
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = searchPromptFamily,
-                                    fontWeight = searchPromptWeight,
-                                    shadow = searchPromptShadow
-                                ),
-                                color = searchPromptColor
+                                tint = accentTint,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
-                    Icon(
-                        imageVector = Icons.Outlined.Search,
-                        contentDescription = null,
-                        tint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint,
-                        modifier = Modifier.size(15.dp)
-                    )
                 }
             }
         }
@@ -908,14 +1094,14 @@ internal fun LiveStylePreviewCard(
                             preferences = preferences,
                             shape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp),
                             isPreview = true,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.wrapContentWidth()
                         ) {
                             Row(
                                 modifier = Modifier
-                                    .fillMaxWidth()
+                                    .wrapContentWidth()
                                     .padding(horizontal = if (previewDockCols >= 6) 6.dp else 10.dp, vertical = 6.dp)
                                     .testTag("preview_dock_row"),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                horizontalArrangement = Arrangement.spacedBy(if (previewDockCols >= 6) 4.dp else 8.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
@@ -929,7 +1115,7 @@ internal fun LiveStylePreviewCard(
                                     val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.width(dockPreviewIconSize + 10.dp)
                                     ) {
                                         ThemedAppIcon(
                                             app = app,

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -134,6 +135,7 @@ import com.example.data.StillFeedBridgeClient
 import com.example.model.AccentPalette
 import com.example.model.AppKey
 import com.example.model.BackgroundProfile
+import com.example.model.DeviceLayoutProfile
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
 import com.example.model.ExternalIconPackInfo
@@ -148,6 +150,7 @@ import com.example.model.LauncherPreferences
 import com.example.model.NotificationBadgeStyle
 import com.example.model.SearchBarMode
 import com.example.model.SearchBarPosition
+import com.example.model.SearchBarStyle
 import com.example.model.ThemeMode
 import com.example.model.TypographyPreset
 import com.example.model.WallpaperStyle
@@ -778,7 +781,59 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Home,
                                 sectionTag = "settings_home_layout_section"
                             ) {
-                                SettingsSubheader("Grid Size")
+                                SettingsSubheader("Device Layouts")
+                                ToggleRow(
+                                    title = "Separate Phone & Tablet Layouts",
+                                    subtitle = if (preferences.separateTabletLayoutEnabled) {
+                                        "Active: ${preferences.activeLayoutProfile.displayName} layout (auto-switches at 600dp)"
+                                    } else {
+                                        "Share one layout across all screen sizes"
+                                    },
+                                    checked = preferences.separateTabletLayoutEnabled,
+                                    onCheckedChange = viewModel::setSeparateTabletLayoutEnabled,
+                                    modifier = Modifier.testTag("separate_tablet_layout_toggle")
+                                )
+                                if (preferences.separateTabletLayoutEnabled) {
+                                    val otherProfile = if (preferences.activeLayoutProfile == DeviceLayoutProfile.PHONE) {
+                                        DeviceLayoutProfile.TABLET
+                                    } else {
+                                        DeviceLayoutProfile.PHONE
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(50),
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.testTag("active_layout_profile_badge")
+                                        ) {
+                                            Text(
+                                                text = "${preferences.activeLayoutProfile.displayName} active",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                        OutlinedButton(
+                                            onClick = viewModel::copyCurrentLayoutToOtherProfile,
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .testTag("copy_layout_to_other_profile_button")
+                                        ) {
+                                            Text(
+                                                text = "Copy to ${otherProfile.displayName}",
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+
+                                SettingsSubheader("Grid Size", showTopDivider = true)
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -957,6 +1012,23 @@ fun SettingsScreen(
                                             onClick = { viewModel.setSearchBarMode(mode) },
                                             label = { Text(mode.displayName) },
                                             modifier = Modifier.testTag("search_bar_mode_${mode.name.lowercase()}")
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SettingGroupLabel("Search Bar Style")
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("search_bar_style_row")
+                                ) {
+                                    SearchBarStyle.entries.forEach { style ->
+                                        FilterChip(
+                                            selected = preferences.searchBarStyle == style,
+                                            onClick = { viewModel.setSearchBarStyle(style) },
+                                            label = { Text(style.displayName) },
+                                            modifier = Modifier.testTag("search_bar_style_${style.name.lowercase()}")
                                         )
                                     }
                                 }

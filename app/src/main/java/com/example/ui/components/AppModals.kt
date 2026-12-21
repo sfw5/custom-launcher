@@ -1172,8 +1172,8 @@ fun WidgetPickerSheet(
                             BuiltInWidgetType.QUICK_NOTE -> Icons.Outlined.EditNote
                             BuiltInWidgetType.DEVICE_VITALS -> Icons.Outlined.BatteryStd
                         }
-                        val defaultCols = preferences.gridColumns.coerceIn(4, 6)
-                        val defaultRows = if (type == BuiltInWidgetType.CLOCK) 2 else 1
+                        val defaultCols = 2.coerceAtMost(preferences.gridColumns.coerceIn(4, 6))
+                        val defaultRows = 1
                         val sampleWidget = remember(type, preferences) {
                             val synced = preferences.syncAllWidgetBackgrounds
                             HomeWidgetItem(
@@ -1192,7 +1192,7 @@ fun WidgetPickerSheet(
                                 fontPreset = null
                             )
                         }
-                        val previewHeight = if (type == BuiltInWidgetType.CLOCK) 132.dp else 94.dp
+                        val previewHeight = if (type == BuiltInWidgetType.CLOCK) 104.dp else 94.dp
 
                         Surface(
                             shape = RoundedCornerShape(22.dp),
@@ -1293,7 +1293,9 @@ fun WidgetPickerSheet(
                                             quickNoteText = quickNoteText.ifBlank { "Morning review at 9:30 AM" },
                                             interactive = false,
                                             isPreview = true,
-                                            modifier = Modifier.fillMaxSize()
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.76f)
+                                                .fillMaxHeight()
                                         )
                                     }
                                 }

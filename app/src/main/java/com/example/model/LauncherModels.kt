@@ -75,6 +75,19 @@ enum class SearchBarMode(val displayName: String) {
     APP_SEARCH("App Search + Web")
 }
 
+enum class SearchBarStyle(val displayName: String) {
+    COMPACT_BAR("Compact Bar"),
+    MINI_PILL("Mini Pill"),
+    CIRCLE_BUTTON("Circle Button"),
+    SQUIRCLE_BUTTON("Rounded Button"),
+    FULL_BAR("Full Bar")
+}
+
+enum class DeviceLayoutProfile(val displayName: String) {
+    PHONE("Phone"),
+    TABLET("Tablet")
+}
+
 enum class FeedConnectionMode(val displayName: String) {
     AUTO("Auto"),
     DIRECT_GOOGLE("Direct"),
@@ -236,10 +249,10 @@ fun defaultClockWidgetItem(pageIndex: Int = 0): HomeWidgetItem = HomeWidgetItem(
     pageIndex = pageIndex,
     cellCol = 0,
     cellRow = 0,
-    colSpan = 4,
-    rowSpan = 2,
-    heightDp = 152,
-    widthFraction = 1f,
+    colSpan = 2,
+    rowSpan = 1,
+    heightDp = 88,
+    widthFraction = 0.5f,
     backgroundEnabled = true,
     backgroundColorHex = null,
     backgroundOpacity = 0.34f,
@@ -353,8 +366,63 @@ data class BackgroundProfile(
     val borderWidthDp: Float = 1.5f
 )
 
+data class FormFactorLayoutSnapshot(
+    val gridColumns: Int = 4,
+    val gridRows: Int = 5,
+    val iconSizeDp: Int = 52,
+    val dockColumns: Int = 5,
+    val dockIconSizeDp: Int = 52,
+    val drawerGridColumns: Int = 4,
+    val drawerIconSizeDp: Int = 56,
+    val searchBarStyle: SearchBarStyle = SearchBarStyle.COMPACT_BAR,
+    val searchBarPosition: SearchBarPosition = SearchBarPosition.ABOVE_DOCK,
+    val pinnedHomeKeys: List<String> = emptyList(),
+    val homePages: List<List<String>> = listOf(emptyList()),
+    val homeFolders: Map<String, HomeFolderItem> = emptyMap(),
+    val defaultHomePageIndex: Int = 0,
+    val dockKeys: List<String> = emptyList(),
+    val widgets: List<HomeWidgetItem> = listOf(defaultClockWidgetItem()),
+    val clockWidgetSeeded: Boolean = false
+) {
+    val effectiveHomePages: List<List<String>>
+        get() = if (homePages.isNotEmpty()) homePages else listOf(pinnedHomeKeys)
+
+    fun withDefaultsFor(target: DeviceLayoutProfile): FormFactorLayoutSnapshot {
+        val nextCols = if (target == DeviceLayoutProfile.TABLET) 6 else 4
+        val nextRows = 5
+        val clampedWidgets = widgets.map { widget ->
+            val safeColSpan = widget.colSpan.coerceIn(1, nextCols)
+            val safeRowSpan = widget.rowSpan.coerceIn(1, nextRows)
+            val safeCol = widget.cellCol.coerceIn(0, (nextCols - safeColSpan).coerceAtLeast(0))
+            val safeRow = widget.cellRow.coerceIn(0, (nextRows - safeRowSpan).coerceAtLeast(0))
+            widget.copy(
+                cellCol = safeCol,
+                cellRow = safeRow,
+                colSpan = safeColSpan,
+                rowSpan = safeRowSpan,
+                widthFraction = (safeColSpan.toFloat() / nextCols.toFloat()).coerceIn(0.20f, 1f)
+            )
+        }
+        return copy(
+            gridColumns = nextCols,
+            gridRows = nextRows,
+            iconSizeDp = if (target == DeviceLayoutProfile.TABLET) 56 else 52,
+            dockColumns = 5,
+            dockIconSizeDp = 52,
+            drawerGridColumns = if (target == DeviceLayoutProfile.TABLET) 5 else 4,
+            drawerIconSizeDp = if (target == DeviceLayoutProfile.TABLET) 58 else 56,
+            searchBarStyle = SearchBarStyle.COMPACT_BAR,
+            widgets = clampedWidgets
+        )
+    }
+}
+
 data class LauncherPreferences(
     val activeGlobalStylePreset: String? = null,
+    val separateTabletLayoutEnabled: Boolean = true,
+    val activeLayoutProfile: DeviceLayoutProfile = DeviceLayoutProfile.PHONE,
+    val phoneLayoutSnapshot: FormFactorLayoutSnapshot? = null,
+    val tabletLayoutSnapshot: FormFactorLayoutSnapshot? = null,
     val appearanceHomeSyncEnabled: Boolean = false,
     val backgroundProfiles: List<BackgroundProfile> = listOf(
         BackgroundProfile(id = "default", name = "Default Frosted", backgroundEnabled = true, opacity = 0.34f, blurDp = 10f, cornerRadiusDp = 22, showBorder = true),
@@ -406,6 +474,7 @@ data class LauncherPreferences(
     val appBadgeCounts: Map<String, Int> = emptyMap(),
     val persistentSearchBarEnabled: Boolean = true,
     val searchBarMode: SearchBarMode = SearchBarMode.GOOGLE_SEARCH,
+    val searchBarStyle: SearchBarStyle = SearchBarStyle.COMPACT_BAR,
     val searchBarGoogleIconMonochrome: Boolean = false,
     val searchBarAppIconColorHex: Long? = null,
     val searchBarPosition: SearchBarPosition = SearchBarPosition.ABOVE_DOCK,
@@ -564,6 +633,67 @@ data class LauncherPreferences(
 
     val safeDefaultHomePageIndex: Int
         get() = defaultHomePageIndex.coerceIn(0, (effectiveHomePages.size - 1).coerceAtLeast(0))
+
+    fun toLayoutSnapshot(): FormFactorLayoutSnapshot {
+        val pages = effectiveHomePages
+        return FormFactorLayoutSnapshot(
+            gridColumns = gridColumns.coerceIn(4, 6),
+            gridRows = gridRows.coerceIn(4, 6),
+            iconSizeDp = iconSizeDp.coerceIn(40, 84),
+            dockColumns = dockColumns.coerceIn(3, 7),
+            dockIconSizeDp = dockIconSizeDp.coerceIn(36, 84),
+            drawerGridColumns = drawerGridColumns.coerceIn(3, 6),
+            drawerIconSizeDp = drawerIconSizeDp.coerceIn(40, 84),
+            searchBarStyle = searchBarStyle,
+            searchBarPosition = searchBarPosition,
+            pinnedHomeKeys = pages.firstOrNull().orEmpty(),
+            homePages = pages,
+            homeFolders = homeFolders,
+            defaultHomePageIndex = safeDefaultHomePageIndex,
+            dockKeys = dockKeys,
+            widgets = widgets,
+            clockWidgetSeeded = clockWidgetSeeded
+        )
+    }
+
+    fun applyLayoutSnapshot(snapshot: FormFactorLayoutSnapshot): LauncherPreferences {
+        val pages = snapshot.effectiveHomePages.ifEmpty { listOf(emptyList()) }
+        val safeDefault = snapshot.defaultHomePageIndex.coerceIn(0, pages.lastIndex)
+        return copy(
+            gridColumns = snapshot.gridColumns.coerceIn(4, 6),
+            gridRows = snapshot.gridRows.coerceIn(4, 6),
+            iconSizeDp = snapshot.iconSizeDp.coerceIn(40, 84),
+            dockColumns = snapshot.dockColumns.coerceIn(3, 7),
+            dockIconSizeDp = snapshot.dockIconSizeDp.coerceIn(36, 84),
+            drawerGridColumns = snapshot.drawerGridColumns.coerceIn(3, 6),
+            drawerIconSizeDp = snapshot.drawerIconSizeDp.coerceIn(40, 84),
+            searchBarStyle = snapshot.searchBarStyle,
+            searchBarPosition = snapshot.searchBarPosition,
+            pinnedHomeKeys = pages.firstOrNull().orEmpty(),
+            homePages = pages,
+            homeFolders = snapshot.homeFolders,
+            defaultHomePageIndex = safeDefault,
+            dockKeys = snapshot.dockKeys,
+            widgets = snapshot.widgets,
+            clockWidgetSeeded = snapshot.clockWidgetSeeded
+        )
+    }
+
+    fun otherProfileAppWidgetIds(): Set<Int> {
+        val other = when (activeLayoutProfile) {
+            DeviceLayoutProfile.PHONE -> tabletLayoutSnapshot
+            DeviceLayoutProfile.TABLET -> phoneLayoutSnapshot
+        }
+        return other?.widgets?.mapNotNull { it.appWidgetId }?.toSet().orEmpty()
+    }
+
+    fun allReferencedAppWidgetIds(): Set<Int> {
+        return buildSet {
+            widgets.mapNotNullTo(this) { it.appWidgetId }
+            phoneLayoutSnapshot?.widgets?.mapNotNullTo(this) { it.appWidgetId }
+            tabletLayoutSnapshot?.widgets?.mapNotNullTo(this) { it.appWidgetId }
+        }
+    }
 
     fun isPinnedOnAnyHomePage(rawKey: String): Boolean {
         val directPin = effectiveHomePages.any { page -> page.any { it == rawKey } }
