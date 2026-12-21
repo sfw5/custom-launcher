@@ -55,6 +55,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -241,7 +243,7 @@ fun HomeScreen(
     isActivePage: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val cols = preferences.gridColumns.coerceIn(4, 5)
+    val cols = preferences.gridColumns.coerceIn(4, 6)
     val maxRows = preferences.gridRows.coerceIn(4, 6)
     val capacity = cols * maxRows
 
@@ -355,13 +357,17 @@ fun HomeScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .testTag(if (pageIndex == 0) "home_screen_root" else "home_screen_page_$pageIndex")
             .windowInsetsPadding(WindowInsets.statusBars),
         contentAlignment = Alignment.TopCenter
     ) {
+        val adaptive = remember(maxWidth, maxHeight) {
+            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+        }
+
         // Dedicated background hit-catcher layer: ONLY empty wallpaper touches reach here!
         Box(
             modifier = Modifier
@@ -390,19 +396,20 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 580.dp)
+                .widthIn(max = adaptive.homeCanvasMaxWidth)
                 .padding(bottom = bottomClearanceDp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Persistent Search Bar at Top of Screen (when configured)
             if (preferences.persistentSearchBarEnabled && preferences.searchBarPosition == SearchBarPosition.TOP) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(if (adaptive.isTablet) 14.dp else 10.dp))
                 PersistentGoogleSearchBar(
                     preferences = preferences,
                     onClick = onGoogleSearchClick,
                     onLongClick = onCustomizeSearchBar,
                     modifier = Modifier
-                        .padding(horizontal = 18.dp)
+                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
+                        .padding(horizontal = adaptive.homeGridMarginH)
                         .testTag("home_search_bar_top")
                 )
             }
@@ -419,11 +426,11 @@ fun HomeScreen(
                     }
                     .testTag(if (isDragging) "home_drag_drop_zone" else "home_fixed_grid")
             ) {
-                val gridMarginH = 10.dp
-                val gridMarginTop = 6.dp
-                val gridMarginBottom = 6.dp
-                val gapX = 6.dp
-                val gapY = 6.dp
+                val gridMarginH = adaptive.homeGridMarginH
+                val gridMarginTop = adaptive.homeGridMarginV
+                val gridMarginBottom = adaptive.homeGridMarginV
+                val gapX = adaptive.homeGridGapX
+                val gapY = adaptive.homeGridGapY
                 val gridInnerW = (maxWidth - gridMarginH * 2).coerceAtLeast(160.dp)
                 val gridInnerH = (maxHeight - gridMarginTop - gridMarginBottom).coerceAtLeast(180.dp)
                 val cellW = ((gridInnerW - gapX * (cols - 1)) / cols).coerceAtLeast(48.dp)
@@ -610,9 +617,9 @@ fun HomeScreen(
                             val isBeingDragged = draggingApp?.key == app.key
                             val isFolderMergeTarget = isHovered && draggingApp != null && !isBeingDragged
                             val cellMaxIcon = minOf(
-                                cellH.value - if (preferences.showAppLabelsHome && !preferences.themeHideText) 22f else 6f,
-                                cellW.value - 4f
-                            ).toInt().coerceAtLeast(36)
+                                cellH.value - if (preferences.showAppLabelsHome && !preferences.themeHideText) 24f else 8f,
+                                cellW.value - 8f
+                            ).toInt().coerceIn(36, adaptive.homeIconMaxSizeDp)
                             val maxIconForCell = preferences.iconSizeDp.coerceIn(32, cellMaxIcon)
 
                             Box(
@@ -1115,246 +1122,293 @@ fun StationaryHomeBottomBar(
     val haptic = LocalHapticFeedback.current
     var dockBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = modifier
-            .fillMaxWidth()
-            .widthIn(max = 580.dp)
-            .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 18.dp)
-            .padding(bottom = 10.dp)
-            .testTag("stationary_home_bottom_bar")
+    BoxWithConstraints(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.BottomCenter
     ) {
-        if (preferences.showDrawerArrow) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .clickable(onClick = onOpenDrawerClick)
-                    .testTag("open_drawer_pill")
-                    .padding(horizontal = 20.dp, vertical = 6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.KeyboardArrowUp,
-                    contentDescription = stringResource(R.string.home_swipe_up_hint),
-                    tint = navIndicatorColor.copy(alpha = 0.85f),
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+        val adaptive = remember(maxWidth, maxHeight) {
+            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
         }
-
-        if (preferences.feedPluginEnabled || homePageCount > 1) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .padding(vertical = 4.dp)
-                    .testTag("home_page_indicators")
-            ) {
-                if (preferences.feedPluginEnabled) {
-                    val isFeedActive = activeHomePageIndex == -1
-                    Box(
-                        modifier = Modifier
-                            .width(if (isFeedActive) 16.dp else 6.dp)
-                            .height(6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isFeedActive) {
-                                    navIndicatorColor.copy(alpha = 0.95f)
-                                } else {
-                                    navIndicatorColor.copy(alpha = 0.42f)
-                                }
-                            )
-                            .clickable { onSelectHomePage(-1) }
-                            .testTag("page_dot_feed_plugin")
-                    )
-                }
-                for (idx in 0 until homePageCount) {
-                    val isActive = idx == activeHomePageIndex
-                    Box(
-                        modifier = Modifier
-                            .width(if (isActive) 16.dp else 6.dp)
-                            .height(6.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (isActive) {
-                                    navIndicatorColor.copy(alpha = 0.95f)
-                                } else {
-                                    navIndicatorColor.copy(alpha = 0.42f)
-                                }
-                            )
-                            .clickable { onSelectHomePage(idx) }
-                            .testTag("page_dot_home_$idx")
-                    )
-                }
-            }
-        }
-
-        if (preferences.persistentSearchBarEnabled && preferences.searchBarPosition == SearchBarPosition.ABOVE_DOCK) {
-            Spacer(modifier = Modifier.height(4.dp))
-            PersistentGoogleSearchBar(
-                preferences = preferences,
-                onClick = onGoogleSearchClick,
-                onLongClick = onCustomizeSearchBar,
-                modifier = Modifier.testTag("home_search_bar_above_dock")
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-        }
-
-        if (preferences.showDock && (dockApps.isNotEmpty() || isDraggingApp)) {
-            Spacer(modifier = Modifier.height(4.dp))
-            val dockIconSizeDp = when {
-                dockCols >= 7 -> minOf(preferences.dockIconSizeDp, 38)
-                dockCols == 6 -> minOf(preferences.dockIconSizeDp, 44)
-                else -> preferences.dockIconSizeDp
-            }
-            val dockHorizontalPadding = if (dockCols >= 6) 8.dp else 12.dp
-            val dockShape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp)
-            var dockChildTouchActive by remember { mutableStateOf(false) }
-            FrostedDockContainer(
-                preferences = preferences,
-                shape = dockShape,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onGloballyPositioned { coords ->
-                        if (coords.isAttached) {
-                            val rect = coords.boundsInRoot()
-                            dockBoundsInRoot = rect
-                            onDockContainerBoundsChanged(rect)
-                        }
-                    }
-                    .combinedClickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                        onLongClick = if (!preferences.homeLayoutLocked) {
-                            {
-                                if (!dockChildTouchActive && !isDraggingApp) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onCustomizeDock(dockBoundsInRoot)
-                                }
-                            }
-                        } else null
-                    )
-                    .testTag("home_dock_container")
-            ) {
-                val dockSlotCount = if (isDraggingApp) dockCols else dockApps.size
-                Row(
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = adaptive.homeCanvasMaxWidth)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = adaptive.homeDockOuterPaddingH)
+                .padding(bottom = if (adaptive.isTablet) 14.dp else 10.dp)
+                .testTag("stationary_home_bottom_bar")
+        ) {
+            if (preferences.showDrawerArrow) {
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = dockHorizontalPadding, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenDrawerClick)
+                        .testTag("open_drawer_pill")
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
                 ) {
-                    for (dockIdx in 0 until dockSlotCount) {
-                        val target = HomeDropTarget.DockSlot(dockIdx)
-                        val app = dockApps.getOrNull(dockIdx)
-                        val isHovered = isDraggingApp && hoveredDropTarget == target
-                        val showDockLabels = preferences.showDockLabels && !preferences.themeHideText
-                        val dockSlotHeight = if (showDockLabels) {
-                            (dockIconSizeDp + preferences.effectiveHomeLabelSizeSp + 16).dp
-                        } else {
-                            (dockIconSizeDp + 8).dp
-                        }
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardArrowUp,
+                        contentDescription = stringResource(R.string.home_swipe_up_hint),
+                        tint = navIndicatorColor.copy(alpha = 0.85f),
+                        modifier = Modifier.size(if (adaptive.isTablet) 22.dp else 20.dp)
+                    )
+                }
+            }
+
+            if (preferences.feedPluginEnabled || homePageCount > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 6.dp else 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .padding(vertical = 2.dp)
+                        .testTag("home_page_indicators")
+                ) {
+                    if (preferences.feedPluginEnabled) {
+                        val isFeedActive = activeHomePageIndex == -1
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .weight(1f)
-                                .height(dockSlotHeight)
-                                .testTag("home_dock_slot_$dockIdx")
-                                .onGloballyPositioned { coords ->
-                                    onDockSlotBoundsChanged(target, coords.boundsInRoot())
-                                }
-                                .then(
-                                    if (isDraggingApp) {
-                                        Modifier
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(
-                                                if (isHovered) {
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                                } else {
-                                                    MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f)
-                                                }
-                                            )
-                                            .border(
-                                                width = if (isHovered) 2.dp else 1.dp,
-                                                color = if (isHovered) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                                },
-                                                shape = RoundedCornerShape(16.dp)
-                                            )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                                .clip(CircleShape)
+                                .clickable { onSelectHomePage(-1) }
+                                .padding(horizontal = 4.dp, vertical = 8.dp)
+                                .testTag("page_dot_feed_plugin")
                         ) {
-                            if (app != null) {
-                                val override = preferences.appOverrides[app.key.serialized()]
-                                val displayLabel = override?.customLabel ?: app.label
-                                val externalDrawable = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
-                                    ?: externalIconMap[app.key.packageName]
-                                val isBeingDragged = draggingApp?.key == app.key
-                                HomeAppTile(
-                                    app = app,
-                                    displayLabel = displayLabel,
-                                    preferences = preferences,
-                                    override = override,
-                                    externalDrawable = externalDrawable,
-                                    showLabel = showDockLabels,
-                                    showRemoveButton = !preferences.homeLayoutLocked && contextMenuAppKey == app.key && onRemoveContextApp != null,
-                                    allowEditAndDrag = !preferences.homeLayoutLocked,
-                                    onRemoveClick = { onRemoveContextApp?.invoke(app) },
-                                    onClick = { onLaunchApp(app) },
-                                    onLongClick = { anchor -> onLongPressApp(app, anchor) },
-                                    onLongClickWithBounds = { anchor, iconBounds ->
-                                        onLongPressAppWithBounds?.invoke(app, anchor, iconBounds)
-                                            ?: onLongPressApp(app, anchor)
-                                    },
-                                    onStartDrag = onStartAppDrag,
-                                    onUpdateDrag = onUpdateAppDrag,
-                                    onEndDrag = onEndAppDrag,
-                                    onChildTouchChanged = { active -> dockChildTouchActive = active },
-                                    iconSizeDpOverride = dockIconSizeDp,
-                                    labelColorOverride = dockContentColor(preferences),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .graphicsLayer {
-                                            alpha = if (isBeingDragged) 0.22f else 1f
-                                        }
-                                )
-                            } else {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.fillMaxSize()
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Add,
-                                        contentDescription = "Drop app in dock",
-                                        tint = if (isHovered) {
-                                            MaterialTheme.colorScheme.primary
+                            Box(
+                                modifier = Modifier
+                                    .width(if (isFeedActive) 18.dp else 6.dp)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isFeedActive) {
+                                            navIndicatorColor.copy(alpha = 0.95f)
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
-                                        },
-                                        modifier = Modifier.size(18.dp)
+                                            navIndicatorColor.copy(alpha = 0.42f)
+                                        }
                                     )
+                            )
+                        }
+                    }
+                    for (idx in 0 until homePageCount) {
+                        val isActive = idx == activeHomePageIndex
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { onSelectHomePage(idx) }
+                                .padding(horizontal = 4.dp, vertical = 8.dp)
+                                .testTag("page_dot_home_$idx")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(if (isActive) 18.dp else 6.dp)
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isActive) {
+                                            navIndicatorColor.copy(alpha = 0.95f)
+                                        } else {
+                                            navIndicatorColor.copy(alpha = 0.42f)
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (preferences.persistentSearchBarEnabled && preferences.searchBarPosition == SearchBarPosition.ABOVE_DOCK) {
+                Spacer(modifier = Modifier.height(if (adaptive.isTablet) 6.dp else 4.dp))
+                PersistentGoogleSearchBar(
+                    preferences = preferences,
+                    onClick = onGoogleSearchClick,
+                    onLongClick = onCustomizeSearchBar,
+                    modifier = Modifier
+                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
+                        .testTag("home_search_bar_above_dock")
+                )
+                Spacer(modifier = Modifier.height(if (adaptive.isTablet) 6.dp else 4.dp))
+            }
+
+            if (preferences.showDock && (dockApps.isNotEmpty() || isDraggingApp)) {
+                Spacer(modifier = Modifier.height(4.dp))
+                val dockIconSizeDp = when {
+                    adaptive.isTablet && dockCols >= 7 -> minOf(preferences.dockIconSizeDp, 50)
+                    adaptive.isTablet && dockCols == 6 -> minOf(preferences.dockIconSizeDp, 54)
+                    adaptive.isTablet -> preferences.dockIconSizeDp.coerceIn(44, 62)
+                    dockCols >= 7 -> minOf(preferences.dockIconSizeDp, 38)
+                    dockCols == 6 -> minOf(preferences.dockIconSizeDp, 44)
+                    else -> preferences.dockIconSizeDp
+                }
+                val dockHorizontalPadding = when {
+                    adaptive.isTablet -> 20.dp
+                    dockCols >= 6 -> 8.dp
+                    else -> 12.dp
+                }
+                val dockShape = RoundedCornerShape(preferences.dockCornerRadiusDp.coerceIn(0, 36).dp)
+                var dockChildTouchActive by remember { mutableStateOf(false) }
+                val dockSlotCount = if (isDraggingApp) dockCols else dockApps.size
+                // On tablets, size the dock as a crisp centered floating pill proportional to its apps
+                // rather than stretching icons awkwardly across the entire screen.
+                val tabletDockTargetWidth = if (adaptive.isTablet) {
+                    val slotWidth = (dockIconSizeDp + 38).coerceIn(82, 108)
+                    ((dockSlotCount.coerceAtLeast(3) * slotWidth) + 40).dp
+                        .coerceAtMost(adaptive.homeDockMaxWidth)
+                } else {
+                    adaptive.homeDockMaxWidth
+                }
+                FrostedDockContainer(
+                    preferences = preferences,
+                    shape = dockShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = tabletDockTargetWidth)
+                        .onGloballyPositioned { coords ->
+                            if (coords.isAttached) {
+                                val rect = coords.boundsInRoot()
+                                dockBoundsInRoot = rect
+                                onDockContainerBoundsChanged(rect)
+                            }
+                        }
+                        .combinedClickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                            onLongClick = if (!preferences.homeLayoutLocked) {
+                                {
+                                    if (!dockChildTouchActive && !isDraggingApp) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onCustomizeDock(dockBoundsInRoot)
+                                    }
+                                }
+                            } else null
+                        )
+                        .testTag("home_dock_container")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = dockHorizontalPadding,
+                                vertical = adaptive.homeDockInnerPaddingV
+                            ),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        for (dockIdx in 0 until dockSlotCount) {
+                            val target = HomeDropTarget.DockSlot(dockIdx)
+                            val app = dockApps.getOrNull(dockIdx)
+                            val isHovered = isDraggingApp && hoveredDropTarget == target
+                            val showDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                            val dockSlotHeight = if (showDockLabels) {
+                                (dockIconSizeDp + preferences.effectiveHomeLabelSizeSp + 16).dp
+                            } else {
+                                (dockIconSizeDp + 8).dp
+                            }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(dockSlotHeight)
+                                    .testTag("home_dock_slot_$dockIdx")
+                                    .onGloballyPositioned { coords ->
+                                        onDockSlotBoundsChanged(target, coords.boundsInRoot())
+                                    }
+                                    .then(
+                                        if (isDraggingApp) {
+                                            Modifier
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(
+                                                    if (isHovered) {
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.16f)
+                                                    }
+                                                )
+                                                .border(
+                                                    width = if (isHovered) 2.dp else 1.dp,
+                                                    color = if (isHovered) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                                    },
+                                                    shape = RoundedCornerShape(16.dp)
+                                                )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            ) {
+                                if (app != null) {
+                                    val override = preferences.appOverrides[app.key.serialized()]
+                                    val displayLabel = override?.customLabel ?: app.label
+                                    val externalDrawable = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
+                                        ?: externalIconMap[app.key.packageName]
+                                    val isBeingDragged = draggingApp?.key == app.key
+                                    HomeAppTile(
+                                        app = app,
+                                        displayLabel = displayLabel,
+                                        preferences = preferences,
+                                        override = override,
+                                        externalDrawable = externalDrawable,
+                                        showLabel = showDockLabels,
+                                        showRemoveButton = !preferences.homeLayoutLocked && contextMenuAppKey == app.key && onRemoveContextApp != null,
+                                        allowEditAndDrag = !preferences.homeLayoutLocked,
+                                        onRemoveClick = { onRemoveContextApp?.invoke(app) },
+                                        onClick = { onLaunchApp(app) },
+                                        onLongClick = { anchor -> onLongPressApp(app, anchor) },
+                                        onLongClickWithBounds = { anchor, iconBounds ->
+                                            onLongPressAppWithBounds?.invoke(app, anchor, iconBounds)
+                                                ?: onLongPressApp(app, anchor)
+                                        },
+                                        onStartDrag = onStartAppDrag,
+                                        onUpdateDrag = onUpdateAppDrag,
+                                        onEndDrag = onEndAppDrag,
+                                        onChildTouchChanged = { active -> dockChildTouchActive = active },
+                                        iconSizeDpOverride = dockIconSizeDp,
+                                        labelColorOverride = dockContentColor(preferences),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .graphicsLayer {
+                                                alpha = if (isBeingDragged) 0.22f else 1f
+                                            }
+                                    )
+                                } else {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Add,
+                                            contentDescription = "Drop app in dock",
+                                            tint = if (isHovered) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                                            },
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        if (preferences.persistentSearchBarEnabled && preferences.searchBarPosition == SearchBarPosition.UNDER_DOCK) {
-            Spacer(modifier = Modifier.height(8.dp))
-            PersistentGoogleSearchBar(
-                preferences = preferences,
-                onClick = onGoogleSearchClick,
-                onLongClick = onCustomizeSearchBar,
-                modifier = Modifier.testTag("home_search_bar_under_dock")
-            )
+            if (preferences.persistentSearchBarEnabled && preferences.searchBarPosition == SearchBarPosition.UNDER_DOCK) {
+                Spacer(modifier = Modifier.height(if (adaptive.isTablet) 10.dp else 8.dp))
+                PersistentGoogleSearchBar(
+                    preferences = preferences,
+                    onClick = onGoogleSearchClick,
+                    onLongClick = onCustomizeSearchBar,
+                    modifier = Modifier
+                        .widthIn(max = adaptive.homeSearchBarMaxWidth)
+                        .testTag("home_search_bar_under_dock")
+                )
+            }
         }
     }
 }

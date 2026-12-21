@@ -738,9 +738,9 @@ fun WidgetCustomizeSheet(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                 modifier = Modifier
                     .windowInsetsPadding(if (dockAtTop) WindowInsets.statusBars else WindowInsets.navigationBars)
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .fillMaxWidth()
-                    .widthIn(max = 540.dp)
+                    .widthIn(max = 580.dp)
                     .heightIn(max = maxSheetHeight)
                     .pointerInput(Unit) { detectTapGestures { } }
                     .testTag("widget_customize_sheet")

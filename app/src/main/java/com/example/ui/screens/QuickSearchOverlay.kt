@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
 import com.example.ui.components.ThemedAppIcon
+import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 import kotlinx.coroutines.delay
 
 @Composable
@@ -101,7 +103,7 @@ fun QuickSearchOverlay(
         onDismiss()
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f))
@@ -114,13 +116,17 @@ fun QuickSearchOverlay(
             .padding(horizontal = 18.dp, vertical = 20.dp),
         contentAlignment = Alignment.TopCenter
     ) {
+        val adaptive = remember(maxWidth, maxHeight) {
+            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+        }
         Surface(
             shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 6.dp,
             modifier = Modifier
-                .widthIn(max = 560.dp)
+                .padding(top = if (adaptive.isTablet) 24.dp else 0.dp)
+                .widthIn(max = adaptive.searchOverlayMaxWidth)
                 .fillMaxWidth()
                 .testTag("quick_search_overlay")
                 .clickable(

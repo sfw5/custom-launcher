@@ -161,7 +161,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             if (currentPages[0].isEmpty() && needsAppsSeed) {
                                 currentPages[0] = defaultHome.toMutableList()
                             }
-                            val cols = current.gridColumns.coerceIn(4, 5)
+                            val cols = current.gridColumns.coerceIn(4, 6)
                             val rows = current.gridRows.coerceIn(4, 6)
                             val resolvedWidgets = resolveWidgetOverlaps(rawWidgets, currentPages, cols, rows)
                             val trimmedPages = currentPages.map { trimTrailingBlankSlots(it) }
@@ -480,7 +480,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val raw = appKey.serialized()
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
                 val folders = prefs.homeFolders.toMutableMap()
@@ -592,7 +592,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val raw = appKey.serialized()
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val capacity = cols * rows
                 val pages = prefs.effectiveHomePages.map { p ->
@@ -733,7 +733,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val raw = appKey.serialized()
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val capacity = cols * rows
                 val pages = prefs.effectiveHomePages.map { p ->
@@ -873,7 +873,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
                 if (!prefs.homeFolders.containsKey(folderId)) return@update prefs
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val capacity = cols * rows
                 val pages = prefs.effectiveHomePages.map { p ->
@@ -957,7 +957,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             preferencesRepository.update { prefs ->
                 val folder = prefs.homeFolders[folderId] ?: return@update prefs
                 val updatedApps = folder.appKeys.filterNot { it == raw }
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
                 val folders = prefs.homeFolders.toMutableMap()
@@ -1006,7 +1006,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             preferencesRepository.update { prefs ->
                 val folder = prefs.homeFolders[folderId] ?: return@update prefs
                 val updatedApps = folder.appKeys.filterNot { it == raw }
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val maxSlots = cols * rows
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
@@ -1114,7 +1114,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
                 val folder = prefs.homeFolders[folderId] ?: return@update prefs
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
                 val token = HomeFolderItem.folderSlotToken(folderId)
@@ -1642,7 +1642,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun addBuiltInWidget(type: BuiltInWidgetType, pageIndex: Int = 0) {
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
                 val defaultColSpan = cols
@@ -1696,7 +1696,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun addCustomizedBuiltInWidget(draft: HomeWidgetItem) {
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
                 val requestedColSpan = draft.colSpan.coerceIn(1, cols)
@@ -1815,7 +1815,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             var nextIds: Set<Int> = emptySet()
             preferencesRepository.update { prefs ->
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
                 val estCols = (draftOverride?.colSpan ?: ((provider.providerInfo.minWidth + 30) / 70)).coerceIn(1, cols)
@@ -1891,7 +1891,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     ) {
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val safePage = pageIndex.coerceIn(0, prefs.effectiveHomePages.lastIndex)
                 val safeCol = cellCol.coerceIn(0, cols - 1)
@@ -1937,7 +1937,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setWidgetSize(widgetId: String, heightDp: Int, widthFraction: Float) {
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val target = prefs.widgets.firstOrNull { it.id == widgetId } ?: return@update prefs
                 val safeCol = target.cellCol.coerceIn(0, cols - 1)
@@ -3429,7 +3429,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
     fun setGridSize(cols: Int, rows: Int) = updatePref { prefs ->
-        val safeCols = cols.coerceIn(4, 5)
+        val safeCols = cols.coerceIn(4, 6)
         val safeRows = rows.coerceIn(4, 6)
         val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
         val resolvedWidgets = resolveWidgetOverlaps(prefs.widgets, pages, safeCols, safeRows)
@@ -4609,7 +4609,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun moveWidgetToPage(widgetId: String, targetPage: Int) = updatePref { prefs ->
         val safePage = targetPage.coerceIn(0, prefs.effectiveHomePages.lastIndex)
-        val cols = prefs.gridColumns.coerceIn(4, 5)
+        val cols = prefs.gridColumns.coerceIn(4, 6)
         val rows = prefs.gridRows.coerceIn(4, 6)
         prefs.copy(
             widgets = prefs.widgets.map { w ->
@@ -4639,7 +4639,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
                 val targetWidget = prefs.widgets.firstOrNull { it.id == widgetId } ?: return@update prefs
-                val cols = prefs.gridColumns.coerceIn(4, 5)
+                val cols = prefs.gridColumns.coerceIn(4, 6)
                 val rows = prefs.gridRows.coerceIn(4, 6)
                 val safePage = targetPage.coerceIn(0, prefs.effectiveHomePages.lastIndex)
                 val spanCols = targetWidget.colSpan.coerceIn(1, cols)

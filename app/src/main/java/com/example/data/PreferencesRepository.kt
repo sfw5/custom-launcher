@@ -515,7 +515,7 @@ class PreferencesRepository(private val context: Context) {
             iconLabelColorHex = prefs[Keys.ICON_LABEL_COLOR_HEX]?.toLongOrNull(),
             iconLabelHighContrast = prefs[Keys.ICON_LABEL_HIGH_CONTRAST] ?: false,
             showAppLabelsDrawer = prefs[Keys.SHOW_LABELS_DRAWER] ?: true,
-            gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 4).coerceIn(4, 5),
+            gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 4).coerceIn(4, 6),
             gridRows = (prefs[Keys.GRID_ROWS] ?: 5).coerceIn(4, 6),
             homeLayoutLocked = prefs[Keys.HOME_LAYOUT_LOCKED] ?: false,
             notificationDotsEnabled = prefs[Keys.NOTIFICATION_DOTS] ?: false,

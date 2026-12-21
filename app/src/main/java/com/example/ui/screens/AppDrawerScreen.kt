@@ -73,6 +73,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -414,7 +415,7 @@ fun AppDrawerScreen(
             .fillMaxSize()
             .testTag("app_drawer_root")
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -433,12 +434,16 @@ fun AppDrawerScreen(
                 .imePadding(),
             contentAlignment = Alignment.TopCenter
         ) {
+            val adaptive = remember(maxWidth, maxHeight) {
+                calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+            }
             val isGridMode = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID
             Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = 600.dp)
-                    .padding(horizontal = if (isGridMode) 8.dp else 16.dp)
+                    .widthIn(max = adaptive.drawerContentMaxWidth)
+                    .padding(horizontal = if (isGridMode && !adaptive.isTablet) 8.dp else adaptive.drawerHorizontalPadding)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             while (true) {
@@ -458,11 +463,11 @@ fun AppDrawerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(pullHandleDragModifier)
-                        .padding(top = 8.dp, bottom = 4.dp)
+                        .padding(top = if (adaptive.isTablet) 12.dp else 8.dp, bottom = 4.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(34.dp)
+                            .width(if (adaptive.isTablet) 42.dp else 34.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
                             .background(drawerContentColor(preferences).copy(alpha = 0.28f))
@@ -477,6 +482,7 @@ fun AppDrawerScreen(
                     val latestOnCustomizeDrawerSearchBar by rememberUpdatedState(onCustomizeDrawerSearchBar)
                     var drawerSearchBounds by remember { mutableStateOf<Rect?>(null) }
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(if (!preferences.drawerSearchAtBottom) pullHandleDragModifier else Modifier)
@@ -486,7 +492,8 @@ fun AppDrawerScreen(
                             shape = searchShape,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp)
+                                .widthIn(max = adaptive.drawerSearchBarMaxWidth)
+                                .padding(vertical = if (adaptive.isTablet) 10.dp else 8.dp)
                                 .onGloballyPositioned { coords ->
                                     if (coords.isAttached) {
                                         drawerSearchBounds = coords.boundsInRoot()
@@ -639,104 +646,185 @@ fun AppDrawerScreen(
                         }
                         preferences.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST -> {
                             val recentApps = remember(visibleApps) { findRecentlyUpdatedApps(visibleApps) }
-                            Row(modifier = Modifier.fillMaxSize()) {
-                                LazyColumn(
-                                    state = listState,
-                                    userScrollEnabled = !isDraggingApp,
-                                    contentPadding = PaddingValues(vertical = 8.dp),
+                            val listCols = adaptive.drawerListColumns
+                            val showRecentBlock = query.isBlank() && recentApps.isNotEmpty()
+                            val recentRows = remember(recentApps, listCols) {
+                                if (listCols > 1) recentApps.chunked(listCols) else emptyList()
+                            }
+                            val visibleRows = remember(visibleApps, listCols) {
+                                if (listCols > 1) visibleApps.chunked(listCols) else emptyList()
+                            }
+                            val recentItemOffset = if (showRecentBlock) {
+                                1 + (if (listCols > 1) recentRows.size else recentApps.size) + 2
+                            } else {
+                                0
+                            }
+                            Box(
+                                contentAlignment = Alignment.TopCenter,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .testTag("drawer_vertical_list")
+                                        .fillMaxSize()
+                                        .widthIn(max = adaptive.drawerListMaxWidth)
                                 ) {
-                                    if (query.isBlank() && recentApps.isNotEmpty()) {
-                                        item(key = "header_recent_apps") {
-                                            Text(
-                                                text = "Recent Apps",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                            )
-                                        }
-                                        items(recentApps, key = { "recent_${it.key.serialized()}" }) { app ->
-                                            DrawerListAppRow(
-                                                app = app,
-                                                preferences = preferences,
-                                                externalIconMap = externalIconMap,
-                                                onLaunchApp = onLaunchApp,
-                                                onLongPressApp = onLongPressApp,
-                                                onStartAppDrag = onStartAppDrag,
-                                                onUpdateAppDrag = onUpdateAppDrag,
-                                                onEndAppDrag = onEndAppDrag
-                                            )
-                                        }
-                                        item(key = "divider_recent_apps") {
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                            )
-                                        }
-                                        item(key = "header_all_apps") {
-                                            Text(
-                                                text = "All Apps",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                                            )
-                                        }
-                                    }
-                                    items(visibleApps, key = { it.key.serialized() }) { app ->
-                                        DrawerListAppRow(
-                                            app = app,
-                                            preferences = preferences,
-                                            externalIconMap = externalIconMap,
-                                            onLaunchApp = onLaunchApp,
-                                            onLongPressApp = onLongPressApp,
-                                            onStartAppDrag = onStartAppDrag,
-                                            onUpdateAppDrag = onUpdateAppDrag,
-                                            onEndAppDrag = onEndAppDrag
-                                        )
-                                    }
-                                    if (query.isNotBlank()) {
-                                        item {
-                                            WebSearchRow(
-                                                query = query,
-                                                onClick = { openWebSearch(query) }
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Alphabet Scroller Rail
-                                if (query.isBlank() && letterIndexMap.isNotEmpty()) {
-                                    AlphabetRail(
-                                        letters = letterIndexMap.keys.toList().sorted(),
-                                        onSelectLetter = { letter ->
-                                            letterIndexMap[letter]?.let { idx ->
-                                                coroutineScope.launch { listState.scrollToItem(idx) }
+                                    LazyColumn(
+                                        state = listState,
+                                        userScrollEnabled = !isDraggingApp,
+                                        contentPadding = PaddingValues(vertical = 8.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .testTag("drawer_vertical_list")
+                                    ) {
+                                        if (showRecentBlock) {
+                                            item(key = "header_recent_apps") {
+                                                Text(
+                                                    text = "Recent Apps",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                                )
+                                            }
+                                            if (listCols > 1) {
+                                                items(
+                                                    items = recentRows,
+                                                    key = { row -> "recent_row_${row.first().key.serialized()}" }
+                                                ) { rowApps ->
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        rowApps.forEach { app ->
+                                                            DrawerListAppRow(
+                                                                app = app,
+                                                                preferences = preferences,
+                                                                externalIconMap = externalIconMap,
+                                                                onLaunchApp = onLaunchApp,
+                                                                onLongPressApp = onLongPressApp,
+                                                                onStartAppDrag = onStartAppDrag,
+                                                                onUpdateAppDrag = onUpdateAppDrag,
+                                                                onEndAppDrag = onEndAppDrag,
+                                                                modifier = Modifier.weight(1f)
+                                                            )
+                                                        }
+                                                        repeat(listCols - rowApps.size) {
+                                                            Spacer(modifier = Modifier.weight(1f))
+                                                        }
+                                                    }
+                                                }
+                                            } else {
+                                                items(recentApps, key = { "recent_${it.key.serialized()}" }) { app ->
+                                                    DrawerListAppRow(
+                                                        app = app,
+                                                        preferences = preferences,
+                                                        externalIconMap = externalIconMap,
+                                                        onLaunchApp = onLaunchApp,
+                                                        onLongPressApp = onLongPressApp,
+                                                        onStartAppDrag = onStartAppDrag,
+                                                        onUpdateAppDrag = onUpdateAppDrag,
+                                                        onEndAppDrag = onEndAppDrag
+                                                    )
+                                                }
+                                            }
+                                            item(key = "divider_recent_apps") {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                                )
+                                            }
+                                            item(key = "header_all_apps") {
+                                                Text(
+                                                    text = "All Apps",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                                )
                                             }
                                         }
-                                    )
+                                        if (listCols > 1) {
+                                            items(
+                                                items = visibleRows,
+                                                key = { row -> "row_${row.first().key.serialized()}" }
+                                            ) { rowApps ->
+                                                Row(
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    rowApps.forEach { app ->
+                                                        DrawerListAppRow(
+                                                            app = app,
+                                                            preferences = preferences,
+                                                            externalIconMap = externalIconMap,
+                                                            onLaunchApp = onLaunchApp,
+                                                            onLongPressApp = onLongPressApp,
+                                                            onStartAppDrag = onStartAppDrag,
+                                                            onUpdateAppDrag = onUpdateAppDrag,
+                                                            onEndAppDrag = onEndAppDrag,
+                                                            modifier = Modifier.weight(1f)
+                                                        )
+                                                    }
+                                                    repeat(listCols - rowApps.size) {
+                                                        Spacer(modifier = Modifier.weight(1f))
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            items(visibleApps, key = { it.key.serialized() }) { app ->
+                                                DrawerListAppRow(
+                                                    app = app,
+                                                    preferences = preferences,
+                                                    externalIconMap = externalIconMap,
+                                                    onLaunchApp = onLaunchApp,
+                                                    onLongPressApp = onLongPressApp,
+                                                    onStartAppDrag = onStartAppDrag,
+                                                    onUpdateAppDrag = onUpdateAppDrag,
+                                                    onEndAppDrag = onEndAppDrag
+                                                )
+                                            }
+                                        }
+                                        if (query.isNotBlank()) {
+                                            item {
+                                                WebSearchRow(
+                                                    query = query,
+                                                    onClick = { openWebSearch(query) }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // Alphabet Scroller Rail
+                                    if (query.isBlank() && letterIndexMap.isNotEmpty()) {
+                                        AlphabetRail(
+                                            letters = letterIndexMap.keys.toList().sorted(),
+                                            onSelectLetter = { letter ->
+                                                letterIndexMap[letter]?.let { idx ->
+                                                    val targetListIdx = recentItemOffset + (idx / listCols)
+                                                    coroutineScope.launch { listState.scrollToItem(targetListIdx) }
+                                                }
+                                            }
+                                        )
+                                    }
                                 }
                             }
                         }
                         else -> {
-                            val cols = preferences.drawerGridColumns.coerceIn(3, 6)
+                            val cols = adaptive.effectiveDrawerGridColumns(preferences.drawerGridColumns)
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
-                                val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
-                                val minCellHeight = (iconDp + labelExtra + 14).dp
+                                val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
+                                val minCellHeight = (iconDp + labelExtra + if (adaptive.isTablet) 22 else 14).dp
                                 val rowsPerPage = (maxHeight / minCellHeight).toInt().coerceIn(2, 8)
-                                val cellHeight = (maxHeight / rowsPerPage).coerceAtLeast(minCellHeight)
+                                val cellHeight = (maxHeight / rowsPerPage).coerceIn(minCellHeight, if (adaptive.isTablet) 146.dp else 180.dp)
                                 LazyVerticalGrid(
                                     state = gridState,
                                     columns = GridCells.Fixed(cols),
                                     userScrollEnabled = !isDraggingApp,
-                                    contentPadding = PaddingValues(vertical = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(0.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    contentPadding = PaddingValues(vertical = if (adaptive.isTablet) 10.dp else 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 8.dp else 0.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 2.dp),
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .testTag("drawer_vertical_grid")
@@ -889,11 +977,14 @@ private fun HorizontalPagedDrawerContent(
     isDraggingApp: Boolean = false
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val availableHeightDp = (maxHeight - 24.dp).coerceAtLeast(180.dp)
-        val cols = preferences.drawerGridColumns.coerceIn(3, 6)
+        val adaptive = remember(maxWidth, maxHeight) {
+            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+        }
+        val availableHeightDp = (maxHeight - 28.dp).coerceAtLeast(180.dp)
+        val cols = adaptive.effectiveDrawerGridColumns(preferences.drawerGridColumns)
         val iconDp = preferences.drawerIconSizeDp.coerceIn(36, 84)
-        val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 6) else 8
-        val minCellHeight = (iconDp + labelExtra + 12).dp
+        val labelExtra = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) (preferences.effectiveDrawerLabelSizeSp * 2 + 8) else 10
+        val minCellHeight = (iconDp + labelExtra + if (adaptive.isTablet) 20 else 12).dp
         val rowsPerPage = (availableHeightDp / minCellHeight).toInt().coerceIn(2, 8)
         val itemsPerPage = cols * rowsPerPage
         val pages = remember(apps, itemsPerPage) {
@@ -921,13 +1012,13 @@ private fun HorizontalPagedDrawerContent(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = if (adaptive.isTablet) 8.dp else 4.dp)
                 ) {
                     for (rowIdx in 0 until rowsPerPage) {
                         val rowApps = gridRows.getOrNull(rowIdx)
                         if (rowApps != null) {
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 12.dp else 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -998,7 +1089,8 @@ private fun DrawerListAppRow(
     onLongPressApp: (LauncherAppInfo, Offset) -> Unit,
     onStartAppDrag: (LauncherAppInfo, Offset) -> Unit,
     onUpdateAppDrag: (Offset) -> Unit,
-    onEndAppDrag: (cancelled: Boolean) -> Unit
+    onEndAppDrag: (cancelled: Boolean) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val override = preferences.appOverrides[app.key.serialized()]
     val displayLabel = override?.customLabel ?: app.label
@@ -1008,7 +1100,7 @@ private fun DrawerListAppRow(
     val verticalRowPad = if (listIconDp > 60.dp) 6.dp else 9.dp
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .drawerAppDragGesture(

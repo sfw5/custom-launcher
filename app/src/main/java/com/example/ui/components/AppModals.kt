@@ -1172,7 +1172,7 @@ fun WidgetPickerSheet(
                             BuiltInWidgetType.QUICK_NOTE -> Icons.Outlined.EditNote
                             BuiltInWidgetType.DEVICE_VITALS -> Icons.Outlined.BatteryStd
                         }
-                        val defaultCols = preferences.gridColumns.coerceIn(4, 5)
+                        val defaultCols = preferences.gridColumns.coerceIn(4, 6)
                         val defaultRows = if (type == BuiltInWidgetType.CLOCK) 2 else 1
                         val sampleWidget = remember(type, preferences) {
                             val synced = preferences.syncAllWidgetBackgrounds

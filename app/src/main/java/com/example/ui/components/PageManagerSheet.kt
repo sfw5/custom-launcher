@@ -81,6 +81,9 @@ import com.example.model.HomeFolderItem
 import com.example.model.HomeWidgetItem
 import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
+import com.example.ui.theme.calculateAdaptiveLayoutMetrics
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.unit.Dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -117,11 +120,14 @@ fun PageManagerSheet(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .testTag("page_manager_sheet")
     ) {
+        val adaptive = remember(maxWidth, maxHeight) {
+            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -133,18 +139,20 @@ fun PageManagerSheet(
                 )
         )
         Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(vertical = 18.dp),
+                .padding(vertical = if (adaptive.isTablet) 24.dp else 18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Top bar: Title + Done button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .widthIn(max = adaptive.homeCanvasMaxWidth)
+                    .padding(horizontal = if (adaptive.isTablet) 32.dp else 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -180,8 +188,8 @@ fun PageManagerSheet(
             // Zoomed-out Home Screen Overview horizontal carousel
             LazyRow(
                 state = listState,
-                contentPadding = PaddingValues(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                contentPadding = PaddingValues(horizontal = if (adaptive.isTablet) 40.dp else 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 24.dp else 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -201,6 +209,8 @@ fun PageManagerSheet(
                         externalIconMap = externalIconMap,
                         isDefault = isDefault,
                         isActive = isActive,
+                        cardWidth = adaptive.pageManagerCardWidth,
+                        cardAspectRatio = adaptive.pageManagerCardAspectRatio,
                         onSelect = {
                             onJumpToPage(idx)
                             onDismiss()
@@ -215,7 +225,7 @@ fun PageManagerSheet(
                     item(key = "add_page_card") {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.width(216.dp)
+                            modifier = Modifier.width(adaptive.pageManagerCardWidth)
                         ) {
                             Spacer(modifier = Modifier.height(34.dp))
                             Surface(
@@ -227,7 +237,7 @@ fun PageManagerSheet(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .aspectRatio(0.56f)
+                                    .aspectRatio(adaptive.pageManagerCardAspectRatio)
                                     .clickable(
                                         interactionSource = remember { MutableInteractionSource() },
                                         indication = null,
@@ -285,6 +295,7 @@ fun PageManagerSheet(
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .widthIn(max = adaptive.pageManagerBottomBarMaxWidth)
                         .testTag("page_manager_bottom_actions")
                 ) {
                     Row(
@@ -388,17 +399,19 @@ private fun ZoomedOutHomePageCard(
     externalIconMap: Map<String, Drawable>,
     isDefault: Boolean,
     isActive: Boolean,
+    cardWidth: Dp = 216.dp,
+    cardAspectRatio: Float = 0.56f,
     onSelect: () -> Unit,
     onSetDefault: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val gridCols = preferences.gridColumns.coerceIn(4, 5)
+    val gridCols = preferences.gridColumns.coerceIn(4, 6)
     val gridRows = preferences.gridRows.coerceIn(4, 6)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(216.dp)
+            .width(cardWidth)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -443,7 +456,7 @@ private fun ZoomedOutHomePageCard(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        // Miniature phone-proportioned live Home screen frame
+        // Miniature device-proportioned live Home screen frame
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.24f),
@@ -454,7 +467,7 @@ private fun ZoomedOutHomePageCard(
             shadowElevation = if (isActive) 12.dp else 4.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.56f)
+                .aspectRatio(cardAspectRatio)
                 .clickable(onClick = onSelect)
                 .testTag("page_manager_item_$pageIndex")
         ) {
@@ -601,23 +614,27 @@ private fun ZoomedOutHomePageCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(40.dp)
+                .height(48.dp)
         ) {
             if (totalPages > 1) {
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f))
-                        .testTag("page_manager_delete_$pageIndex")
+                    modifier = Modifier.testTag("page_manager_delete_$pageIndex")
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.DeleteOutline,
-                        contentDescription = "Delete Page ${pageIndex + 1}",
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = "Delete Page ${pageIndex + 1}",
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }

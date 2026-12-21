@@ -70,6 +70,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -477,103 +478,109 @@ fun AppDrawerCategoryFoldersGrid(
     }
     val contentTint = drawerContentColor(preferences)
     val haptic = LocalHapticFeedback.current
-    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-    val isTabletLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && configuration.screenWidthDp >= 600
-    val effectiveScaleFactor = if (isTabletLandscape) 0.76f else 1.0f
-    val folderScale = (preferences.drawerFolderSizeScale * effectiveScaleFactor).coerceIn(0.50f, 1.10f)
     val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
     val folderShape = RoundedCornerShape(percent = roundnessPercent)
-    val folderWidthFraction = if (isTabletLandscape) {
-        (folderScale * 0.90f).coerceIn(0.60f, 0.95f)
-    } else {
-        folderScale.coerceIn(0.65f, 1.0f)
-    }
-    val gridSpacing = if (folderScale > 1.0f) {
-        (14f - (folderScale - 1.0f) * 60f).coerceIn(8f, 14f).dp
-    } else {
-        14.dp
-    }
-    val gridColumns = if (isTabletLandscape) GridCells.Fixed(4) else GridCells.Fixed(2)
 
-    LazyVerticalGrid(
-        state = gridState,
-        columns = gridColumns,
-        contentPadding = PaddingValues(vertical = 8.dp, horizontal = 2.dp),
-        verticalArrangement = Arrangement.spacedBy(gridSpacing),
-        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-        modifier = modifier
-            .fillMaxSize()
-            .then(if (isTabletLandscape) Modifier.widthIn(max = 920.dp) else Modifier)
-            .testTag("drawer_category_folders_grid")
+    BoxWithConstraints(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize()
     ) {
-        items(folders, key = { it.id }) { folder ->
-            val effectiveColorHex = folder.colorHex ?: preferences.drawerFolderColorHex
-            val bgOpacity = preferences.drawerFolderBackgroundOpacity.coerceIn(0f, 1f)
-            val bgBlurDp = preferences.drawerFolderBackgroundBlurDp.coerceIn(0f, 24f)
-            val folderBorder = when {
-                preferences.drawerFolderBorderColorHex != null -> Color(preferences.drawerFolderBorderColorHex)
-                !preferences.drawerFolderBackgroundEnabled && effectiveColorHex != null -> Color(effectiveColorHex)
-                !preferences.drawerFolderBackgroundEnabled -> contentTint.copy(alpha = 0.80f)
-                effectiveColorHex != null -> Color(effectiveColorHex).copy(alpha = 0.55f)
-                else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-            }
+        val adaptive = remember(maxWidth, maxHeight) {
+            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+        }
+        val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
+        val folderWidthFraction = folderScale.coerceIn(0.65f, 1.0f)
+        val gridSpacing = if (adaptive.isTablet) {
+            adaptive.drawerCategorySpacing
+        } else if (folderScale > 1.0f) {
+            (14f - (folderScale - 1.0f) * 60f).coerceIn(8f, 14f).dp
+        } else {
+            14.dp
+        }
+        val gridColumns = GridCells.Fixed(adaptive.drawerCategoryColumns)
 
-            val interactionSource = remember { MutableInteractionSource() }
-            val isPressed by interactionSource.collectIsPressedAsState()
-            var folderBounds by remember(folder.id) { mutableStateOf<Rect?>(null) }
-            val pressScale by animateFloatAsState(
-                targetValue = if (isPressed) 0.94f else 1f,
-                animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
-                label = "drawer_folder_press_scale"
-            )
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onGloballyPositioned { coords -> folderBounds = coords.boundsInRoot() }
-                    .graphicsLayer {
-                        scaleX = pressScale
-                        scaleY = pressScale
-                    }
-                    .clip(RoundedCornerShape(18.dp))
-                    .combinedClickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = { onOpenFolder(folder) },
-                        onLongClick = if (!preferences.homeLayoutLocked) {
-                            {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onCustomizeFolder(folder, folderBounds)
-                            }
-                        } else null
-                    )
-                    .testTag("drawer_folder_${folder.name.lowercase().replace(" ", "_")}")
-            ) {
-                val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
-                    folder.apps.sumOf { app ->
-                        if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
-                    }
-                } else {
-                    0
+        LazyVerticalGrid(
+            state = gridState,
+            columns = gridColumns,
+            contentPadding = PaddingValues(
+                vertical = if (adaptive.isTablet) 14.dp else 8.dp,
+                horizontal = if (adaptive.isTablet) 6.dp else 2.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(gridSpacing),
+            horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("drawer_category_folders_grid")
+        ) {
+            items(folders, key = { it.id }) { folder ->
+                val effectiveColorHex = folder.colorHex ?: preferences.drawerFolderColorHex
+                val bgOpacity = preferences.drawerFolderBackgroundOpacity.coerceIn(0f, 1f)
+                val bgBlurDp = preferences.drawerFolderBackgroundBlurDp.coerceIn(0f, 24f)
+                val folderBorder = when {
+                    preferences.drawerFolderBorderColorHex != null -> Color(preferences.drawerFolderBorderColorHex)
+                    !preferences.drawerFolderBackgroundEnabled && effectiveColorHex != null -> Color(effectiveColorHex)
+                    !preferences.drawerFolderBackgroundEnabled -> contentTint.copy(alpha = 0.80f)
+                    effectiveColorHex != null -> Color(effectiveColorHex).copy(alpha = 0.55f)
+                    else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 }
-                Box(
+
+                val interactionSource = remember { MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+                var folderBounds by remember(folder.id) { mutableStateOf<Rect?>(null) }
+                val pressScale by animateFloatAsState(
+                    targetValue = if (isPressed) 0.94f else 1f,
+                    animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
+                    label = "drawer_folder_press_scale"
+                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .fillMaxWidth(folderWidthFraction)
-                        .aspectRatio(1f)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coords -> folderBounds = coords.boundsInRoot() }
+                        .graphicsLayer {
+                            scaleX = pressScale
+                            scaleY = pressScale
+                        }
+                        .clip(RoundedCornerShape(18.dp))
+                        .combinedClickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = { onOpenFolder(folder) },
+                            onLongClick = if (!preferences.homeLayoutLocked) {
+                                {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onCustomizeFolder(folder, folderBounds)
+                                }
+                            } else null
+                        )
+                        .testTag("drawer_folder_${folder.name.lowercase().replace(" ", "_")}")
                 ) {
-                    FrostedFolderContainer(
-                        preferences = preferences,
-                        colorHex = effectiveColorHex,
-                        backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
-                        opacity = bgOpacity,
-                        blurDp = bgBlurDp,
-                        shape = folderShape,
-                        showBorder = preferences.drawerFolderShowBorder,
-                        borderColor = folderBorder,
-                        borderWidth = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f).dp,
-                        modifier = Modifier.fillMaxSize()
+                    val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
+                        folder.apps.sumOf { app ->
+                            if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
+                        }
+                    } else {
+                        0
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(folderWidthFraction)
+                            .widthIn(max = adaptive.drawerCategoryCardMaxSide)
+                            .aspectRatio(1f)
                     ) {
+                        FrostedFolderContainer(
+                            preferences = preferences,
+                            colorHex = effectiveColorHex,
+                            backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
+                            opacity = bgOpacity,
+                            blurDp = bgBlurDp,
+                            shape = folderShape,
+                            showBorder = preferences.drawerFolderShowBorder,
+                            borderColor = folderBorder,
+                            borderWidth = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f).dp,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
                         val previewApps = folder.apps.take(4)
                         if (previewApps.isEmpty()) {
                             Box(
@@ -666,6 +673,7 @@ fun AppDrawerCategoryFoldersGrid(
             }
         }
     }
+    }
 }
 
 /**
@@ -712,8 +720,8 @@ fun DrawerFolderStylePopup(
             shadowElevation = 14.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .widthIn(max = 440.dp)
-                .heightIn(max = 620.dp)
+                .widthIn(max = 540.dp)
+                .heightIn(max = 660.dp)
                 .pointerInput(Unit) { detectTapGestures {} }
                 .testTag("drawer_folder_style_popup")
         ) {
@@ -987,8 +995,8 @@ fun DrawerCategoriesEditorDialog(
             shadowElevation = 14.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
-                .widthIn(max = 440.dp)
-                .heightIn(max = 620.dp)
+                .widthIn(max = 540.dp)
+                .heightIn(max = 660.dp)
                 .pointerInput(Unit) { detectTapGestures {} }
                 .testTag("drawer_categories_editor_dialog")
         ) {
@@ -1299,15 +1307,22 @@ fun CategoryFolderModalOverlay(
                     .testTag("drawer_folder_background_dismiss"),
                 contentAlignment = Alignment.TopCenter
             ) {
-            val overlayConfig = androidx.compose.ui.platform.LocalConfiguration.current
-            val isTabletLand = overlayConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && overlayConfig.screenWidthDp >= 600
-            val maxFolderWidth = if (isTabletLand) 480.dp else 600.dp
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .widthIn(max = maxFolderWidth)
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter
             ) {
+                val adaptive = remember(maxWidth, maxHeight) {
+                    calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = adaptive.drawerOpenedFolderMaxWidth)
+                        .padding(
+                            horizontal = if (adaptive.isTablet) 32.dp else 20.dp,
+                            vertical = if (adaptive.isTablet) 20.dp else 12.dp
+                        )
+                ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1462,12 +1477,16 @@ fun CategoryFolderModalOverlay(
                         }
                     }
                 } else {
-                    val cols = preferences.drawerGridColumns.coerceIn(3, 5)
+                    val cols = if (adaptive.isTablet) {
+                        maxOf(preferences.drawerGridColumns.coerceIn(3, 5), adaptive.drawerOpenedFolderColumns)
+                    } else {
+                        preferences.drawerGridColumns.coerceIn(3, 5)
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(cols),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 22.dp else 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 14.dp else 8.dp),
+                        contentPadding = PaddingValues(bottom = 28.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -1508,6 +1527,7 @@ fun CategoryFolderModalOverlay(
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -1571,7 +1591,7 @@ fun CustomizeDrawerFolderDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.88f)
-                .widthIn(max = 480.dp)
+                .widthIn(max = 580.dp)
                 .pointerInput(Unit) { detectTapGestures {} }
                 .testTag("drawer_folder_edit_dialog")
         ) {

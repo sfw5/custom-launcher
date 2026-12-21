@@ -65,6 +65,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -265,20 +266,16 @@ fun HomeFolderGridTile(
             }
             .testTag("home_folder_${folder.id}")
     ) {
-        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-        val isTabletLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && configuration.screenWidthDp >= 600
-        val tabletScale = if (isTabletLandscape) 0.82f else 1.0f
-        val folderScale = (preferences.drawerFolderSizeScale * tabletScale).coerceIn(0.55f, 1.10f)
+        val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.60f, 1.10f)
         val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
         // Keep app icons inside the folder at a fixed size; only shrink/grow the folder background & padding
         val miniSize = ((preferences.iconSizeDp - 16) / 2).coerceIn(14, 24).dp
-        val normalizedSize = ((folderScale - 0.55f) / (1.10f - 0.55f)).coerceIn(0f, 1f)
+        val normalizedSize = ((folderScale - 0.60f) / (1.10f - 0.60f)).coerceIn(0f, 1f)
         val extraRoundPad = if (roundnessPercent >= 40) 2.dp else 0.dp
         val tilePadding = (1.5f + 4.5f * normalizedSize).dp + extraRoundPad
         val miniGap = (1.5f + 2.5f * normalizedSize).dp
         val minBgForIcons = (miniSize.value * 2f) + (tilePadding.value * 2f) + miniGap.value
-        val maxFolderTile = if (isTabletLandscape) 58f else 72f
-        val folderTileDp = (preferences.iconSizeDp * folderScale).coerceIn(minBgForIcons, maxFolderTile).dp
+        val folderTileDp = (preferences.iconSizeDp * folderScale).coerceIn(minBgForIcons, 76f).dp
 
         val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
             apps.sumOf { app ->
@@ -456,13 +453,16 @@ fun HomeFolderOverlay(
             scrimAlpha = 0.52f
         )
 
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .then(overlayVisibilityModifier)
                 .testTag("home_folder_modal"),
             contentAlignment = Alignment.Center
         ) {
+            val adaptive = remember(maxWidth, maxHeight) {
+                calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -477,10 +477,7 @@ fun HomeFolderOverlay(
                     )
                     .testTag("home_folder_background_dismiss")
             )
-            val popupConfig = androidx.compose.ui.platform.LocalConfiguration.current
-            val isTabletLandscape = popupConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && popupConfig.screenWidthDp >= 600
-            val maxPopupWidth = if (isTabletLandscape) 320.dp else 396.dp
-            val maxPopupHeight = if (isTabletLandscape) 380.dp else 460.dp
+            val maxPopupHeight = (maxHeight * 0.72f).coerceIn(320.dp, if (adaptive.isTablet) 560.dp else 460.dp)
             FrostedFolderContainer(
                 preferences = preferences,
                 colorHex = effectiveFolderColorHex,
@@ -492,9 +489,9 @@ fun HomeFolderOverlay(
                 borderColor = popupBorderColor,
                 borderWidth = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f).dp,
                 modifier = cardModifier
-                    .padding(horizontal = 20.dp, vertical = 28.dp)
+                    .padding(horizontal = if (adaptive.isTablet) 32.dp else 20.dp, vertical = 28.dp)
                     .fillMaxWidth()
-                    .widthIn(max = maxPopupWidth)
+                    .widthIn(max = adaptive.homeFolderPopupMaxWidth)
                     .heightIn(min = 240.dp, max = maxPopupHeight)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
@@ -635,7 +632,7 @@ fun HomeFolderOverlay(
 
                     HomeFolderAppGrid(
                         apps = apps,
-                        columns = 3,
+                        columns = adaptive.homeFolderPopupColumns,
                         preferences = preferences,
                         externalIconMap = externalIconMap,
                         labelColor = popupContentColor,
@@ -765,7 +762,7 @@ fun HomeFolderOverlay(
             ) {}
         }
 
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .clickable(
@@ -781,14 +778,17 @@ fun HomeFolderOverlay(
                 .testTag("home_folder_immersive_view"),
             contentAlignment = Alignment.TopCenter
         ) {
-            val fullConfig = androidx.compose.ui.platform.LocalConfiguration.current
-            val isTabletLandscape = fullConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE && fullConfig.screenWidthDp >= 600
-            val maxFullWidth = if (isTabletLandscape) 460.dp else 600.dp
+            val adaptive = remember(maxWidth, maxHeight) {
+                calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = maxFullWidth)
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .widthIn(max = adaptive.homeFolderFullscreenMaxWidth)
+                    .padding(
+                        horizontal = if (adaptive.isTablet) 32.dp else 20.dp,
+                        vertical = if (adaptive.isTablet) 20.dp else 12.dp
+                    )
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -917,7 +917,7 @@ fun HomeFolderOverlay(
 
                 HomeFolderAppGrid(
                     apps = apps,
-                    columns = 4,
+                    columns = adaptive.homeFolderFullscreenColumns,
                     preferences = preferences,
                     externalIconMap = externalIconMap,
                     labelColor = fullscreenContentColor,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.GoogleBlue
+import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 
 @Composable
 fun GoogleSearchPopup(
@@ -116,7 +118,7 @@ fun GoogleSearchPopup(
         withStyle(SpanStyle(color = GoogleBlue, fontWeight = FontWeight.Bold)) { append("G") }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background.copy(alpha = 0.78f))
@@ -135,13 +137,17 @@ fun GoogleSearchPopup(
             .testTag("google_search_popup"),
         contentAlignment = Alignment.TopCenter
     ) {
+        val adaptive = remember(maxWidth, maxHeight) {
+            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+        }
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 6.dp,
             modifier = Modifier
-                .widthIn(max = 580.dp)
+                .padding(top = if (adaptive.isTablet) 24.dp else 0.dp)
+                .widthIn(max = adaptive.searchOverlayMaxWidth)
                 .fillMaxWidth()
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
