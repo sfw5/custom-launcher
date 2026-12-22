@@ -1055,12 +1055,13 @@ fun SettingsScreen(
                                     )
                                 )
                                 SettingGroupLabel("Dock Grid Size")
+                                val dockColumnOptions = if (adaptive.isTablet) (3..12).toList() else (3..7).toList()
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                     modifier = Modifier.testTag("dock_grid_size_row")
                                 ) {
-                                    DOCK_COLUMN_OPTIONS.forEach { cols ->
+                                    dockColumnOptions.forEach { cols ->
                                         FilterChip(
                                             selected = preferences.dockColumns == cols,
                                             onClick = { viewModel.setDockColumns(cols) },

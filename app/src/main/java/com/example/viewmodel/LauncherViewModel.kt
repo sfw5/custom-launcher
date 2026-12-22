@@ -3114,6 +3114,166 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgBlurDp = 0f,
                 textShadow = false
             )
+            GlobalStylePreset.NEON_CYBER -> GlobalPresetSurfaceStyle(
+                themeMode = ThemeMode.DARK,
+                accentPalette = AccentPalette.SLATE,
+                typographyPreset = TypographyPreset.TECHNICAL_MONO,
+                bgEnabled = true,
+                colorHex = 0xFF00E5FFL,
+                opacity = 0.28f,
+                blurDp = 14f,
+                cornerRadiusDp = 20,
+                showBorder = true,
+                borderColorHex = 0xFF00E5FFL,
+                borderWidthDp = 2.0f,
+                folderColorHex = 0xFF003344L,
+                folderCornerRadiusDp = 22,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFF001122L,
+                drawerBgOpacity = 0.85f,
+                drawerBgBlurDp = 16f,
+                textShadow = true
+            )
+            GlobalStylePreset.MIDNIGHT_AMOLED -> GlobalPresetSurfaceStyle(
+                themeMode = ThemeMode.DARK,
+                accentPalette = AccentPalette.SLATE,
+                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                bgEnabled = true,
+                colorHex = 0xFF0A0A0AL,
+                opacity = 0.98f,
+                blurDp = 0f,
+                cornerRadiusDp = 18,
+                showBorder = true,
+                borderColorHex = 0xFF333333L,
+                borderWidthDp = 1.0f,
+                folderColorHex = 0xFF141414L,
+                folderCornerRadiusDp = 20,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFF000000L,
+                drawerBgOpacity = 0.98f,
+                drawerBgBlurDp = 0f,
+                textShadow = false
+            )
+            GlobalStylePreset.SUNSET_GLOW -> GlobalPresetSurfaceStyle(
+                themeMode = ThemeMode.LIGHT,
+                accentPalette = AccentPalette.SAND,
+                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                bgEnabled = true,
+                colorHex = 0xFFFF7043L,
+                opacity = 0.32f,
+                blurDp = 10f,
+                cornerRadiusDp = 26,
+                showBorder = true,
+                borderColorHex = 0xFFFFAB91L,
+                borderWidthDp = 1.5f,
+                folderColorHex = 0xFFFFCCBC_40.toLong(),
+                folderCornerRadiusDp = 28,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFFFFF3E0L,
+                drawerBgOpacity = 0.78f,
+                drawerBgBlurDp = 12f,
+                textShadow = true
+            )
+            GlobalStylePreset.ARCTIC_FROST -> GlobalPresetSurfaceStyle(
+                themeMode = ThemeMode.LIGHT,
+                accentPalette = AccentPalette.SLATE,
+                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                bgEnabled = true,
+                colorHex = 0xFFE0F7FAL,
+                opacity = 0.45f,
+                blurDp = 12f,
+                cornerRadiusDp = 24,
+                showBorder = true,
+                borderColorHex = 0xFF80D8FFL,
+                borderWidthDp = 1.2f,
+                folderColorHex = 0xFFB2EBF2L,
+                folderCornerRadiusDp = 24,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFFE0F7FAL,
+                drawerBgOpacity = 0.65f,
+                drawerBgBlurDp = 14f,
+                textShadow = true
+            )
+            GlobalStylePreset.EMERALD_HAZE -> GlobalPresetSurfaceStyle(
+                themeMode = ThemeMode.DARK,
+                accentPalette = AccentPalette.SAGE,
+                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                bgEnabled = true,
+                colorHex = 0xFF004D40L,
+                opacity = 0.42f,
+                blurDp = 10f,
+                cornerRadiusDp = 22,
+                showBorder = true,
+                borderColorHex = 0xFF00C853L,
+                borderWidthDp = 1.5f,
+                folderColorHex = 0xFF00332CL,
+                folderCornerRadiusDp = 22,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFF00251AL,
+                drawerBgOpacity = 0.82f,
+                drawerBgBlurDp = 12f,
+                textShadow = true
+            )
+            GlobalStylePreset.ROYAL_AMETHYST -> GlobalPresetSurfaceStyle(
+                themeMode = ThemeMode.DARK,
+                accentPalette = AccentPalette.SLATE,
+                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                bgEnabled = true,
+                colorHex = 0xFF311B92L,
+                opacity = 0.45f,
+                blurDp = 12f,
+                cornerRadiusDp = 22,
+                showBorder = true,
+                borderColorHex = 0xFF7C4DFFL,
+                borderWidthDp = 1.5f,
+                folderColorHex = 0xFF211155L,
+                folderCornerRadiusDp = 24,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFF120831L,
+                drawerBgOpacity = 0.88f,
+                drawerBgBlurDp = 14f,
+                textShadow = true
+            )
+            GlobalStylePreset.VINTAGE_SEPIA -> GlobalPresetSurfaceStyle(
+                themeMode = ThemeMode.LIGHT,
+                accentPalette = AccentPalette.SAND,
+                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                bgEnabled = true,
+                colorHex = 0xFFD7CCC8L,
+                opacity = 0.60f,
+                blurDp = 6f,
+                cornerRadiusDp = 20,
+                showBorder = true,
+                borderColorHex = 0xFF8D6E63L,
+                borderWidthDp = 1.0f,
+                folderColorHex = 0xFFEFEBE9L,
+                folderCornerRadiusDp = 22,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFFEFEBE9L,
+                drawerBgOpacity = 0.82f,
+                drawerBgBlurDp = 8f,
+                textShadow = false
+            )
+            GlobalStylePreset.OBSIDIAN_GOLD -> GlobalPresetSurfaceStyle(
+                themeMode = ThemeMode.DARK,
+                accentPalette = AccentPalette.SAND,
+                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                bgEnabled = true,
+                colorHex = 0xFF1A1A1AL,
+                opacity = 0.90f,
+                blurDp = 0f,
+                cornerRadiusDp = 20,
+                showBorder = true,
+                borderColorHex = 0xFFFFD700L,
+                borderWidthDp = 1.5f,
+                folderColorHex = 0xFF2A2A2AL,
+                folderCornerRadiusDp = 22,
+                drawerBgEnabled = true,
+                drawerBgColorHex = 0xFF0F0F0FL,
+                drawerBgOpacity = 0.95f,
+                drawerBgBlurDp = 0f,
+                textShadow = true
+            )
         }
     }
 
@@ -4083,7 +4243,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setShowDrawerArrow(show: Boolean) = updatePref { it.copy(showDrawerArrow = show) }
     fun setShowDock(show: Boolean) = updatePref { it.copy(showDock = show) }
     fun setDockColumns(cols: Int) = updatePref { prefs ->
-        val clamped = cols.coerceIn(3, 12)
+        val maxCols = if (prefs.activeLayoutProfile == DeviceLayoutProfile.TABLET) 12 else 7
+        val clamped = cols.coerceIn(3, maxCols)
         prefs.copy(dockColumns = clamped)
     }
     fun setDockStyle(style: DockStyle) {

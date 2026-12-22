@@ -5471,7 +5471,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun dockColumns_supportsUpTo12Icons_endToEnd() {
+    fun dockColumns_capsTo7IconsOnMobile_endToEnd() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = PreferencesRepository(context)
 
@@ -5485,13 +5485,13 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("settings_dock_section")
         composeTestRule.onNodeWithTag("settings_dock_section").performClick()
         composeTestRule.waitForIdle()
-        scrollSettingsToTag("dock_grid_size_12")
-        composeTestRule.onNodeWithTag("dock_grid_size_12").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("dock_grid_size_12").performClick()
+        scrollSettingsToTag("dock_grid_size_7")
+        composeTestRule.onNodeWithTag("dock_grid_size_7").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_grid_size_7").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().dockColumns == 12 }
+            runBlocking { repo.preferencesFlow.first().dockColumns == 7 }
         }
-        assertEquals(12, runBlocking { repo.preferencesFlow.first().dockColumns })
+        assertEquals(7, runBlocking { repo.preferencesFlow.first().dockColumns })
     }
 
     @Test

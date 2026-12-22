@@ -24,6 +24,8 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1116,10 +1118,6 @@ fun StationaryHomeBottomBar(
     onDockContainerBoundsChanged: (Rect?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val dockCols = preferences.dockColumns.coerceIn(3, 12)
-    val dockApps = remember(preferences.dockKeys, appsByKey, dockCols) {
-        preferences.dockKeys.mapNotNull { appsByKey[it] }.take(dockCols)
-    }
     val isDraggingApp = draggingApp != null
     val themeNavColor = if (preferences.dynamicColorEnabled) {
         MaterialTheme.colorScheme.primary
@@ -1140,6 +1138,12 @@ fun StationaryHomeBottomBar(
     ) {
         val adaptive = remember(maxWidth, maxHeight) {
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+        }
+        val maxDockCols = if (adaptive.isTablet) 12 else 7
+        val dockCols = preferences.dockColumns.coerceIn(3, maxDockCols)
+        val dockMaxTotal = if (adaptive.isTablet) 24 else 14
+        val dockApps = remember(preferences.dockKeys, appsByKey, dockMaxTotal) {
+            preferences.dockKeys.mapNotNull { appsByKey[it] }.take(dockMaxTotal)
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1459,53 +1463,67 @@ fun StationaryHomeBottomBar(
                             }
                         }
 
-                        Box(
-                            contentAlignment = if (needsHorizontalScroll) Alignment.CenterStart else Alignment.Center,
+                        val dockPageSize = dockCols.coerceAtLeast(3)
+                        val dockPages = (0 until dockSlotCount).chunked(dockPageSize)
+                        val pagerState = rememberPagerState(pageCount = { dockPages.size.coerceAtLeast(1) })
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
                                 .then(if (customWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                                 .then(if (customHeightDp > 0) Modifier.fillMaxHeight() else Modifier)
-                                .then(if (needsHorizontalScroll) Modifier.horizontalScroll(dockScrollState) else Modifier)
+                                .padding(
+                                    start = dockHorizontalPadding,
+                                    end = dockHorizontalPadding,
+                                    top = dockVerticalPadding,
+                                    bottom = (dockVerticalPadding + shelfBottomLift).coerceAtLeast(4.dp)
+                                )
                         ) {
-                            if (effectiveRowCount > 1) {
-                                Column(
+                            if (dockPages.size > 1) {
+                                HorizontalPager(
+                                    state = pagerState,
                                     modifier = Modifier
-                                        .then(if (customWidthPercent > 0 && !needsHorizontalScroll) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                                        .padding(
-                                            start = dockHorizontalPadding,
-                                            end = dockHorizontalPadding,
-                                            top = dockVerticalPadding,
-                                            bottom = dockVerticalPadding + shelfBottomLift
-                                        ),
-                                    verticalArrangement = Arrangement.spacedBy(dockRowGap, Alignment.CenterVertically),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    for (rowIdx in 0 until effectiveRowCount) {
-                                        val startIdx = rowIdx * slotsPerRow
-                                        val endIdx = minOf(startIdx + slotsPerRow, dockSlotCount)
-                                        if (startIdx < endIdx) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                for (dockIdx in startIdx until endIdx) {
-                                                    DockSlotItem(dockIdx)
-                                                }
-                                            }
+                                        .weight(1f, false)
+                                        .fillMaxWidth()
+                                ) { pageIdx ->
+                                    val pageSlotIndices = dockPages[pageIdx]
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        for (dockIdx in pageSlotIndices) {
+                                            DockSlotItem(dockIdx)
                                         }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(bottom = 2.dp)
+                                ) {
+                                    for (p in dockPages.indices) {
+                                        val isSelected = pagerState.currentPage == p
+                                        Box(
+                                            modifier = Modifier
+                                                .size(if (isSelected) 6.dp else 4.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    if (isSelected) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                                    }
+                                                )
+                                        )
                                     }
                                 }
                             } else {
                                 Row(
-                                    modifier = Modifier
-                                        .then(if (customWidthPercent > 0 && !needsHorizontalScroll) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                                        .padding(
-                                            start = dockHorizontalPadding,
-                                            end = dockHorizontalPadding,
-                                            top = dockVerticalPadding,
-                                            bottom = dockVerticalPadding + shelfBottomLift
-                                        ),
                                     horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     for (dockIdx in 0 until dockSlotCount) {
                                         DockSlotItem(dockIdx)

@@ -33,6 +33,14 @@ enum class GlobalStylePreset(
     FROSTED_CLEAR("Frosted Clear", "Low-opacity translucent mist", 0xFF7FA393L, 22),
     ROUNDED("Rounded Pill", "Soft pill corners & clean tint", 0xFF4A6F94L, 34),
     MATTE_SOLID("Matte Solid", "Opaque cards, fastest render", 0xFF93733FL, 16),
+    NEON_CYBER("Neon Cyber", "Vibrant glowing neon glass", 0xFF00E5FFL, 20),
+    MIDNIGHT_AMOLED("Midnight AMOLED", "Deep obsidian black solid", 0xFF121212L, 18),
+    SUNSET_GLOW("Sunset Glow", "Warm amber and coral tint", 0xFFFF7043L, 26),
+    ARCTIC_FROST("Arctic Frost", "Ice blue translucent glass", 0xFF80D8FFL, 24),
+    EMERALD_HAZE("Emerald Haze", "Rich forest green frost", 0xFF00C853L, 22),
+    ROYAL_AMETHYST("Royal Amethyst", "Deep purple luxury tint", 0xFF7C4DFFL, 22),
+    VINTAGE_SEPIA("Vintage Sepia", "Warm nostalgic parchment", 0xFFD7CCC8L, 20),
+    OBSIDIAN_GOLD("Obsidian Gold", "Dark luxury gold accent", 0xFFFFD700L, 20),
     CUSTOM("Custom", "Personalized universal styling", 0xFF6C7A89L, 22)
 }
 
