@@ -1673,6 +1673,38 @@ internal fun AppDrawerPreviewCard(
                     if (preferences.drawerSearchAtBottom) {
                         searchPill()
                     }
+
+                    if (preferences.showDock && preferences.showDockInDrawer) {
+                        val previewDockCols = preferences.dockColumns.coerceIn(3, 7)
+                        val miniDockApps = drawerApps.take(previewDockCols)
+                        FrostedDockContainer(
+                            preferences = preferences,
+                            shape = effectiveDockShape(preferences),
+                            isPreview = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(38.dp)
+                                .testTag("preview_drawer_dock")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 6.dp, vertical = 3.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                miniDockApps.forEach { app ->
+                                    val ext = externalIconMap.resolveExternalIcon(app)
+                                    ThemedAppIcon(
+                                        app = app,
+                                        iconPackStyle = preferences.iconPackStyle,
+                                        size = 20.dp,
+                                        externalDrawable = ext
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

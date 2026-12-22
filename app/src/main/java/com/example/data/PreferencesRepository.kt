@@ -105,6 +105,7 @@ class PreferencesRepository(private val context: Context) {
         val SEARCH_BAR_BORDER_WIDTH_DP = floatPreferencesKey("search_bar_border_width_dp")
         val SHOW_DRAWER_ARROW = booleanPreferencesKey("show_drawer_arrow")
         val SHOW_DOCK = booleanPreferencesKey("show_dock")
+        val SHOW_DOCK_IN_DRAWER = booleanPreferencesKey("show_dock_in_drawer")
         val DOCK_STYLE = stringPreferencesKey("dock_style")
         val DOCK_COLUMNS = intPreferencesKey("dock_columns")
         val DOCK_ICON_SIZE_DP = intPreferencesKey("dock_icon_size_dp")
@@ -374,6 +375,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SEARCH_BAR_BG_OVERWRITE] = next.searchBarBackgroundOverwrite
             prefs[Keys.SHOW_DRAWER_ARROW] = next.showDrawerArrow
             prefs[Keys.SHOW_DOCK] = next.showDock
+            prefs[Keys.SHOW_DOCK_IN_DRAWER] = next.showDockInDrawer
             prefs[Keys.DOCK_STYLE] = next.dockStyle.name
             prefs[Keys.DOCK_COLUMNS] = next.dockColumns.coerceIn(3, 12)
             prefs[Keys.DOCK_ICON_SIZE_DP] = next.dockIconSizeDp.coerceIn(36, 84)
@@ -759,6 +761,7 @@ class PreferencesRepository(private val context: Context) {
             searchBarBackgroundOverwrite = prefs[Keys.SEARCH_BAR_BG_OVERWRITE] ?: false,
             showDrawerArrow = prefs[Keys.SHOW_DRAWER_ARROW] ?: true,
             showDock = prefs[Keys.SHOW_DOCK] ?: true,
+            showDockInDrawer = prefs[Keys.SHOW_DOCK_IN_DRAWER] ?: true,
             dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.ROUNDED),
             dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 12),
             dockIconSizeDp = (prefs[Keys.DOCK_ICON_SIZE_DP] ?: (prefs[Keys.ICON_SIZE_DP] ?: 52)).coerceIn(36, 84),

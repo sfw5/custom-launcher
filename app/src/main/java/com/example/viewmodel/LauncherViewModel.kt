@@ -4243,6 +4243,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setShowDrawerArrow(show: Boolean) = updatePref { it.copy(showDrawerArrow = show) }
     fun setShowDock(show: Boolean) = updatePref { it.copy(showDock = show) }
+    fun setShowDockInDrawer(show: Boolean) = updatePref { it.copy(showDockInDrawer = show) }
     fun setDockColumns(cols: Int) = updatePref { prefs ->
         val maxCols = if (prefs.activeLayoutProfile == DeviceLayoutProfile.TABLET) 12 else 7
         val clamped = cols.coerceIn(3, maxCols)

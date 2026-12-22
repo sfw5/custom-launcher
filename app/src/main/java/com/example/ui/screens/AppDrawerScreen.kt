@@ -390,6 +390,12 @@ fun AppDrawerScreen(
                 calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
             }
             val isGridMode = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID
+            val appsByKey = remember(apps) { apps.associateBy { it.key.serialized() } }
+            val maxDockTotal = if (adaptive.isTablet) 24 else 14
+            val dockCols = if (adaptive.isTablet) preferences.dockColumns.coerceIn(3, 12) else preferences.dockColumns.coerceIn(3, 7)
+            val dockApps = remember(preferences.dockKeys, appsByKey, maxDockTotal) {
+                preferences.dockKeys.mapNotNull { appsByKey[it] }.take(maxDockTotal)
+            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -922,6 +928,27 @@ fun AppDrawerScreen(
                         searchBar()
                     }
                     Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                if (preferences.showDock && preferences.showDockInDrawer && dockApps.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    HomeDockView(
+                        preferences = preferences,
+                        dockApps = dockApps,
+                        externalIconMap = externalIconMap,
+                        dockCols = dockCols,
+                        isDraggingApp = isDraggingApp,
+                        onLaunchApp = onLaunchApp,
+                        onLongPressApp = onLongPressApp,
+                        onStartAppDrag = onStartAppDrag,
+                        onUpdateAppDrag = onUpdateAppDrag,
+                        onEndAppDrag = onEndAppDrag,
+                        containerTestTag = "drawer_dock_container",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("drawer_dock")
+                    )
+                    Spacer(modifier = Modifier.height(if (adaptive.isTablet) 8.dp else 4.dp))
                 }
             }
 

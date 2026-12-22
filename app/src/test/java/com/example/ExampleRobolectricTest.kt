@@ -5634,4 +5634,45 @@ class ExampleRobolectricTest {
             !runBlocking { repo.preferencesFlow.first().drawerBackgroundEnabled }
         }
     }
+
+    @Test
+    fun dockInAppDrawer_rendersAtBottom_andToggleWorks() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+        runBlocking {
+            repo.update {
+                it.copy(
+                    showDock = true,
+                    showDockInDrawer = true,
+                    dockKeys = listOf(stillSettingsKey)
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Open App Drawer
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+
+        // Dock is displayed at the bottom of the App Drawer
+        composeTestRule.onNodeWithTag("drawer_dock_container").assertIsDisplayed()
+
+        // Open settings from Drawer
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Check toggle in Drawer Layout section
+        scrollSettingsToTag("show_dock_in_drawer_toggle")
+        composeTestRule.onNodeWithTag("show_dock_in_drawer_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("show_dock_in_drawer_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().showDockInDrawer }
+        }
+
+        // Navigate back to Drawer, verify dock is hidden when disabled
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_dock_container").assertDoesNotExist()
+    }
 }

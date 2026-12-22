@@ -509,6 +509,7 @@ data class LauncherPreferences(
     val searchBarBackgroundOverwrite: Boolean = false,
     val showDrawerArrow: Boolean = true,
     val showDock: Boolean = true,
+    val showDockInDrawer: Boolean = true,
     val dockStyle: DockStyle = DockStyle.ROUNDED,
     val dockColumns: Int = 5,
     val dockIconSizeDp: Int = 52,
