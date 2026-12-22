@@ -256,7 +256,7 @@ fun AppDrawerScreen(
     val latestOnSettleDrawerAfterDrag by rememberUpdatedState(onSettleDrawerAfterDrag)
 
     val latestBlockUnderlyingDrawer by rememberUpdatedState(openFolder != null && !isDraggingApp)
-    val pullStartSlopPx = with(LocalDensity.current) { 6.dp.toPx() }
+    val pullStartSlopPx = with(LocalDensity.current) { 2.dp.toPx() }
     val drawerNestedScrollConnection = remember(pullStartSlopPx) {
         object : NestedScrollConnection {
             private var childConsumedDownwardScroll = false
@@ -271,20 +271,21 @@ fun AppDrawerScreen(
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (latestBlockUnderlyingDrawer) return Offset.Zero
-                if (source == NestedScrollSource.UserInput && (activePullSession || latestIsDrawerBeingPulled())) {
-                    // If the user reverses upward back to fully open, release control to the child scrollable immediately
-                    if (available.y < 0f && !latestIsDrawerBeingPulled()) {
-                        activePullSession = false
-                        pendingPullDownPx = 0f
-                        return Offset.Zero
+                if (source == NestedScrollSource.UserInput) {
+                    if (activePullSession || latestIsDrawerBeingPulled() || available.y > 1.5f) {
+                        if (available.y < 0f && !latestIsDrawerBeingPulled()) {
+                            activePullSession = false
+                            pendingPullDownPx = 0f
+                            return Offset.Zero
+                        }
+                        activePullSession = true
+                        latestOnDragDrawerDelta(available.y)
+                        if (available.y < 0f && !latestIsDrawerBeingPulled()) {
+                            activePullSession = false
+                            pendingPullDownPx = 0f
+                        }
+                        return Offset(0f, available.y)
                     }
-                    activePullSession = true
-                    latestOnDragDrawerDelta(available.y)
-                    if (available.y < 0f && !latestIsDrawerBeingPulled()) {
-                        activePullSession = false
-                        pendingPullDownPx = 0f
-                    }
-                    return Offset(0f, available.y)
                 }
                 return Offset.Zero
             }
