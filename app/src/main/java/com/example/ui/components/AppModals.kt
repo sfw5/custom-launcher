@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -107,6 +109,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -120,6 +125,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import com.example.data.SystemWidgetProviderItem
@@ -1006,6 +1012,21 @@ fun WidgetPickerSheet(
     var expandedAppGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
     val isSearching = searchQuery.isNotBlank()
 
+    val blockSheetVerticalDrag = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset = Offset(0f, available.y)
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity
+            ): Velocity = Velocity(0f, available.y)
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = {
             if (currentDismissKeyboardOnly) {
@@ -1018,6 +1039,8 @@ fun WidgetPickerSheet(
             shouldDismissOnBackPress = true
         ),
         sheetState = sheetState,
+        dragHandle = null,
+        contentWindowInsets = { WindowInsets(0) },
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
@@ -1039,24 +1062,58 @@ fun WidgetPickerSheet(
             focusManager.clearFocus(force = true)
             runCatching { headerFocusRequester.requestFocus() }
         }
-        LazyColumn(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
-                .testTag("widget_picker_sheet"),
-            contentPadding = PaddingValues(bottom = 32.dp)
+                .nestedScroll(blockSheetVerticalDrag)
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { change, _ ->
+                        change.consume()
+                    }
+                }
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .imePadding()
+                .testTag("widget_picker_sheet")
         ) {
-            item {
-                Text(
-                    text = "Add Widget",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+            ) {
+                Row(
                     modifier = Modifier
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .focusRequester(headerFocusRequester)
-                        .focusable()
-                )
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Add Widget",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 6.dp)
+                            .focusRequester(headerFocusRequester)
+                            .focusable()
+                    )
+                    IconButton(
+                        onClick = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus(force = true)
+                            onDismiss()
+                        },
+                        modifier = Modifier.testTag("widget_picker_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Close widgets list",
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
                 Text(
                     text = "Widgets are grouped by app. Tap an app to browse its widgets, then tap a widget to add it to Home.",
                     style = MaterialTheme.typography.bodySmall,
@@ -1104,6 +1161,14 @@ fun WidgetPickerSheet(
                         .testTag("widget_picker_search")
                 )
             }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("widget_picker_list"),
+                contentPadding = PaddingValues(bottom = 32.dp)
+            ) {
 
             if (filteredBuiltIns.isNotEmpty()) {
                 val stillGroupKey = "__still_builtins__"
@@ -1550,6 +1615,7 @@ fun WidgetPickerSheet(
                     }
                 }
             }
+        }
         }
     }
 }

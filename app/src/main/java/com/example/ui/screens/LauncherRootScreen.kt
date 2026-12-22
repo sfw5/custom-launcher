@@ -1681,6 +1681,7 @@ private fun LauncherPagerHome(
 
             val hasBlockingFeedOverlayModal = activeHomeFolderId != null ||
                 showQuickSearch ||
+                showWidgetPicker ||
                 contextMenuApp != null ||
                 folderPopupTarget != null ||
                 customizeTarget != null ||

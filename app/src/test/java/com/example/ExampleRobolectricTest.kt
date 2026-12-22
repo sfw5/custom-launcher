@@ -5675,4 +5675,95 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_dock_container").assertDoesNotExist()
     }
+
+    @Test
+    fun widgetPicker_doesNotCloseOnVerticalSwipes_andClosesOnButton() {
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.52f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_list").assertIsDisplayed()
+
+        // Swiping up or down while collapsed should keep the Widgets list open
+        composeTestRule.onNodeWithTag("widget_picker_list").performTouchInput {
+            swipeUp()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("widget_picker_sheet").performTouchInput {
+            swipeUp(startY = bottom * 0.9f, endY = top + 40f)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("widget_picker_list").performTouchInput {
+            swipeDown()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+
+        // Expand Still group so the list is taller/scrollable and verify swipes still keep sheet open
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_list").performTouchInput {
+            swipeUp()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("widget_picker_list").performTouchInput {
+            swipeDown()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+
+        // Swiping vertically on the header/search bar should also keep the sheet open
+        composeTestRule.onNodeWithTag("widget_picker_search").performTouchInput {
+            swipeUp()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("widget_picker_search").performTouchInput {
+            swipeDown()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+
+        // Explicit close button dismisses the sheet
+        composeTestRule.onNodeWithTag("widget_picker_close_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertDoesNotExist()
+
+        // Re-open and verify Back clears search focus first without dismissing, then second Back dismisses
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.52f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_search").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_search").assertIsFocused()
+        val sheetDialog = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertNotNull("Expected ModalBottomSheet dialog to be showing", sheetDialog)
+        composeTestRule.activity.runOnUiThread {
+            @Suppress("DEPRECATION")
+            sheetDialog.onBackPressed()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_search").assertIsNotFocused()
+        composeTestRule.activity.runOnUiThread {
+            @Suppress("DEPRECATION")
+            sheetDialog.onBackPressed()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertDoesNotExist()
+    }
 }
