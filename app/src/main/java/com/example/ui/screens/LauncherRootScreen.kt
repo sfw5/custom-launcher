@@ -2379,8 +2379,8 @@ private fun LauncherPagerHome(
                     onSettleDrawerAfterDrag = { velocityY ->
                         if (!isDraggingAppFromDrawer) {
                             val current = currentDrawerProgress()
-                            val shouldClose = (current < 0.72f && velocityY >= -250f) ||
-                                (velocityY > 750f && current < 0.96f)
+                            val shouldClose = (current < 0.75f && velocityY >= -250f) ||
+                                (velocityY > 550f && current <= 1.0f)
                             if (shouldClose) {
                                 closeDrawerWithVelocity(velocityY)
                             } else {

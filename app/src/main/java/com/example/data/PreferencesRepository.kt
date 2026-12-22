@@ -300,11 +300,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.THEME_TEXT_SIZE_SP] = next.themeTextSizeSp
             prefs[Keys.THEME_TEXT_BOLD] = next.themeTextBold
             prefs[Keys.THEME_TEXT_SHADOW] = next.themeTextShadowEnabled
-            if (next.themeTextColorHex != null) {
-                prefs[Keys.THEME_TEXT_COLOR_HEX] = next.themeTextColorHex.toString()
-            } else {
-                prefs.remove(Keys.THEME_TEXT_COLOR_HEX)
-            }
+            prefs[Keys.THEME_TEXT_COLOR_HEX] = next.themeTextColorHex?.toString() ?: "AUTO"
             prefs[Keys.THEME_TEXT_HIGH_CONTRAST] = next.themeTextHighContrast
             prefs[Keys.THEME_HIDE_TEXT] = next.themeHideText
             prefs[Keys.WALLPAPER_STYLE] = next.wallpaperStyle.name
@@ -712,7 +708,11 @@ class PreferencesRepository(private val context: Context) {
             themeTextSizeSp = (prefs[Keys.THEME_TEXT_SIZE_SP] ?: 12).coerceIn(9, 16),
             themeTextBold = prefs[Keys.THEME_TEXT_BOLD] ?: false,
             themeTextShadowEnabled = prefs[Keys.THEME_TEXT_SHADOW] ?: true,
-            themeTextColorHex = prefs[Keys.THEME_TEXT_COLOR_HEX]?.toLongOrNull(),
+            themeTextColorHex = when (val rawTextColor = prefs[Keys.THEME_TEXT_COLOR_HEX]) {
+                null -> 0xFFFFFFFFL
+                "AUTO" -> null
+                else -> rawTextColor.toLongOrNull() ?: 0xFFFFFFFFL
+            },
             themeTextHighContrast = prefs[Keys.THEME_TEXT_HIGH_CONTRAST] ?: false,
             themeHideText = prefs[Keys.THEME_HIDE_TEXT] ?: false,
             wallpaperStyle = enumOrDefault(prefs[Keys.WALLPAPER_STYLE], WallpaperStyle.ALPINE_DAWN),

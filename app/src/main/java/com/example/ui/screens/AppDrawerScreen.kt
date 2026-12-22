@@ -251,20 +251,22 @@ fun AppDrawerScreen(
     val latestOnDragDrawerDelta by rememberUpdatedState(onDragDrawerDelta)
     val latestOnSettleDrawerAfterDrag by rememberUpdatedState(onSettleDrawerAfterDrag)
 
-    val pullStartSlopPx = with(LocalDensity.current) { 22.dp.toPx() }
+    val latestBlockUnderlyingDrawer by rememberUpdatedState(openFolder != null && !isDraggingApp)
+    val pullStartSlopPx = with(LocalDensity.current) { 6.dp.toPx() }
     val drawerNestedScrollConnection = remember(pullStartSlopPx) {
         object : NestedScrollConnection {
-            private var childConsumedVerticalScroll = false
+            private var childConsumedDownwardScroll = false
             private var activePullSession = false
             private var pendingPullDownPx = 0f
 
             fun resetGesture() {
-                childConsumedVerticalScroll = false
+                childConsumedDownwardScroll = false
                 activePullSession = false
                 pendingPullDownPx = 0f
             }
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (latestBlockUnderlyingDrawer) return Offset.Zero
                 if (source == NestedScrollSource.UserInput && (activePullSession || latestIsDrawerBeingPulled())) {
                     // If the user reverses upward back to fully open, release control to the child scrollable immediately
                     if (available.y < 0f && !latestIsDrawerBeingPulled()) {
@@ -288,11 +290,13 @@ fun AppDrawerScreen(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
+                if (latestBlockUnderlyingDrawer) return Offset.Zero
                 if (source == NestedScrollSource.UserInput) {
-                    if (kotlin.math.abs(consumed.y) > 0.5f) {
-                        childConsumedVerticalScroll = true
+                    // Block pull-to-close only when the scrollable list actually scrolled UP (consumed downward drag)
+                    if (consumed.y > 0.5f) {
+                        childConsumedDownwardScroll = true
                         pendingPullDownPx = 0f
-                    } else if (available.y > 0f && !childConsumedVerticalScroll) {
+                    } else if (available.y > 0f && !childConsumedDownwardScroll) {
                         pendingPullDownPx += available.y
                         if (pendingPullDownPx >= pullStartSlopPx) {
                             val overflow = if (!activePullSession) {
@@ -314,7 +318,11 @@ fun AppDrawerScreen(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                val shouldSettle = activePullSession || latestIsDrawerBeingPulled()
+                val canFlingClose = !latestBlockUnderlyingDrawer &&
+                    !childConsumedDownwardScroll &&
+                    available.y > 550f
+                val shouldSettle = !latestBlockUnderlyingDrawer &&
+                    (activePullSession || latestIsDrawerBeingPulled() || canFlingClose)
                 resetGesture()
                 if (shouldSettle) {
                     latestOnSettleDrawerAfterDrag(available.y)
@@ -347,7 +355,6 @@ fun AppDrawerScreen(
         )
     }
 
-    val latestBlockUnderlyingDrawer by rememberUpdatedState(openFolder != null && !isDraggingApp)
 
     FrostedDrawerContainer(
         preferences = effectiveDrawerBgPreferences,
@@ -579,20 +586,22 @@ fun AppDrawerScreen(
                             val recentGridApps = remember(visibleApps, preferences.recentAppKeys, cols) {
                                 resolveDrawerRecentApps(visibleApps, preferences.recentAppKeys, maxCount = cols)
                             }
-                            HorizontalPagedDrawerContent(
-                                apps = visibleApps,
-                                recentApps = recentGridApps,
-                                preferences = preferences,
-                                externalIconMap = externalIconMap,
-                                initialPage = savedHorizontalPage,
-                                onPageChanged = onHorizontalPageChanged,
-                                onLaunchApp = onLaunchApp,
-                                onLongPressApp = onLongPressApp,
-                                onStartAppDrag = onStartAppDrag,
-                                onUpdateAppDrag = onUpdateAppDrag,
-                                onEndAppDrag = onEndAppDrag,
-                                isDraggingApp = isDraggingApp
-                            )
+                            Box(modifier = Modifier.fillMaxSize().then(pullHandleDragModifier)) {
+                                HorizontalPagedDrawerContent(
+                                    apps = visibleApps,
+                                    recentApps = recentGridApps,
+                                    preferences = preferences,
+                                    externalIconMap = externalIconMap,
+                                    initialPage = savedHorizontalPage,
+                                    onPageChanged = onHorizontalPageChanged,
+                                    onLaunchApp = onLaunchApp,
+                                    onLongPressApp = onLongPressApp,
+                                    onStartAppDrag = onStartAppDrag,
+                                    onUpdateAppDrag = onUpdateAppDrag,
+                                    onEndAppDrag = onEndAppDrag,
+                                    isDraggingApp = isDraggingApp
+                                )
+                            }
                         }
                         preferences.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST -> {
                             val listCols = adaptive.effectiveDrawerListColumns(preferences.drawerGridColumns)

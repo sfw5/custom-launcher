@@ -163,6 +163,7 @@ class ExampleRobolectricTest {
         assertEquals(0.85f, defaults.drawerFolderSizeScale, 0.001f)
         assertEquals(4, defaults.drawerFolderPaddingDp)
         assertEquals(24, defaults.drawerFolderCornerRadiusDp)
+        assertEquals(0xFFFFFFFFL, defaults.themeTextColorHex)
         // Category Folders is the default App Drawer layout & Alpine Dawn is the detailed default wallpaper
         assertEquals(com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS, defaults.drawerLayoutMode)
         assertEquals(com.example.model.WallpaperStyle.ALPINE_DAWN, defaults.wallpaperStyle)
@@ -748,6 +749,19 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
         composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+
+        // Also verify swiping down directly from the top of the category folders grid closes the drawer
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_category_folders_grid").performTouchInput {
+            swipeDown(
+                startY = top + 60f,
+                endY = bottom * 0.75f
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
     }
 
     @Test

@@ -455,7 +455,7 @@ data class LauncherPreferences(
     val themeTextSizeSp: Int = 12,
     val themeTextBold: Boolean = false,
     val themeTextShadowEnabled: Boolean = true,
-    val themeTextColorHex: Long? = null,
+    val themeTextColorHex: Long? = 0xFFFFFFFFL,
     val themeTextHighContrast: Boolean = false,
     val themeHideText: Boolean = false,
     val wallpaperStyle: WallpaperStyle = WallpaperStyle.ALPINE_DAWN,
