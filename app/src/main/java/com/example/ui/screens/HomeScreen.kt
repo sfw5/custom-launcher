@@ -1463,7 +1463,7 @@ fun StationaryHomeBottomBar(
                             }
                         }
 
-                        val dockPageSize = dockCols.coerceAtLeast(3)
+                        val dockPageSize = 5
                         val dockPages = (0 until dockSlotCount).chunked(dockPageSize)
                         val pagerState = rememberPagerState(pageCount = { dockPages.size.coerceAtLeast(1) })
 
