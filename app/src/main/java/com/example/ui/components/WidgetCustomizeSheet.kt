@@ -787,16 +787,7 @@ fun WidgetCustomizeSheet(
                                     modifier = Modifier.testTag("customize_widget_preset_wallpaper")
                                 )
                             }
-                            if (target is CustomizeTarget.Widget) {
-                                FilterChip(
-                                    selected = false,
-                                    onClick = {
-                                        viewModel.syncAllFromWidget(target.widgetId)
-                                    },
-                                    label = { Text("Theme") },
-                                    modifier = Modifier.testTag("customize_widget_preset_theme")
-                                )
-                            }
+
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
@@ -1276,85 +1267,7 @@ fun WidgetCustomizeSheet(
                             }
                         }
 
-                        if (!isFolderTarget) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Spacer(modifier = Modifier.height(12.dp))
 
-                            Button(
-                                onClick = {
-                                    if (target is CustomizeTarget.Widget) {
-                                        viewModel.syncAllFromWidget(target.widgetId)
-                                    } else {
-                                        val textHex = preferences.effectiveHomeLabelColorHex
-                                        viewModel.syncAllFromDesign(
-                                            backgroundEnabled = snapshot.backgroundEnabled,
-                                            backgroundColorHex = snapshot.backgroundColorHex,
-                                            backgroundOpacity = snapshot.backgroundOpacity,
-                                            backgroundBlurDp = snapshot.backgroundBlurDp,
-                                            cornerRadiusDp = snapshot.cornerRadiusDp,
-                                            showBorder = snapshot.showBorder,
-                                            borderColorHex = snapshot.borderColorHex,
-                                            borderWidthDp = snapshot.borderWidthDp,
-                                            syncText = true,
-                                            textColorHex = textHex,
-                                            fontPreset = if (preferences.iconLabelUseTheme) null else preferences.iconLabelFontPreset,
-                                            textSizeScale = (preferences.effectiveHomeLabelSizeSp / 12f).coerceIn(0.7f, 1.5f),
-                                            textBold = preferences.effectiveHomeLabelBold,
-                                            textShadowEnabled = preferences.effectiveHomeLabelShadowEnabled,
-                                            textHighContrast = preferences.effectiveHomeLabelHighContrast
-                                        )
-                                    }
-                                    justSyncedAll = true
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("customize_sync_all_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (justSyncedAll) Icons.Outlined.Check else Icons.Outlined.Sync,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    if (justSyncedAll) {
-                                        "Synchronized"
-                                    } else {
-                                        "Synchronize"
-                                    }
-                                )
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = ::resetTargetStyle,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("customize_reset_widget_style_button")
-                                ) {
-                                    Icon(Icons.Outlined.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(snapshot.resetButtonLabel)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        justSyncedAll = false
-                                        viewModel.resetAllBackgrounds()
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("customize_reset_all_backgrounds_button")
-                                ) {
-                                    Text("Reset All")
-                                }
-                            }
-                        }
                     }
                 }
             }

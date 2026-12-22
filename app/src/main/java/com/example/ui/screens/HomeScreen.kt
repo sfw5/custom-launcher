@@ -1283,12 +1283,7 @@ fun StationaryHomeBottomBar(
                         maxWidth
                     }
                     val slotExtraW = if (showDockLabels) 16 else if (dockSlotCount >= 9) 8 else 12
-                    val requestedDockIconSizeDp = if (preferences.dockIconSizeAuto) {
-                        val autoSlotW = (targetContainerMaxW - (dockHorizontalPadding * 2) - (dockSlotGap * (dockSlotCount - 1).coerceAtLeast(0))) / dockSlotCount.coerceAtLeast(1)
-                        (autoSlotW.value - slotExtraW).coerceIn(36f, 76f).toInt()
-                    } else {
-                        preferences.dockIconSizeDp.coerceIn(36, 84)
-                    }
+                    val requestedDockIconSizeDp = preferences.dockIconSizeDp.coerceIn(36, 84)
                     val idealSlotW = (requestedDockIconSizeDp + slotExtraW).dp
                     val singleRowSlotHeight = (requestedDockIconSizeDp + labelExtraDp).dp
                     val innerAvailableH = if (customHeightDp > 0) {
@@ -1360,18 +1355,10 @@ fun StationaryHomeBottomBar(
                                     onDockContainerBoundsChanged(rect)
                                 }
                             }
-                            .combinedClickable(
+                            .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = {},
-                                onLongClick = if (!preferences.homeLayoutLocked) {
-                                    {
-                                        if (!dockChildTouchActive && !isDraggingApp) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onCustomizeDock(dockBoundsInRoot)
-                                        }
-                                    }
-                                } else null
+                                onClick = {}
                             )
                             .testTag("home_dock_container")
                     ) {
@@ -1493,7 +1480,7 @@ fun StationaryHomeBottomBar(
                                 ) { pageIdx ->
                                     val pageSlotIndices = dockPages[pageIdx]
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
@@ -1526,7 +1513,7 @@ fun StationaryHomeBottomBar(
                                 }
                             } else {
                                 Row(
-                                    horizontalArrangement = Arrangement.spacedBy(dockSlotGap, Alignment.CenterHorizontally),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
