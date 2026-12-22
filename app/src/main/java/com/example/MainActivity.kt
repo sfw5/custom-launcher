@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.luminance
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.ThemeMode
 import com.example.ui.components.rememberAdaptiveWallpaperIsLight
@@ -41,6 +43,7 @@ class MainActivity : ComponentActivity() {
         handleIconPackApplyIntent(intent)
         registerWallpaperChangedReceiver()
         enableEdgeToEdge()
+        ensureSystemBarsVisible()
         setContent {
             val preferences by viewModel.preferences.collectAsStateWithLifecycle()
             val systemDark = isSystemInDarkTheme()
@@ -80,6 +83,8 @@ class MainActivity : ComponentActivity() {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = useLightStatusBars
                         isAppearanceLightNavigationBars = useLightNavBars
+                        systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                        show(WindowInsetsCompat.Type.systemBars())
                     }
                     onDispose {}
                 }
@@ -159,19 +164,35 @@ class MainActivity : ComponentActivity() {
         viewModel.onHostStart()
     }
 
+    override fun onResume() {
+        super.onResume()
+        ensureSystemBarsVisible()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         windowAttachedSignal++
+        ensureSystemBarsVisible()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         hasWindowFocusState = hasFocus
+        if (hasFocus) {
+            ensureSystemBarsVisible()
+        }
     }
 
     override fun onStop() {
         super.onStop()
         viewModel.onHostStop()
+    }
+
+    private fun ensureSystemBarsVisible() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            show(WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     companion object {
