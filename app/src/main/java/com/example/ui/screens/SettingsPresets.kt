@@ -60,6 +60,7 @@ internal fun SectionPresetStrip(
     rowTag: String,
     title: String = "Presets",
     showBottomDivider: Boolean = true,
+    showPreviewBar: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -117,70 +118,107 @@ internal fun SectionPresetStrip(
                         .testTag("${rowTag}_${preset.id}")
                 ) {
                     Column(
-                        modifier = Modifier.padding(9.dp),
+                        modifier = Modifier.padding(if (showPreviewBar) 9.dp else 11.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = 0.36f),
-                                            accent.copy(alpha = 0.14f)
+                        if (showPreviewBar) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(34.dp)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(
+                                        Brush.linearGradient(
+                                            colors = listOf(
+                                                accent.copy(alpha = 0.36f),
+                                                accent.copy(alpha = 0.14f)
+                                            )
                                         )
                                     )
-                                )
-                                .padding(5.dp)
-                        ) {
-                            val chipFill = when {
-                                preset.isClearPreview -> Color.Transparent
-                                preset.isOutlinePreview -> Color.Transparent
-                                preset.isSolidPreview -> MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                                else -> Color.White.copy(alpha = 0.42f)
-                            }
-                            val chipBorder = when {
-                                preset.isClearPreview -> Color.White.copy(alpha = 0.25f)
-                                preset.isOutlinePreview -> Color.White.copy(alpha = 0.9f)
-                                preset.isSolidPreview -> accent.copy(alpha = 0.45f)
-                                else -> Color.White.copy(alpha = 0.65f)
-                            }
-
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .fillMaxWidth(0.74f)
-                                    .height(18.dp)
-                                    .clip(RoundedCornerShape(previewCorner))
-                                    .background(chipFill)
-                                    .border(
-                                        width = if (preset.isOutlinePreview) 1.4.dp else 0.8.dp,
-                                        color = chipBorder,
-                                        shape = RoundedCornerShape(previewCorner)
-                                    )
+                                    .padding(5.dp)
                             ) {
-                                if (preset.icon != null) {
-                                    Icon(
-                                        imageVector = preset.icon,
-                                        contentDescription = null,
-                                        tint = if (preset.isSolidPreview) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            Color.White
-                                        },
-                                        modifier = Modifier.size(12.dp)
-                                    )
+                                val chipFill = when {
+                                    preset.isClearPreview -> Color.Transparent
+                                    preset.isOutlinePreview -> Color.Transparent
+                                    preset.isSolidPreview -> MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                    else -> Color.White.copy(alpha = 0.42f)
                                 }
-                            }
+                                val chipBorder = when {
+                                    preset.isClearPreview -> Color.White.copy(alpha = 0.25f)
+                                    preset.isOutlinePreview -> Color.White.copy(alpha = 0.9f)
+                                    preset.isSolidPreview -> accent.copy(alpha = 0.45f)
+                                    else -> Color.White.copy(alpha = 0.65f)
+                                }
 
-                            if (preset.selected) {
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
+                                        .align(Alignment.CenterStart)
+                                        .fillMaxWidth(0.74f)
+                                        .height(18.dp)
+                                        .clip(RoundedCornerShape(previewCorner))
+                                        .background(chipFill)
+                                        .border(
+                                            width = if (preset.isOutlinePreview) 1.4.dp else 0.8.dp,
+                                            color = chipBorder,
+                                            shape = RoundedCornerShape(previewCorner)
+                                        )
+                                ) {
+                                    if (preset.icon != null) {
+                                        Icon(
+                                            imageVector = preset.icon,
+                                            contentDescription = null,
+                                            tint = if (preset.isSolidPreview) {
+                                                MaterialTheme.colorScheme.onSurface
+                                            } else {
+                                                Color.White
+                                            },
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+
+                                if (preset.selected) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Check,
+                                            contentDescription = "Selected preset ${preset.title}",
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(11.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = preset.title,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (!showPreviewBar && preset.selected) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .padding(start = 4.dp)
                                         .size(16.dp)
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.primary)
@@ -194,17 +232,6 @@ internal fun SectionPresetStrip(
                                 }
                             }
                         }
-
-                        Text(
-                            text = preset.title,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                         Text(
                             text = preset.subtitle,
                             style = MaterialTheme.typography.bodySmall.copy(

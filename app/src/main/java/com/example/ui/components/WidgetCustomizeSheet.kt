@@ -681,6 +681,15 @@ fun WidgetCustomizeSheet(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        if (target is CustomizeTarget.Widget) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Widgets can be themed in the Appearance tab of Still Settings.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag("widget_design_home_theme_hint")
+                            )
+                        }
                         Spacer(modifier = Modifier.height(6.dp))
 
                         val isWallpaper = isFullscreenFolder && snapshot.useWallpaper

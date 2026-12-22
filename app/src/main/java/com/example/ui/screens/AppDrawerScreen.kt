@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -98,9 +99,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -121,7 +119,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.DrawerFolderItem
@@ -138,6 +135,7 @@ import com.example.ui.components.drawerContentColor
 import com.example.ui.components.drawerLabelTextStyle
 import com.example.ui.components.drawerSearchBarContentColor
 import com.example.ui.components.resolveExternalIcon
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -251,114 +249,65 @@ fun AppDrawerScreen(
         preferences
     }
 
+    @Suppress("UNUSED_VARIABLE")
     val latestIsDrawerBeingPulled by rememberUpdatedState(isDrawerBeingPulled)
     val latestOnDragDrawerDelta by rememberUpdatedState(onDragDrawerDelta)
     val latestOnSettleDrawerAfterDrag by rememberUpdatedState(onSettleDrawerAfterDrag)
 
     val latestBlockUnderlyingDrawer by rememberUpdatedState(openFolder != null && !isDraggingApp)
-    val pullStartSlopPx = with(LocalDensity.current) { 2.dp.toPx() }
-    val drawerNestedScrollConnection = remember(pullStartSlopPx) {
-        object : NestedScrollConnection {
-            private var childConsumedDownwardScroll = false
-            private var activePullSession = false
-            private var pendingPullDownPx = 0f
 
-            fun resetGesture() {
-                childConsumedDownwardScroll = false
-                activePullSession = false
-                pendingPullDownPx = 0f
-            }
-
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (latestBlockUnderlyingDrawer) return Offset.Zero
-                if (source == NestedScrollSource.UserInput) {
-                    if (activePullSession || latestIsDrawerBeingPulled() || available.y > 1.5f) {
-                        if (available.y < 0f && !latestIsDrawerBeingPulled()) {
-                            activePullSession = false
-                            pendingPullDownPx = 0f
-                            return Offset.Zero
-                        }
-                        activePullSession = true
-                        latestOnDragDrawerDelta(available.y)
-                        if (available.y < 0f && !latestIsDrawerBeingPulled()) {
-                            activePullSession = false
-                            pendingPullDownPx = 0f
-                        }
-                        return Offset(0f, available.y)
-                    }
+    @Composable
+    fun rememberTopPullHandleModifier(): Modifier {
+        var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        return Modifier
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    handleCoords = coords
                 }
-                return Offset.Zero
             }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource
-            ): Offset {
-                if (latestBlockUnderlyingDrawer) return Offset.Zero
-                if (source == NestedScrollSource.UserInput) {
-                    // Block pull-to-close only when the scrollable list actually scrolled UP (consumed downward drag)
-                    if (consumed.y > 0.5f) {
-                        childConsumedDownwardScroll = true
-                        pendingPullDownPx = 0f
-                    } else if (available.y > 0f && !childConsumedDownwardScroll) {
-                        pendingPullDownPx += available.y
-                        if (pendingPullDownPx >= pullStartSlopPx) {
-                            val overflow = if (!activePullSession) {
-                                pendingPullDownPx - pullStartSlopPx
+            .pointerInput(Unit) {
+                val velocityTracker = VelocityTracker()
+                var lastRootY = 0f
+                var isFirstDragEvent = true
+                detectVerticalDragGestures(
+                    onDragStart = { startOffset ->
+                        velocityTracker.resetTracking()
+                        val rootPos = handleCoords?.takeIf { it.isAttached }?.localToRoot(startOffset) ?: startOffset
+                        lastRootY = rootPos.y
+                        isFirstDragEvent = true
+                    },
+                    onDragEnd = {
+                        val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+                        latestOnSettleDrawerAfterDrag(vy)
+                    },
+                    onDragCancel = { latestOnSettleDrawerAfterDrag(0f) },
+                    onVerticalDrag = { change, dragAmount ->
+                        change.consume()
+                        val rootPos = handleCoords?.takeIf { it.isAttached }?.localToRoot(change.position)
+                        val deltaY = if (rootPos != null) {
+                            val d = if (isFirstDragEvent) {
+                                isFirstDragEvent = false
+                                val computed = rootPos.y - lastRootY
+                                if (abs(computed) < 0.5f) dragAmount else computed
                             } else {
-                                available.y
+                                rootPos.y - lastRootY
                             }
-                            activePullSession = true
-                            if (overflow > 0f) {
-                                latestOnDragDrawerDelta(overflow)
-                            }
-                            return Offset(0f, available.y)
+                            lastRootY = rootPos.y
+                            velocityTracker.addPosition(change.uptimeMillis, rootPos)
+                            d
+                        } else {
+                            isFirstDragEvent = false
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            dragAmount
                         }
-                    } else if (available.y < 0f) {
-                        pendingPullDownPx = 0f
+                        latestOnDragDrawerDelta(deltaY)
                     }
-                }
-                return Offset.Zero
+                )
             }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                val canFlingClose = !latestBlockUnderlyingDrawer &&
-                    !childConsumedDownwardScroll &&
-                    available.y > 550f
-                val shouldSettle = !latestBlockUnderlyingDrawer &&
-                    (activePullSession || latestIsDrawerBeingPulled() || canFlingClose)
-                resetGesture()
-                if (shouldSettle) {
-                    latestOnSettleDrawerAfterDrag(available.y)
-                    return available
-                }
-                return Velocity.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                resetGesture()
-                return Velocity.Zero
-            }
-        }
     }
 
-    val pullHandleDragModifier = Modifier.pointerInput(Unit) {
-        val velocityTracker = VelocityTracker()
-        detectVerticalDragGestures(
-            onDragStart = { velocityTracker.resetTracking() },
-            onDragEnd = {
-                val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
-                latestOnSettleDrawerAfterDrag(vy)
-            },
-            onDragCancel = { latestOnSettleDrawerAfterDrag(0f) },
-            onVerticalDrag = { change, dragAmount ->
-                change.consume()
-                velocityTracker.addPosition(change.uptimeMillis, change.position)
-                latestOnDragDrawerDelta(dragAmount)
-            }
-        )
-    }
+    val topHandleDragModifier = rememberTopPullHandleModifier()
+    val topSearchDragModifier = rememberTopPullHandleModifier()
 
 
     FrostedDrawerContainer(
@@ -374,13 +323,6 @@ fun AppDrawerScreen(
                 .pointerInput(Unit) {
                     detectTapGestures { /* Absorb taps on empty background without merging child semantics or stealing drags */ }
                 }
-                .pointerInput(drawerNestedScrollConnection) {
-                    awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        drawerNestedScrollConnection.resetGesture()
-                    }
-                }
-                .nestedScroll(drawerNestedScrollConnection)
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .imePadding(),
@@ -415,13 +357,15 @@ fun AppDrawerScreen(
                     }
                     .graphicsLayer { alpha = if (openFolder != null && !isDraggingApp) 0f else 1f }
             ) {
-                // Minimal subtle swipe-down handle (top title/action bar removed)
+                // Minimal top swipe-to-exit handle (App Drawer exits only when swiping down from the top)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(pullHandleDragModifier)
-                        .padding(top = if (adaptive.isTablet) 12.dp else 8.dp, bottom = 4.dp)
+                        .heightIn(min = 36.dp)
+                        .then(topHandleDragModifier)
+                        .padding(top = if (adaptive.isTablet) 14.dp else 10.dp, bottom = 8.dp)
+                        .testTag("drawer_top_pull_handle")
                 ) {
                     Box(
                         modifier = Modifier
@@ -443,7 +387,7 @@ fun AppDrawerScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (!preferences.drawerSearchAtBottom) pullHandleDragModifier else Modifier)
+                            .then(if (!preferences.drawerSearchAtBottom) topSearchDragModifier else Modifier)
                     ) {
                         FrostedDrawerSearchBarContainer(
                             preferences = preferences,
@@ -597,7 +541,7 @@ fun AppDrawerScreen(
                             val recentGridApps = remember(visibleApps, preferences.recentAppKeys, cols) {
                                 resolveDrawerRecentApps(visibleApps, preferences.recentAppKeys, maxCount = cols)
                             }
-                            Box(modifier = Modifier.fillMaxSize().then(pullHandleDragModifier)) {
+                            Box(modifier = Modifier.fillMaxSize()) {
                                 HorizontalPagedDrawerContent(
                                     apps = visibleApps,
                                     recentApps = recentGridApps,

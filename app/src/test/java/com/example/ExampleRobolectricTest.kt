@@ -756,7 +756,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
         composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
 
-        // Also verify default Grid drawer renders & closes on swipe-down from top
+        // Also verify default Grid drawer renders, stays open on grid swipes, and closes on swipe-down from top
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
@@ -769,6 +769,15 @@ class ExampleRobolectricTest {
             swipeDown(
                 startY = top + 60f,
                 endY = bottom * 0.75f
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("drawer_top_pull_handle").performTouchInput {
+            swipeDown(
+                startY = centerY,
+                endY = centerY + 520f
             )
         }
         composeTestRule.waitForIdle()
@@ -3944,7 +3953,7 @@ class ExampleRobolectricTest {
             assertTrue(drawerBgTop >= 0f)
         }
 
-        // 4. Horizontal Clean Grid drawer closes reliably on downward swipe anywhere over the drawer
+        // 4. Horizontal Clean Grid drawer ignores center-body vertical swipes and closes only on top swipe
         runBlocking {
             repo.update {
                 it.copy(
@@ -3962,6 +3971,16 @@ class ExampleRobolectricTest {
             swipeDown(
                 startY = centerY,
                 endY = bottom - 20f,
+                durationMillis = 220L
+            )
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("drawer_top_pull_handle").performTouchInput {
+            swipeDown(
+                startY = centerY,
+                endY = centerY + 520f,
                 durationMillis = 220L
             )
         }
@@ -5383,7 +5402,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("universal_backgrounds_section")
         composeTestRule.onNodeWithTag("universal_bg_profile_dropdown").assertDoesNotExist()
@@ -5538,8 +5557,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 1. Universal Background is renamed to Themes and still styles surfaces across sections
+        // 1. Themes section lives in Appearance tab (moved out of Home tab) and styles surfaces across sections
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("universal_backgrounds_section")
         composeTestRule.onNodeWithText("Themes").assertIsDisplayed()
@@ -5562,6 +5584,8 @@ class ExampleRobolectricTest {
         }
 
         // 2. Overwrite Presets is removed; section design controls & top presets work directly even with a Theme active
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("search_bar_bg_overwrite_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("widget_bg_overwrite_toggle").assertDoesNotExist()
@@ -5765,5 +5789,106 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_sheet").assertDoesNotExist()
+    }
+
+    @Test
+    fun appDrawer_onlyExitsFromTopSwipe_andWidgetDesignShowsHomeThemeMessage() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val builtInClock = com.example.model.HomeWidgetItem(
+            id = "test_clock_widget",
+            builtInType = com.example.model.BuiltInWidgetType.CLOCK,
+            pageIndex = 0,
+            cellCol = 0,
+            cellRow = 0,
+            colSpan = 4,
+            rowSpan = 2
+        )
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.MINIMAL_LIST,
+                    drawerSearchAtBottom = true,
+                    widgets = listOf(builtInClock)
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. Open App Drawer and verify swiping up or down inside the body keeps drawer open
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_vertical_list").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("drawer_vertical_list").performTouchInput {
+            swipeUp()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("drawer_vertical_list").performTouchInput {
+            swipeDown()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+
+        // Swiping down from the top pull handle closes the drawer even with bottom search bar
+        composeTestRule.onNodeWithTag("drawer_top_pull_handle").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 520f)
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithTag("app_drawer_root").fetchSemanticsNodes().isEmpty()
+        }
+
+        // 2. Widget Design shows the Appearance tab theming message
+        composeTestRule.onNodeWithTag("home_clock_widget").performTouchInput {
+            down(center)
+            advanceEventTime(750L)
+            up()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_background_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_design_home_theme_hint").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Widgets can be themed in the Appearance tab of Still Settings.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun savedProfiles_persistToDurableMirror_andSurviveClearAndSync() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val mirrorFile = java.io.File(context.filesDir, PreferencesRepository.SAVED_PROFILES_FILE_NAME)
+
+        repo.update { it.copy(dockColumns = 6, themeTextSizeSp = 15) }
+        val profile = repo.saveConfigProfile("Update Safe Profile")
+
+        assertTrue("Expected durable mirror file to exist", mirrorFile.exists())
+        assertTrue(mirrorFile.readText(Charsets.UTF_8).contains("Update Safe Profile"))
+
+        // Clear/reset preferences and verify saved profile survives and restores settings
+        repo.clearAll()
+        repo.syncSavedProfilesMirror()
+        val afterClear = repo.savedProfilesFlow.first()
+        assertTrue(afterClear.any { it.id == profile.id && it.name == "Update Safe Profile" })
+
+        val applyResult = repo.applyConfigProfile(profile.id)
+        assertTrue("Expected applyConfigProfile to succeed", applyResult.isSuccess)
+        val restoredPrefs = repo.preferencesFlow.first()
+        assertEquals(6, restoredPrefs.dockColumns)
+        assertEquals(15, restoredPrefs.themeTextSizeSp)
+
+        // Importing a backup without savedProfiles preserves existing saved profiles
+        val importWithoutProfiles = repo.importFullBackupJson(
+            """{"format":"still_launcher_backup","entries":{"dock_columns":{"t":"i","v":4}}}"""
+        )
+        assertTrue(importWithoutProfiles.isSuccess)
+        assertTrue(repo.savedProfilesFlow.first().any { it.id == profile.id })
+
+        // Explicit deletion clears profile from both DataStore and mirror file
+        repo.deleteConfigProfile(profile.id)
+        assertTrue(repo.savedProfilesFlow.first().none { it.id == profile.id })
+        assertFalse(mirrorFile.readText(Charsets.UTF_8).contains("Update Safe Profile"))
     }
 }

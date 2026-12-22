@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(name = "still_launcher_prefs")
 
@@ -238,7 +239,27 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val savedProfilesFlow: Flow<List<ConfigProfile>> = context.launcherDataStore.data.map { prefs ->
-        parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON])
+        resolveEffectiveProfiles(prefs)
+    }
+
+    suspend fun syncSavedProfilesMirror() = withContext(Dispatchers.IO) {
+        context.launcherDataStore.edit { prefs ->
+            val raw = prefs[Keys.SAVED_PROFILES_JSON]
+            val fromDataStore = parseConfigProfilesOrNull(raw)
+            val fromDisk = readProfilesFromDisk()
+            when {
+                fromDataStore == null && !fromDisk.isNullOrEmpty() -> {
+                    prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(fromDisk)
+                }
+                fromDataStore != null && fromDisk == null -> {
+                    writeProfilesToDisk(fromDataStore)
+                }
+                fromDataStore != null && fromDataStore.isEmpty() && !fromDisk.isNullOrEmpty() && raw.isNullOrBlank() -> {
+                    prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(fromDisk)
+                }
+            }
+        }
+        Unit
     }
 
     suspend fun update(transform: (LauncherPreferences) -> LauncherPreferences) = withContext(Dispatchers.IO) {
@@ -553,10 +574,16 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         context.launcherDataStore.edit { prefs ->
-            val savedProfiles = prefs[Keys.SAVED_PROFILES_JSON]
+            val preservedProfiles = resolveEffectiveProfiles(prefs)
+            val preservedRaw = if (prefs[Keys.SAVED_PROFILES_JSON] != null || preservedProfiles.isNotEmpty()) {
+                encodeConfigProfiles(preservedProfiles)
+            } else {
+                null
+            }
             prefs.clear()
-            if (savedProfiles != null) {
-                prefs[Keys.SAVED_PROFILES_JSON] = savedProfiles
+            if (preservedRaw != null) {
+                prefs[Keys.SAVED_PROFILES_JSON] = preservedRaw
+                writeProfilesToDisk(preservedProfiles)
             }
         }
         Unit
@@ -573,9 +600,10 @@ class PreferencesRepository(private val context: Context) {
         context.launcherDataStore.edit { prefs ->
             val snapshot = encodeRawPreferencesMap(prefs)
             created = created.copy(snapshotJson = snapshot.toString())
-            val existing = parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON]).toMutableList()
+            val existing = resolveEffectiveProfiles(prefs).toMutableList()
             existing.add(0, created)
             prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(existing)
+            writeProfilesToDisk(existing)
         }
         created
     }
@@ -583,7 +611,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun overwriteConfigProfile(profileId: String): Boolean = withContext(Dispatchers.IO) {
         var updated = false
         context.launcherDataStore.edit { prefs ->
-            val existing = parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON])
+            val existing = resolveEffectiveProfiles(prefs)
             val idx = existing.indexOfFirst { it.id == profileId }
             if (idx >= 0) {
                 val snapshot = encodeRawPreferencesMap(prefs).toString()
@@ -593,6 +621,7 @@ class PreferencesRepository(private val context: Context) {
                     snapshotJson = snapshot
                 )
                 prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(next)
+                writeProfilesToDisk(next)
                 updated = true
             }
         }
@@ -603,16 +632,15 @@ class PreferencesRepository(private val context: Context) {
         runCatching {
             var appliedName: String? = null
             context.launcherDataStore.edit { prefs ->
-                val savedRaw = prefs[Keys.SAVED_PROFILES_JSON]
-                val existing = parseConfigProfiles(savedRaw)
+                val existing = resolveEffectiveProfiles(prefs)
                 val target = existing.firstOrNull { it.id == profileId }
                     ?: error("Profile not found")
                 val entriesObj = JSONObject(target.snapshotJson)
+                val encodedProfiles = encodeConfigProfiles(existing)
                 prefs.clear()
                 restoreRawPreferencesMap(prefs, entriesObj)
-                if (savedRaw != null) {
-                    prefs[Keys.SAVED_PROFILES_JSON] = savedRaw
-                }
+                prefs[Keys.SAVED_PROFILES_JSON] = encodedProfiles
+                writeProfilesToDisk(existing)
                 appliedName = target.name
             }
             appliedName ?: error("Profile not found")
@@ -621,9 +649,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun deleteConfigProfile(profileId: String) = withContext(Dispatchers.IO) {
         context.launcherDataStore.edit { prefs ->
-            val next = parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON])
+            val next = resolveEffectiveProfiles(prefs)
                 .filterNot { it.id == profileId }
             prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(next)
+            writeProfilesToDisk(next)
         }
         Unit
     }
@@ -631,7 +660,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun exportFullBackupJson(): String = withContext(Dispatchers.IO) {
         var jsonOut = "{}"
         context.launcherDataStore.edit { prefs ->
-            val savedProfiles = parseConfigProfiles(prefs[Keys.SAVED_PROFILES_JSON])
+            val savedProfiles = resolveEffectiveProfiles(prefs)
             val root = JSONObject().apply {
                 put("format", BACKUP_FORMAT_ID)
                 put("schemaVersion", BACKUP_SCHEMA_VERSION)
@@ -658,19 +687,22 @@ class PreferencesRepository(private val context: Context) {
             var restoredCount = 0
             var importedProfilesCount = 0
             val importedProfiles = if (root.has("savedProfiles") && !root.isNull("savedProfiles")) {
-                parseConfigProfiles(root.optJSONArray("savedProfiles")?.toString())
+                parseConfigProfilesOrNull(root.optJSONArray("savedProfiles")?.toString()) ?: emptyList()
             } else {
                 null
             }
             context.launcherDataStore.edit { prefs ->
-                val previousSavedProfiles = prefs[Keys.SAVED_PROFILES_JSON]
+                val previousSavedProfiles = resolveEffectiveProfiles(prefs)
+                val hadPreviousProfiles = prefs[Keys.SAVED_PROFILES_JSON] != null || previousSavedProfiles.isNotEmpty()
                 prefs.clear()
                 restoredCount = restoreRawPreferencesMap(prefs, entriesObj)
                 if (importedProfiles != null) {
                     prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(importedProfiles)
+                    writeProfilesToDisk(importedProfiles)
                     importedProfilesCount = importedProfiles.size
-                } else if (previousSavedProfiles != null) {
-                    prefs[Keys.SAVED_PROFILES_JSON] = previousSavedProfiles
+                } else if (hadPreviousProfiles) {
+                    prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(previousSavedProfiles)
+                    writeProfilesToDisk(previousSavedProfiles)
                 }
             }
             require(restoredCount > 0 || importedProfilesCount > 0) {
@@ -1288,6 +1320,41 @@ class PreferencesRepository(private val context: Context) {
         return count
     }
 
+    private fun savedProfilesMirrorFile(): File = File(context.filesDir, SAVED_PROFILES_FILE_NAME)
+
+    private fun readProfilesFromDisk(): List<ConfigProfile>? {
+        val file = savedProfilesMirrorFile()
+        if (!file.exists()) return null
+        return runCatching {
+            parseConfigProfilesOrNull(file.readText(Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    private fun writeProfilesToDisk(profiles: List<ConfigProfile>) {
+        val encoded = encodeConfigProfiles(profiles)
+        val target = savedProfilesMirrorFile()
+        val temp = File(context.filesDir, "$SAVED_PROFILES_FILE_NAME.tmp")
+        runCatching {
+            target.parentFile?.mkdirs()
+            temp.writeText(encoded, Charsets.UTF_8)
+            if (!temp.renameTo(target)) {
+                target.writeText(encoded, Charsets.UTF_8)
+                temp.delete()
+            }
+        }.onFailure {
+            runCatching { target.writeText(encoded, Charsets.UTF_8) }
+            runCatching { temp.delete() }
+        }
+    }
+
+    private fun resolveEffectiveProfiles(prefs: Preferences): List<ConfigProfile> {
+        val fromDataStore = parseConfigProfilesOrNull(prefs[Keys.SAVED_PROFILES_JSON])
+        if (fromDataStore != null) {
+            return fromDataStore
+        }
+        return readProfilesFromDisk() ?: emptyList()
+    }
+
     private fun encodeConfigProfiles(profiles: List<ConfigProfile>): String {
         val arr = JSONArray()
         for (p in profiles) {
@@ -1303,8 +1370,8 @@ class PreferencesRepository(private val context: Context) {
         return arr.toString()
     }
 
-    private fun parseConfigProfiles(raw: String?): List<ConfigProfile> {
-        if (raw.isNullOrBlank()) return emptyList()
+    private fun parseConfigProfilesOrNull(raw: String?): List<ConfigProfile>? {
+        if (raw.isNullOrBlank()) return null
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
@@ -1314,6 +1381,8 @@ class PreferencesRepository(private val context: Context) {
                     val name = obj.optString("name", "").takeIf { it.isNotBlank() } ?: "Saved Profile"
                     val snapshot = obj.optString("snapshotJson", "{}")
                     if (snapshot.isBlank()) continue
+                    val validSnapshot = runCatching { JSONObject(snapshot); true }.getOrDefault(false)
+                    if (!validSnapshot) continue
                     add(
                         ConfigProfile(
                             id = id,
@@ -1324,12 +1393,13 @@ class PreferencesRepository(private val context: Context) {
                     )
                 }
             }
-        }.getOrDefault(emptyList())
+        }.getOrNull()
     }
 
     companion object {
         const val BACKUP_FORMAT_ID = "still_launcher_backup"
         const val BACKUP_SCHEMA_VERSION = 1
+        const val SAVED_PROFILES_FILE_NAME = "still_saved_profiles.json"
     }
 
     private fun encodeLayoutSnapshot(snapshot: FormFactorLayoutSnapshot): String {

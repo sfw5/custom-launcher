@@ -148,6 +148,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     init {
+        // Ensure saved config profiles remain synced with durable backup storage across updates
+        viewModelScope.launch {
+            runCatching { preferencesRepository.syncSavedProfilesMirror() }
+        }
+
         // Seed initial default home & dock apps and default Clock widget once
         viewModelScope.launch {
             combine(installedApps, preferences) { apps, prefs -> apps to prefs }

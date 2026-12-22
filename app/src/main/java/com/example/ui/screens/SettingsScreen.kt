@@ -781,78 +781,6 @@ fun SettingsScreen(
                 ) {
                 when (selectedTab) {
                     SettingsTab.HOME -> {
-                        val isThemeActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
-                        item(key = "universal_backgrounds_section_item") {
-                            SettingsToggleDropdownCard(
-                                title = "Themes",
-                                subtitle = "Apply a unified theme across Dock, Widgets, Search Bar, and Drawer",
-                                icon = Icons.Outlined.AutoAwesome,
-                                checked = isThemeActive,
-                                onCheckedChange = { enabled ->
-                                    if (enabled) {
-                                        viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
-                                    } else {
-                                        viewModel.clearGlobalStylePreset()
-                                    }
-                                },
-                                sectionTag = "universal_backgrounds_section",
-                                toggleTag = "universal_backgrounds_toggle",
-                                initialExpanded = isThemeActive
-                            ) {
-                                GlobalThemePresetRow(
-                                    activePresetName = preferences.activeGlobalStylePreset,
-                                    onSelectPreset = viewModel::applyGlobalStylePreset
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                if (preferences.activeGlobalStylePreset == GlobalStylePreset.CUSTOM.name) {
-                                    SurfaceBackgroundControls(
-                                        backgroundEnabled = preferences.universalBackgroundEnabled,
-                                        colorHex = preferences.universalBackgroundColorHex,
-                                        opacity = preferences.universalBackgroundOpacity,
-                                        blurDp = preferences.universalBackgroundBlurDp,
-                                        cornerRadiusDp = preferences.universalBackgroundCornerRadiusDp,
-                                        showBorder = preferences.universalBackgroundShowBorder,
-                                        borderColorHex = preferences.universalBackgroundBorderColorHex,
-                                        borderWidthDp = preferences.universalBackgroundBorderWidthDp,
-                                        borderSubtitle = "Draw a crisp outline around themed surfaces",
-                                        tagPrefix = "universal_bg",
-                                        enabled = true,
-                                        disabledNotice = null,
-                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                            viewModel.applyUniversalBackgroundDesignPreset(
-                                                backgroundEnabled = enabled,
-                                                opacity = opacity,
-                                                blurDp = blur,
-                                                cornerRadiusDp = radius,
-                                                showBorder = showBorder,
-                                                colorHex = color,
-                                                updateColor = updateColor
-                                            )
-                                        },
-                                        onSelectColorHex = viewModel::setUniversalBackgroundColorHex,
-                                        onChangeOpacity = viewModel::setUniversalBackgroundOpacity,
-                                        onChangeBlurDp = viewModel::setUniversalBackgroundBlurDp,
-                                        onChangeCornerRadiusDp = viewModel::setUniversalBackgroundCornerRadiusDp,
-                                        onToggleBorder = viewModel::setUniversalBackgroundShowBorder,
-                                        onSelectBorderColorHex = viewModel::setUniversalBackgroundBorderColorHex,
-                                        onChangeBorderWidthDp = viewModel::setUniversalBackgroundBorderWidthDp,
-                                        onResetStyle = {
-                                            viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
-                                        }
-                                    )
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                }
-                                Text(
-                                    text = "Selecting a theme styles surfaces across your launcher. You can still adjust any section's design settings individually below.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                        .testTag("global_preset_universal_text_notice")
-                                )
-                            }
-                        }
-
                         item(key = "home_layout_section") {
                             SettingsDropdownSectionCard(
                                 title = "Home Layout",
@@ -862,6 +790,7 @@ fun SettingsScreen(
                             ) {
                                 SectionPresetStrip(
                                     rowTag = "home_layout_presets",
+                                    showPreviewBar = false,
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "minimal",
@@ -2249,6 +2178,14 @@ fun SettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
+                                Text(
+                                    text = "Selecting a theme styles surfaces across your launcher. You can still adjust any section's design settings individually.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                        .testTag("global_preset_universal_text_notice")
+                                )
                             }
                         }
 
