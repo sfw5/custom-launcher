@@ -374,7 +374,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SHOW_DRAWER_ARROW] = next.showDrawerArrow
             prefs[Keys.SHOW_DOCK] = next.showDock
             prefs[Keys.DOCK_STYLE] = next.dockStyle.name
-            prefs[Keys.DOCK_COLUMNS] = next.dockColumns.coerceIn(3, 7)
+            prefs[Keys.DOCK_COLUMNS] = next.dockColumns.coerceIn(3, 12)
             prefs[Keys.DOCK_ICON_SIZE_DP] = next.dockIconSizeDp.coerceIn(36, 84)
             prefs[Keys.DOCK_WIDTH_PERCENT] = if (next.dockWidthPercent <= 0) 0 else next.dockWidthPercent.coerceIn(40, 100)
             prefs[Keys.DOCK_HEIGHT_DP] = if (next.dockHeightDp <= 0) 0 else next.dockHeightDp.coerceIn(52, 180)
@@ -758,7 +758,7 @@ class PreferencesRepository(private val context: Context) {
             showDrawerArrow = prefs[Keys.SHOW_DRAWER_ARROW] ?: true,
             showDock = prefs[Keys.SHOW_DOCK] ?: true,
             dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.ROUNDED),
-            dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 7),
+            dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 12),
             dockIconSizeDp = (prefs[Keys.DOCK_ICON_SIZE_DP] ?: (prefs[Keys.ICON_SIZE_DP] ?: 52)).coerceIn(36, 84),
             dockWidthPercent = (prefs[Keys.DOCK_WIDTH_PERCENT] ?: 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
             dockHeightDp = (prefs[Keys.DOCK_HEIGHT_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },
@@ -781,7 +781,7 @@ class PreferencesRepository(private val context: Context) {
             widgetBorderWidthDp = (prefs[Keys.WIDGET_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             widgetBackgroundOverwrite = prefs[Keys.WIDGET_BG_OVERWRITE] ?: false,
             syncAllWidgetBackgrounds = prefs[Keys.SYNC_ALL_WIDGET_BACKGROUNDS] ?: false,
-            drawerLayoutMode = enumOrDefault(prefs[Keys.DRAWER_LAYOUT_MODE], DrawerLayoutMode.CATEGORY_FOLDERS),
+            drawerLayoutMode = enumOrDefault(prefs[Keys.DRAWER_LAYOUT_MODE], DrawerLayoutMode.CLEAN_GRID),
             drawerScrollDirection = enumOrDefault(prefs[Keys.DRAWER_SCROLL_DIRECTION], DrawerScrollDirection.VERTICAL),
             drawerGridColumns = normalizeDrawerColumns(prefs[Keys.DRAWER_GRID_COLUMNS] ?: 0),
             drawerIconSizeDp = (prefs[Keys.DRAWER_ICON_SIZE_DP] ?: 56).coerceIn(36, 84),
@@ -795,11 +795,11 @@ class PreferencesRepository(private val context: Context) {
             drawerSearchBarBorderColorHex = prefs[Keys.DRAWER_SEARCH_BAR_BORDER_COLOR_HEX]?.toLongOrNull(),
             drawerSearchBarBorderWidthDp = (prefs[Keys.DRAWER_SEARCH_BAR_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             drawerRememberPosition = prefs[Keys.DRAWER_REMEMBER_POSITION] ?: false,
-            drawerBackgroundEnabled = prefs[Keys.DRAWER_BG_ENABLED] ?: false,
+            drawerBackgroundEnabled = prefs[Keys.DRAWER_BG_ENABLED] ?: true,
             drawerCustomBackground = prefs[Keys.DRAWER_CUSTOM_BG] ?: false,
             drawerBackgroundColorHex = prefs[Keys.DRAWER_BG_COLOR_HEX]?.toLongOrNull(),
-            drawerBackgroundOpacity = prefs[Keys.DRAWER_BG_OPACITY] ?: 0f,
-            drawerBackgroundBlurDp = prefs[Keys.DRAWER_BG_BLUR_DP] ?: 0f,
+            drawerBackgroundOpacity = (prefs[Keys.DRAWER_BG_OPACITY] ?: 0.25f).coerceIn(0f, 1f),
+            drawerBackgroundBlurDp = (prefs[Keys.DRAWER_BG_BLUR_DP] ?: 10f).coerceIn(0f, 24f),
             drawerBackgroundShowBorder = prefs[Keys.DRAWER_BG_SHOW_BORDER] ?: false,
             drawerBackgroundBorderWidthDp = (prefs[Keys.DRAWER_BG_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             drawerBackgroundOverwrite = prefs[Keys.DRAWER_BG_OVERWRITE] ?: false,
@@ -826,17 +826,17 @@ class PreferencesRepository(private val context: Context) {
             drawerFolderBorderColorHex = prefs[Keys.DRAWER_FOLDER_BORDER_COLOR_HEX]?.toLongOrNull(),
             drawerFolderBorderWidthDp = (prefs[Keys.DRAWER_FOLDER_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             drawerFolderBackgroundOverwrite = prefs[Keys.DRAWER_FOLDER_BG_OVERWRITE] ?: false,
-            drawerCategoryBgEnabled = prefs[Keys.DRAWER_CATEGORY_BG_ENABLED] ?: true,
+            drawerCategoryBgEnabled = prefs[Keys.DRAWER_CATEGORY_BG_ENABLED] ?: false,
             drawerCategoryBgUseWallpaper = prefs[Keys.DRAWER_CATEGORY_BG_USE_WALLPAPER] ?: false,
             drawerCategoryBgCustomWallpaperUri = prefs[Keys.DRAWER_CATEGORY_BG_CUSTOM_WALLPAPER_URI],
             drawerCategoryBgColorHex = prefs[Keys.DRAWER_CATEGORY_BG_COLOR_HEX]?.toLongOrNull(),
-            drawerCategoryBgOpacity = (prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] ?: 0.94f).coerceIn(0f, 1f),
+            drawerCategoryBgOpacity = (prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] ?: 0f).coerceIn(0f, 1f),
             drawerCategoryBgBlurDp = (prefs[Keys.DRAWER_CATEGORY_BG_BLUR_DP] ?: 0f).coerceIn(0f, 24f),
-            fullscreenFolderBackgroundEnabled = prefs[Keys.FULLSCREEN_FOLDER_BG_ENABLED] ?: true,
+            fullscreenFolderBackgroundEnabled = prefs[Keys.FULLSCREEN_FOLDER_BG_ENABLED] ?: false,
             fullscreenFolderUseWallpaper = prefs[Keys.FULLSCREEN_FOLDER_USE_WALLPAPER] ?: false,
             fullscreenFolderColorHex = prefs[Keys.FULLSCREEN_FOLDER_COLOR_HEX]?.toLongOrNull(),
-            fullscreenFolderBackgroundOpacity = (prefs[Keys.FULLSCREEN_FOLDER_BG_OPACITY] ?: 0.34f).coerceIn(0f, 1f),
-            fullscreenFolderBackgroundBlurDp = (prefs[Keys.FULLSCREEN_FOLDER_BG_BLUR_DP] ?: 10f).coerceIn(0f, 24f),
+            fullscreenFolderBackgroundOpacity = (prefs[Keys.FULLSCREEN_FOLDER_BG_OPACITY] ?: 0f).coerceIn(0f, 1f),
+            fullscreenFolderBackgroundBlurDp = (prefs[Keys.FULLSCREEN_FOLDER_BG_BLUR_DP] ?: 0f).coerceIn(0f, 24f),
             fullscreenFolderCornerRadiusDp = (prefs[Keys.FULLSCREEN_FOLDER_CORNER_RADIUS_DP] ?: 0).coerceIn(0, 36),
             fullscreenFolderShowBorder = prefs[Keys.FULLSCREEN_FOLDER_SHOW_BORDER] ?: false,
             fullscreenFolderBorderColorHex = prefs[Keys.FULLSCREEN_FOLDER_BORDER_COLOR_HEX]?.toLongOrNull(),
@@ -1328,7 +1328,7 @@ class PreferencesRepository(private val context: Context) {
             put("gridColumns", snapshot.gridColumns.coerceIn(4, 6))
             put("gridRows", snapshot.gridRows.coerceIn(4, 6))
             put("iconSizeDp", snapshot.iconSizeDp.coerceIn(40, 84))
-            put("dockColumns", snapshot.dockColumns.coerceIn(3, 7))
+            put("dockColumns", snapshot.dockColumns.coerceIn(3, 12))
             put("dockIconSizeDp", snapshot.dockIconSizeDp.coerceIn(36, 84))
             put("dockWidthPercent", if (snapshot.dockWidthPercent <= 0) 0 else snapshot.dockWidthPercent.coerceIn(40, 100))
             put("dockHeightDp", if (snapshot.dockHeightDp <= 0) 0 else snapshot.dockHeightDp.coerceIn(52, 180))
@@ -1364,7 +1364,7 @@ class PreferencesRepository(private val context: Context) {
                 gridColumns = obj.optInt("gridColumns", 4).coerceIn(4, 6),
                 gridRows = obj.optInt("gridRows", 5).coerceIn(4, 6),
                 iconSizeDp = obj.optInt("iconSizeDp", 52).coerceIn(40, 84),
-                dockColumns = obj.optInt("dockColumns", 5).coerceIn(3, 7),
+                dockColumns = obj.optInt("dockColumns", 5).coerceIn(3, 12),
                 dockIconSizeDp = obj.optInt("dockIconSizeDp", 52).coerceIn(36, 84),
                 dockWidthPercent = obj.optInt("dockWidthPercent", 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
                 dockHeightDp = obj.optInt("dockHeightDp", 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },

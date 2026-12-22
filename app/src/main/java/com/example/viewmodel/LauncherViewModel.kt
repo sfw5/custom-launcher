@@ -1172,7 +1172,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     folders[folderId] = folder.copy(appKeys = updatedApps)
                 }
 
-                val dockCap = prefs.dockColumns.coerceIn(3, 7)
+                val dockCap = prefs.dockColumns.coerceIn(3, 12)
                 val nextDock = prefs.dockKeys.toMutableList()
                 val safeDockIdx = dockIndex.coerceIn(0, dockCap - 1)
                 while (nextDock.size <= safeDockIdx) {
@@ -1391,7 +1391,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val raw = appKey.serialized()
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val maxDock = prefs.dockColumns.coerceIn(3, 7)
+                val maxDock = prefs.dockColumns.coerceIn(3, 12)
                 val dockList = prefs.dockKeys.filter { it.isNotBlank() }.toMutableList()
                 val pages = prefs.effectiveHomePages.map { it.toMutableList() }.toMutableList()
 
@@ -1458,7 +1458,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val raw = appKey.serialized()
         viewModelScope.launch {
             preferencesRepository.update { prefs ->
-                val maxDock = prefs.dockColumns.coerceIn(3, 7)
+                val maxDock = prefs.dockColumns.coerceIn(3, 12)
                 val list = prefs.dockKeys.toMutableList()
                 if (raw in list) {
                     list.remove(raw)
@@ -3914,7 +3914,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setShowDrawerArrow(show: Boolean) = updatePref { it.copy(showDrawerArrow = show) }
     fun setShowDock(show: Boolean) = updatePref { it.copy(showDock = show) }
     fun setDockColumns(cols: Int) = updatePref { prefs ->
-        val clamped = cols.coerceIn(3, 7)
+        val clamped = cols.coerceIn(3, 12)
         prefs.copy(dockColumns = clamped)
     }
     fun setDockStyle(style: DockStyle) {
@@ -5129,7 +5129,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             homeFolders = emptyMap(),
             drawerFolders = emptyList(),
             drawerFoldersCustomized = false,
-            drawerLayoutMode = DrawerLayoutMode.CATEGORY_FOLDERS,
+            drawerLayoutMode = DrawerLayoutMode.CLEAN_GRID,
             appOverrides = emptyMap()
         )
     }

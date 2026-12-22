@@ -137,15 +137,19 @@ class ExampleRobolectricTest {
         assertEquals(0.34f, defaults.drawerFolderBackgroundOpacity, 0.001f)
         assertEquals(10f, defaults.drawerFolderBackgroundBlurDp, 0.001f)
         // Default app drawer background: Clear (disabled, 0% opacity, 0dp blur)
-        assertFalse(defaults.drawerBackgroundEnabled)
+        // Default App Drawer background: Frosted (enabled, 25% opacity, 10dp blur)
+        assertTrue(defaults.drawerBackgroundEnabled)
         assertNull(defaults.drawerBackgroundColorHex)
-        assertEquals(0f, defaults.drawerBackgroundOpacity, 0.001f)
-        assertEquals(0f, defaults.drawerBackgroundBlurDp, 0.001f)
-        // Default category folder background: Solid (enabled, no wallpaper, 94% opacity, 0dp blur)
-        assertTrue(defaults.drawerCategoryBgEnabled)
+        assertEquals(0.25f, defaults.drawerBackgroundOpacity, 0.001f)
+        assertEquals(10f, defaults.drawerBackgroundBlurDp, 0.001f)
+        // Default folder backgrounds: Clear (disabled, no wallpaper, 0% opacity, 0dp blur)
+        assertFalse(defaults.drawerCategoryBgEnabled)
         assertFalse(defaults.drawerCategoryBgUseWallpaper)
-        assertEquals(0.94f, defaults.drawerCategoryBgOpacity, 0.001f)
+        assertEquals(0f, defaults.drawerCategoryBgOpacity, 0.001f)
         assertEquals(0f, defaults.drawerCategoryBgBlurDp, 0.001f)
+        assertFalse(defaults.fullscreenFolderBackgroundEnabled)
+        assertEquals(0f, defaults.fullscreenFolderBackgroundOpacity, 0.001f)
+        assertEquals(0f, defaults.fullscreenFolderBackgroundBlurDp, 0.001f)
         // Dock, Persistent Search Bar & Drawer Search Bar use Frosted preset defaults (34% / 10dp blur / 22dp radius)
         assertTrue(defaults.searchBarBackgroundEnabled)
         assertEquals(0.34f, defaults.searchBarOpacity, 0.001f)
@@ -155,7 +159,6 @@ class ExampleRobolectricTest {
         assertEquals(10f, defaults.dockBackgroundBlurDp, 0.001f)
         assertEquals(22, defaults.dockCornerRadiusDp)
         assertEquals(0.34f, defaults.drawerSearchBarOpacity, 0.001f)
-        assertEquals(0.34f, defaults.fullscreenFolderBackgroundOpacity, 0.001f)
         // Navigation & page dots color defaults to Auto (null)
         assertNull(defaults.navAndPageDotsColorHex)
         // Snug category folder sizing defaults
@@ -164,8 +167,8 @@ class ExampleRobolectricTest {
         assertEquals(4, defaults.drawerFolderPaddingDp)
         assertEquals(24, defaults.drawerFolderCornerRadiusDp)
         assertEquals(0xFFFFFFFFL, defaults.themeTextColorHex)
-        // Category Folders is the default App Drawer layout & Alpine Dawn is the detailed default wallpaper
-        assertEquals(com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS, defaults.drawerLayoutMode)
+        // Clean Grid (alphabetical) is the default App Drawer layout & Alpine Dawn is the detailed default wallpaper
+        assertEquals(com.example.model.DrawerLayoutMode.CLEAN_GRID, defaults.drawerLayoutMode)
         assertEquals(com.example.model.WallpaperStyle.ALPINE_DAWN, defaults.wallpaperStyle)
     }
 
@@ -336,10 +339,13 @@ class ExampleRobolectricTest {
             }.getOrDefault(false)
         }
 
-        // Tap Widgets from Page Manager -> verify built-in widget icons appear in Widget Picker
+        // Tap Widgets from Page Manager -> verify groups start minimized and expand to show built-in widget icons
         composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_builtin_icon_clock", useUnmergedTree = true).assertIsDisplayed()
 
         // Re-open Page Manager and tap Wallpaper -> opens Wallpaper & Style popup without Background Sync
@@ -750,11 +756,16 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
         composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
 
-        // Also verify swiping down directly from the top of the category folders grid closes the drawer
+        // Also verify default Grid drawer renders & closes on swipe-down from top
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("drawer_category_folders_grid").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("drawer_category_folders_grid").performTouchInput {
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_vertical_grid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_vertical_grid").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_vertical_grid").performTouchInput {
             swipeDown(
                 startY = top + 60f,
                 endY = bottom * 0.75f
@@ -2211,7 +2222,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
         composeTestRule.waitForIdle()
 
-        // Widget picker displays live previews
+        // Widget picker starts with app groups minimized; expand Still to view live previews
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_preview_clock", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("widget_picker_builtin_at_a_glance").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -2394,10 +2408,12 @@ class ExampleRobolectricTest {
         )
         builtInTags.forEach { tag ->
             composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
-                longClick(position = Offset(centerX, height * 0.85f))
+                longClick(position = Offset(centerX, height * 0.52f))
             }
             composeTestRule.waitForIdle()
             composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
             composeTestRule.waitForIdle()
             composeTestRule.onNodeWithTag(tag).performScrollTo().performClick()
             composeTestRule.waitForIdle()
@@ -2471,7 +2487,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
 
-        // 3. Widget picker groups built-in widgets under Still group header
+        // 3. Widget picker groups built-in widgets under Still group header, starting minimized
         composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
             longClick(position = Offset(centerX, height * 0.85f))
         }
@@ -2479,12 +2495,13 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_group_still").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
-        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
         composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
         composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeTestRule.waitForIdle()
 
@@ -2747,6 +2764,8 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_builtin_clock").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -4973,7 +4992,13 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = PreferencesRepository(context)
         runBlocking {
-            repo.update { it.copy(showDock = true, drawerFolderCornerRadiusDp = 24) }
+            repo.update {
+                it.copy(
+                    showDock = true,
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS,
+                    drawerFolderCornerRadiusDp = 24
+                )
+            }
         }
 
         // 1. Dock starts collapsed under its toggle even when enabled; header expands and toggle OFF hides
@@ -5443,5 +5468,62 @@ class ExampleRobolectricTest {
         assertEquals(4, restoredPrefs.drawerGridColumns)
         assertEquals(14, restoredPrefs.themeTextSizeSp)
         assertTrue(restoredProfiles.any { it.name == "Work Setup" })
+    }
+
+    @Test
+    fun dockColumns_supportsUpTo12Icons_endToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("settings_dock_section")
+        composeTestRule.onNodeWithTag("settings_dock_section").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("dock_grid_size_12")
+        composeTestRule.onNodeWithTag("dock_grid_size_12").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_grid_size_12").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockColumns == 12 }
+        }
+        assertEquals(12, runBlocking { repo.preferencesFlow.first().dockColumns })
+    }
+
+    @Test
+    fun widgetPicker_startsMinimized_expandsOnTapAndSearch() {
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.52f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Starts minimized: app group header is shown, child widgets are hidden
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
+
+        // Searching automatically expands matching groups
+        composeTestRule.onNodeWithTag("widget_picker_search").performTextInput("Clock")
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertIsDisplayed()
+
+        // Clearing search returns to minimized state
+        composeTestRule.onNode(androidx.compose.ui.test.hasContentDescription("Clear widget search")).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
+
+        // Tapping the app header toggles expansion on and off
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_group_still").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
     }
 }

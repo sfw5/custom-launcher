@@ -197,7 +197,7 @@ private val GRID_SIZE_PRESETS = listOf(
 )
 
 private val DRAWER_COLUMN_OPTIONS = listOf(0, 2, 3, 4, 5, 6)
-private val DOCK_COLUMN_OPTIONS = listOf(3, 4, 5, 6, 7)
+private val DOCK_COLUMN_OPTIONS = (3..12).toList()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -338,7 +338,7 @@ fun SettingsScreen(
         externalIconMap,
         hasExternalPack
     ) {
-        val targetDockCount = preferences.dockColumns.coerceIn(3, 7)
+        val targetDockCount = preferences.dockColumns.coerceIn(3, 12)
         val fallbackDock = listOf(
             LauncherAppInfo(AppKey("com.android.dialer", "Dialer"), "Phone"),
             LauncherAppInfo(AppKey("com.android.messaging", "Messages"), "Messages"),
@@ -346,7 +346,12 @@ fun SettingsScreen(
             LauncherAppInfo(AppKey("com.android.camera", "Camera"), "Camera"),
             LauncherAppInfo(AppKey("com.android.email", "Mail"), "Mail"),
             LauncherAppInfo(AppKey("com.android.deskclock", "Clock"), "Clock"),
-            LauncherAppInfo(AppKey("com.android.contacts", "Contacts"), "Contacts")
+            LauncherAppInfo(AppKey("com.android.contacts", "Contacts"), "Contacts"),
+            LauncherAppInfo(AppKey("com.android.calendar", "Calendar"), "Calendar"),
+            LauncherAppInfo(AppKey("com.android.gallery", "Photos"), "Photos"),
+            LauncherAppInfo(AppKey("com.android.music", "Music"), "Music"),
+            LauncherAppInfo(AppKey("com.android.notes", "Notes"), "Notes"),
+            LauncherAppInfo(AppKey("com.android.maps", "Maps"), "Maps")
         )
         val realDock = preferences.dockKeys.mapNotNull { appsByKey[it] }.filterNot { it.isInternalSettings }
         val packMatchedInstalled = if (hasExternalPack) {

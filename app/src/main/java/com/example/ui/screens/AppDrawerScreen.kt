@@ -19,6 +19,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -63,8 +64,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TravelExplore
@@ -93,6 +96,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -633,6 +637,8 @@ fun AppDrawerScreen(
                                         .fillMaxSize()
                                         .widthIn(max = adaptive.drawerListMaxWidth)
                                 ) {
+                                    val listSectionAccent = preferences.effectiveDrawerLabelColorHex?.let { Color(it) }
+                                        ?: drawerContentColor(preferences)
                                     LazyColumn(
                                         state = listState,
                                         userScrollEnabled = !isDraggingApp,
@@ -644,13 +650,12 @@ fun AppDrawerScreen(
                                     ) {
                                         if (showRecentBlock) {
                                             item(key = "header_recent_apps") {
-                                                Text(
-                                                    text = "Recent",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.primary,
+                                                DrawerSectionHeader(
+                                                    title = "Recent",
+                                                    icon = Icons.Outlined.History,
+                                                    accentColor = listSectionAccent,
                                                     modifier = Modifier
-                                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                                         .testTag("drawer_list_recent_header")
                                                 )
                                             }
@@ -697,17 +702,17 @@ fun AppDrawerScreen(
                                             }
                                             item(key = "divider_recent_apps") {
                                                 HorizontalDivider(
-                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                                    thickness = 1.25.dp,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    color = listSectionAccent.copy(alpha = 0.36f)
                                                 )
                                             }
                                             item(key = "header_all_apps") {
-                                                Text(
-                                                    text = "All Apps",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                                                DrawerSectionHeader(
+                                                    title = "All Apps",
+                                                    icon = Icons.Outlined.Apps,
+                                                    accentColor = listSectionAccent,
+                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                                 )
                                             }
                                         }
@@ -786,7 +791,8 @@ fun AppDrawerScreen(
                                     emptyList()
                                 }
                             }
-                            val drawerAccentColor = drawerContentColor(preferences)
+                            val drawerAccentColor = preferences.effectiveDrawerLabelColorHex?.let { Color(it) }
+                                ?: drawerContentColor(preferences)
                             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val hSpacing = if (adaptive.isTablet) 18.dp else 10.dp
                                 val vSpacing = if (adaptive.isTablet) 16.dp else 10.dp
@@ -817,53 +823,73 @@ fun AppDrawerScreen(
                                 ) {
                                     if (recentGridApps.isNotEmpty()) {
                                         item(
-                                            key = "header_grid_recent",
-                                            span = { GridItemSpan(maxLineSpan) }
-                                        ) {
-                                            Text(
-                                                text = "Recent",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = drawerAccentColor.copy(alpha = 0.88f),
-                                                modifier = Modifier
-                                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                                                    .testTag("drawer_grid_recent_header")
-                                            )
-                                        }
-                                        items(
-                                            items = recentGridApps,
-                                            key = { "recent_grid_${it.key.serialized()}" }
-                                        ) { app ->
-                                            DrawerGridAppTile(
-                                                app = app,
-                                                preferences = preferences,
-                                                externalIconMap = externalIconMap,
-                                                onLaunchApp = onLaunchApp,
-                                                onLongPressApp = onLongPressApp,
-                                                onStartAppDrag = onStartAppDrag,
-                                                onUpdateAppDrag = onUpdateAppDrag,
-                                                onEndAppDrag = onEndAppDrag,
-                                                iconSizeDpOverride = iconDp,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(cellHeight)
-                                            )
-                                        }
-                                        item(
-                                            key = "divider_grid_recent",
+                                            key = "recent_grid_section",
                                             span = { GridItemSpan(maxLineSpan) }
                                         ) {
                                             Column(modifier = Modifier.fillMaxWidth()) {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(22.dp))
+                                                        .background(drawerAccentColor.copy(alpha = 0.11f))
+                                                        .border(
+                                                            width = 1.dp,
+                                                            color = drawerAccentColor.copy(alpha = 0.28f),
+                                                            shape = RoundedCornerShape(22.dp)
+                                                        )
+                                                        .padding(horizontal = 10.dp, vertical = 12.dp)
+                                                        .testTag("drawer_grid_recent_section")
+                                                ) {
+                                                    DrawerSectionHeader(
+                                                        title = "Recent",
+                                                        icon = Icons.Outlined.History,
+                                                        accentColor = drawerAccentColor,
+                                                        modifier = Modifier.testTag("drawer_grid_recent_header")
+                                                    )
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(hSpacing),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        val rowApps = recentGridApps.take(cols)
+                                                        rowApps.forEach { app ->
+                                                            DrawerGridAppTile(
+                                                                app = app,
+                                                                preferences = preferences,
+                                                                externalIconMap = externalIconMap,
+                                                                onLaunchApp = onLaunchApp,
+                                                                onLongPressApp = onLongPressApp,
+                                                                onStartAppDrag = onStartAppDrag,
+                                                                onUpdateAppDrag = onUpdateAppDrag,
+                                                                onEndAppDrag = onEndAppDrag,
+                                                                iconSizeDpOverride = iconDp,
+                                                                modifier = Modifier
+                                                                    .weight(1f)
+                                                                    .height(cellHeight)
+                                                            )
+                                                        }
+                                                        repeat((cols - rowApps.size).coerceAtLeast(0)) {
+                                                            Spacer(modifier = Modifier.weight(1f))
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(12.dp))
                                                 HorizontalDivider(
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    color = drawerAccentColor.copy(alpha = 0.18f)
+                                                    thickness = 1.25.dp,
+                                                    color = drawerAccentColor.copy(alpha = 0.36f),
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 4.dp)
+                                                        .testTag("drawer_grid_recent_divider")
                                                 )
-                                                Text(
-                                                    text = "All Apps",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = drawerAccentColor.copy(alpha = 0.88f),
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                                Spacer(modifier = Modifier.height(10.dp))
+                                                DrawerSectionHeader(
+                                                    title = "All Apps",
+                                                    icon = Icons.Outlined.Apps,
+                                                    accentColor = drawerAccentColor,
+                                                    modifier = Modifier
+                                                        .padding(horizontal = 4.dp)
+                                                        .testTag("drawer_grid_all_apps_header")
                                                 )
                                             }
                                         }
@@ -1018,6 +1044,55 @@ fun AppDrawerScreen(
     }
 }
 
+@Composable
+private fun DrawerSectionHeader(
+    title: String,
+    icon: ImageVector,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    showTrailingLine: Boolean = true
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(accentColor.copy(alpha = 0.15f))
+                .border(
+                    width = 1.dp,
+                    color = accentColor.copy(alpha = 0.30f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = accentColor
+            )
+        }
+        if (showTrailingLine) {
+            HorizontalDivider(
+                modifier = Modifier.weight(1f),
+                thickness = 1.dp,
+                color = accentColor.copy(alpha = 0.34f)
+            )
+        }
+    }
+}
+
 private fun resolveDrawerRecentApps(
     visibleApps: List<LauncherAppInfo>,
     recentAppKeys: List<String>,
@@ -1085,7 +1160,7 @@ private fun HorizontalPagedDrawerContent(
         val prelimCellHeight = (preferences.drawerIconSizeDp + labelExtra + if (adaptive.isTablet) 20 else 12).dp
         val showRecentSection = recentApps.isNotEmpty()
         val recentRowHeight = prelimCellHeight.coerceAtMost(if (adaptive.isTablet) 156.dp else 116.dp)
-        val recentBlockReserveDp = if (showRecentSection) recentRowHeight + 36.dp else 0.dp
+        val recentBlockReserveDp = if (showRecentSection) recentRowHeight + 102.dp else 0.dp
         val pageVerticalPad = if (adaptive.isTablet) 14.dp else 10.dp
         val availableHeightDp = (maxHeight - pageVerticalPad * 2 - 22.dp - recentBlockReserveDp).coerceAtLeast(160.dp)
         val rowsPerPage = ((availableHeightDp + vSpacing) / (prelimCellHeight + vSpacing)).toInt().coerceIn(2, 8)
@@ -1108,7 +1183,8 @@ private fun HorizontalPagedDrawerContent(
         }
         val safeInitial = initialPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0))
         val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { pages.size })
-        val dotTint = drawerContentColor(preferences)
+        val dotTint = preferences.effectiveDrawerLabelColorHex?.let { Color(it) }
+            ?: drawerContentColor(preferences)
 
         LaunchedEffect(pagerState.currentPage) {
             onPageChanged(pagerState.currentPage)
@@ -1116,46 +1192,72 @@ private fun HorizontalPagedDrawerContent(
 
         Column(modifier = Modifier.fillMaxSize()) {
             if (showRecentSection) {
-                Text(
-                    text = "Recent",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = dotTint.copy(alpha = 0.88f),
-                    modifier = Modifier
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                        .testTag("drawer_grid_recent_header")
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(hSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(recentRowHeight)
-                ) {
-                    val rowApps = recentApps.take(cols)
-                    rowApps.forEach { app ->
-                        DrawerGridAppTile(
-                            app = app,
-                            preferences = preferences,
-                            externalIconMap = externalIconMap,
-                            onLaunchApp = onLaunchApp,
-                            onLongPressApp = onLongPressApp,
-                            onStartAppDrag = onStartAppDrag,
-                            onUpdateAppDrag = onUpdateAppDrag,
-                            onEndAppDrag = onEndAppDrag,
-                            iconSizeDpOverride = recentIconDp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(dotTint.copy(alpha = 0.11f))
+                        .border(
+                            width = 1.dp,
+                            color = dotTint.copy(alpha = 0.28f),
+                            shape = RoundedCornerShape(22.dp)
                         )
-                    }
-                    repeat((cols - rowApps.size).coerceAtLeast(0)) {
-                        Spacer(modifier = Modifier.weight(1f))
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .testTag("drawer_grid_recent_section")
+                ) {
+                    DrawerSectionHeader(
+                        title = "Recent",
+                        icon = Icons.Outlined.History,
+                        accentColor = dotTint,
+                        modifier = Modifier.testTag("drawer_grid_recent_header")
+                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(hSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(recentRowHeight)
+                    ) {
+                        val rowApps = recentApps.take(cols)
+                        rowApps.forEach { app ->
+                            DrawerGridAppTile(
+                                app = app,
+                                preferences = preferences,
+                                externalIconMap = externalIconMap,
+                                onLaunchApp = onLaunchApp,
+                                onLongPressApp = onLongPressApp,
+                                onStartAppDrag = onStartAppDrag,
+                                onUpdateAppDrag = onUpdateAppDrag,
+                                onEndAppDrag = onEndAppDrag,
+                                iconSizeDpOverride = recentIconDp,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
+                        repeat((cols - rowApps.size).coerceAtLeast(0)) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
+                Spacer(modifier = Modifier.height(10.dp))
                 HorizontalDivider(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    color = dotTint.copy(alpha = 0.18f)
+                    thickness = 1.25.dp,
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .testTag("drawer_grid_recent_divider"),
+                    color = dotTint.copy(alpha = 0.36f)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                DrawerSectionHeader(
+                    title = "All Apps",
+                    icon = Icons.Outlined.Apps,
+                    accentColor = dotTint,
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .testTag("drawer_grid_all_apps_header")
                 )
             }
             HorizontalPager(

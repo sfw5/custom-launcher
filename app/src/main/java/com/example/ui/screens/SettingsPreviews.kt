@@ -505,8 +505,14 @@ internal fun AppearanceLivePreviewCard(
                     }
 
                     if (preferences.showDock) {
-                        val previewDockCols = preferences.dockColumns.coerceIn(3, 7)
-                        val dockPreviewIconSize = (20f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 14f).dp
+                        val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
+                        val basePreviewIconDp = 20f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 14f
+                        val dockPreviewIconSize = when {
+                            previewDockCols >= 11 -> basePreviewIconDp.coerceAtMost(18f).dp
+                            previewDockCols >= 9 -> basePreviewIconDp.coerceAtMost(21f).dp
+                            previewDockCols >= 8 -> basePreviewIconDp.coerceAtMost(24f).dp
+                            else -> basePreviewIconDp.dp
+                        }
                         val visibleDockApps = dockApps.take(previewDockCols)
                         val previewDockWidthMod = if (preferences.dockWidthPercent > 0) {
                             Modifier.fillMaxWidth((preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f))
@@ -531,12 +537,12 @@ internal fun AppearanceLivePreviewCard(
                                 modifier = Modifier
                                     .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                                     .padding(
-                                        start = 10.dp,
-                                        end = 10.dp,
+                                        start = if (previewDockCols >= 8) 5.dp else 10.dp,
+                                        end = if (previewDockCols >= 8) 5.dp else 10.dp,
                                         top = 5.dp,
                                         bottom = 5.dp + previewShelfLift
                                     ),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 7) 4.dp else 8.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (visibleDockApps.isNotEmpty()) {
@@ -1118,8 +1124,14 @@ internal fun LiveStylePreviewCard(
                     }
 
                     if (preferences.showDock) {
-                        val previewDockCols = preferences.dockColumns.coerceIn(3, 7)
-                        val dockPreviewIconSize = (22f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 16f).dp
+                        val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
+                        val baseHomePreviewIconDp = 22f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 16f
+                        val dockPreviewIconSize = when {
+                            previewDockCols >= 11 -> baseHomePreviewIconDp.coerceAtMost(18f).dp
+                            previewDockCols >= 9 -> baseHomePreviewIconDp.coerceAtMost(21f).dp
+                            previewDockCols >= 8 -> baseHomePreviewIconDp.coerceAtMost(25f).dp
+                            else -> baseHomePreviewIconDp.dp
+                        }
                         val previewDockWidthMod = if (preferences.dockWidthPercent > 0) {
                             Modifier.fillMaxWidth((preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f))
                         } else {
@@ -1141,13 +1153,13 @@ internal fun LiveStylePreviewCard(
                                 modifier = Modifier
                                     .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
                                     .padding(
-                                        start = if (previewDockCols >= 6) 6.dp else 10.dp,
-                                        end = if (previewDockCols >= 6) 6.dp else 10.dp,
+                                        start = if (previewDockCols >= 8) 4.dp else if (previewDockCols >= 6) 6.dp else 10.dp,
+                                        end = if (previewDockCols >= 8) 4.dp else if (previewDockCols >= 6) 6.dp else 10.dp,
                                         top = 6.dp,
                                         bottom = 6.dp + previewShelfLift
                                     )
                                     .testTag("preview_dock_row"),
-                                horizontalArrangement = Arrangement.spacedBy(if (previewDockCols >= 6) 4.dp else 8.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 6) 4.dp else 8.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
@@ -1156,12 +1168,12 @@ internal fun LiveStylePreviewCard(
                                     scaleFactor = 0.78f,
                                     defaultColorOverride = dockContentColor(preferences)
                                 )
-                                dockApps.forEachIndexed { idx, app ->
+                                dockApps.take(previewDockCols).forEachIndexed { idx, app ->
                                     val ext = externalIconMap.resolveExternalIcon(app)
                                     val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.width(dockPreviewIconSize + 10.dp)
+                                        modifier = Modifier.width(dockPreviewIconSize + if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 7) 5.dp else 10.dp)
                                     ) {
                                         ThemedAppIcon(
                                             app = app,
@@ -1568,7 +1580,12 @@ internal fun AppDrawerPreviewCard(
                                     val gridIconDp = preferences.drawerIconSizeDp.coerceIn(28, maxFitIconDp)
                                     val minCellHeight = (gridIconDp + labelExtra + 12).dp
                                     val rowsToShow = (maxHeight / minCellHeight).toInt().coerceIn(1, 3)
-                                    val rows = drawerApps.take(cols * rowsToShow).chunked(cols)
+                                    val sortedPreviewApps = remember(drawerApps, preferences.appOverrides) {
+                                        drawerApps.sortedBy { app ->
+                                            (preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label).lowercase()
+                                        }
+                                    }
+                                    val rows = sortedPreviewApps.take(cols * rowsToShow).chunked(cols)
                                     Column(
                                         verticalArrangement = Arrangement.SpaceEvenly,
                                         modifier = Modifier.fillMaxSize()

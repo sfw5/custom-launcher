@@ -1003,7 +1003,7 @@ fun WidgetPickerSheet(
             .entries
             .sortedBy { (_, list) -> list.first().appLabel.lowercase() }
     }
-    var collapsedAppGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var expandedAppGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
     val isSearching = searchQuery.isNotBlank()
 
     ModalBottomSheet(
@@ -1058,7 +1058,7 @@ fun WidgetPickerSheet(
                         .focusable()
                 )
                 Text(
-                    text = "Widgets are grouped by app. Tap any widget to customize it before placing on Home.",
+                    text = "Widgets are grouped by app. Tap an app to browse its widgets, then tap a widget to add it to Home.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
@@ -1107,7 +1107,7 @@ fun WidgetPickerSheet(
 
             if (filteredBuiltIns.isNotEmpty()) {
                 val stillGroupKey = "__still_builtins__"
-                val stillExpanded = isSearching || stillGroupKey !in collapsedAppGroups
+                val stillExpanded = isSearching || stillGroupKey in expandedAppGroups
                 item(key = "group_header_still") {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
@@ -1118,10 +1118,10 @@ fun WidgetPickerSheet(
                             .padding(horizontal = 20.dp, vertical = 6.dp)
                             .clip(RoundedCornerShape(18.dp))
                             .clickable {
-                                collapsedAppGroups = if (stillGroupKey in collapsedAppGroups) {
-                                    collapsedAppGroups - stillGroupKey
+                                expandedAppGroups = if (stillGroupKey in expandedAppGroups) {
+                                    expandedAppGroups - stillGroupKey
                                 } else {
-                                    collapsedAppGroups + stillGroupKey
+                                    expandedAppGroups + stillGroupKey
                                 }
                             }
                             .testTag("widget_picker_group_still")
@@ -1341,7 +1341,7 @@ fun WidgetPickerSheet(
             } else {
                 groupedSystemWidgets.forEach { (pkg, appWidgets) ->
                     val first = appWidgets.first()
-                    val isGroupExpanded = isSearching || pkg !in collapsedAppGroups
+                    val isGroupExpanded = isSearching || pkg in expandedAppGroups
                     item(key = "app_group_header_$pkg") {
                         val groupAppIcon = remember(pkg, first.appIcon) { first.appIcon?.toImageBitmap() }
                         Surface(
@@ -1353,10 +1353,10 @@ fun WidgetPickerSheet(
                                 .padding(horizontal = 20.dp, vertical = 6.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .clickable {
-                                    collapsedAppGroups = if (pkg in collapsedAppGroups) {
-                                        collapsedAppGroups - pkg
+                                    expandedAppGroups = if (pkg in expandedAppGroups) {
+                                        expandedAppGroups - pkg
                                     } else {
-                                        collapsedAppGroups + pkg
+                                        expandedAppGroups + pkg
                                     }
                                 }
                                 .testTag("widget_picker_app_group_$pkg")

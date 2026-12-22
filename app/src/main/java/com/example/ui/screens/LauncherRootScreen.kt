@@ -1298,7 +1298,7 @@ private fun LauncherPagerHome(
                     position = dragPositionInRoot,
                     dockContainerBounds = dockContainerBounds,
                     dockSlotBounds = dockSlotBoundsMap,
-                    dockCols = preferences.dockColumns.coerceIn(3, 7),
+                    dockCols = preferences.dockColumns.coerceIn(3, 12),
                     verticalPaddingPx = with(density) { 24.dp.toPx() }
                 )
             } else {
@@ -1562,7 +1562,7 @@ private fun LauncherPagerHome(
             }
 
             LaunchedEffect(preferences.dockColumns, preferences.showDock) {
-                val maxCols = preferences.dockColumns.coerceIn(3, 7)
+                val maxCols = preferences.dockColumns.coerceIn(3, 12)
                 dockSlotBoundsMap.keys.toList().forEach { slot ->
                     if (!preferences.showDock || slot.index >= maxCols) {
                         dockSlotBoundsMap.remove(slot)
