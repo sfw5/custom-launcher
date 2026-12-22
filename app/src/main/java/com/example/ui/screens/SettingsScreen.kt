@@ -781,13 +781,13 @@ fun SettingsScreen(
                 ) {
                 when (selectedTab) {
                     SettingsTab.HOME -> {
-                        val isBackgroundPresetActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
+                        val isThemeActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
                         item(key = "universal_backgrounds_section_item") {
                             SettingsToggleDropdownCard(
-                                title = "Universal Background",
-                                subtitle = "Apply one unified style or custom background across Dock, Widgets, Search Bar, and Drawer",
+                                title = "Themes",
+                                subtitle = "Apply a unified theme across Dock, Widgets, Search Bar, and Drawer",
                                 icon = Icons.Outlined.AutoAwesome,
-                                checked = isBackgroundPresetActive,
+                                checked = isThemeActive,
                                 onCheckedChange = { enabled ->
                                     if (enabled) {
                                         viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
@@ -797,7 +797,7 @@ fun SettingsScreen(
                                 },
                                 sectionTag = "universal_backgrounds_section",
                                 toggleTag = "universal_backgrounds_toggle",
-                                initialExpanded = isBackgroundPresetActive
+                                initialExpanded = isThemeActive
                             ) {
                                 GlobalThemePresetRow(
                                     activePresetName = preferences.activeGlobalStylePreset,
@@ -814,7 +814,7 @@ fun SettingsScreen(
                                         showBorder = preferences.universalBackgroundShowBorder,
                                         borderColorHex = preferences.universalBackgroundBorderColorHex,
                                         borderWidthDp = preferences.universalBackgroundBorderWidthDp,
-                                        borderSubtitle = "Draw a crisp outline around universal background surfaces",
+                                        borderSubtitle = "Draw a crisp outline around themed surfaces",
                                         tagPrefix = "universal_bg",
                                         enabled = true,
                                         disabledNotice = null,
@@ -843,7 +843,7 @@ fun SettingsScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
                                 Text(
-                                    text = "Text style is universal across the launcher. Use the Overwrite Preset toggle inside any background section to customize it separately.",
+                                    text = "Selecting a theme styles surfaces across your launcher. You can still adjust any section's design settings individually below.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -860,6 +860,50 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Home,
                                 sectionTag = "settings_home_layout_section"
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "home_layout_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "minimal",
+                                            title = "Minimal",
+                                            subtitle = "4×5 · No labels",
+                                            accentHex = 0xFF548264L,
+                                            selected = preferences.gridColumns == 4 && preferences.gridRows == 5 && !preferences.showAppLabelsHome,
+                                            icon = Icons.Outlined.Home,
+                                            isClearPreview = true,
+                                            onClick = { viewModel.applyHomeLayoutPreset(4, 5, showLabels = false, showDrawerArrow = false) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "balanced",
+                                            title = "Balanced",
+                                            subtitle = "4×6 · Labels on",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = preferences.gridColumns == 4 && preferences.gridRows == 6 && preferences.showAppLabelsHome,
+                                            icon = Icons.Outlined.Apps,
+                                            onClick = { viewModel.applyHomeLayoutPreset(4, 6, showLabels = true, showDrawerArrow = true) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "dense",
+                                            title = "Dense",
+                                            subtitle = "5×6 · More apps",
+                                            accentHex = 0xFF72649EL,
+                                            selected = preferences.gridColumns == 5 && preferences.gridRows == 6 && preferences.showAppLabelsHome,
+                                            icon = Icons.Outlined.Apps,
+                                            isSolidPreview = true,
+                                            onClick = { viewModel.applyHomeLayoutPreset(5, 6, showLabels = true, showDrawerArrow = true) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "clean_grid",
+                                            title = "Clean Grid",
+                                            subtitle = "5×5 · Icons only",
+                                            accentHex = 0xFF93733FL,
+                                            selected = preferences.gridColumns == 5 && preferences.gridRows == 5 && !preferences.showAppLabelsHome,
+                                            icon = Icons.Outlined.AutoAwesome,
+                                            isOutlinePreview = true,
+                                            onClick = { viewModel.applyHomeLayoutPreset(5, 5, showLabels = false, showDrawerArrow = true) }
+                                        )
+                                    )
+                                )
                                 SettingsSubheader("Grid Size")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -926,6 +970,90 @@ fun SettingsScreen(
                                 toggleTag = "show_dock_toggle",
                                 initialExpanded = false
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "dock_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "frosted_pill",
+                                            title = "Frosted Pill",
+                                            subtitle = "Soft glass dock",
+                                            accentHex = 0xFF548264L,
+                                            selected = preferences.dockStyle == DockStyle.ROUNDED && preferences.dockBackgroundEnabled && preferences.dockBackgroundBlurDp > 0.5f,
+                                            cornerDp = 16,
+                                            onClick = {
+                                                viewModel.applyDockPreset(
+                                                    style = DockStyle.ROUNDED,
+                                                    showLabels = false,
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.34f,
+                                                    blurDp = 10f,
+                                                    cornerRadiusDp = 24,
+                                                    showBorder = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "floating",
+                                            title = "Floating",
+                                            subtitle = "Clear icons only",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = preferences.dockStyle == DockStyle.NONE || (!preferences.dockBackgroundEnabled && !preferences.dockShowBorder),
+                                            isClearPreview = true,
+                                            onClick = {
+                                                viewModel.applyDockPreset(
+                                                    style = DockStyle.NONE,
+                                                    showLabels = false,
+                                                    backgroundEnabled = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 22,
+                                                    showBorder = false
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "matte_bar",
+                                            title = "Matte Bar",
+                                            subtitle = "Crisp solid bar",
+                                            accentHex = 0xFF93733FL,
+                                            selected = preferences.dockStyle == DockStyle.RECTANGLE && preferences.dockBackgroundEnabled && preferences.dockBackgroundBlurDp <= 0.5f,
+                                            isSolidPreview = true,
+                                            cornerDp = 6,
+                                            onClick = {
+                                                viewModel.applyDockPreset(
+                                                    style = DockStyle.RECTANGLE,
+                                                    showLabels = false,
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.96f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 16,
+                                                    showBorder = true,
+                                                    colorHex = 0xFFF4F1EAL,
+                                                    updateColor = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "shelf_3d",
+                                            title = "3D Shelf",
+                                            subtitle = "Elevated glass",
+                                            accentHex = 0xFF72649EL,
+                                            selected = preferences.dockStyle == DockStyle.SHELF_3D,
+                                            cornerDp = 10,
+                                            onClick = {
+                                                viewModel.applyDockPreset(
+                                                    style = DockStyle.SHELF_3D,
+                                                    showLabels = false,
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.38f,
+                                                    blurDp = 10f,
+                                                    cornerRadiusDp = 20,
+                                                    showBorder = true
+                                                )
+                                            }
+                                        )
+                                    )
+                                )
                                 SettingGroupLabel("Dock Grid Size")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1013,16 +1141,6 @@ fun SettingsScreen(
                                             .testTag("dock_style_none_notice")
                                     )
                                 } else {
-                                if (isBackgroundPresetActive) {
-                                    ToggleRow(
-                                        title = "Overwrite Preset",
-                                        subtitle = "Customize Dock background separately from the active preset",
-                                        checked = preferences.dockBackgroundOverwrite,
-                                        onCheckedChange = viewModel::setDockBackgroundOverwrite,
-                                        modifier = Modifier.testTag("dock_bg_overwrite_toggle")
-                                    )
-                                }
-                                if (!isBackgroundPresetActive || preferences.dockBackgroundOverwrite) {
                                     SurfaceBackgroundControls(
                                         backgroundEnabled = preferences.dockBackgroundEnabled,
                                         colorHex = preferences.dockBackgroundColorHex,
@@ -1056,16 +1174,6 @@ fun SettingsScreen(
                                         onChangeBorderWidthDp = viewModel::setDockBorderWidthDp,
                                         onResetStyle = viewModel::resetDockStyle
                                     )
-                                } else {
-                                    Text(
-                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Dock background settings.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                                            .testTag("dock_bg_preset_notice")
-                                    )
-                                }
                                 }
                             }
                         }
@@ -1080,6 +1188,95 @@ fun SettingsScreen(
                                 sectionTag = "settings_search_bar_section",
                                 toggleTag = "persistent_search_bar_toggle"
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "search_bar_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "frosted_pill",
+                                            title = "Frosted Pill",
+                                            subtitle = "Soft glass bar",
+                                            accentHex = 0xFF548264L,
+                                            selected = preferences.searchBarStyle == SearchBarStyle.COMPACT_BAR && preferences.searchBarBackgroundEnabled && preferences.searchBarBlurDp > 0.5f,
+                                            icon = Icons.Outlined.Search,
+                                            cornerDp = 16,
+                                            onClick = {
+                                                viewModel.applySearchBarPreset(
+                                                    style = SearchBarStyle.COMPACT_BAR,
+                                                    showLabels = true,
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.34f,
+                                                    blurDp = 10f,
+                                                    cornerRadiusDp = 24,
+                                                    showBorder = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "minimal_orb",
+                                            title = "Minimal Orb",
+                                            subtitle = "Compact circle",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = preferences.searchBarStyle == SearchBarStyle.CIRCLE_BUTTON,
+                                            icon = Icons.Outlined.Search,
+                                            cornerDp = 16,
+                                            onClick = {
+                                                viewModel.applySearchBarPreset(
+                                                    style = SearchBarStyle.CIRCLE_BUTTON,
+                                                    showLabels = false,
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.34f,
+                                                    blurDp = 10f,
+                                                    cornerRadiusDp = 28,
+                                                    showBorder = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "solid_bar",
+                                            title = "Solid Bar",
+                                            subtitle = "Full matte bar",
+                                            accentHex = 0xFF93733FL,
+                                            selected = preferences.searchBarStyle == SearchBarStyle.FULL_BAR && preferences.searchBarBackgroundEnabled && preferences.searchBarBlurDp <= 0.5f && preferences.searchBarOpacity > 0.5f,
+                                            icon = Icons.Outlined.Search,
+                                            isSolidPreview = true,
+                                            cornerDp = 8,
+                                            onClick = {
+                                                viewModel.applySearchBarPreset(
+                                                    style = SearchBarStyle.FULL_BAR,
+                                                    showLabels = true,
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.96f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 18,
+                                                    showBorder = true,
+                                                    colorHex = 0xFFF4F1EAL,
+                                                    updateColor = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "glass_outline",
+                                            title = "Glass Outline",
+                                            subtitle = "Crisp clear ring",
+                                            accentHex = 0xFF72649EL,
+                                            selected = preferences.searchBarShowBorder && preferences.searchBarOpacity <= 0.01f && preferences.searchBarBlurDp <= 0.5f,
+                                            icon = Icons.Outlined.Search,
+                                            isOutlinePreview = true,
+                                            cornerDp = 16,
+                                            onClick = {
+                                                viewModel.applySearchBarPreset(
+                                                    style = SearchBarStyle.COMPACT_BAR,
+                                                    showLabels = true,
+                                                    backgroundEnabled = true,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 24,
+                                                    showBorder = true
+                                                )
+                                            }
+                                        )
+                                    )
+                                )
                                 SettingGroupLabel("Search Bar Mode")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1141,78 +1338,58 @@ fun SettingsScreen(
 
 
                                 SettingsSubheader("Search Bar Background", showTopDivider = true)
-                                if (isBackgroundPresetActive) {
+                                if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
                                     ToggleRow(
-                                        title = "Overwrite Preset",
-                                        subtitle = "Customize Search Bar background and icon separately from the active preset",
-                                        checked = preferences.searchBarBackgroundOverwrite,
-                                        onCheckedChange = viewModel::setSearchBarBackgroundOverwrite,
-                                        modifier = Modifier.testTag("search_bar_bg_overwrite_toggle")
-                                    )
-                                }
-                                if (!isBackgroundPresetActive || preferences.searchBarBackgroundOverwrite) {
-                                    if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                        ToggleRow(
-                                            title = "Monochrome Google Icon",
-                                            subtitle = "Match the Google G icon tint to your bar theme",
-                                            checked = preferences.searchBarGoogleIconMonochrome,
-                                            onCheckedChange = viewModel::setSearchBarGoogleIconMonochrome,
-                                            modifier = Modifier.testTag("search_bar_google_mono_toggle")
-                                        )
-                                    } else {
-                                        SettingGroupLabel("Search Icon Color")
-                                        SurfaceColorSwatchRow(
-                                            selectedHex = preferences.searchBarAppIconColorHex,
-                                            defaultSwatchColor = MaterialTheme.colorScheme.primary,
-                                            rowTag = "search_bar_app_color_row",
-                                            itemTagPrefix = "search_bar_app_color",
-                                            onSelectHex = viewModel::setSearchBarAppIconColorHex
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    SurfaceBackgroundControls(
-                                        backgroundEnabled = preferences.searchBarBackgroundEnabled,
-                                        colorHex = preferences.searchBarColorHex,
-                                        opacity = preferences.searchBarOpacity,
-                                        blurDp = preferences.searchBarBlurDp,
-                                        cornerRadiusDp = preferences.searchBarCornerRadiusDp,
-                                        showBorder = preferences.searchBarShowBorder,
-                                        borderColorHex = preferences.searchBarBorderColorHex,
-                                        borderWidthDp = preferences.searchBarBorderWidthDp,
-                                        borderSubtitle = "Draw a crisp outline around the Search Bar",
-                                        tagPrefix = "search_bar_bg",
-                                        enabled = true,
-                                        disabledNotice = null,
-                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                            viewModel.applySearchBarDesignPreset(
-                                                backgroundEnabled = enabled,
-                                                opacity = opacity,
-                                                blurDp = blur,
-                                                cornerRadiusDp = radius,
-                                                showBorder = showBorder,
-                                                colorHex = color,
-                                                updateColor = updateColor
-                                            )
-                                        },
-                                        onSelectColorHex = viewModel::setSearchBarColorHex,
-                                        onChangeOpacity = viewModel::setSearchBarOpacity,
-                                        onChangeBlurDp = viewModel::setSearchBarBlurDp,
-                                        onChangeCornerRadiusDp = viewModel::setSearchBarCornerRadiusDp,
-                                        onToggleBorder = viewModel::setSearchBarShowBorder,
-                                        onSelectBorderColorHex = viewModel::setSearchBarBorderColorHex,
-                                        onChangeBorderWidthDp = viewModel::setSearchBarBorderWidthDp,
-                                        onResetStyle = viewModel::resetSearchBarStyle
+                                        title = "Monochrome Google Icon",
+                                        subtitle = "Match the Google G icon tint to your bar theme",
+                                        checked = preferences.searchBarGoogleIconMonochrome,
+                                        onCheckedChange = viewModel::setSearchBarGoogleIconMonochrome,
+                                        modifier = Modifier.testTag("search_bar_google_mono_toggle")
                                     )
                                 } else {
-                                    Text(
-                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Search Bar background settings.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                                            .testTag("search_bar_bg_preset_notice")
+                                    SettingGroupLabel("Search Icon Color")
+                                    SurfaceColorSwatchRow(
+                                        selectedHex = preferences.searchBarAppIconColorHex,
+                                        defaultSwatchColor = MaterialTheme.colorScheme.primary,
+                                        rowTag = "search_bar_app_color_row",
+                                        itemTagPrefix = "search_bar_app_color",
+                                        onSelectHex = viewModel::setSearchBarAppIconColorHex
                                     )
                                 }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                SurfaceBackgroundControls(
+                                    backgroundEnabled = preferences.searchBarBackgroundEnabled,
+                                    colorHex = preferences.searchBarColorHex,
+                                    opacity = preferences.searchBarOpacity,
+                                    blurDp = preferences.searchBarBlurDp,
+                                    cornerRadiusDp = preferences.searchBarCornerRadiusDp,
+                                    showBorder = preferences.searchBarShowBorder,
+                                    borderColorHex = preferences.searchBarBorderColorHex,
+                                    borderWidthDp = preferences.searchBarBorderWidthDp,
+                                    borderSubtitle = "Draw a crisp outline around the Search Bar",
+                                    tagPrefix = "search_bar_bg",
+                                    enabled = true,
+                                    disabledNotice = null,
+                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                        viewModel.applySearchBarDesignPreset(
+                                            backgroundEnabled = enabled,
+                                            opacity = opacity,
+                                            blurDp = blur,
+                                            cornerRadiusDp = radius,
+                                            showBorder = showBorder,
+                                            colorHex = color,
+                                            updateColor = updateColor
+                                        )
+                                    },
+                                    onSelectColorHex = viewModel::setSearchBarColorHex,
+                                    onChangeOpacity = viewModel::setSearchBarOpacity,
+                                    onChangeBlurDp = viewModel::setSearchBarBlurDp,
+                                    onChangeCornerRadiusDp = viewModel::setSearchBarCornerRadiusDp,
+                                    onToggleBorder = viewModel::setSearchBarShowBorder,
+                                    onSelectBorderColorHex = viewModel::setSearchBarBorderColorHex,
+                                    onChangeBorderWidthDp = viewModel::setSearchBarBorderWidthDp,
+                                    onResetStyle = viewModel::resetSearchBarStyle
+                                )
 
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
@@ -1234,59 +1411,131 @@ fun SettingsScreen(
                                 sectionTag = "home_widget_bg_card",
                                 initialExpanded = false
                             ) {
-                                if (isBackgroundPresetActive) {
-                                    ToggleRow(
-                                        title = "Overwrite Preset",
-                                        subtitle = "Customize Widget background separately from the active preset",
-                                        checked = preferences.widgetBackgroundOverwrite,
-                                        onCheckedChange = viewModel::setWidgetBackgroundOverwrite,
-                                        modifier = Modifier.testTag("widget_bg_overwrite_toggle")
+                                val widgetClear = !preferences.clockBackgroundEnabled && !preferences.widgetShowBorder
+                                val widgetOutline = preferences.widgetShowBorder && (!preferences.clockBackgroundEnabled || (preferences.clockBackgroundOpacity <= 0.01f && preferences.clockBackgroundBlurDp <= 0.5f))
+                                val widgetSolid = !widgetOutline && preferences.clockBackgroundEnabled && preferences.clockBackgroundBlurDp <= 0.5f
+                                val widgetFrosted = !widgetOutline && preferences.clockBackgroundEnabled && preferences.clockBackgroundBlurDp > 0.5f
+                                SectionPresetStrip(
+                                    rowTag = "widget_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "frosted_glass",
+                                            title = "Frosted Glass",
+                                            subtitle = "Translucent card",
+                                            accentHex = 0xFF548264L,
+                                            selected = widgetFrosted,
+                                            icon = Icons.Outlined.Widgets,
+                                            cornerDp = 12,
+                                            onClick = {
+                                                viewModel.applyWidgetDesignPreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.34f,
+                                                    blurDp = 10f,
+                                                    cornerRadiusDp = 22,
+                                                    showBorder = true,
+                                                    colorHex = null,
+                                                    updateColor = false
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "matte_card",
+                                            title = "Matte Card",
+                                            subtitle = "Solid alabaster",
+                                            accentHex = 0xFF93733FL,
+                                            selected = widgetSolid,
+                                            icon = Icons.Outlined.Widgets,
+                                            isSolidPreview = true,
+                                            cornerDp = 10,
+                                            onClick = {
+                                                viewModel.applyWidgetDesignPreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 1.0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 18,
+                                                    showBorder = true,
+                                                    colorHex = 0xFFF4F1EAL,
+                                                    updateColor = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "crisp_outline",
+                                            title = "Crisp Outline",
+                                            subtitle = "Clear with border",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = widgetOutline,
+                                            icon = Icons.Outlined.Widgets,
+                                            isOutlinePreview = true,
+                                            cornerDp = 12,
+                                            onClick = {
+                                                viewModel.applyWidgetDesignPreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 22,
+                                                    showBorder = true,
+                                                    colorHex = null,
+                                                    updateColor = false
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "clear",
+                                            title = "Clear",
+                                            subtitle = "Floating content",
+                                            accentHex = 0xFF72649EL,
+                                            selected = widgetClear,
+                                            icon = Icons.Outlined.Widgets,
+                                            isClearPreview = true,
+                                            cornerDp = 12,
+                                            onClick = {
+                                                viewModel.applyWidgetDesignPreset(
+                                                    backgroundEnabled = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = preferences.widgetCornerRadiusDp,
+                                                    showBorder = false,
+                                                    colorHex = null,
+                                                    updateColor = false
+                                                )
+                                            }
+                                        )
                                     )
-                                }
-                                if (!isBackgroundPresetActive || preferences.widgetBackgroundOverwrite) {
-                                    SurfaceBackgroundControls(
-                                        backgroundEnabled = preferences.clockBackgroundEnabled,
-                                        colorHex = preferences.clockBackgroundColorHex,
-                                        opacity = preferences.clockBackgroundOpacity,
-                                        blurDp = preferences.clockBackgroundBlurDp,
-                                        cornerRadiusDp = preferences.widgetCornerRadiusDp,
-                                        showBorder = preferences.widgetShowBorder,
-                                        borderColorHex = preferences.widgetBorderColorHex,
-                                        borderWidthDp = preferences.widgetBorderWidthDp,
-                                        borderSubtitle = "Draw a crisp outline around Home widgets",
-                                        tagPrefix = "home_widget_bg",
-                                        enabled = true,
-                                        disabledNotice = null,
-                                        onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                            viewModel.applyWidgetDesignPreset(
-                                                backgroundEnabled = enabled,
-                                                opacity = opacity,
-                                                blurDp = blur,
-                                                cornerRadiusDp = radius,
-                                                showBorder = showBorder,
-                                                colorHex = color,
-                                                updateColor = updateColor
-                                            )
-                                        },
-                                        onSelectColorHex = viewModel::setWidgetBackgroundColorHex,
-                                        onChangeOpacity = viewModel::setWidgetBackgroundOpacity,
-                                        onChangeBlurDp = viewModel::setWidgetBackgroundBlurDp,
-                                        onChangeCornerRadiusDp = viewModel::setWidgetCornerRadiusDp,
-                                        onToggleBorder = viewModel::setWidgetShowBorder,
-                                        onSelectBorderColorHex = viewModel::setWidgetBorderColorHex,
-                                        onChangeBorderWidthDp = viewModel::setWidgetBorderWidthDp,
-                                        onResetStyle = viewModel::resetWidgetStyle
-                                    )
-                                } else {
-                                    Text(
-                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Widget background settings.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                                            .testTag("widget_bg_preset_notice")
-                                    )
-                                }
+                                )
+                                SurfaceBackgroundControls(
+                                    backgroundEnabled = preferences.clockBackgroundEnabled,
+                                    colorHex = preferences.clockBackgroundColorHex,
+                                    opacity = preferences.clockBackgroundOpacity,
+                                    blurDp = preferences.clockBackgroundBlurDp,
+                                    cornerRadiusDp = preferences.widgetCornerRadiusDp,
+                                    showBorder = preferences.widgetShowBorder,
+                                    borderColorHex = preferences.widgetBorderColorHex,
+                                    borderWidthDp = preferences.widgetBorderWidthDp,
+                                    borderSubtitle = "Draw a crisp outline around Home widgets",
+                                    tagPrefix = "home_widget_bg",
+                                    enabled = true,
+                                    disabledNotice = null,
+                                    onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
+                                        viewModel.applyWidgetDesignPreset(
+                                            backgroundEnabled = enabled,
+                                            opacity = opacity,
+                                            blurDp = blur,
+                                            cornerRadiusDp = radius,
+                                            showBorder = showBorder,
+                                            colorHex = color,
+                                            updateColor = updateColor
+                                        )
+                                    },
+                                    onSelectColorHex = viewModel::setWidgetBackgroundColorHex,
+                                    onChangeOpacity = viewModel::setWidgetBackgroundOpacity,
+                                    onChangeBlurDp = viewModel::setWidgetBackgroundBlurDp,
+                                    onChangeCornerRadiusDp = viewModel::setWidgetCornerRadiusDp,
+                                    onToggleBorder = viewModel::setWidgetShowBorder,
+                                    onSelectBorderColorHex = viewModel::setWidgetBorderColorHex,
+                                    onChangeBorderWidthDp = viewModel::setWidgetBorderWidthDp,
+                                    onResetStyle = viewModel::resetWidgetStyle
+                                )
                             }
                         }
 
@@ -1297,6 +1546,49 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Apps,
                                 sectionTag = "settings_icons_section"
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "icons_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "compact",
+                                            title = "Compact",
+                                            subtitle = "48 dp · Dots",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = preferences.iconSizeDp == 48 && preferences.notificationDotsEnabled && preferences.notificationBadgeStyle == NotificationBadgeStyle.DOT,
+                                            icon = Icons.Outlined.Apps,
+                                            onClick = { viewModel.applyIconsPreset(48, badgesEnabled = true, badgeStyle = NotificationBadgeStyle.DOT) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "balanced",
+                                            title = "Balanced",
+                                            subtitle = "56 dp · Dots",
+                                            accentHex = 0xFF548264L,
+                                            selected = preferences.iconSizeDp == 56 && preferences.notificationDotsEnabled && preferences.notificationBadgeStyle == NotificationBadgeStyle.DOT,
+                                            icon = Icons.Outlined.Apps,
+                                            onClick = { viewModel.applyIconsPreset(56, badgesEnabled = true, badgeStyle = NotificationBadgeStyle.DOT) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "large",
+                                            title = "Large",
+                                            subtitle = "66 dp · Numbers",
+                                            accentHex = 0xFF72649EL,
+                                            selected = preferences.iconSizeDp == 66 && preferences.notificationDotsEnabled && preferences.notificationBadgeStyle == NotificationBadgeStyle.NUMBER,
+                                            icon = Icons.Outlined.NotificationsNone,
+                                            isSolidPreview = true,
+                                            onClick = { viewModel.applyIconsPreset(66, badgesEnabled = true, badgeStyle = NotificationBadgeStyle.NUMBER) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "minimal",
+                                            title = "Clean",
+                                            subtitle = "54 dp · No badges",
+                                            accentHex = 0xFF93733FL,
+                                            selected = preferences.iconSizeDp == 54 && !preferences.notificationDotsEnabled,
+                                            icon = Icons.Outlined.Apps,
+                                            isClearPreview = true,
+                                            onClick = { viewModel.applyIconsPreset(54, badgesEnabled = false, badgeStyle = NotificationBadgeStyle.DOT) }
+                                        )
+                                    )
+                                )
                                 val activePackName = remember(preferences.externalIconPackPackage, externalIconPacks) {
                                     val pkg = preferences.externalIconPackPackage
                                     if (pkg == null) {
@@ -1642,6 +1934,49 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Palette,
                                 sectionTag = "settings_theme_section"
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "colors_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "daylight_sage",
+                                            title = "Daylight Sage",
+                                            subtitle = "Light · Botanical",
+                                            accentHex = 0xFF548264L,
+                                            selected = preferences.themeMode == ThemeMode.LIGHT && !preferences.dynamicColorEnabled && preferences.accentPalette == AccentPalette.SAGE,
+                                            icon = Icons.Outlined.LightMode,
+                                            isSolidPreview = true,
+                                            onClick = { viewModel.applyColorsPreset(ThemeMode.LIGHT, dynamicColor = false, accentPalette = AccentPalette.SAGE, navDotsColorHex = null) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "midnight_ink",
+                                            title = "Midnight Ink",
+                                            subtitle = "Dark · Crisp slate",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = preferences.themeMode == ThemeMode.DARK && !preferences.dynamicColorEnabled && preferences.accentPalette == AccentPalette.SLATE,
+                                            icon = Icons.Outlined.DarkMode,
+                                            onClick = { viewModel.applyColorsPreset(ThemeMode.DARK, dynamicColor = false, accentPalette = AccentPalette.SLATE, navDotsColorHex = 0xFFFFFFFFL) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "warm_sand",
+                                            title = "Warm Sand",
+                                            subtitle = "Light · Terracotta",
+                                            accentHex = 0xFFB55D45L,
+                                            selected = preferences.themeMode == ThemeMode.LIGHT && !preferences.dynamicColorEnabled && preferences.accentPalette == AccentPalette.TERRACOTTA,
+                                            icon = Icons.Outlined.Palette,
+                                            isSolidPreview = true,
+                                            onClick = { viewModel.applyColorsPreset(ThemeMode.LIGHT, dynamicColor = false, accentPalette = AccentPalette.TERRACOTTA, navDotsColorHex = null) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "material_you",
+                                            title = "Material You",
+                                            subtitle = "System · Dynamic",
+                                            accentHex = 0xFF72649EL,
+                                            selected = preferences.themeMode == ThemeMode.SYSTEM && preferences.dynamicColorEnabled,
+                                            icon = Icons.Outlined.SettingsBrightness,
+                                            onClick = { viewModel.applyColorsPreset(ThemeMode.SYSTEM, dynamicColor = true, accentPalette = AccentPalette.SAGE, navDotsColorHex = null) }
+                                        )
+                                    )
+                                )
                                 SettingsSubheader("Theme Mode")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1845,12 +2180,12 @@ fun SettingsScreen(
                         }
 
                         item(key = "universal_backgrounds_section_item") {
-                            val isBackgroundPresetActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
+                            val isThemeActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
                             SettingsToggleDropdownCard(
-                                title = "Universal Background",
-                                subtitle = "Apply one unified style or custom background across Dock, Widgets, Search Bar, and Drawer",
+                                title = "Themes",
+                                subtitle = "Apply a unified theme across Dock, Widgets, Search Bar, and Drawer",
                                 icon = Icons.Outlined.AutoAwesome,
-                                checked = isBackgroundPresetActive,
+                                checked = isThemeActive,
                                 onCheckedChange = { enabled ->
                                     if (enabled) {
                                         viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
@@ -1860,7 +2195,7 @@ fun SettingsScreen(
                                 },
                                 sectionTag = "universal_backgrounds_section",
                                 toggleTag = "universal_backgrounds_toggle",
-                                initialExpanded = isBackgroundPresetActive
+                                initialExpanded = isThemeActive
                             ) {
                                 GlobalThemePresetRow(
                                     activePresetName = preferences.activeGlobalStylePreset,
@@ -1915,6 +2250,50 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.TextFields,
                                 sectionTag = "home_text_settings_section"
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "text_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "crisp_white",
+                                            title = "Crisp White",
+                                            subtitle = "Geometric · 12 sp",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = !preferences.themeHideText && preferences.typographyPreset == TypographyPreset.GEOMETRIC_SANS && preferences.themeTextSizeSp == 12 && !preferences.themeTextBold && !preferences.themeTextHighContrast && preferences.themeTextColorHex == 0xFFFFFFFFL,
+                                            icon = Icons.Outlined.TextFields,
+                                            onClick = { viewModel.applyTextPreset(TypographyPreset.GEOMETRIC_SANS, 12, bold = false, shadow = true, highContrast = false, colorHex = 0xFFFFFFFFL) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "editorial",
+                                            title = "Editorial",
+                                            subtitle = "Serif · 13 sp",
+                                            accentHex = 0xFF93733FL,
+                                            selected = !preferences.themeHideText && preferences.typographyPreset == TypographyPreset.EDITORIAL_SERIF && preferences.themeTextSizeSp == 13,
+                                            icon = Icons.Outlined.TextFields,
+                                            isSolidPreview = true,
+                                            onClick = { viewModel.applyTextPreset(TypographyPreset.EDITORIAL_SERIF, 13, bold = false, shadow = true, highContrast = false, colorHex = 0xFFFFFFFFL) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "focus_mono",
+                                            title = "Focus Mono",
+                                            subtitle = "Mono · 11 sp bold",
+                                            accentHex = 0xFF548264L,
+                                            selected = !preferences.themeHideText && preferences.typographyPreset == TypographyPreset.TECHNICAL_MONO && preferences.themeTextBold,
+                                            icon = Icons.Outlined.TextFields,
+                                            isOutlinePreview = true,
+                                            onClick = { viewModel.applyTextPreset(TypographyPreset.TECHNICAL_MONO, 11, bold = true, shadow = true, highContrast = false, colorHex = 0xFFFFFFFFL) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "high_contrast",
+                                            title = "High Contrast",
+                                            subtitle = "Bold · Pill badge",
+                                            accentHex = 0xFF72649EL,
+                                            selected = !preferences.themeHideText && preferences.themeTextHighContrast && preferences.themeTextBold,
+                                            icon = Icons.Outlined.TextFields,
+                                            isSolidPreview = true,
+                                            onClick = { viewModel.applyTextPreset(TypographyPreset.GEOMETRIC_SANS, 13, bold = true, shadow = true, highContrast = true, colorHex = 0xFFFFFFFFL) }
+                                        )
+                                    )
+                                )
                                 Text(
                                     text = "Text style is universal and applies across Home, Dock, Search Bar, and App Drawer.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -1949,6 +2328,49 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Wallpaper,
                                 sectionTag = "settings_wallpaper_section"
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "wallpaper_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "system_live",
+                                            title = "System Live",
+                                            subtitle = "Device wallpaper",
+                                            accentHex = 0xFF548264L,
+                                            selected = preferences.wallpaperStyle == WallpaperStyle.SYSTEM_LIVE,
+                                            icon = Icons.Outlined.Wallpaper,
+                                            onClick = { viewModel.setWallpaperStyle(WallpaperStyle.SYSTEM_LIVE) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "alpine_dawn",
+                                            title = "Alpine Dawn",
+                                            subtitle = "Soft morning sky",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = preferences.wallpaperStyle == WallpaperStyle.ALPINE_DAWN,
+                                            icon = Icons.Outlined.LightMode,
+                                            isSolidPreview = true,
+                                            onClick = { viewModel.setWallpaperStyle(WallpaperStyle.ALPINE_DAWN) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "obsidian_silk",
+                                            title = "Obsidian Silk",
+                                            subtitle = "Deep dark wave",
+                                            accentHex = 0xFF3A3C38L,
+                                            selected = preferences.wallpaperStyle == WallpaperStyle.COSMIC_SILK,
+                                            icon = Icons.Outlined.DarkMode,
+                                            onClick = { viewModel.setWallpaperStyle(WallpaperStyle.COSMIC_SILK) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "warm_mist",
+                                            title = "Warm Mist",
+                                            subtitle = "Calm neutral haze",
+                                            accentHex = 0xFF93733FL,
+                                            selected = preferences.wallpaperStyle == WallpaperStyle.MIST,
+                                            icon = Icons.Outlined.AutoAwesome,
+                                            isClearPreview = true,
+                                            onClick = { viewModel.setWallpaperStyle(WallpaperStyle.MIST) }
+                                        )
+                                    )
+                                )
                                 SettingsSubheader("Backdrop Gallery")
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     item {
@@ -2102,7 +2524,6 @@ fun SettingsScreen(
                     }
 
                     SettingsTab.APP_DRAWER -> {
-                        val isBackgroundPresetActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
                         item(key = "drawer_layout_section") {
                             SettingsDropdownSectionCard(
                                 title = "Drawer Layout",
@@ -2110,6 +2531,77 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Apps,
                                 sectionTag = "drawer_layout_section"
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "drawer_layout_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "clean_grid",
+                                            title = "Clean Grid",
+                                            subtitle = "A–Z vertical grid",
+                                            accentHex = 0xFF548264L,
+                                            selected = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID && preferences.drawerScrollDirection == DrawerScrollDirection.VERTICAL,
+                                            icon = Icons.Outlined.Apps,
+                                            onClick = {
+                                                viewModel.applyDrawerLayoutPreset(
+                                                    mode = DrawerLayoutMode.CLEAN_GRID,
+                                                    scrollDirection = DrawerScrollDirection.VERTICAL,
+                                                    columns = 0,
+                                                    searchAtBottom = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "paged_grid",
+                                            title = "Paged Grid",
+                                            subtitle = "Swipeable pages",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID && preferences.drawerScrollDirection == DrawerScrollDirection.HORIZONTAL,
+                                            icon = Icons.Outlined.ViewCarousel,
+                                            onClick = {
+                                                viewModel.applyDrawerLayoutPreset(
+                                                    mode = DrawerLayoutMode.CLEAN_GRID,
+                                                    scrollDirection = DrawerScrollDirection.HORIZONTAL,
+                                                    columns = 0,
+                                                    searchAtBottom = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "smart_folders",
+                                            title = "Smart Folders",
+                                            subtitle = "Auto categories",
+                                            accentHex = 0xFF72649EL,
+                                            selected = preferences.drawerLayoutMode == DrawerLayoutMode.CATEGORY_FOLDERS,
+                                            icon = Icons.Outlined.FolderOpen,
+                                            isSolidPreview = true,
+                                            onClick = {
+                                                viewModel.applyDrawerLayoutPreset(
+                                                    mode = DrawerLayoutMode.CATEGORY_FOLDERS,
+                                                    scrollDirection = DrawerScrollDirection.VERTICAL,
+                                                    columns = 0,
+                                                    searchAtBottom = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "minimal_list",
+                                            title = "Minimal List",
+                                            subtitle = "Calm A–Z list",
+                                            accentHex = 0xFF93733FL,
+                                            selected = preferences.drawerLayoutMode == DrawerLayoutMode.MINIMAL_LIST,
+                                            icon = Icons.Outlined.TextFields,
+                                            isOutlinePreview = true,
+                                            onClick = {
+                                                viewModel.applyDrawerLayoutPreset(
+                                                    mode = DrawerLayoutMode.MINIMAL_LIST,
+                                                    scrollDirection = DrawerScrollDirection.VERTICAL,
+                                                    columns = 0,
+                                                    searchAtBottom = true
+                                                )
+                                            }
+                                        )
+                                    )
+                                )
                                 SettingsSubheader("App Drawer Layout")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2302,6 +2794,49 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Widgets,
                                 sectionTag = "drawer_text_card"
                             ) {
+                                SectionPresetStrip(
+                                    rowTag = "drawer_icons_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "compact",
+                                            title = "Compact",
+                                            subtitle = "48 dp · Labels on",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = preferences.drawerIconSizeDp == 48 && preferences.showAppLabelsDrawer && !preferences.themeHideText,
+                                            icon = Icons.Outlined.Apps,
+                                            onClick = { viewModel.applyDrawerIconsPreset(48, showLabels = true) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "standard",
+                                            title = "Standard",
+                                            subtitle = "56 dp · Labels on",
+                                            accentHex = 0xFF548264L,
+                                            selected = preferences.drawerIconSizeDp == 56 && preferences.showAppLabelsDrawer && !preferences.themeHideText,
+                                            icon = Icons.Outlined.Apps,
+                                            onClick = { viewModel.applyDrawerIconsPreset(56, showLabels = true) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "large",
+                                            title = "Large",
+                                            subtitle = "68 dp · Labels on",
+                                            accentHex = 0xFF72649EL,
+                                            selected = preferences.drawerIconSizeDp == 68 && preferences.showAppLabelsDrawer && !preferences.themeHideText,
+                                            icon = Icons.Outlined.Apps,
+                                            isSolidPreview = true,
+                                            onClick = { viewModel.applyDrawerIconsPreset(68, showLabels = true) }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "icons_only",
+                                            title = "Icons Only",
+                                            subtitle = "58 dp · No labels",
+                                            accentHex = 0xFF93733FL,
+                                            selected = preferences.drawerIconSizeDp == 58 && !preferences.showAppLabelsDrawer,
+                                            icon = Icons.Outlined.Widgets,
+                                            isClearPreview = true,
+                                            onClick = { viewModel.applyDrawerIconsPreset(58, showLabels = false) }
+                                        )
+                                    )
+                                )
                                 SettingsSubheader("Icon Sizing")
                                 SettingsSliderHeader(
                                     label = "Icon Size",
@@ -2341,17 +2876,84 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Layers,
                                 sectionTag = "drawer_background_card"
                             ) {
-                                if (isBackgroundPresetActive) {
-                                    ToggleRow(
-                                        title = "Overwrite Preset",
-                                        subtitle = "Customize Drawer background separately from the active preset",
-                                        checked = preferences.drawerBackgroundOverwrite,
-                                        onCheckedChange = viewModel::setDrawerBackgroundOverwrite,
-                                        modifier = Modifier.testTag("drawer_bg_overwrite_toggle")
+                                SectionPresetStrip(
+                                    rowTag = "drawer_bg_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "frosted_mist",
+                                            title = "Frosted Mist",
+                                            subtitle = "Soft 25% glass",
+                                            accentHex = 0xFF548264L,
+                                            selected = drawerFrosted && preferences.drawerBackgroundColorHex == null && preferences.drawerBackgroundOpacity <= 0.40f,
+                                            icon = Icons.Outlined.Layers,
+                                            onClick = {
+                                                viewModel.applyDrawerBackgroundPreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.25f,
+                                                    blurDp = 10f,
+                                                    showBorder = false,
+                                                    colorHex = null,
+                                                    updateColor = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "smoked_glass",
+                                            title = "Smoked Glass",
+                                            subtitle = "Dark 55% tint",
+                                            accentHex = 0xFF3A3C38L,
+                                            selected = drawerFrosted && preferences.drawerBackgroundColorHex == 0xFF1F2220L,
+                                            icon = Icons.Outlined.DarkMode,
+                                            onClick = {
+                                                viewModel.applyDrawerBackgroundPreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.55f,
+                                                    blurDp = 14f,
+                                                    showBorder = false,
+                                                    colorHex = 0xFF1F2220L,
+                                                    updateColor = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "solid_sheet",
+                                            title = "Solid Sheet",
+                                            subtitle = "Opaque matte",
+                                            accentHex = 0xFF93733FL,
+                                            selected = drawerSolid,
+                                            icon = Icons.Outlined.Layers,
+                                            isSolidPreview = true,
+                                            onClick = {
+                                                viewModel.applyDrawerBackgroundPreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 1.0f,
+                                                    blurDp = 0f,
+                                                    showBorder = false,
+                                                    colorHex = 0xFFF4F1EAL,
+                                                    updateColor = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "clear",
+                                            title = "Clear",
+                                            subtitle = "Pure wallpaper",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = drawerClear,
+                                            icon = Icons.Outlined.Wallpaper,
+                                            isClearPreview = true,
+                                            onClick = {
+                                                viewModel.applyDrawerBackgroundPreset(
+                                                    backgroundEnabled = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    showBorder = false
+                                                )
+                                            }
+                                        )
                                     )
-                                }
-                                if (!isBackgroundPresetActive || preferences.drawerBackgroundOverwrite) {
-                                SettingsSubheader("Background Preset")
+                                )
+                                SettingsSubheader("Background Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -2486,16 +3088,6 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("drawer_bg_blur_slider")
                                     )
                                 }
-                                } else {
-                                    Text(
-                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Drawer background settings.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                                            .testTag("drawer_bg_preset_notice")
-                                    )
-                                }
                             }
                         }
 
@@ -2515,17 +3107,89 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.FolderOpen,
                                 sectionTag = "drawer_folder_style_card"
                             ) {
-                                if (isBackgroundPresetActive) {
-                                    ToggleRow(
-                                        title = "Overwrite Preset",
-                                        subtitle = "Customize Drawer category background separately from the active preset",
-                                        checked = preferences.drawerFolderBackgroundOverwrite,
-                                        onCheckedChange = viewModel::setDrawerFolderBackgroundOverwrite,
-                                        modifier = Modifier.testTag("drawer_folder_bg_overwrite_toggle")
+                                SectionPresetStrip(
+                                    rowTag = "drawer_category_tile_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "frosted_tiles",
+                                            title = "Frosted Tiles",
+                                            subtitle = "Soft glass cards",
+                                            accentHex = 0xFF548264L,
+                                            selected = folderFrosted,
+                                            icon = Icons.Outlined.FolderOpen,
+                                            cornerDp = 12,
+                                            onClick = {
+                                                viewModel.applyDrawerFolderTilePreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.34f,
+                                                    blurDp = 10f,
+                                                    cornerRadiusDp = 24,
+                                                    showBorder = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "matte_cards",
+                                            title = "Matte Cards",
+                                            subtitle = "Solid alabaster",
+                                            accentHex = 0xFF93733FL,
+                                            selected = folderSolid,
+                                            icon = Icons.Outlined.FolderOpen,
+                                            isSolidPreview = true,
+                                            cornerDp = 10,
+                                            onClick = {
+                                                viewModel.applyDrawerFolderTilePreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 1.0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 18,
+                                                    showBorder = true,
+                                                    colorHex = 0xFFF4F1EAL,
+                                                    updateColor = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "glass_outline",
+                                            title = "Glass Outline",
+                                            subtitle = "Crisp clear ring",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = folderOutline,
+                                            icon = Icons.Outlined.FolderOpen,
+                                            isOutlinePreview = true,
+                                            cornerDp = 12,
+                                            onClick = {
+                                                viewModel.applyDrawerFolderTilePreset(
+                                                    backgroundEnabled = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 24,
+                                                    showBorder = true
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "clear",
+                                            title = "Clear",
+                                            subtitle = "Open borderless",
+                                            accentHex = 0xFF72649EL,
+                                            selected = folderClear,
+                                            icon = Icons.Outlined.FolderOpen,
+                                            isClearPreview = true,
+                                            cornerDp = 12,
+                                            onClick = {
+                                                viewModel.applyDrawerFolderTilePreset(
+                                                    backgroundEnabled = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = 24,
+                                                    showBorder = false
+                                                )
+                                            }
+                                        )
                                     )
-                                }
-                                if (!isBackgroundPresetActive || preferences.drawerFolderBackgroundOverwrite) {
-                                SettingsSubheader("Background Preset")
+                                )
+                                SettingsSubheader("Background Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -2786,16 +3450,6 @@ fun SettingsScreen(
                                 ) {
                                     Text("Reset Style")
                                 }
-                                } else {
-                                    Text(
-                                        text = "Locked to the active Background Preset. Toggle Overwrite Preset on to customize Drawer category background settings.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier
-                                            .padding(horizontal = 4.dp, vertical = 4.dp)
-                                            .testTag("drawer_folder_bg_preset_notice")
-                                    )
-                                }
                             }
                         }
 
@@ -2816,7 +3470,78 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Wallpaper,
                                 sectionTag = "drawer_category_bg_card"
                             ) {
-                                SettingsSubheader("Background Preset")
+                                SectionPresetStrip(
+                                    rowTag = "drawer_folder_bg_presets",
+                                    presets = listOf(
+                                        SectionPresetItem(
+                                            id = "clear",
+                                            title = "Clear",
+                                            subtitle = "Open wallpaper",
+                                            accentHex = 0xFF4A6F94L,
+                                            selected = catClear,
+                                            icon = Icons.Outlined.Wallpaper,
+                                            isClearPreview = true,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = false,
+                                                    useWallpaper = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "frosted",
+                                            title = "Frosted",
+                                            subtitle = "85% soft blur",
+                                            accentHex = 0xFF548264L,
+                                            selected = catFrosted,
+                                            icon = Icons.Outlined.Layers,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = false,
+                                                    opacity = 0.85f,
+                                                    blurDp = 12f
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "solid",
+                                            title = "Solid",
+                                            subtitle = "Opaque matte",
+                                            accentHex = 0xFF93733FL,
+                                            selected = catSolid,
+                                            icon = Icons.Outlined.Layers,
+                                            isSolidPreview = true,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = false,
+                                                    opacity = 0.94f,
+                                                    blurDp = 0f
+                                                )
+                                            }
+                                        ),
+                                        SectionPresetItem(
+                                            id = "custom_photo",
+                                            title = "Custom Photo",
+                                            subtitle = "Photo backdrop",
+                                            accentHex = 0xFF72649EL,
+                                            selected = catUseWallpaper,
+                                            icon = Icons.Outlined.PhotoLibrary,
+                                            onClick = {
+                                                viewModel.applyDrawerCategoryBgPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = true,
+                                                    opacity = 0.25f,
+                                                    blurDp = 10f
+                                                )
+                                            }
+                                        )
+                                    )
+                                )
+                                SettingsSubheader("Background Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),

@@ -5526,4 +5526,111 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_picker_builtin_clock").assertDoesNotExist()
     }
+
+    @Test
+    fun themesRename_noOverwritePresets_andSectionTopPresets_workEndToEnd() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // 1. Universal Background is renamed to Themes and still styles surfaces across sections
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_backgrounds_section")
+        composeTestRule.onNodeWithText("Themes").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Universal Background").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("global_theme_presets_row").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_matte_solid"))
+        composeTestRule.onNodeWithTag("global_preset_matte_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.MATTE_SOLID.name &&
+                p.dockBackgroundEnabled &&
+                p.clockBackgroundEnabled
+        }
+
+        // 2. Overwrite Presets is removed; section design controls & top presets work directly even with a Theme active
+        composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("search_bar_bg_overwrite_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_bg_overwrite_toggle").assertDoesNotExist()
+
+        scrollSettingsToTag("home_layout_presets")
+        composeTestRule.onNodeWithTag("home_layout_presets")
+            .performScrollToNode(hasTestTag("home_layout_presets_dense"))
+        composeTestRule.onNodeWithTag("home_layout_presets_dense").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.gridColumns == 5 && p.gridRows == 6 && p.showAppLabelsHome
+        }
+
+        scrollSettingsToTag("settings_dock_section_header")
+        composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("dock_presets")
+        composeTestRule.onNodeWithTag("dock_presets")
+            .performScrollToNode(hasTestTag("dock_presets_floating"))
+        composeTestRule.onNodeWithTag("dock_presets_floating").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.dockStyle == com.example.model.DockStyle.NONE && !p.dockBackgroundEnabled
+        }
+
+        scrollSettingsToTag("home_widget_bg_card_header")
+        composeTestRule.onNodeWithTag("home_widget_bg_card_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("widget_presets")
+        composeTestRule.onNodeWithTag("widget_bg_overwrite_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("widget_presets")
+            .performScrollToNode(hasTestTag("widget_presets_clear"))
+        composeTestRule.onNodeWithTag("widget_presets_clear").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            !p.clockBackgroundEnabled && !p.widgetShowBorder
+        }
+
+        // 3. Appearance tab shows Themes & Colors/Text/Wallpaper top presets
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("colors_presets")
+        composeTestRule.onNodeWithTag("colors_presets")
+            .performScrollToNode(hasTestTag("colors_presets_midnight_ink"))
+        composeTestRule.onNodeWithTag("colors_presets_midnight_ink").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.themeMode == com.example.model.ThemeMode.DARK && !p.dynamicColorEnabled
+        }
+        scrollSettingsToTag("universal_backgrounds_section")
+        composeTestRule.onNodeWithText("Themes").assertIsDisplayed()
+
+        // 4. App Drawer tab has no Overwrite Preset toggles and section presets work directly
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_bg_overwrite_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_folder_bg_overwrite_toggle").assertDoesNotExist()
+        scrollSettingsToTag("drawer_layout_presets")
+        composeTestRule.onNodeWithTag("drawer_layout_presets")
+            .performScrollToNode(hasTestTag("drawer_layout_presets_smart_folders"))
+        composeTestRule.onNodeWithTag("drawer_layout_presets_smart_folders").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().drawerLayoutMode == com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS }
+        }
+        scrollSettingsToTag("drawer_bg_presets")
+        composeTestRule.onNodeWithTag("drawer_bg_presets")
+            .performScrollToNode(hasTestTag("drawer_bg_presets_clear"))
+        composeTestRule.onNodeWithTag("drawer_bg_presets_clear").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().drawerBackgroundEnabled }
+        }
+    }
 }
