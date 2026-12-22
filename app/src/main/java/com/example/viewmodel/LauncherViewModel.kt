@@ -3895,6 +3895,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun setIconSizeDp(size: Int) = updatePref { it.copy(iconSizeDp = size.coerceIn(40, 84)) }
     fun setDockIconSizeDp(size: Int) = updatePref { it.copy(dockIconSizeDp = size.coerceIn(36, 84)) }
+    fun setDockIconSizeAuto(auto: Boolean) = updatePref { it.copy(dockIconSizeAuto = auto) }
     fun setFeedPluginEnabled(enabled: Boolean) = updatePref { it.copy(feedPluginEnabled = enabled) }
     fun setFeedConnectionMode(mode: FeedConnectionMode) = updatePref { it.copy(feedConnectionMode = mode) }
     fun setShowAppLabelsHome(show: Boolean) = updatePref {

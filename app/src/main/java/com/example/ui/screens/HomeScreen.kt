@@ -1249,7 +1249,6 @@ fun StationaryHomeBottomBar(
 
             if (preferences.showDock && (dockApps.isNotEmpty() || isDraggingApp)) {
                 Spacer(modifier = Modifier.height(4.dp))
-                val requestedDockIconSizeDp = preferences.dockIconSizeDp.coerceIn(36, 84)
                 val showDockLabels = preferences.showDockLabels && !preferences.themeHideText
                 val labelExtraDp = if (showDockLabels) (preferences.effectiveHomeLabelSizeSp + 16) else 8
                 val dockHorizontalPadding = when {
@@ -1284,6 +1283,12 @@ fun StationaryHomeBottomBar(
                         maxWidth
                     }
                     val slotExtraW = if (showDockLabels) 16 else if (dockSlotCount >= 9) 8 else 12
+                    val requestedDockIconSizeDp = if (preferences.dockIconSizeAuto) {
+                        val autoSlotW = (targetContainerMaxW - (dockHorizontalPadding * 2) - (dockSlotGap * (dockSlotCount - 1).coerceAtLeast(0))) / dockSlotCount.coerceAtLeast(1)
+                        (autoSlotW.value - slotExtraW).coerceIn(36f, 76f).toInt()
+                    } else {
+                        preferences.dockIconSizeDp.coerceIn(36, 84)
+                    }
                     val idealSlotW = (requestedDockIconSizeDp + slotExtraW).dp
                     val singleRowSlotHeight = (requestedDockIconSizeDp + labelExtraDp).dp
                     val innerAvailableH = if (customHeightDp > 0) {

@@ -3197,7 +3197,8 @@ class ExampleRobolectricTest {
                     dockBackgroundEnabled = true,
                     persistentSearchBarEnabled = true,
                     searchBarMatchDock = false,
-                    searchBarBackgroundEnabled = true
+                    searchBarBackgroundEnabled = true,
+                    dockIconSizeAuto = false
                 )
             }
         }

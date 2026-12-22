@@ -1050,17 +1050,26 @@ fun WidgetCustomizeSheet(
                                 valueRange = 48f..180f,
                                 modifier = Modifier.testTag("customize_dock_height_slider")
                             )
-                            Text(
-                                text = "Dock Icon Size (${preferences.dockIconSizeDp} dp)",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                            CustomizeToggleRow(
+                                title = "Auto Size Dock Icons",
+                                subtitle = "Automatically fit dock icons to grid",
+                                checked = preferences.dockIconSizeAuto,
+                                onCheckedChange = viewModel::setDockIconSizeAuto,
+                                modifier = Modifier.testTag("customize_dock_icon_auto_toggle")
                             )
-                            Slider(
-                                value = preferences.dockIconSizeDp.coerceIn(36, 84).toFloat(),
-                                onValueChange = { viewModel.setDockIconSizeDp(it.roundToInt()) },
-                                valueRange = 36f..84f,
-                                modifier = Modifier.testTag("customize_dock_icon_size_slider")
-                            )
+                            if (!preferences.dockIconSizeAuto) {
+                                Text(
+                                    text = "Dock Icon Size (${preferences.dockIconSizeDp} dp)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Slider(
+                                    value = preferences.dockIconSizeDp.coerceIn(36, 84).toFloat(),
+                                    onValueChange = { viewModel.setDockIconSizeDp(it.roundToInt()) },
+                                    valueRange = 36f..84f,
+                                    modifier = Modifier.testTag("customize_dock_icon_size_slider")
+                                )
+                            }
                         }
 
 

@@ -1071,16 +1071,26 @@ fun SettingsScreen(
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
-                                SettingsSliderHeader(
-                                    label = "Dock Icon Size",
-                                    valueText = "${preferences.dockIconSizeDp} dp"
+                                ToggleRow(
+                                    title = "Auto Size Dock Icons",
+                                    subtitle = "Automatically scale dock icons to fit grid & screen",
+                                    checked = preferences.dockIconSizeAuto,
+                                    onCheckedChange = viewModel::setDockIconSizeAuto,
+                                    modifier = Modifier.testTag("dock_icon_size_auto_toggle")
                                 )
-                                Slider(
-                                    value = preferences.dockIconSizeDp.coerceIn(36, 84).toFloat(),
-                                    onValueChange = { viewModel.setDockIconSizeDp(it.roundToInt()) },
-                                    valueRange = 36f..84f,
-                                    modifier = Modifier.testTag("dock_icon_size_slider")
-                                )
+                                if (!preferences.dockIconSizeAuto) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    SettingsSliderHeader(
+                                        label = "Dock Icon Size",
+                                        valueText = "${preferences.dockIconSizeDp} dp"
+                                    )
+                                    Slider(
+                                        value = preferences.dockIconSizeDp.coerceIn(36, 84).toFloat(),
+                                        onValueChange = { viewModel.setDockIconSizeDp(it.roundToInt()) },
+                                        valueRange = 36f..84f,
+                                        modifier = Modifier.testTag("dock_icon_size_slider")
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(4.dp))
                                 ToggleRow(
                                     title = "Dock Labels",

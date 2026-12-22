@@ -108,6 +108,7 @@ class PreferencesRepository(private val context: Context) {
         val DOCK_STYLE = stringPreferencesKey("dock_style")
         val DOCK_COLUMNS = intPreferencesKey("dock_columns")
         val DOCK_ICON_SIZE_DP = intPreferencesKey("dock_icon_size_dp")
+        val DOCK_ICON_SIZE_AUTO = booleanPreferencesKey("dock_icon_size_auto")
         val DOCK_WIDTH_PERCENT = intPreferencesKey("dock_width_percent")
         val DOCK_HEIGHT_DP = intPreferencesKey("dock_height_dp")
         val DOCK_BG_ENABLED = booleanPreferencesKey("dock_bg_enabled")
@@ -376,6 +377,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.DOCK_STYLE] = next.dockStyle.name
             prefs[Keys.DOCK_COLUMNS] = next.dockColumns.coerceIn(3, 12)
             prefs[Keys.DOCK_ICON_SIZE_DP] = next.dockIconSizeDp.coerceIn(36, 84)
+            prefs[Keys.DOCK_ICON_SIZE_AUTO] = next.dockIconSizeAuto
             prefs[Keys.DOCK_WIDTH_PERCENT] = if (next.dockWidthPercent <= 0) 0 else next.dockWidthPercent.coerceIn(40, 100)
             prefs[Keys.DOCK_HEIGHT_DP] = if (next.dockHeightDp <= 0) 0 else next.dockHeightDp.coerceIn(52, 180)
             prefs[Keys.DOCK_BG_ENABLED] = next.dockBackgroundEnabled
@@ -760,6 +762,7 @@ class PreferencesRepository(private val context: Context) {
             dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.ROUNDED),
             dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 12),
             dockIconSizeDp = (prefs[Keys.DOCK_ICON_SIZE_DP] ?: (prefs[Keys.ICON_SIZE_DP] ?: 52)).coerceIn(36, 84),
+            dockIconSizeAuto = prefs[Keys.DOCK_ICON_SIZE_AUTO] ?: true,
             dockWidthPercent = (prefs[Keys.DOCK_WIDTH_PERCENT] ?: 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
             dockHeightDp = (prefs[Keys.DOCK_HEIGHT_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },
             dockBackgroundEnabled = prefs[Keys.DOCK_BG_ENABLED] ?: true,
@@ -1193,6 +1196,10 @@ class PreferencesRepository(private val context: Context) {
         update { it.copy(dockIconSizeDp = sizeDp.coerceIn(36, 84)) }
     }
 
+    suspend fun updateDockIconSizeAuto(auto: Boolean) {
+        update { it.copy(dockIconSizeAuto = auto) }
+    }
+
     suspend fun updateFeedPluginEnabled(enabled: Boolean) {
         update { it.copy(feedPluginEnabled = enabled) }
     }
@@ -1330,6 +1337,7 @@ class PreferencesRepository(private val context: Context) {
             put("iconSizeDp", snapshot.iconSizeDp.coerceIn(40, 84))
             put("dockColumns", snapshot.dockColumns.coerceIn(3, 12))
             put("dockIconSizeDp", snapshot.dockIconSizeDp.coerceIn(36, 84))
+            put("dockIconSizeAuto", snapshot.dockIconSizeAuto)
             put("dockWidthPercent", if (snapshot.dockWidthPercent <= 0) 0 else snapshot.dockWidthPercent.coerceIn(40, 100))
             put("dockHeightDp", if (snapshot.dockHeightDp <= 0) 0 else snapshot.dockHeightDp.coerceIn(52, 180))
             put("drawerGridColumns", normalizeDrawerColumns(snapshot.drawerGridColumns))
@@ -1366,6 +1374,7 @@ class PreferencesRepository(private val context: Context) {
                 iconSizeDp = obj.optInt("iconSizeDp", 52).coerceIn(40, 84),
                 dockColumns = obj.optInt("dockColumns", 5).coerceIn(3, 12),
                 dockIconSizeDp = obj.optInt("dockIconSizeDp", 52).coerceIn(36, 84),
+                dockIconSizeAuto = obj.optBoolean("dockIconSizeAuto", true),
                 dockWidthPercent = obj.optInt("dockWidthPercent", 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
                 dockHeightDp = obj.optInt("dockHeightDp", 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },
                 drawerGridColumns = normalizeDrawerColumns(obj.optInt("drawerGridColumns", 0)),
