@@ -48,10 +48,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -96,6 +98,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -2352,102 +2356,269 @@ private fun LauncherPagerHome(
             // Minimalist App Drawer overlay driven smoothly by drawerProgress (0f..1f) without per-frame recomposition
             val isDraggingAppFromDrawer = draggingApp != null && draggingFromDrawer
             val isDrawerMounted by remember(isDraggingAppFromDrawer) {
-                derivedStateOf { currentDrawerProgress() > 0.002f || isDraggingAppFromDrawer }
+                derivedStateOf {
+                    currentDrawerProgress() > 0.002f || isDrawerDragInProgress || isDraggingAppFromDrawer
+                }
+            }
+            var drawerTopExitZoneBottomY by remember { mutableFloatStateOf(0f) }
+            LaunchedEffect(preferences.drawerSearchAtBottom) {
+                drawerTopExitZoneBottomY = 0f
             }
             if (isDrawerMounted) {
-                val drawerDragDistancePx = (containerHeightPx * 0.40f)
-                    .coerceIn(220f, with(density) { 360.dp.toPx() })
-                AppDrawerScreen(
-                    apps = installedApps,
-                    preferences = preferences,
-                    externalIconMap = externalIconMap,
-                    listState = drawerListState,
-                    gridState = drawerGridState,
-                    folderGridState = drawerFolderGridState,
-                    savedHorizontalPage = drawerHorizontalPage,
-                    onHorizontalPageChanged = { drawerHorizontalPage = it },
-                    activeFolderId = drawerActiveFolderId,
-                    onActiveFolderIdChange = { drawerActiveFolderId = it },
-                    isDrawerBeingPulled = {
-                        !isDraggingAppFromDrawer && isDrawerDragInProgress && currentDrawerProgress() < 0.999f
-                    },
-                    onDragDrawerDelta = { deltaY ->
-                        if (!isDraggingAppFromDrawer) {
-                            val next = (currentDrawerProgress() - (deltaY / drawerDragDistancePx)).coerceIn(0f, 1f)
-                            snapDrawerProgress(next)
-                        }
-                    },
-                    onSettleDrawerAfterDrag = { velocityY ->
-                        if (!isDraggingAppFromDrawer) {
-                            val current = currentDrawerProgress()
-                            val shouldClose = (current < 0.78f && velocityY >= -150f) ||
-                                (velocityY > 450f && current < 0.995f)
-                            if (shouldClose) {
-                                closeDrawerWithVelocity(velocityY)
-                            } else {
-                                openDrawerWithVelocity(velocityY)
+                val drawerDragDistancePx = (containerHeightPx * 0.34f)
+                    .coerceIn(220f, with(density) { 300.dp.toPx() })
+                val drawerCloseDistancePx = with(density) { 56.dp.toPx() }
+                val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
+                val fallbackTopExitBottomPx = statusBarTopPx + with(density) {
+                    if (preferences.drawerSearchAtBottom) 52.dp.toPx() else 128.dp.toPx()
+                }
+                val effectiveTopExitBottomPx = if (drawerTopExitZoneBottomY > statusBarTopPx + 12f) {
+                    drawerTopExitZoneBottomY
+                } else {
+                    fallbackTopExitBottomPx
+                }
+                val focusManager = LocalFocusManager.current
+                val keyboardController = LocalSoftwareKeyboardController.current
+                val latestEffectiveTopExitBottomPx by rememberUpdatedState(effectiveTopExitBottomPx)
+                val latestDrawerDragDistancePx by rememberUpdatedState(drawerDragDistancePx)
+                val latestDrawerCloseDistancePx by rememberUpdatedState(drawerCloseDistancePx)
+                val latestIsDraggingAppFromDrawer by rememberUpdatedState(isDraggingAppFromDrawer)
+                val latestDrawerActiveFolderId by rememberUpdatedState(drawerActiveFolderId)
+                val latestFocusManager by rememberUpdatedState(focusManager)
+                val latestKeyboardController by rememberUpdatedState(keyboardController)
+
+                // Stationary (un-translated) wrapper so top swipe-down coordinates & velocity never drift
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            val slop = viewConfiguration.touchSlop
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial
+                                )
+                                if (latestIsDraggingAppFromDrawer || latestDrawerActiveFolderId != null) {
+                                    return@awaitEachGesture
+                                }
+                                if (currentDrawerProgress() <= 0.05f) {
+                                    return@awaitEachGesture
+                                }
+                                // Only engage for touches starting inside the top exit zone
+                                // (status bar inset + top pull handle + top search bar when at top)
+                                if (down.position.y >= latestEffectiveTopExitBottomPx - 1f) {
+                                    return@awaitEachGesture
+                                }
+
+                                val startPos = down.position
+                                var lastPos = down.position
+                                var draggingDown = false
+                                var totalDownwardPx = 0f
+                                var settled = false
+                                val velocityTracker = VelocityTracker()
+                                velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                                fun applyDragDelta(deltaY: Float) {
+                                    val next = (currentDrawerProgress() - (deltaY / latestDrawerDragDistancePx))
+                                        .coerceIn(0f, 1f)
+                                    snapDrawerProgress(next)
+                                }
+
+                                fun settleDrag(velocityY: Float) {
+                                    if (settled) return
+                                    settled = true
+                                    val current = currentDrawerProgress()
+                                    val shouldClose = (current < 0.84f && velocityY >= -200f) ||
+                                        (totalDownwardPx >= latestDrawerCloseDistancePx && velocityY >= -200f) ||
+                                        (velocityY > 300f && totalDownwardPx > slop)
+                                    if (shouldClose) {
+                                        latestKeyboardController?.hide()
+                                        latestFocusManager.clearFocus(force = true)
+                                        closeDrawerWithVelocity(velocityY)
+                                    } else {
+                                        openDrawerWithVelocity(velocityY)
+                                    }
+                                }
+
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                                        if (event.changes.count { it.pressed } > 1) {
+                                            if (draggingDown) {
+                                                val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+                                                settleDrag(vy)
+                                            }
+                                            break
+                                        }
+                                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                                        if (!change.pressed) {
+                                            val releaseDy = change.position.y - startPos.y
+                                            val releaseDx = change.position.x - startPos.x
+                                            if (draggingDown) {
+                                                val finalDy = change.position.y - lastPos.y
+                                                lastPos = change.position
+                                                totalDownwardPx = releaseDy.coerceAtLeast(0f)
+                                                if (finalDy != 0f) {
+                                                    applyDragDelta(finalDy)
+                                                }
+                                                change.consume()
+                                            } else if (
+                                                releaseDy > slop &&
+                                                releaseDy > abs(releaseDx) * 1.15f
+                                            ) {
+                                                // Fast single-frame downward flick from top
+                                                draggingDown = true
+                                                totalDownwardPx = releaseDy
+                                                applyDragDelta(releaseDy)
+                                                change.consume()
+                                            }
+                                            break
+                                        }
+
+                                        if (!draggingDown) {
+                                            val totalDy = change.position.y - startPos.y
+                                            val totalDx = change.position.x - startPos.x
+                                            // Ignore upward swipes and clearly horizontal drags
+                                            if (totalDy < -slop) {
+                                                break
+                                            }
+                                            if (abs(totalDx) > slop * 1.5f && abs(totalDx) > abs(totalDy) * 1.35f) {
+                                                break
+                                            }
+                                            if (totalDy > slop && totalDy > abs(totalDx)) {
+                                                draggingDown = true
+                                                change.consume()
+                                                latestKeyboardController?.hide()
+                                                latestFocusManager.clearFocus(force = true)
+                                                val initialDelta = (change.position.y - lastPos.y).coerceAtLeast(0f)
+                                                lastPos = change.position
+                                                totalDownwardPx = totalDy
+                                                if (initialDelta > 0f) {
+                                                    applyDragDelta(initialDelta)
+                                                }
+                                            }
+                                        } else {
+                                            change.consume()
+                                            val deltaY = change.position.y - lastPos.y
+                                            lastPos = change.position
+                                            totalDownwardPx = (change.position.y - startPos.y).coerceAtLeast(0f)
+                                            if (deltaY != 0f) {
+                                                applyDragDelta(deltaY)
+                                            }
+                                        }
+                                    }
+
+                                    if (draggingDown && !settled) {
+                                        val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+                                        settleDrag(vy)
+                                    }
+                                } finally {
+                                    if (draggingDown && !settled) {
+                                        settleDrag(0f)
+                                    }
+                                }
                             }
                         }
-                    },
-                    onLaunchApp = { app ->
-                        closeDrawer()
-                        launchAppWithAnimation(app)
-                    },
-                    onLongPressApp = { app, anchor ->
-                        contextMenuApp = app
-                        contextMenuAnchor = anchor
-                        contextMenuFolderId = null
-                        contextMenuOrigin = AppContextMenuOrigin.DRAWER
-                        contextMenuIconBounds = null
-                    },
-                    onStartAppDrag = { app, globalPos ->
-                        if (!preferences.homeLayoutLocked) {
-                            draggingFromDrawer = true
-                            draggingApp = app
-                            dragPositionInRoot = globalPos
-                            hoveredDropTarget = null
-                            snapDrawerClosedImmediately()
+                ) {
+                    AppDrawerScreen(
+                        apps = installedApps,
+                        preferences = preferences,
+                        externalIconMap = externalIconMap,
+                        listState = drawerListState,
+                        gridState = drawerGridState,
+                        folderGridState = drawerFolderGridState,
+                        savedHorizontalPage = drawerHorizontalPage,
+                        onHorizontalPageChanged = { drawerHorizontalPage = it },
+                        activeFolderId = drawerActiveFolderId,
+                        onActiveFolderIdChange = { drawerActiveFolderId = it },
+                        isDrawerBeingPulled = {
+                            !isDraggingAppFromDrawer && isDrawerDragInProgress && currentDrawerProgress() < 0.999f
+                        },
+                        onDragDrawerDelta = { deltaY ->
+                            if (!isDraggingAppFromDrawer) {
+                                val next = (currentDrawerProgress() - (deltaY / drawerDragDistancePx)).coerceIn(0f, 1f)
+                                snapDrawerProgress(next)
+                            }
+                        },
+                        onSettleDrawerAfterDrag = { velocityY ->
+                            if (!isDraggingAppFromDrawer) {
+                                val current = currentDrawerProgress()
+                                val shouldClose = (current < 0.84f && velocityY >= -200f) ||
+                                    (velocityY > 300f && current < 0.995f)
+                                if (shouldClose) {
+                                    closeDrawerWithVelocity(velocityY)
+                                } else {
+                                    openDrawerWithVelocity(velocityY)
+                                }
+                            }
+                        },
+                        onLaunchApp = { app ->
+                            closeDrawer()
+                            launchAppWithAnimation(app)
+                        },
+                        onLongPressApp = { app, anchor ->
+                            contextMenuApp = app
+                            contextMenuAnchor = anchor
+                            contextMenuFolderId = null
+                            contextMenuOrigin = AppContextMenuOrigin.DRAWER
+                            contextMenuIconBounds = null
+                        },
+                        onStartAppDrag = { app, globalPos ->
+                            if (!preferences.homeLayoutLocked) {
+                                draggingFromDrawer = true
+                                draggingApp = app
+                                dragPositionInRoot = globalPos
+                                hoveredDropTarget = null
+                                snapDrawerClosedImmediately()
+                            }
+                        },
+                        onUpdateAppDrag = { globalPos ->
+                            if (!preferences.homeLayoutLocked) {
+                                dragPositionInRoot = globalPos
+                            }
+                        },
+                        onEndAppDrag = { cancelled ->
+                            finishActiveDrag(cancelled)
+                        },
+                        onCreateDrawerFolder = viewModel::createDrawerFolder,
+                        onUpdateDrawerFolder = viewModel::updateDrawerFolder,
+                        onRenameDrawerFolder = viewModel::renameDrawerFolder,
+                        onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
+                        onResetDrawerFolders = viewModel::resetDrawerFoldersToAuto,
+                        onCustomizeDrawerSearchBar = { bounds ->
+                            if (!preferences.homeLayoutLocked) {
+                                customizeTarget = CustomizeTarget.DrawerSearchBar(
+                                    searchAtBottom = preferences.drawerSearchAtBottom,
+                                    targetBoundsInRoot = bounds
+                                )
+                            }
+                        },
+                        onSetFolderColor = { viewModel.setDrawerFolderColorHex(it) },
+                        onSetFolderBackgroundEnabled = { viewModel.setDrawerFolderBackgroundEnabled(it) },
+                        onSetFolderBackgroundOpacity = { viewModel.setDrawerFolderBackgroundOpacity(it) },
+                        onSetFolderBackgroundBlurDp = { viewModel.setDrawerFolderBackgroundBlurDp(it) },
+                        onSetFolderSizeScale = viewModel::setDrawerFolderSizeScale,
+                        onSetFolderCornerRadiusDp = { viewModel.setDrawerFolderCornerRadiusDp(it) },
+                        onResetFolderStyle = { viewModel.resetDrawerFolderStyle() },
+                        onOpenSettings = {
+                            closeDrawer()
+                            onOpenSettings(SettingsTab.APP_DRAWER)
+                        },
+                        onTopExitZoneBottomChanged = { bottomY ->
+                            if (bottomY > 0f) {
+                                drawerTopExitZoneBottomY = bottomY
+                            }
+                        },
+                        isDraggingApp = isDraggingAppFromDrawer,
+                        modifier = Modifier.graphicsLayer {
+                            val p = if (isDraggingAppFromDrawer) 1f else currentDrawerProgress().coerceIn(0f, 1f)
+                            translationY = if (isDraggingAppFromDrawer) 0f else (1f - p) * containerHeightPx
+                            alpha = if (isDraggingAppFromDrawer) 0f else (p * 1.35f).coerceIn(0f, 1f)
                         }
-                    },
-                    onUpdateAppDrag = { globalPos ->
-                        if (!preferences.homeLayoutLocked) {
-                            dragPositionInRoot = globalPos
-                        }
-                    },
-                    onEndAppDrag = { cancelled ->
-                        finishActiveDrag(cancelled)
-                    },
-                    onCreateDrawerFolder = viewModel::createDrawerFolder,
-                    onUpdateDrawerFolder = viewModel::updateDrawerFolder,
-                    onRenameDrawerFolder = viewModel::renameDrawerFolder,
-                    onDeleteDrawerFolder = viewModel::deleteDrawerFolder,
-                    onResetDrawerFolders = viewModel::resetDrawerFoldersToAuto,
-                    onCustomizeDrawerSearchBar = { bounds ->
-                        if (!preferences.homeLayoutLocked) {
-                            customizeTarget = CustomizeTarget.DrawerSearchBar(
-                                searchAtBottom = preferences.drawerSearchAtBottom,
-                                targetBoundsInRoot = bounds
-                            )
-                        }
-                    },
-                    onSetFolderColor = { viewModel.setDrawerFolderColorHex(it) },
-                    onSetFolderBackgroundEnabled = { viewModel.setDrawerFolderBackgroundEnabled(it) },
-                    onSetFolderBackgroundOpacity = { viewModel.setDrawerFolderBackgroundOpacity(it) },
-                    onSetFolderBackgroundBlurDp = { viewModel.setDrawerFolderBackgroundBlurDp(it) },
-                    onSetFolderSizeScale = viewModel::setDrawerFolderSizeScale,
-                    onSetFolderCornerRadiusDp = { viewModel.setDrawerFolderCornerRadiusDp(it) },
-                    onResetFolderStyle = { viewModel.resetDrawerFolderStyle() },
-                    onOpenSettings = {
-                        closeDrawer()
-                        onOpenSettings(SettingsTab.APP_DRAWER)
-                    },
-                    isDraggingApp = isDraggingAppFromDrawer,
-                    modifier = Modifier.graphicsLayer {
-                        val p = if (isDraggingAppFromDrawer) 1f else currentDrawerProgress().coerceIn(0f, 1f)
-                        translationY = if (isDraggingAppFromDrawer) 0f else (1f - p) * containerHeightPx
-                        alpha = if (isDraggingAppFromDrawer) 0f else (p * 1.35f).coerceIn(0f, 1f)
-                    }
-                )
+                    )
+                }
             }
 
             // Subtle left/right edge page-switch pills when dragging an app or folder to the screen edge

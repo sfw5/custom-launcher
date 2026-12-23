@@ -174,6 +174,7 @@ fun AppDrawerScreen(
     onSetFolderCornerRadiusDp: (Int) -> Unit = {},
     onResetFolderStyle: () -> Unit = {},
     onOpenSettings: () -> Unit,
+    onTopExitZoneBottomChanged: (Float) -> Unit = {},
     isDraggingApp: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -251,99 +252,24 @@ fun AppDrawerScreen(
 
     @Suppress("UNUSED_VARIABLE")
     val latestIsDrawerBeingPulled by rememberUpdatedState(isDrawerBeingPulled)
+    @Suppress("UNUSED_VARIABLE")
     val latestOnDragDrawerDelta by rememberUpdatedState(onDragDrawerDelta)
+    @Suppress("UNUSED_VARIABLE")
     val latestOnSettleDrawerAfterDrag by rememberUpdatedState(onSettleDrawerAfterDrag)
-
+    val latestOnTopExitZoneBottomChanged by rememberUpdatedState(onTopExitZoneBottomChanged)
     val latestBlockUnderlyingDrawer by rememberUpdatedState(openFolder != null && !isDraggingApp)
-
-    @Composable
-    fun rememberTopPullHandleModifier(
-        interceptChildrenOnDownwardDrag: Boolean = false
-    ): Modifier {
-        var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-        return Modifier
-            .onGloballyPositioned { coords ->
-                if (coords.isAttached) {
-                    handleCoords = coords
-                }
-            }
-            .pointerInput(interceptChildrenOnDownwardDrag) {
-                val pass = if (interceptChildrenOnDownwardDrag) {
-                    PointerEventPass.Initial
-                } else {
-                    PointerEventPass.Main
-                }
-                val slop = viewConfiguration.touchSlop
-                awaitEachGesture {
-                    val down = awaitFirstDown(
-                        requireUnconsumed = !interceptChildrenOnDownwardDrag,
-                        pass = pass
-                    )
-                    val startRootPos = handleCoords
-                        ?.takeIf { it.isAttached }
-                        ?.localToRoot(down.position)
-                        ?: down.position
-                    var lastRootY = startRootPos.y
-                    var draggingDown = false
-                    val velocityTracker = VelocityTracker()
-
-                    while (true) {
-                        val event = awaitPointerEvent(pass = pass)
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-
-                        val rootPos = handleCoords
-                            ?.takeIf { it.isAttached }
-                            ?.localToRoot(change.position)
-                            ?: change.position
-
-                        if (!draggingDown) {
-                            val totalDy = rootPos.y - startRootPos.y
-                            val totalDx = rootPos.x - startRootPos.x
-                            // Ignore upward swipes and horizontal drags completely
-                            if (totalDy < -slop || (abs(totalDx) > slop && abs(totalDx) > abs(totalDy))) {
-                                break
-                            }
-                            if (totalDy > slop && totalDy > abs(totalDx)) {
-                                draggingDown = true
-                                change.consume()
-                                velocityTracker.resetTracking()
-                                velocityTracker.addPosition(down.uptimeMillis, startRootPos)
-                                velocityTracker.addPosition(change.uptimeMillis, rootPos)
-                                val initialDelta = (rootPos.y - lastRootY).coerceAtLeast(0f)
-                                lastRootY = rootPos.y
-                                if (initialDelta > 0f) {
-                                    latestOnDragDrawerDelta(initialDelta)
-                                }
-                            }
-                        } else {
-                            change.consume()
-                            val deltaY = rootPos.y - lastRootY
-                            lastRootY = rootPos.y
-                            velocityTracker.addPosition(change.uptimeMillis, rootPos)
-                            if (deltaY != 0f) {
-                                latestOnDragDrawerDelta(deltaY)
-                            }
-                        }
-                    }
-
-                    if (draggingDown) {
-                        val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
-                        latestOnSettleDrawerAfterDrag(vy)
-                    }
-                }
-            }
-    }
-
-    val topHandleDragModifier = rememberTopPullHandleModifier(interceptChildrenOnDownwardDrag = false)
-    val topSearchDragModifier = rememberTopPullHandleModifier(interceptChildrenOnDownwardDrag = true)
-
+    var drawerRootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     FrostedDrawerContainer(
         preferences = effectiveDrawerBgPreferences,
         shape = RoundedCornerShape(0.dp),
         modifier = modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    drawerRootCoords = coords
+                }
+            }
             .testTag("app_drawer_root")
     ) {
         BoxWithConstraints(
@@ -386,13 +312,23 @@ fun AppDrawerScreen(
                     }
                     .graphicsLayer { alpha = if (openFolder != null && !isDraggingApp) 0f else 1f }
             ) {
-                // Minimal top swipe-to-exit handle (App Drawer exits only when swiping down from the top)
+                // Minimal top swipe-to-exit handle (App Drawer exits on swipe down from top zone)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .then(topHandleDragModifier)
+                        .heightIn(min = 52.dp)
+                        .onGloballyPositioned { coords ->
+                            if (coords.isAttached && preferences.drawerSearchAtBottom) {
+                                val root = drawerRootCoords?.takeIf { it.isAttached }
+                                val restingBottom = if (root != null) {
+                                    root.localPositionOf(coords, Offset.Zero).y + coords.size.height
+                                } else {
+                                    coords.boundsInRoot().bottom
+                                }
+                                latestOnTopExitZoneBottomChanged(restingBottom)
+                            }
+                        }
                         .padding(top = if (adaptive.isTablet) 14.dp else 10.dp, bottom = 8.dp)
                         .testTag("drawer_top_pull_handle")
                 ) {
@@ -401,7 +337,7 @@ fun AppDrawerScreen(
                             .width(if (adaptive.isTablet) 44.dp else 36.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(drawerContentColor(preferences).copy(alpha = 0.32f))
+                            .background(drawerContentColor(preferences).copy(alpha = 0.36f))
                     )
                 }
 
@@ -416,7 +352,17 @@ fun AppDrawerScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .then(if (!preferences.drawerSearchAtBottom) topSearchDragModifier else Modifier)
+                            .onGloballyPositioned { coords ->
+                                if (coords.isAttached && !preferences.drawerSearchAtBottom) {
+                                    val root = drawerRootCoords?.takeIf { it.isAttached }
+                                    val restingBottom = if (root != null) {
+                                        root.localPositionOf(coords, Offset.Zero).y + coords.size.height
+                                    } else {
+                                        coords.boundsInRoot().bottom
+                                    }
+                                    latestOnTopExitZoneBottomChanged(restingBottom)
+                                }
+                            }
                     ) {
                         FrostedDrawerSearchBarContainer(
                             preferences = preferences,

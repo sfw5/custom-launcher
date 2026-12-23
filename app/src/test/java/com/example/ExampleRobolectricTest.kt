@@ -6183,6 +6183,21 @@ class ExampleRobolectricTest {
             composeTestRule.onAllNodesWithTag("app_drawer_root").fetchSemanticsNodes().isEmpty()
         }
 
+        // Re-open with search at bottom -> swiping down from the very top edge (y = top + 6f) closes drawer
+        runBlocking {
+            repo.update { it.copy(drawerSearchAtBottom = true) }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("app_drawer_root").performTouchInput {
+            swipeDown(startY = top + 6f, endY = top + 180f, durationMillis = 80L)
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithTag("app_drawer_root").fetchSemanticsNodes().isEmpty()
+        }
+
         // 2. Open Widgets Menu -> swiping UP on top handle stays open; swiping DOWN on top handle closes
         composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
             longClick(position = Offset(centerX, height * 0.52f))
