@@ -3785,18 +3785,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun applyHomeLayoutPreset(
-        cols: Int,
-        rows: Int,
         showLabels: Boolean,
-        showDrawerArrow: Boolean
-    ) {
-        setGridSize(cols, rows)
-        updatePref { prefs ->
-            prefs.copy(
-                showAppLabelsHome = showLabels,
-                showDrawerArrow = showDrawerArrow
-            )
-        }
+        showDrawerArrow: Boolean,
+        installNewAppsToHome: Boolean? = null
+    ) = updatePref { prefs ->
+        prefs.copy(
+            showAppLabelsHome = showLabels,
+            showDrawerArrow = showDrawerArrow,
+            installNewAppsToHomeScreen = installNewAppsToHome ?: prefs.installNewAppsToHomeScreen
+        )
     }
 
     fun applyDockPreset(
@@ -3915,14 +3912,79 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun applyDrawerLayoutPreset(
         mode: DrawerLayoutMode,
         scrollDirection: DrawerScrollDirection,
-        columns: Int,
         searchAtBottom: Boolean
     ) = updatePref { prefs ->
         prefs.copy(
             drawerLayoutMode = mode,
             drawerScrollDirection = scrollDirection,
-            drawerGridColumns = columns,
             drawerSearchAtBottom = searchAtBottom
+        )
+    }
+
+    fun applyDrawerStylePreset(
+        mode: DrawerLayoutMode,
+        scrollDirection: DrawerScrollDirection,
+        searchAtBottom: Boolean,
+        drawerBgEnabled: Boolean,
+        drawerBgColorHex: Long?,
+        drawerBgOpacity: Float,
+        drawerBgBlurDp: Float,
+        folderBgEnabled: Boolean,
+        folderColorHex: Long?,
+        folderOpacity: Float,
+        folderBlurDp: Float,
+        folderCornerRadiusDp: Int,
+        folderShowBorder: Boolean,
+        categoryBgEnabled: Boolean,
+        categoryBgUseWallpaper: Boolean,
+        categoryBgColorHex: Long?,
+        categoryBgOpacity: Float,
+        categoryBgBlurDp: Float
+    ) = updatePref { prefs ->
+        val clampedFolderOpacity = folderOpacity.coerceIn(0f, 1f)
+        val clampedFolderBlur = folderBlurDp.coerceIn(0f, 24f)
+        val isSolidFolder = folderBgEnabled && clampedFolderOpacity > 0.01f && clampedFolderBlur <= 0.5f
+        val nextFolderBorderHex = if (isSolidFolder && folderShowBorder) {
+            val currentBorder = prefs.drawerFolderBorderColorHex
+            if (currentBorder == null || currentBorder == folderColorHex) {
+                pickContrastingFolderBorderHex(folderColorHex)
+            } else {
+                currentBorder
+            }
+        } else {
+            prefs.drawerFolderBorderColorHex
+        }
+        val clampedCorner = folderCornerRadiusDp.coerceIn(6, 50)
+        prefs.copy(
+            drawerLayoutMode = mode,
+            drawerScrollDirection = scrollDirection,
+            drawerSearchAtBottom = searchAtBottom,
+            drawerCustomBackground = false,
+            drawerBackgroundEnabled = drawerBgEnabled,
+            drawerBackgroundColorHex = drawerBgColorHex,
+            drawerBackgroundOpacity = drawerBgOpacity.coerceIn(0f, 1f),
+            drawerBackgroundBlurDp = drawerBgBlurDp.coerceIn(0f, 24f),
+            drawerBackgroundShowBorder = false,
+            drawerCategorySearchSyncEnabled = false,
+            drawerFolderCustomBackground = false,
+            drawerFolderBackgroundEnabled = folderBgEnabled,
+            drawerFolderColorHex = folderColorHex,
+            drawerFolderBackgroundOpacity = clampedFolderOpacity,
+            drawerFolderBackgroundBlurDp = clampedFolderBlur,
+            drawerFolderCornerRadiusDp = clampedCorner,
+            drawerFolderShowBorder = folderShowBorder,
+            drawerFolderBorderColorHex = nextFolderBorderHex,
+            drawerSearchBarBackgroundEnabled = folderBgEnabled,
+            drawerSearchBarColorHex = folderColorHex,
+            drawerSearchBarOpacity = clampedFolderOpacity,
+            drawerSearchBarBlurDp = clampedFolderBlur,
+            drawerSearchBarCornerRadiusDp = clampedCorner.coerceIn(0, 36),
+            drawerSearchBarShowBorder = folderShowBorder,
+            drawerCategoryBgEnabled = categoryBgEnabled,
+            drawerCategoryBgUseWallpaper = categoryBgUseWallpaper,
+            drawerCategoryBgColorHex = categoryBgColorHex,
+            drawerCategoryBgOpacity = categoryBgOpacity.coerceIn(0f, 1f),
+            drawerCategoryBgBlurDp = categoryBgBlurDp.coerceIn(0f, 24f)
         )
     }
 
