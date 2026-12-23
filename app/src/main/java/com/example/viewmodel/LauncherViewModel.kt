@@ -3707,7 +3707,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
-        val interim = prefs.copy(activeGlobalStylePreset = preset.name)
+        val interim = prefs.copy(
+            activeGlobalStylePreset = preset.name,
+            activeSectionPresets = emptyMap()
+        )
         val s = globalPresetSurfaceStyle(preset, interim)
         applySurfaceStyleToPrefs(interim, s)
     }
@@ -3716,7 +3719,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (prefs.activeGlobalStylePreset == preset.name) {
             prefs.copy(activeGlobalStylePreset = null)
         } else {
-            val interim = prefs.copy(activeGlobalStylePreset = preset.name)
+            val interim = prefs.copy(
+                activeGlobalStylePreset = preset.name,
+                activeSectionPresets = emptyMap()
+            )
             val s = globalPresetSurfaceStyle(preset, interim)
             applySurfaceStyleToPrefs(interim, s)
         }
@@ -3739,27 +3745,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (next == prefs.presetListSections) prefs else prefs.copy(presetListSections = next)
     }
 
-    private fun updatePrefAndReapplyGlobalPreset(transform: (LauncherPreferences) -> LauncherPreferences) {
-        updatePref { current ->
-            val updated = transform(current)
-            val preset = activeGlobalStylePresetOrNull(updated)
-            if (preset != null) {
-                val s = globalPresetSurfaceStyle(preset, updated)
-                applySurfaceStyleToPrefs(updated, s)
-            } else {
-                updated
-            }
-        }
-    }
-
-    fun setUniversalBackgroundEnabled(enabled: Boolean) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundEnabled = enabled) }
-    fun setUniversalBackgroundColorHex(colorHex: Long?) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundColorHex = colorHex) }
-    fun setUniversalBackgroundOpacity(opacity: Float) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundOpacity = opacity.coerceIn(0f, 1f)) }
-    fun setUniversalBackgroundBlurDp(blurDp: Float) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundBlurDp = blurDp.coerceIn(0f, 24f)) }
-    fun setUniversalBackgroundCornerRadiusDp(radius: Int) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundCornerRadiusDp = radius.coerceIn(0, 36)) }
-    fun setUniversalBackgroundShowBorder(show: Boolean) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundShowBorder = show) }
-    fun setUniversalBackgroundBorderColorHex(colorHex: Long?) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundBorderColorHex = colorHex) }
-    fun setUniversalBackgroundBorderWidthDp(width: Float) = updatePrefAndReapplyGlobalPreset { it.copy(universalBackgroundBorderWidthDp = width.coerceIn(0.5f, 5f)) }
+    fun setUniversalBackgroundEnabled(enabled: Boolean) = updatePref { it.copy(universalBackgroundEnabled = enabled) }
+    fun setUniversalBackgroundColorHex(colorHex: Long?) = updatePref { it.copy(universalBackgroundColorHex = colorHex) }
+    fun setUniversalBackgroundOpacity(opacity: Float) = updatePref { it.copy(universalBackgroundOpacity = opacity.coerceIn(0f, 1f)) }
+    fun setUniversalBackgroundBlurDp(blurDp: Float) = updatePref { it.copy(universalBackgroundBlurDp = blurDp.coerceIn(0f, 24f)) }
+    fun setUniversalBackgroundCornerRadiusDp(radius: Int) = updatePref { it.copy(universalBackgroundCornerRadiusDp = radius.coerceIn(0, 36)) }
+    fun setUniversalBackgroundShowBorder(show: Boolean) = updatePref { it.copy(universalBackgroundShowBorder = show) }
+    fun setUniversalBackgroundBorderColorHex(colorHex: Long?) = updatePref { it.copy(universalBackgroundBorderColorHex = colorHex) }
+    fun setUniversalBackgroundBorderWidthDp(width: Float) = updatePref { it.copy(universalBackgroundBorderWidthDp = width.coerceIn(0.5f, 5f)) }
 
     fun applyUniversalBackgroundDesignPreset(
         backgroundEnabled: Boolean,
@@ -3769,7 +3762,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showBorder: Boolean,
         colorHex: Long?,
         updateColor: Boolean
-    ) = updatePrefAndReapplyGlobalPreset { prefs ->
+    ) = updatePref { prefs ->
         prefs.copy(
             universalBackgroundEnabled = backgroundEnabled,
             universalBackgroundOpacity = opacity,
@@ -3777,6 +3770,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             universalBackgroundCornerRadiusDp = cornerRadiusDp ?: prefs.universalBackgroundCornerRadiusDp,
             universalBackgroundShowBorder = showBorder,
             universalBackgroundColorHex = if (updateColor) colorHex else prefs.universalBackgroundColorHex
+        )
+    }
+
+    fun resetUniversalBackgroundStyle() = updatePref { prefs ->
+        val d = LauncherPreferences()
+        prefs.copy(
+            universalBackgroundEnabled = d.universalBackgroundEnabled,
+            universalBackgroundColorHex = d.universalBackgroundColorHex,
+            universalBackgroundOpacity = d.universalBackgroundOpacity,
+            universalBackgroundBlurDp = d.universalBackgroundBlurDp,
+            universalBackgroundCornerRadiusDp = d.universalBackgroundCornerRadiusDp,
+            universalBackgroundShowBorder = d.universalBackgroundShowBorder,
+            universalBackgroundBorderColorHex = d.universalBackgroundBorderColorHex,
+            universalBackgroundBorderWidthDp = d.universalBackgroundBorderWidthDp
         )
     }
 

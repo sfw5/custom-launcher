@@ -821,9 +821,6 @@ fun SettingsScreen(
             }
 
             val settingsListPane: @Composable (Modifier) -> Unit = { listModifier ->
-                val isUniversalThemeActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
-                val activeUniversalThemeDisplayName = preferences.activeGlobalStylePreset
-                    ?.let { name -> GlobalStylePreset.entries.firstOrNull { it.name == name }?.displayName }
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(
@@ -1092,14 +1089,6 @@ fun SettingsScreen(
                                 toggleTag = "show_dock_toggle",
                                 initialExpanded = false
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        onEditTheme = { selectSettingsTab(SettingsTab.APPEARANCE) },
-                                        sectionTag = "settings_dock_section"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "dock_presets",
                                     activePresetId = preferences.activeSectionPresets["dock_presets"],
@@ -1323,7 +1312,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        }
 
                         item(key = "home_search_bar_section") {
                             SettingsToggleDropdownCard(
@@ -1335,14 +1323,6 @@ fun SettingsScreen(
                                 sectionTag = "settings_search_bar_section",
                                 toggleTag = "persistent_search_bar_toggle"
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        onEditTheme = { selectSettingsTab(SettingsTab.APPEARANCE) },
-                                        sectionTag = "settings_search_bar_section"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "search_bar_presets",
                                     activePresetId = preferences.activeSectionPresets["search_bar_presets"],
@@ -1564,7 +1544,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        }
 
                         item(key = "home_widget_bg_section") {
                             SettingsDropdownSectionCard(
@@ -1574,14 +1553,6 @@ fun SettingsScreen(
                                 sectionTag = "home_widget_bg_card",
                                 initialExpanded = false
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        onEditTheme = { selectSettingsTab(SettingsTab.APPEARANCE) },
-                                        sectionTag = "home_widget_bg_card"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "widget_presets",
                                     activePresetId = preferences.activeSectionPresets["widget_presets"],
@@ -1712,7 +1683,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        }
 
                         item(key = "home_icons_section") {
                             SettingsDropdownSectionCard(
@@ -1721,14 +1691,6 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Apps,
                                 sectionTag = "settings_icons_section"
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        onEditTheme = { selectSettingsTab(SettingsTab.APPEARANCE) },
-                                        sectionTag = "settings_icons_section"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "icons_presets",
                                     activePresetId = preferences.activeSectionPresets["icons_presets"],
@@ -1778,14 +1740,19 @@ fun SettingsScreen(
                                         )
                                     )
                                 ) {
-                                val activePackName = remember(preferences.externalIconPackPackage, externalIconPacks) {
+                                val activePackName = remember(
+                                    preferences.externalIconPackPackage,
+                                    preferences.iconPackStyle,
+                                    externalIconPacks
+                                ) {
                                     val pkg = preferences.externalIconPackPackage
                                     if (pkg == null) {
-                                        "System Icons"
+                                        preferences.iconPackStyle.displayName
                                     } else {
                                         externalIconPacks.firstOrNull { it.packageName == pkg }?.label ?: "Custom Pack"
                                     }
                                 }
+                                val totalPackCount = IconPackStyle.entries.size + externalIconPacks.size
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1798,11 +1765,7 @@ fun SettingsScreen(
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                                     ) {
                                         Text(
-                                            text = if (externalIconPacks.isNotEmpty()) {
-                                                "$activePackName · ${externalIconPacks.size + 1}"
-                                            } else {
-                                                activePackName
-                                            },
+                                            text = "$activePackName · $totalPackCount",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
@@ -1828,7 +1791,6 @@ fun SettingsScreen(
                                             .fillMaxWidth()
                                             .padding(vertical = 8.dp)
                                     ) {
-                                        val systemSelected = preferences.externalIconPackPackage == null
                                         LazyRow(
                                             contentPadding = PaddingValues(horizontal = 8.dp),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1836,13 +1798,24 @@ fun SettingsScreen(
                                                 .fillMaxWidth()
                                                 .testTag("detected_icon_packs_list")
                                         ) {
-                                            item(key = "icon_pack_system") {
+                                            items(
+                                                items = IconPackStyle.entries,
+                                                key = { "icon_pack_builtin_${it.name}" }
+                                            ) { style ->
+                                                val builtInSelected = preferences.externalIconPackPackage == null &&
+                                                    preferences.iconPackStyle == style
+                                                val tag = if (style == IconPackStyle.SYSTEM) {
+                                                    "icon_pack_chip_system"
+                                                } else {
+                                                    "icon_pack_chip_${style.name.lowercase()}"
+                                                }
                                                 CompactIconPackTile(
-                                                    label = "System",
-                                                    selected = systemSelected,
+                                                    label = style.displayName,
+                                                    selected = builtInSelected,
                                                     iconBitmap = null,
-                                                    onClick = { viewModel.setIconPackStyle(IconPackStyle.SYSTEM) },
-                                                    modifier = Modifier.testTag("icon_pack_chip_system")
+                                                    builtInStyle = style,
+                                                    onClick = { viewModel.setIconPackStyle(style) },
+                                                    modifier = Modifier.testTag(tag)
                                                 )
                                             }
                                             items(
@@ -1866,7 +1839,7 @@ fun SettingsScreen(
                                         }
                                         if (externalIconPacks.isEmpty()) {
                                             Text(
-                                                text = "Install icon packs from the Play Store to switch packs here.",
+                                                text = "Choose a built-in pack above, or install third-party icon packs from the Play Store.",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
@@ -2114,33 +2087,35 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    }
                     if (selectedTab == SettingsTab.APPEARANCE) {
                         item(key = "universal_backgrounds_section_item") {
-                            val activeThemeName = preferences.activeGlobalStylePreset
-                            val isThemeActive = !activeThemeName.isNullOrBlank()
-                            val isNamedThemePreset = isThemeActive && activeThemeName != GlobalStylePreset.CUSTOM.name
-                            val activeThemeDisplayName = activeThemeName
-                                ?.let { name -> GlobalStylePreset.entries.firstOrNull { it.name == name }?.displayName }
-                            SettingsToggleDropdownCard(
+                            val appliedThemePreset = remember(preferences.activeGlobalStylePreset) {
+                                preferences.activeGlobalStylePreset?.let { name ->
+                                    GlobalStylePreset.entries.firstOrNull { it.name == name }
+                                }
+                            }
+                            var stagedThemePresetName by rememberSaveable(preferences.activeGlobalStylePreset) {
+                                mutableStateOf(appliedThemePreset?.name ?: GlobalStylePreset.CUSTOM.name)
+                            }
+                            val stagedPreset = remember(stagedThemePresetName) {
+                                GlobalStylePreset.entries.firstOrNull { it.name == stagedThemePresetName }
+                                    ?: GlobalStylePreset.CUSTOM
+                            }
+                            var justAppliedPresetName by remember { mutableStateOf<String?>(null) }
+
+                            SettingsDropdownSectionCard(
                                 title = "Universal Theme",
-                                subtitle = "Apply a unified surface and text style across Dock, Widgets, Search Bar, and Drawer",
+                                subtitle = "Pick or customize a unified theme, then tap Apply — individual sections can overwrite any setting",
                                 icon = Icons.Outlined.AutoAwesome,
-                                checked = isThemeActive,
-                                onCheckedChange = { enabled ->
-                                    if (enabled) {
-                                        viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
-                                    } else {
-                                        viewModel.clearGlobalStylePreset()
-                                    }
-                                },
                                 sectionTag = "universal_backgrounds_section",
-                                toggleTag = "universal_backgrounds_toggle",
-                                initialExpanded = isThemeActive
+                                initialExpanded = false
                             ) {
                                 GlobalThemePresetRow(
-                                    activePresetName = preferences.activeGlobalStylePreset,
-                                    onSelectPreset = viewModel::toggleGlobalStylePreset,
+                                    activePresetName = stagedPreset.name,
+                                    onSelectPreset = { preset ->
+                                        stagedThemePresetName = preset.name
+                                        justAppliedPresetName = null
+                                    },
                                     customTypographyPreset = preferences.typographyPreset,
                                     customTextBold = preferences.themeTextBold,
                                     customTextShadow = preferences.themeTextShadowEnabled,
@@ -2148,52 +2123,8 @@ fun SettingsScreen(
                                     customTextColorHex = preferences.themeTextColorHex,
                                     wallpaperPalette = wallpaperPalette
                                 )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                if (isNamedThemePreset) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                        ),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
-                                            .testTag("universal_theme_preset_notice")
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
-                                        ) {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    text = activeThemeDisplayName?.let { "$it theme active" } ?: "Preset active",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = MaterialTheme.colorScheme.primary
-                                                )
-                                                Text(
-                                                    text = "Disable Preset to customize manually",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            TextButton(
-                                                onClick = viewModel::clearGlobalStylePreset,
-                                                modifier = Modifier.testTag("universal_theme_disable_button")
-                                            ) {
-                                                Text("Disable")
-                                            }
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                } else if (activeThemeName == GlobalStylePreset.CUSTOM.name) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                if (stagedPreset == GlobalStylePreset.CUSTOM) {
                                     Column(
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier
@@ -2230,16 +2161,39 @@ fun SettingsScreen(
                                                         colorHex = color,
                                                         updateColor = updateColor
                                                     )
+                                                    justAppliedPresetName = null
                                                 },
-                                                onSelectColorHex = viewModel::setUniversalBackgroundColorHex,
-                                                onChangeOpacity = viewModel::setUniversalBackgroundOpacity,
-                                                onChangeBlurDp = viewModel::setUniversalBackgroundBlurDp,
-                                                onChangeCornerRadiusDp = viewModel::setUniversalBackgroundCornerRadiusDp,
-                                                onToggleBorder = viewModel::setUniversalBackgroundShowBorder,
-                                                onSelectBorderColorHex = viewModel::setUniversalBackgroundBorderColorHex,
-                                                onChangeBorderWidthDp = viewModel::setUniversalBackgroundBorderWidthDp,
+                                                onSelectColorHex = {
+                                                    viewModel.setUniversalBackgroundColorHex(it)
+                                                    justAppliedPresetName = null
+                                                },
+                                                onChangeOpacity = {
+                                                    viewModel.setUniversalBackgroundOpacity(it)
+                                                    justAppliedPresetName = null
+                                                },
+                                                onChangeBlurDp = {
+                                                    viewModel.setUniversalBackgroundBlurDp(it)
+                                                    justAppliedPresetName = null
+                                                },
+                                                onChangeCornerRadiusDp = {
+                                                    viewModel.setUniversalBackgroundCornerRadiusDp(it)
+                                                    justAppliedPresetName = null
+                                                },
+                                                onToggleBorder = {
+                                                    viewModel.setUniversalBackgroundShowBorder(it)
+                                                    justAppliedPresetName = null
+                                                },
+                                                onSelectBorderColorHex = {
+                                                    viewModel.setUniversalBackgroundBorderColorHex(it)
+                                                    justAppliedPresetName = null
+                                                },
+                                                onChangeBorderWidthDp = {
+                                                    viewModel.setUniversalBackgroundBorderWidthDp(it)
+                                                    justAppliedPresetName = null
+                                                },
                                                 onResetStyle = {
-                                                    viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
+                                                    viewModel.resetUniversalBackgroundStyle()
+                                                    justAppliedPresetName = null
                                                 }
                                             )
                                         }
@@ -2715,10 +2669,89 @@ fun SettingsScreen(
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Spacer(modifier = Modifier.height(10.dp))
                                 }
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("universal_theme_apply_bar")
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(12.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Column(
+                                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = stagedPreset.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = when {
+                                                        justAppliedPresetName == stagedPreset.name -> "Applied across launcher"
+                                                        appliedThemePreset != null -> "Last applied: ${appliedThemePreset.displayName}"
+                                                        else -> "Ready to apply across launcher"
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (justAppliedPresetName == stagedPreset.name) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                    modifier = Modifier.testTag("universal_theme_apply_status")
+                                                )
+                                            }
+                                            if (appliedThemePreset != null && appliedThemePreset.isDynamicWallpaperTheme) {
+                                                TextButton(
+                                                    onClick = {
+                                                        viewModel.clearGlobalStylePreset()
+                                                        justAppliedPresetName = null
+                                                    },
+                                                    modifier = Modifier.testTag("universal_theme_stop_dynamic_button")
+                                                ) {
+                                                    Text("Stop Auto")
+                                                }
+                                            }
+                                        }
+                                        Button(
+                                            onClick = {
+                                                viewModel.applyGlobalStylePreset(stagedPreset)
+                                                justAppliedPresetName = stagedPreset.name
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("universal_theme_apply_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Apply ${stagedPreset.displayName}")
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Selecting a theme styles surfaces and text across your launcher — including dynamic themes that adapt automatically to your wallpaper. Tap an active theme again to disable it.",
+                                    text = "Tap Apply to style Dock, Search Bar, Widgets, Drawer, and Text together. Your Universal Theme settings stay saved, and any individual section can overwrite them afterward.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -2735,13 +2768,6 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Palette,
                                 sectionTag = "settings_theme_section"
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        sectionTag = "settings_theme_section"
-                                    )
-                                } else {
                                 SettingsSubheader("Theme Mode")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2941,7 +2967,6 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
-                                }
                             }
                         }
 
@@ -2952,13 +2977,6 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.TextFields,
                                 sectionTag = "home_text_settings_section"
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        sectionTag = "home_text_settings_section"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "text_presets",
                                     activePresetId = preferences.activeSectionPresets["text_presets"],
@@ -3035,7 +3053,6 @@ fun SettingsScreen(
                                 )
                                 }
                             }
-                        }
                         }
 
                         item(key = "appearance_wallpaper_section") {
@@ -3418,14 +3435,6 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Widgets,
                                 sectionTag = "drawer_text_card"
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        onEditTheme = { selectSettingsTab(SettingsTab.APPEARANCE) },
-                                        sectionTag = "drawer_text_card"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "drawer_icons_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_icons_presets"],
@@ -3498,7 +3507,6 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("show_drawer_labels_toggle")
                                 )
                                 }
-                                }
                             }
                         }
 
@@ -3516,14 +3524,6 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Layers,
                                 sectionTag = "drawer_background_card"
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        onEditTheme = { selectSettingsTab(SettingsTab.APPEARANCE) },
-                                        sectionTag = "drawer_background_card"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "drawer_bg_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_bg_presets"],
@@ -3749,7 +3749,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        }
 
                         item(key = "drawer_folder_style_section") {
                             val folderClear = !preferences.drawerFolderBackgroundEnabled &&
@@ -3767,14 +3766,6 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.FolderOpen,
                                 sectionTag = "drawer_folder_style_card"
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        onEditTheme = { selectSettingsTab(SettingsTab.APPEARANCE) },
-                                        sectionTag = "drawer_folder_style_card"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "drawer_category_tile_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_category_tile_presets"],
@@ -4127,7 +4118,6 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                        }
 
                         // Drawer Folder Background (opened category folder overlay)
                         item(key = "drawer_category_bg_section") {
@@ -4146,14 +4136,6 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Wallpaper,
                                 sectionTag = "drawer_category_bg_card"
                             ) {
-                                if (isUniversalThemeActive) {
-                                    UniversalThemeOverrideNotice(
-                                        activeThemeName = activeUniversalThemeDisplayName,
-                                        onDisable = viewModel::clearGlobalStylePreset,
-                                        onEditTheme = { selectSettingsTab(SettingsTab.APPEARANCE) },
-                                        sectionTag = "drawer_category_bg_card"
-                                    )
-                                } else {
                                 PresetControlledSection(
                                     rowTag = "drawer_folder_bg_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_folder_bg_presets"],
@@ -4480,7 +4462,6 @@ fun SettingsScreen(
                                 }
                                 }
                             }
-                        }
                         }
 
                         item(key = "drawer_visibility_section") {

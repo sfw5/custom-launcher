@@ -526,7 +526,7 @@ fun LauncherRoot(
                     syncFeedOverlayState()
                 },
                 onOpenNativeFeedOverlay = {
-                    if (feedBridge.isServiceConnected) {
+                    if (feedBridge.isServiceConnected && feedBridge.isOverlayAvailable) {
                         hostActivity?.let {
                             if (!feedBridge.isWindowAttached) {
                                 feedBridge.attachWindow(it, forceReattach = true)
@@ -536,10 +536,10 @@ fun LauncherRoot(
                         feedBridge.onResume()
                         feedBridge.openOverlay(flags = 1)
                     } else {
-                        if (!feedBridge.isConnecting) {
+                        if (!feedBridge.isServiceConnected && !feedBridge.isConnecting) {
                             bindFeedBridge(preferences.feedConnectionMode.effectiveConnectionPreference())
                         }
-                        feedBridge.openOverlay(flags = 1)
+                        StillFeedBridgeClient.openGoogleApp(context)
                     }
                 },
                 onOpenSettings = { tab -> navigateToSettings(tab) },
@@ -1168,14 +1168,33 @@ private fun LauncherPagerHome(
             // Android & Launcher Shortcuts
             GestureAction.OPEN_DRAWER -> openDrawer()
             GestureAction.OPEN_FEED -> {
-                if (hasFeedPage) {
+                if (hasFeedPage && feedBridge.isServiceConnected && feedBridge.isOverlayAvailable) {
                     coroutineScope.launch {
                         if (pagerState.currentPage != 0) {
                             pagerState.animateScrollToPage(0)
                         }
-                        onOpenNativeFeedOverlay()
+                        val opened = onOpenNativeFeedOverlay()
+                        if (!opened) {
+                            StillFeedBridgeClient.openGoogleApp(context)
+                        } else {
+                            val attemptId = ++activeFeedOpenAttemptId
+                            feedOpenVerifyJob?.cancel()
+                            feedOpenVerifyJob = coroutineScope.launch {
+                                delay(360L)
+                                if (attemptId == activeFeedOpenAttemptId &&
+                                    !latestIsFeedDragging &&
+                                    latestHasWindowFocus &&
+                                    feedOverlayProgress < 0.15f
+                                ) {
+                                    StillFeedBridgeClient.openGoogleApp(context)
+                                }
+                            }
+                        }
                     }
                 } else {
+                    if (hasFeedPage && !feedBridge.isServiceConnected && !feedBridge.isConnecting) {
+                        onReconnectFeed()
+                    }
                     StillFeedBridgeClient.openGoogleApp(context)
                 }
             }
@@ -1741,6 +1760,14 @@ private fun LauncherPagerHome(
             )
             val latestContainerWidthPx by rememberUpdatedState(containerWidthPx)
             val latestOpenNativeFeedOverlay by rememberUpdatedState(onOpenNativeFeedOverlay)
+            val latestOpenFeedFallback by rememberUpdatedState<() -> Unit>({
+                val binding = preferences.swipeRightAction
+                if (binding.action != GestureAction.NONE && binding.action != GestureAction.OPEN_FEED) {
+                    executeGestureAction(binding)
+                } else {
+                    StillFeedBridgeClient.openGoogleApp(context)
+                }
+            })
             val feedHorizontalLockSlopPx = with(density) { 5.dp.toPx() }
             val feedVerticalYieldSlopPx = with(density) { 18.dp.toPx() }
 
@@ -1809,7 +1836,8 @@ private fun LauncherPagerHome(
                                 receivedOverlayScrollDuringDrag = receivedOverlayMove,
                                 lastOverlayProgress = feedOverlayProgress
                             )
-                            if (latestIsAnyFeedOverlayConnected) {
+                            val overlayReady = feedBridge.isServiceConnected && feedBridge.isOverlayAvailable
+                            if (overlayReady) {
                                 feedBridge.endScroll()
                                 if (decision.shouldOpen) {
                                     val attemptId = ++activeFeedOpenAttemptId
@@ -1833,10 +1861,17 @@ private fun LauncherPagerHome(
                                                 delay(220L)
                                                 if (attemptId == activeFeedOpenAttemptId &&
                                                     !latestIsFeedDragging &&
-                                                    latestHasWindowFocus &&
-                                                    feedOverlayProgress in 0.001f..0.85f
+                                                    latestHasWindowFocus
                                                 ) {
-                                                    animateFeedProgressToZero(durationMs = 140)
+                                                    if (feedOverlayProgress < 0.15f) {
+                                                        // Google App ignored the native overlay request
+                                                        // (for example after uninstalling updates or on a
+                                                        // release build): fall back to launching Google App.
+                                                        animateFeedProgressToZero(durationMs = 120)
+                                                        latestOpenFeedFallback()
+                                                    } else if (feedOverlayProgress <= 0.85f) {
+                                                        animateFeedProgressToZero(durationMs = 140)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1861,8 +1896,14 @@ private fun LauncherPagerHome(
                                     }
                                 }
                             } else {
+                                if (feedBridge.isServiceConnected) {
+                                    feedBridge.endScroll()
+                                }
                                 if (decision.shouldOpen) {
-                                    latestOpenNativeFeedOverlay()
+                                    if (!feedBridge.isServiceConnected && !feedBridge.isConnecting) {
+                                        onReconnectFeed()
+                                    }
+                                    latestOpenFeedFallback()
                                 }
                                 animateFeedProgressToZero(durationMs = 140)
                             }
@@ -2327,7 +2368,30 @@ private fun LauncherPagerHome(
                                     if (pagerState.currentPage != 0) {
                                         pagerState.animateScrollToPage(0)
                                     }
-                                    onOpenNativeFeedOverlay()
+                                    if (feedBridge.isServiceConnected && feedBridge.isOverlayAvailable) {
+                                        val opened = onOpenNativeFeedOverlay()
+                                        if (!opened) {
+                                            StillFeedBridgeClient.openGoogleApp(context)
+                                        } else {
+                                            val attemptId = ++activeFeedOpenAttemptId
+                                            feedOpenVerifyJob?.cancel()
+                                            feedOpenVerifyJob = coroutineScope.launch {
+                                                delay(360L)
+                                                if (attemptId == activeFeedOpenAttemptId &&
+                                                    !latestIsFeedDragging &&
+                                                    latestHasWindowFocus &&
+                                                    feedOverlayProgress < 0.15f
+                                                ) {
+                                                    StillFeedBridgeClient.openGoogleApp(context)
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        if (!feedBridge.isServiceConnected && !feedBridge.isConnecting) {
+                                            onReconnectFeed()
+                                        }
+                                        StillFeedBridgeClient.openGoogleApp(context)
+                                    }
                                 }
                             } else {
                                 if (feedOverlayProgress > 0.01f) {

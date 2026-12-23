@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.GlobalStylePreset
+import com.example.model.IconPackStyle
 import com.example.model.TypographyPreset
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.PlayfairDisplayFamily
@@ -1688,8 +1689,49 @@ internal fun CompactIconPackTile(
     selected: Boolean,
     iconBitmap: ImageBitmap?,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    builtInStyle: IconPackStyle? = null
 ) {
+    val previewShape = when (builtInStyle) {
+        IconPackStyle.CIRCULAR -> CircleShape
+        else -> RoundedCornerShape(10.dp)
+    }
+    val previewBg = when (builtInStyle) {
+        IconPackStyle.MONOCHROME -> MaterialTheme.colorScheme.surfaceContainerHighest
+        IconPackStyle.MATERIAL_TONAL -> MaterialTheme.colorScheme.primaryContainer
+        IconPackStyle.GLASS -> MaterialTheme.colorScheme.surface.copy(alpha = 0.30f)
+        IconPackStyle.DARK_SLATE -> MaterialTheme.colorScheme.scrim.copy(alpha = 0.88f)
+        IconPackStyle.PASTEL_CLAY -> MaterialTheme.colorScheme.tertiaryContainer
+        IconPackStyle.CIRCULAR -> MaterialTheme.colorScheme.secondaryContainer
+        else -> if (selected) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        }
+    }
+    val previewBorder = when (builtInStyle) {
+        IconPackStyle.MONOCHROME -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.28f)
+        IconPackStyle.MATERIAL_TONAL -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        IconPackStyle.GLASS -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+        IconPackStyle.DARK_SLATE -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        IconPackStyle.PASTEL_CLAY -> MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
+        IconPackStyle.CIRCULAR -> MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+        else -> null
+    }
+    val previewTint = when (builtInStyle) {
+        IconPackStyle.MONOCHROME -> MaterialTheme.colorScheme.onSurface
+        IconPackStyle.MATERIAL_TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
+        IconPackStyle.GLASS -> MaterialTheme.colorScheme.onSurface
+        IconPackStyle.DARK_SLATE -> MaterialTheme.colorScheme.inverseOnSurface
+        IconPackStyle.PASTEL_CLAY -> MaterialTheme.colorScheme.onTertiaryContainer
+        IconPackStyle.CIRCULAR -> MaterialTheme.colorScheme.onSecondaryContainer
+        else -> if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    }
+
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(14.dp),
@@ -1712,8 +1754,8 @@ internal fun CompactIconPackTile(
             }
         ),
         modifier = modifier
-            .width(82.dp)
-            .height(78.dp)
+            .width(86.dp)
+            .height(80.dp)
     ) {
         Box(
             modifier = Modifier
@@ -1729,12 +1771,13 @@ internal fun CompactIconPackTile(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (selected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                        .clip(previewShape)
+                        .background(previewBg)
+                        .then(
+                            if (previewBorder != null) {
+                                Modifier.border(1.dp, previewBorder, previewShape)
                             } else {
-                                MaterialTheme.colorScheme.surfaceContainerHighest
+                                Modifier
                             }
                         )
                 ) {
@@ -1745,17 +1788,13 @@ internal fun CompactIconPackTile(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(previewShape)
                         )
                     } else {
                         Icon(
                             imageVector = Icons.Outlined.Apps,
                             contentDescription = label,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            tint = previewTint,
                             modifier = Modifier.size(20.dp)
                         )
                     }

@@ -276,6 +276,46 @@ object StillFeedBridgeClient {
         if (launchIntent != null && runCatching { context.startActivity(launchIntent) }.isSuccess) {
             return true
         }
+        // Factory/downgraded Google App builds sometimes expose launcher activity via ACTION_MAIN query
+        // even when getLaunchIntentForPackage returns null or fails after force-stop/uninstall updates.
+        val mainQuery = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            setPackage(GOOGLE_APP_PACKAGE)
+        }
+        val mainResolved = runCatching { pm.queryIntentActivities(mainQuery, 0) }
+            .getOrDefault(emptyList())
+            .firstOrNull { it.activityInfo != null }
+        if (mainResolved != null) {
+            val explicitMain = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                component = ComponentName(
+                    mainResolved.activityInfo.packageName,
+                    mainResolved.activityInfo.name
+                )
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(explicitMain) }.isSuccess) {
+                return true
+            }
+        }
+        val googleSearchIntent = Intent("com.google.android.googlequicksearchbox.GOOGLE_SEARCH").apply {
+            setPackage(GOOGLE_APP_PACKAGE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (googleSearchIntent.resolveActivity(pm) != null &&
+            runCatching { context.startActivity(googleSearchIntent) }.isSuccess
+        ) {
+            return true
+        }
+        val webSearchIntent = Intent(Intent.ACTION_WEB_SEARCH).apply {
+            setPackage(GOOGLE_APP_PACKAGE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (webSearchIntent.resolveActivity(pm) != null &&
+            runCatching { context.startActivity(webSearchIntent) }.isSuccess
+        ) {
+            return true
+        }
         return runCatching {
             context.startActivity(
                 Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
@@ -972,7 +1012,9 @@ object StillFeedBridgeClient {
         ): Boolean {
             val apiVer = resolveOverlayApiVersion(appContext, targetPkg)
             activeServerApiVersion = apiVer
-            val protocolVer = apiVer.coerceAtLeast(MIN_MODERN_SERVER_API_VERSION)
+            // Respect the installed Google App's declared service.api.version (for example,
+            // factory versions after uninstalling updates may declare v=7 or v=8 rather than v=9).
+            val protocolVer = apiVer.coerceAtLeast(FALLBACK_SERVER_API_VERSION)
             val clientVer = maxOf(CLIENT_PROTOCOL_VERSION, protocolVer)
 
             // Try implicit package+action+data bind first (official LauncherClient pattern),

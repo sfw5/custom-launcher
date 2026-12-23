@@ -54,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asImageBitmap
@@ -169,7 +171,15 @@ fun ThemedAppIcon(
     onRemoveClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val fallbackContainerShape = remember { RoundedCornerShape(percent = 28) }
+    val effectiveBuiltInStyle = if (externalDrawable != null) IconPackStyle.SYSTEM else iconPackStyle
+    val containerShape = remember(effectiveBuiltInStyle) {
+        when (effectiveBuiltInStyle) {
+            IconPackStyle.CIRCULAR -> CircleShape
+            IconPackStyle.MONOCHROME -> RoundedCornerShape(percent = 26)
+            IconPackStyle.DARK_SLATE -> RoundedCornerShape(percent = 26)
+            else -> RoundedCornerShape(percent = 28)
+        }
+    }
     val customTint = override?.customTintHex?.let { Color(it) }
     val customGlyph = override?.customGlyphName
 
@@ -182,30 +192,97 @@ fun ThemedAppIcon(
     val hasGlyphOverride = !customGlyph.isNullOrBlank() || (app.isInternalSettings && !hasExternalDrawable)
     val isFallbackGlyph = imageBitmap == null && !hasGlyphOverride
     val usesGlyphBadge = hasGlyphOverride || isFallbackGlyph
+    val usesBuiltInTileFrame = !usesGlyphBadge && effectiveBuiltInStyle != IconPackStyle.SYSTEM
 
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val onSurfaceColor = MaterialTheme.colorScheme.onSurface
     val effectiveContainerColor = when {
-        !usesGlyphBadge -> Color.Transparent
-        customTint != null -> customTint
-        hasGlyphOverride -> MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.90f)
-        else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+        customTint != null && usesGlyphBadge -> customTint
+        usesGlyphBadge -> when (effectiveBuiltInStyle) {
+            IconPackStyle.MONOCHROME -> MaterialTheme.colorScheme.surfaceContainerHighest
+            IconPackStyle.MATERIAL_TONAL -> MaterialTheme.colorScheme.primaryContainer
+            IconPackStyle.GLASS -> MaterialTheme.colorScheme.surface.copy(alpha = 0.28f)
+            IconPackStyle.DARK_SLATE -> MaterialTheme.colorScheme.scrim.copy(alpha = 0.86f)
+            IconPackStyle.PASTEL_CLAY -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f)
+            else -> if (hasGlyphOverride) {
+                MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.90f)
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+            }
+        }
+        effectiveBuiltInStyle == IconPackStyle.MONOCHROME -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f)
+        effectiveBuiltInStyle == IconPackStyle.MATERIAL_TONAL -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.90f)
+        effectiveBuiltInStyle == IconPackStyle.GLASS -> MaterialTheme.colorScheme.surface.copy(alpha = 0.24f)
+        effectiveBuiltInStyle == IconPackStyle.DARK_SLATE -> MaterialTheme.colorScheme.scrim.copy(alpha = 0.88f)
+        effectiveBuiltInStyle == IconPackStyle.PASTEL_CLAY -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.90f)
+        effectiveBuiltInStyle == IconPackStyle.CIRCULAR -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.45f)
+        else -> Color.Transparent
     }
     val contentTint = when {
         customTint != null -> MaterialTheme.colorScheme.onPrimary
-        hasGlyphOverride -> MaterialTheme.colorScheme.primary
+        effectiveBuiltInStyle == IconPackStyle.MONOCHROME -> onSurfaceColor
+        effectiveBuiltInStyle == IconPackStyle.MATERIAL_TONAL -> MaterialTheme.colorScheme.onPrimaryContainer
+        effectiveBuiltInStyle == IconPackStyle.GLASS -> onSurfaceColor
+        effectiveBuiltInStyle == IconPackStyle.DARK_SLATE -> MaterialTheme.colorScheme.inverseOnSurface
+        effectiveBuiltInStyle == IconPackStyle.PASTEL_CLAY -> MaterialTheme.colorScheme.onTertiaryContainer
+        hasGlyphOverride -> primaryColor
         else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
-    val effectiveBorderColor = if (usesGlyphBadge) {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
-    } else null
+    val effectiveBorderColor = when {
+        usesGlyphBadge -> MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+        effectiveBuiltInStyle == IconPackStyle.MONOCHROME -> onSurfaceColor.copy(alpha = 0.24f)
+        effectiveBuiltInStyle == IconPackStyle.MATERIAL_TONAL -> primaryColor.copy(alpha = 0.30f)
+        effectiveBuiltInStyle == IconPackStyle.GLASS -> onSurfaceColor.copy(alpha = 0.34f)
+        effectiveBuiltInStyle == IconPackStyle.DARK_SLATE -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.40f)
+        effectiveBuiltInStyle == IconPackStyle.PASTEL_CLAY -> MaterialTheme.colorScheme.outline.copy(alpha = 0.20f)
+        effectiveBuiltInStyle == IconPackStyle.CIRCULAR -> MaterialTheme.colorScheme.outline.copy(alpha = 0.24f)
+        else -> null
+    }
+    val imageColorFilter = remember(effectiveBuiltInStyle, primaryColor) {
+        when (effectiveBuiltInStyle) {
+            IconPackStyle.MONOCHROME -> ColorFilter.colorMatrix(
+                ColorMatrix().apply { setToSaturation(0f) }
+            )
+            IconPackStyle.MATERIAL_TONAL -> {
+                val r = (primaryColor.red * 0.72f + 0.28f).coerceIn(0.2f, 1.15f)
+                val g = (primaryColor.green * 0.72f + 0.28f).coerceIn(0.2f, 1.15f)
+                val b = (primaryColor.blue * 0.72f + 0.28f).coerceIn(0.2f, 1.15f)
+                ColorFilter.colorMatrix(
+                    ColorMatrix(
+                        floatArrayOf(
+                            0.299f * r, 0.587f * r, 0.114f * r, 0f, primaryColor.red * 28f,
+                            0.299f * g, 0.587f * g, 0.114f * g, 0f, primaryColor.green * 28f,
+                            0.299f * b, 0.587f * b, 0.114f * b, 0f, primaryColor.blue * 28f,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                )
+            }
+            IconPackStyle.GLASS -> ColorFilter.colorMatrix(
+                ColorMatrix().apply { setToSaturation(0.84f) }
+            )
+            IconPackStyle.PASTEL_CLAY -> ColorFilter.colorMatrix(
+                ColorMatrix().apply { setToSaturation(0.68f) }
+            )
+            else -> null
+        }
+    }
+    val innerIconPadding = when (effectiveBuiltInStyle) {
+        IconPackStyle.GLASS -> size * 0.10f
+        IconPackStyle.DARK_SLATE -> size * 0.11f
+        IconPackStyle.PASTEL_CLAY -> size * 0.09f
+        IconPackStyle.MATERIAL_TONAL -> size * 0.07f
+        else -> 0.dp
+    }
 
     Box(modifier = modifier.size(size)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (usesGlyphBadge) {
+                    if (usesGlyphBadge || usesBuiltInTileFrame) {
                         Modifier
-                            .clip(fallbackContainerShape)
+                            .clip(containerShape)
                             .background(effectiveContainerColor)
                     } else {
                         Modifier
@@ -213,7 +290,7 @@ fun ThemedAppIcon(
                 )
                 .then(
                     if (effectiveBorderColor != null) {
-                        Modifier.border(width = 1.dp, color = effectiveBorderColor, shape = fallbackContainerShape)
+                        Modifier.border(width = 1.dp, color = effectiveBorderColor, shape = containerShape)
                     } else {
                         Modifier
                     }
@@ -235,13 +312,23 @@ fun ThemedAppIcon(
                     )
                 }
 
-                // 1. Native system icon or external icon pack drawable (preserves native shape)
+                // 1. Native system icon, built-in themed icon pack, or external icon pack drawable
                 imageBitmap != null -> {
                     Image(
                         bitmap = imageBitmap,
                         contentDescription = stringResource(R.string.cd_app_icon, app.label),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
+                        contentScale = if (effectiveBuiltInStyle == IconPackStyle.CIRCULAR) ContentScale.Crop else ContentScale.Fit,
+                        colorFilter = imageColorFilter,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerIconPadding)
+                            .then(
+                                if (innerIconPadding > 0.dp) {
+                                    Modifier.clip(RoundedCornerShape(percent = 22))
+                                } else {
+                                    Modifier
+                                }
+                            )
                     )
                 }
 

@@ -265,7 +265,13 @@ enum class WallpaperStyle(val displayName: String) {
 }
 
 enum class IconPackStyle(val displayName: String, val description: String) {
-    SYSTEM("System Icons", "Original app icons")
+    SYSTEM("System", "Original app icons"),
+    MONOCHROME("Monochrome", "Minimalist grayscale ink"),
+    MATERIAL_TONAL("Material You", "Tinted to your theme palette"),
+    GLASS("Frosted Glass", "Translucent soft-rim tiles"),
+    DARK_SLATE("Obsidian", "Deep carbon dark tiles"),
+    PASTEL_CLAY("Soft Clay", "Warm muted ceramic tiles"),
+    CIRCULAR("Pure Circle", "Uniform circular icons")
 }
 
 enum class DrawerLayoutMode(val displayName: String) {
