@@ -1454,15 +1454,17 @@ private fun ClockWidgetContent(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val clockFontSp = (baseTimeSp * typo.textSizeScale).coerceIn(18f, 62f)
             Text(
                 text = timeText,
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontFamily = typo.fontFamily,
-                    fontSize = (baseTimeSp * typo.textSizeScale).coerceIn(18f, 62f).sp,
-                    lineHeight = ((baseTimeSp + 4f) * typo.textSizeScale).coerceIn(22f, 66f).sp,
+                    fontSize = clockFontSp.sp,
+                    lineHeight = (clockFontSp * 1.25f).coerceAtLeast(clockFontSp + 6f).sp,
                     fontWeight = if (typo.textBold) FontWeight.ExtraBold else FontWeight.Light,
                     letterSpacing = (-0.8).sp,
-                    shadow = typo.textShadow
+                    shadow = typo.textShadow,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)
                 ),
                 color = typo.contentColor,
                 maxLines = 1,
@@ -1470,13 +1472,16 @@ private fun ClockWidgetContent(
             )
             if (!compactWidth) {
                 Spacer(modifier = Modifier.height(2.dp))
+                val dateFontSp = (12.5f * typo.textSizeScale).coerceIn(9.5f, 18f)
                 Text(
                     text = dateText,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = typo.fontFamily,
-                        fontSize = (12.5f * typo.textSizeScale).coerceIn(9.5f, 18f).sp,
+                        fontSize = dateFontSp.sp,
+                        lineHeight = (dateFontSp * 1.38f).coerceAtLeast(dateFontSp + 4f).sp,
                         fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
-                        shadow = typo.textShadow
+                        shadow = typo.textShadow,
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)
                     ),
                     color = typo.contentColor.copy(alpha = 0.85f),
                     maxLines = 1,
@@ -1558,13 +1563,16 @@ private fun AtAGlanceWidgetContent(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.Center
             ) {
+                val glanceDateSp = (14.5f * typo.textSizeScale).coerceIn(10.5f, 21f)
                 Text(
                     text = dateLabel,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = typo.fontFamily,
-                        fontSize = (14.5f * typo.textSizeScale).coerceIn(10.5f, 21f).sp,
+                        fontSize = glanceDateSp.sp,
+                        lineHeight = (glanceDateSp * 1.38f).coerceAtLeast(glanceDateSp + 5f).sp,
                         fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
-                        shadow = typo.textShadow
+                        shadow = typo.textShadow,
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)
                     ),
                     color = typo.contentColor,
                     maxLines = 1,
@@ -1684,13 +1692,17 @@ private fun QuickNoteWidgetContent(
             )
             Spacer(modifier = Modifier.width(if (compactWidth) 8.dp else 10.dp))
             Column(modifier = Modifier.weight(1f)) {
+                val noteHeaderSp = (10.5f * typo.textSizeScale).coerceIn(9f, 15f)
+                val noteBodySp = (12.5f * typo.textSizeScale).coerceIn(10f, 18.5f)
                 Text(
                     text = if (widget.quickNoteCompleted) "Quick Note · Done" else "Quick Note",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = typo.fontFamily,
-                        fontSize = (10.5f * typo.textSizeScale).coerceIn(9f, 15f).sp,
+                        fontSize = noteHeaderSp.sp,
+                        lineHeight = (noteHeaderSp * 1.38f).coerceAtLeast(noteHeaderSp + 4f).sp,
                         fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
-                        shadow = typo.textShadow
+                        shadow = typo.textShadow,
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)
                     ),
                     color = typo.contentColor.copy(alpha = 0.78f),
                     maxLines = 1
@@ -1700,14 +1712,16 @@ private fun QuickNoteWidgetContent(
                     text = note.ifBlank { if (compactWidth) "Tap edit…" else "Tap edit to jot a calm intention…" },
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = typo.fontFamily,
-                        fontSize = (12.5f * typo.textSizeScale).coerceIn(10f, 18.5f).sp,
+                        fontSize = noteBodySp.sp,
+                        lineHeight = (noteBodySp * 1.38f).coerceAtLeast(noteBodySp + 5f).sp,
                         fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Normal,
                         textDecoration = if (widget.quickNoteCompleted && note.isNotBlank()) {
                             TextDecoration.LineThrough
                         } else {
                             TextDecoration.None
                         },
-                        shadow = typo.textShadow
+                        shadow = typo.textShadow,
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)
                     ),
                     color = if (note.isBlank() || widget.quickNoteCompleted) {
                         typo.contentColor.copy(alpha = 0.68f)
@@ -1787,13 +1801,17 @@ private fun DeviceVitalsWidgetContent(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
+                        val vitalsTitleSp = (13f * typo.textSizeScale).coerceIn(10f, 18.5f)
+                        val vitalsSubSp = (11f * typo.textSizeScale).coerceIn(9f, 15.5f)
                         Text(
                             text = if (compactWidth) "$batteryPct%" else "$batteryPct% Battery",
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontFamily = typo.fontFamily,
-                                fontSize = (13f * typo.textSizeScale).coerceIn(10f, 18.5f).sp,
+                                fontSize = vitalsTitleSp.sp,
+                                lineHeight = (vitalsTitleSp * 1.38f).coerceAtLeast(vitalsTitleSp + 4f).sp,
                                 fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
-                                shadow = typo.textShadow
+                                shadow = typo.textShadow,
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)
                             ),
                             color = typo.contentColor,
                             maxLines = 1,
@@ -1803,9 +1821,11 @@ private fun DeviceVitalsWidgetContent(
                             text = if (compactWidth) networkLabel else "${if (isCharging) "Charging" else "On battery"} · $networkLabel",
                             style = MaterialTheme.typography.bodySmall.copy(
                                 fontFamily = typo.fontFamily,
-                                fontSize = (11f * typo.textSizeScale).coerceIn(9f, 15.5f).sp,
+                                fontSize = vitalsSubSp.sp,
+                                lineHeight = (vitalsSubSp * 1.38f).coerceAtLeast(vitalsSubSp + 4f).sp,
                                 fontWeight = if (typo.textBold) FontWeight.SemiBold else FontWeight.Normal,
-                                shadow = typo.textShadow
+                                shadow = typo.textShadow,
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)
                             ),
                             color = typo.contentColor.copy(alpha = 0.78f),
                             maxLines = 1,
@@ -1857,13 +1877,16 @@ private fun DeviceVitalsWidgetContent(
             }
             if (widget.vitalsExpanded) {
                 Spacer(modifier = Modifier.height(4.dp))
+                val vitalsExpandedSp = (10.5f * typo.textSizeScale).coerceIn(9f, 15f)
                 Text(
                     text = "Storage: ${freeStorageGb} GB free",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = typo.fontFamily,
-                        fontSize = (10.5f * typo.textSizeScale).coerceIn(9f, 15f).sp,
+                        fontSize = vitalsExpandedSp.sp,
+                        lineHeight = (vitalsExpandedSp * 1.38f).coerceAtLeast(vitalsExpandedSp + 4f).sp,
                         fontWeight = if (typo.textBold) FontWeight.Bold else FontWeight.Medium,
-                        shadow = typo.textShadow
+                        shadow = typo.textShadow,
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true)
                     ),
                     color = typo.contentColor.copy(alpha = 0.82f),
                     maxLines = 1,

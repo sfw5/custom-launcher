@@ -122,6 +122,8 @@ import com.example.data.SystemWidgetProviderItem
 import com.example.data.toConnectionPreference
 import com.example.model.BuiltInWidgetType
 import com.example.model.DeviceLayoutProfile
+import com.example.model.DrawerLayoutMode
+import com.example.model.DrawerScrollDirection
 import com.example.model.ExternalIconPackInfo
 import com.example.model.GestureAction
 import com.example.model.GestureBinding
@@ -647,6 +649,7 @@ private fun LauncherPagerHome(
     var pendingConfigureWidget by remember { mutableStateOf<PendingSystemWidgetBind?>(null) }
     var draggingApp by remember { mutableStateOf<LauncherAppInfo?>(null) }
     var draggingFolder by remember { mutableStateOf<HomeFolderItem?>(null) }
+    var draggingDrawerCategory by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
     var draggingWidget by remember { mutableStateOf<HomeWidgetItem?>(null) }
     var hoveredWidgetDropCell by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     val widgetGridMetricsMap = remember { mutableStateMapOf<Int, HomeWidgetGridMetrics>() }
@@ -903,9 +906,10 @@ private fun LauncherPagerHome(
             if (contextMenuApp != null && contextMenuOrigin != AppContextMenuOrigin.DRAWER) {
                 clearContextMenu()
             }
-            if (draggingApp != null || draggingFolder != null || draggingWidget != null) {
+            if (draggingApp != null || draggingFolder != null || draggingDrawerCategory != null || draggingWidget != null) {
                 draggingApp = null
                 draggingFolder = null
+                draggingDrawerCategory = null
                 draggingWidget = null
                 hoveredWidgetDropCell = null
                 draggingFromDrawer = false
@@ -922,14 +926,15 @@ private fun LauncherPagerHome(
         isDrawerAnimating,
         draggingApp,
         draggingFolder,
+        draggingDrawerCategory,
         draggingWidget
     ) {
-        val draggingItem = draggingApp != null || draggingFolder != null || draggingWidget != null
+        val draggingItem = draggingApp != null || draggingFolder != null || draggingDrawerCategory != null || draggingWidget != null
         if (!isDrawerDragInProgress && !isDrawerAnimating && drawerAnimJob?.isActive != true && !draggingItem) {
             val v = currentDrawerProgress()
             if (v > 0.005f && v < 0.995f) {
                 delay(180L)
-                val latestDragging = draggingApp != null || draggingFolder != null || draggingWidget != null
+                val latestDragging = draggingApp != null || draggingFolder != null || draggingDrawerCategory != null || draggingWidget != null
                 val latestV = currentDrawerProgress()
                 if (!isDrawerDragInProgress && !isDrawerAnimating && drawerAnimJob?.isActive != true && !latestDragging && latestV > 0.005f && latestV < 0.995f) {
                     if (latestV >= 0.25f) openDrawer() else closeDrawer()
@@ -1175,6 +1180,7 @@ private fun LauncherPagerHome(
                 }
             }
             GestureAction.GOOGLE_SEARCH -> launchGoogleAppSearchDirect(context)
+            GestureAction.OPEN_GOOGLE_APP -> StillFeedBridgeClient.openGoogleApp(context)
             GestureAction.VOICE_SEARCH -> launchVoiceSearch(context)
             GestureAction.QUICK_SEARCH -> showQuickSearch = true
             GestureAction.OPEN_SETTINGS -> onOpenSettings(null)
@@ -1254,6 +1260,7 @@ private fun LauncherPagerHome(
             enabled = customizeTarget == null && (
                 draggingApp != null ||
                     draggingFolder != null ||
+                    draggingDrawerCategory != null ||
                     draggingWidget != null ||
                     contextMenuApp != null ||
                     folderPopupTarget != null ||
@@ -1265,9 +1272,10 @@ private fun LauncherPagerHome(
                 )
         ) {
             when {
-                draggingApp != null || draggingFolder != null || draggingWidget != null -> {
+                draggingApp != null || draggingFolder != null || draggingDrawerCategory != null || draggingWidget != null -> {
                     draggingApp = null
                     draggingFolder = null
+                    draggingDrawerCategory = null
                     draggingWidget = null
                     hoveredWidgetDropCell = null
                     draggingFromDrawer = false
@@ -1290,11 +1298,12 @@ private fun LauncherPagerHome(
         fun finishActiveDrag(cancelled: Boolean) {
             val droppedApp = draggingApp
             val droppedFolder = draggingFolder
+            val droppedDrawerCategory = draggingDrawerCategory
             val droppedWidget = draggingWidget
             val widgetDropCell = hoveredWidgetDropCell
             val fromDrawer = draggingFromDrawer
             val fromHomeFolderId = draggingFromHomeFolderId
-            if (droppedApp == null && droppedFolder == null && droppedWidget == null) return
+            if (droppedApp == null && droppedFolder == null && droppedDrawerCategory == null && droppedWidget == null) return
 
             val dropPage = if (activeHomePageIndex < 0) 0 else activeHomePageIndex
             val dockHitOnRelease = if (droppedApp != null && preferences.showDock) {
@@ -1311,6 +1320,7 @@ private fun LauncherPagerHome(
             val target = dockHitOnRelease ?: hoveredDropTarget
             draggingApp = null
             draggingFolder = null
+            draggingDrawerCategory = null
             draggingWidget = null
             hoveredWidgetDropCell = null
             draggingFromDrawer = false
@@ -1410,6 +1420,19 @@ private fun LauncherPagerHome(
                         pageIndex = dropPage,
                         targetSlot = matchingSlot
                     )
+                } else if (droppedDrawerCategory != null) {
+                    val matchingSlot = if (target is HomeDropTarget.HomeSlot && target.pageIndex == dropPage) {
+                        target.index
+                    } else {
+                        null
+                    }
+                    viewModel.pinDrawerCategoryToHome(
+                        name = droppedDrawerCategory.name,
+                        appKeys = droppedDrawerCategory.apps.map { it.key.serialized() },
+                        colorHex = droppedDrawerCategory.colorHex,
+                        pageIndex = dropPage,
+                        slotIndex = matchingSlot
+                    )
                 } else if (droppedWidget != null) {
                     val metrics = widgetGridMetricsMap[dropPage]
                     val (targetCol, targetRow) = when {
@@ -1431,8 +1454,16 @@ private fun LauncherPagerHome(
             }
         }
 
+        val activeDraggedFolderPreview = draggingFolder ?: draggingDrawerCategory?.let { cat ->
+            HomeFolderItem(
+                id = "drawer_cat_${cat.id}",
+                name = cat.name,
+                appKeys = cat.apps.map { it.key.serialized() },
+                colorHex = cat.colorHex
+            )
+        }
         val latestIsDraggingActive by rememberUpdatedState(
-            draggingApp != null || draggingFolder != null || draggingWidget != null
+            draggingApp != null || activeDraggedFolderPreview != null || draggingWidget != null
         )
         val latestFinishActiveDrag by rememberUpdatedState(::finishActiveDrag)
 
@@ -1462,7 +1493,7 @@ private fun LauncherPagerHome(
             val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
             val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
             val edgeZonePx = with(density) { 64.dp.toPx() }
-            val isDraggingAny = draggingApp != null || draggingFolder != null || draggingWidget != null
+            val isDraggingAny = draggingApp != null || activeDraggedFolderPreview != null || draggingWidget != null
 
             // Drag-to-edge auto page switching & automatic page creation (left or right edge)
             var edgeScrollRequest by remember { mutableStateOf<EdgeScrollRequest?>(null) }
@@ -1492,7 +1523,7 @@ private fun LauncherPagerHome(
             val latestIsAtLeftEdge by rememberUpdatedState(isAtLeftEdge)
             val latestIsAtRightEdge by rememberUpdatedState(isAtRightEdge)
             val latestEdgeScrollPending by rememberUpdatedState(edgeScrollRequest != null)
-            LaunchedEffect(draggingApp?.key, draggingFolder?.id, draggingWidget?.id, isAtLeftEdge, isAtRightEdge) {
+            LaunchedEffect(draggingApp?.key, activeDraggedFolderPreview?.id, draggingWidget?.id, isAtLeftEdge, isAtRightEdge) {
                 if (!latestIsDraggingAny || (!latestIsAtLeftEdge && !latestIsAtRightEdge)) return@LaunchedEffect
                 delay(300L)
                 var createdNewPageThisDwell = false
@@ -1648,6 +1679,7 @@ private fun LauncherPagerHome(
 
             val latestSwipeUpAction by rememberUpdatedState(preferences.swipeUpAction)
             val latestSwipeDownAction by rememberUpdatedState(preferences.swipeDownAction)
+            val latestSwipeRightAction by rememberUpdatedState(preferences.swipeRightAction)
             val latestTwoFingerSwipeUpAction by rememberUpdatedState(preferences.twoFingerSwipeUpAction)
             val latestTwoFingerSwipeDownAction by rememberUpdatedState(preferences.twoFingerSwipeDownAction)
             val latestPinchInAction by rememberUpdatedState(preferences.pinchInAction)
@@ -1824,6 +1856,66 @@ private fun LauncherPagerHome(
                             }
                         }
                     )
+                    .pointerInput(Unit) {
+                        val slop = viewConfiguration.touchSlop
+                        val triggerPx = with(density) { 44.dp.toPx() }.coerceAtLeast(slop * 2f)
+                        awaitEachGesture {
+                            val down = awaitFirstDown(
+                                requireUnconsumed = false,
+                                pass = PointerEventPass.Initial
+                            )
+                            val canSwipeRightGesture = !latestHasFeedPage &&
+                                latestSwipeRightAction.action != GestureAction.NONE &&
+                                pagerState.currentPage == 0 &&
+                                pagerState.currentPageOffsetFraction in -0.02f..0.02f &&
+                                currentDrawerProgress() <= 0.05f &&
+                                !latestIsDraggingAny &&
+                                !latestAnyWidgetEditing &&
+                                !latestHasBlockingFeedOverlayModal
+                            if (!canSwipeRightGesture) return@awaitEachGesture
+
+                            val startPos = down.position
+                            var rightLocked = false
+                            var maxDx = 0f
+                            val velocityTracker = VelocityTracker()
+                            velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                if (event.changes.count { it.pressed } > 1) break
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                val dx = change.position.x - startPos.x
+                                val dy = change.position.y - startPos.y
+                                maxDx = maxOf(maxDx, dx)
+
+                                if (!change.pressed) {
+                                    val vx = runCatching { velocityTracker.calculateVelocity().x }.getOrDefault(0f)
+                                    val triggered = (rightLocked && (dx >= triggerPx || vx > 320f)) ||
+                                        (!change.isConsumed && dx >= triggerPx && dx > abs(dy) * 1.35f)
+                                    if (triggered) {
+                                        change.consume()
+                                        latestExecuteGestureAction(latestSwipeRightAction)
+                                    }
+                                    break
+                                }
+
+                                if (change.isConsumed || latestHasFeedPage || latestIsDraggingAny || latestAnyWidgetEditing || latestHasBlockingFeedOverlayModal) {
+                                    break
+                                }
+                                if (!rightLocked) {
+                                    if (dx < -slop && abs(dx) > abs(dy)) break
+                                    if (abs(dy) > slop * 1.5f && abs(dy) > abs(dx) * 1.25f) break
+                                    if (dx >= slop * 1.5f && dx > abs(dy) * 1.35f) {
+                                        rightLocked = true
+                                        change.consume()
+                                    }
+                                } else {
+                                    change.consume()
+                                }
+                            }
+                        }
+                    }
             ) {
             // Horizontal Pager: Multi-page Home Screens (real Home pages only — zero fake blank page)
             val latestBlockHomeUnderDrawer by remember {
@@ -2135,7 +2227,7 @@ private fun LauncherPagerHome(
                                 anyWidgetEditing = if (preferences.homeLayoutLocked) false else editing
                             },
                             draggingApp = draggingApp,
-                            draggingFolder = draggingFolder,
+                            draggingFolder = activeDraggedFolderPreview,
                             draggingWidget = draggingWidget,
                             isDraggingFromDrawer = draggingFromDrawer,
                             dragPositionInRoot = if (isDraggingAny) dragPositionInRoot else null,
@@ -2354,13 +2446,14 @@ private fun LauncherPagerHome(
             }
 
             // Minimalist App Drawer overlay driven smoothly by drawerProgress (0f..1f) without per-frame recomposition
-            val isDraggingAppFromDrawer = draggingApp != null && draggingFromDrawer
-            val isDrawerMounted by remember(isDraggingAppFromDrawer) {
+            val isDraggingAnyFromDrawer = (draggingApp != null || draggingDrawerCategory != null) && draggingFromDrawer
+            val isDrawerMounted by remember(isDraggingAnyFromDrawer) {
                 derivedStateOf {
-                    currentDrawerProgress() > 0.002f || isDrawerDragInProgress || isDraggingAppFromDrawer
+                    currentDrawerProgress() > 0.002f || isDrawerDragInProgress || isDraggingAnyFromDrawer
                 }
             }
             var drawerTopExitZoneBottomY by remember { mutableFloatStateOf(0f) }
+            var isDrawerScrollAtTop by remember { mutableStateOf(true) }
             LaunchedEffect(preferences.drawerSearchAtBottom) {
                 drawerTopExitZoneBottomY = 0f
             }
@@ -2380,14 +2473,19 @@ private fun LauncherPagerHome(
                 val focusManager = LocalFocusManager.current
                 val keyboardController = LocalSoftwareKeyboardController.current
                 val latestEffectiveTopExitBottomPx by rememberUpdatedState(effectiveTopExitBottomPx)
+                val latestIsDrawerScrollAtTop by rememberUpdatedState(isDrawerScrollAtTop)
+                val allowBodySwipeDown = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID &&
+                    preferences.drawerScrollDirection == DrawerScrollDirection.HORIZONTAL &&
+                    isDrawerScrollAtTop
+                val latestAllowBodySwipeDown by rememberUpdatedState(allowBodySwipeDown)
                 val latestDrawerDragDistancePx by rememberUpdatedState(drawerDragDistancePx)
                 val latestDrawerCloseDistancePx by rememberUpdatedState(drawerCloseDistancePx)
-                val latestIsDraggingAppFromDrawer by rememberUpdatedState(isDraggingAppFromDrawer)
+                val latestIsDraggingAppFromDrawer by rememberUpdatedState(isDraggingAnyFromDrawer)
                 val latestDrawerActiveFolderId by rememberUpdatedState(drawerActiveFolderId)
                 val latestFocusManager by rememberUpdatedState(focusManager)
                 val latestKeyboardController by rememberUpdatedState(keyboardController)
 
-                // Stationary (un-translated) wrapper so top swipe-down coordinates & velocity never drift
+                // Stationary (un-translated) wrapper so top & at-top swipe-down coordinates & velocity never drift
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -2398,15 +2496,15 @@ private fun LauncherPagerHome(
                                     requireUnconsumed = false,
                                     pass = PointerEventPass.Initial
                                 )
-                                if (latestIsDraggingAppFromDrawer || latestDrawerActiveFolderId != null) {
+                                if (latestIsDraggingAppFromDrawer || latestIsDraggingAny || latestDrawerActiveFolderId != null) {
                                     return@awaitEachGesture
                                 }
                                 if (currentDrawerProgress() <= 0.05f) {
                                     return@awaitEachGesture
                                 }
-                                // Only engage for touches starting inside the top exit zone
-                                // (status bar inset + top pull handle + top search bar when at top)
-                                if (down.position.y >= latestEffectiveTopExitBottomPx - 1f) {
+                                // Engage for touches in top exit zone OR body in horizontal clean grid when already at top
+                                val inTopExitZone = down.position.y < latestEffectiveTopExitBottomPx - 1f
+                                if (!inTopExitZone && !latestAllowBodySwipeDown) {
                                     return@awaitEachGesture
                                 }
 
@@ -2478,6 +2576,12 @@ private fun LauncherPagerHome(
                                         }
 
                                         if (!draggingDown) {
+                                            if (change.isConsumed || latestIsDraggingAppFromDrawer || latestIsDraggingAny) {
+                                                break
+                                            }
+                                            if ((change.uptimeMillis - down.uptimeMillis) >= (viewConfiguration.longPressTimeoutMillis * 0.65f)) {
+                                                break
+                                            }
                                             val totalDy = change.position.y - startPos.y
                                             val totalDx = change.position.x - startPos.x
                                             // Ignore upward swipes and clearly horizontal drags
@@ -2487,7 +2591,7 @@ private fun LauncherPagerHome(
                                             if (abs(totalDx) > slop * 1.5f && abs(totalDx) > abs(totalDy) * 1.35f) {
                                                 break
                                             }
-                                            if (totalDy > slop && totalDy > abs(totalDx)) {
+                                            if (totalDy > slop && totalDy > abs(totalDx) * 1.15f) {
                                                 draggingDown = true
                                                 change.consume()
                                                 latestKeyboardController?.hide()
@@ -2534,16 +2638,16 @@ private fun LauncherPagerHome(
                         activeFolderId = drawerActiveFolderId,
                         onActiveFolderIdChange = { drawerActiveFolderId = it },
                         isDrawerBeingPulled = {
-                            !isDraggingAppFromDrawer && isDrawerDragInProgress && currentDrawerProgress() < 0.999f
+                            !isDraggingAnyFromDrawer && isDrawerDragInProgress && currentDrawerProgress() < 0.999f
                         },
                         onDragDrawerDelta = { deltaY ->
-                            if (!isDraggingAppFromDrawer) {
+                            if (!isDraggingAnyFromDrawer) {
                                 val next = (currentDrawerProgress() - (deltaY / drawerDragDistancePx)).coerceIn(0f, 1f)
                                 snapDrawerProgress(next)
                             }
                         },
                         onSettleDrawerAfterDrag = { velocityY ->
-                            if (!isDraggingAppFromDrawer) {
+                            if (!isDraggingAnyFromDrawer) {
                                 val current = currentDrawerProgress()
                                 val shouldClose = (current < 0.84f && velocityY >= -200f) ||
                                     (velocityY > 300f && current < 0.995f)
@@ -2582,6 +2686,27 @@ private fun LauncherPagerHome(
                         onEndAppDrag = { cancelled ->
                             finishActiveDrag(cancelled)
                         },
+                        onStartCategoryDrag = { category, globalPos ->
+                            if (!preferences.homeLayoutLocked) {
+                                draggingFromDrawer = true
+                                draggingDrawerCategory = category
+                                dragPositionInRoot = globalPos
+                                hoveredDropTarget = null
+                                snapDrawerClosedImmediately()
+                            }
+                        },
+                        onUpdateCategoryDrag = { globalPos ->
+                            if (!preferences.homeLayoutLocked) {
+                                dragPositionInRoot = globalPos
+                            }
+                        },
+                        onEndCategoryDrag = { cancelled ->
+                            finishActiveDrag(cancelled)
+                        },
+                        isDraggingCategory = draggingDrawerCategory != null,
+                        onScrollAtTopChanged = { atTop ->
+                            isDrawerScrollAtTop = atTop
+                        },
                         onCreateDrawerFolder = viewModel::createDrawerFolder,
                         onUpdateDrawerFolder = viewModel::updateDrawerFolder,
                         onRenameDrawerFolder = viewModel::renameDrawerFolder,
@@ -2611,11 +2736,11 @@ private fun LauncherPagerHome(
                                 drawerTopExitZoneBottomY = bottomY
                             }
                         },
-                        isDraggingApp = isDraggingAppFromDrawer,
+                        isDraggingApp = isDraggingAnyFromDrawer,
                         modifier = Modifier.graphicsLayer {
-                            val p = if (isDraggingAppFromDrawer) 1f else currentDrawerProgress().coerceIn(0f, 1f)
-                            translationY = if (isDraggingAppFromDrawer) 0f else (1f - p) * containerHeightPx
-                            alpha = if (isDraggingAppFromDrawer) 0f else (p * 1.35f).coerceIn(0f, 1f)
+                            val p = if (isDraggingAnyFromDrawer) 1f else currentDrawerProgress().coerceIn(0f, 1f)
+                            translationY = if (isDraggingAnyFromDrawer) 0f else (1f - p) * containerHeightPx
+                            alpha = if (isDraggingAnyFromDrawer) 0f else (p * 1.35f).coerceIn(0f, 1f)
                         }
                     )
                 }
@@ -2729,8 +2854,8 @@ private fun LauncherPagerHome(
                 }
             }
 
-            // Floating dragged Home Folder overlay
-            draggingFolder?.let { draggedFolder ->
+            // Floating dragged Home Folder or Drawer Category overlay
+            activeDraggedFolderPreview?.let { draggedFolder ->
                 val halfPx = with(density) { (preferences.iconSizeDp.dp * 0.6f).toPx() }
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -2744,7 +2869,10 @@ private fun LauncherPagerHome(
                                 y = (dragPositionInRoot.y - halfPx * 1.4f).roundToInt()
                             )
                         }
-                        .testTag("dragging_folder_overlay")
+                        .testTag(
+                            if (draggingDrawerCategory != null) "dragging_category_overlay"
+                            else "dragging_folder_overlay"
+                        )
                 ) {
                     Text(
                         text = draggedFolder.name,
@@ -2827,6 +2955,7 @@ private fun LauncherPagerHome(
                         externalIconMap = externalIconMap,
                         onDismiss = { activeHomeFolderId = null },
                         onLaunchApp = { app ->
+                            activeHomeFolderId = null
                             launchAppWithAnimation(app)
                         },
                         onLongPressApp = { app, anchor ->
@@ -2914,6 +3043,7 @@ private fun LauncherPagerHome(
                                 customizeTarget = CustomizeTarget.HomeFolder(folderId, null)
                             }
                         },
+                        isInteractive = activeHomeFolder != null,
                         cardModifier = Modifier.animateEnterExit(
                             enter = scaleIn(
                                 initialScale = 0.96f,
@@ -3170,7 +3300,7 @@ private fun LauncherPagerHome(
             quickNoteText = preferences.quickNoteText,
             onDismiss = { showWidgetPicker = false },
             onAddBuiltInWidget = { type ->
-                val defaultCols = preferences.gridColumns.coerceIn(4, 5)
+                val defaultCols = preferences.gridColumns.coerceIn(3, 5)
                 val defaultRows = if (type == BuiltInWidgetType.CLOCK) 2 else 1
                 val useUniversal = preferences.appearanceHomeSyncEnabled ||
                     preferences.syncAllWidgetBackgrounds
@@ -3193,8 +3323,8 @@ private fun LauncherPagerHome(
                 viewModel.addCustomizedBuiltInWidget(draft)
             },
             onSelectSystemWidget = { provider ->
-                val maxCols = preferences.gridColumns.coerceIn(4, 5)
-                val maxRows = preferences.gridRows.coerceIn(4, 6)
+                val maxCols = preferences.gridColumns.coerceIn(3, 8)
+                val maxRows = preferences.gridRows.coerceIn(4, 8)
                 val estCols = ((provider.providerInfo.minWidth + 30) / 70).coerceIn(1, maxCols)
                 val estRows = ((provider.minHeightDp + 30) / 80).coerceIn(1, maxRows)
                 val useUniversal = preferences.appearanceHomeSyncEnabled ||

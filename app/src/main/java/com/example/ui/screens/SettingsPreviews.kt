@@ -1221,7 +1221,8 @@ internal fun AppDrawerPreviewCard(
     // True-to-scale viewport showing the exact sizes, columns, folders, and typography of AppDrawerScreen
     val previewHeight = 284.dp
     val isGridMode = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID
-    val cols = if (preferences.drawerGridColumns in 2..6) preferences.drawerGridColumns else 4
+    val cols = if (preferences.drawerGridColumns in 2..8) preferences.drawerGridColumns else 4
+    val previewPad = preferences.drawerPaddingDp.coerceIn(0, 32).dp
     val contentTint = drawerContentColor(preferences)
     val gridLabelStyle = drawerLabelTextStyle(preferences)
     val listLabelStyle = drawerLabelTextStyle(
@@ -1320,8 +1321,8 @@ internal fun AppDrawerPreviewCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            horizontal = if (isGridMode) 8.dp else 16.dp,
-                            vertical = 8.dp
+                            horizontal = previewPad.coerceAtLeast(if (isGridMode) 4.dp else 10.dp),
+                            vertical = previewPad.coerceIn(2.dp, 14.dp)
                         )
                         .graphicsLayer { alpha = if (showCategoryFolderBgPreview) 0f else 1f },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1423,7 +1424,7 @@ internal fun AppDrawerPreviewCard(
                             }
 
                             DrawerLayoutMode.CATEGORY_FOLDERS -> {
-                                val previewCols = if (preferences.drawerGridColumns in 2..6) {
+                                val previewCols = if (preferences.drawerGridColumns in 2..8) {
                                     preferences.drawerGridColumns.coerceIn(2, 4)
                                 } else {
                                     2
@@ -1675,7 +1676,7 @@ internal fun AppDrawerPreviewCard(
                     }
 
                     if (preferences.showDock && preferences.showDockInDrawer) {
-                        val previewDockCols = preferences.dockColumns.coerceIn(3, 7)
+                        val previewDockCols = preferences.dockColumns.coerceIn(3, 8)
                         val miniDockApps = drawerApps.take(previewDockCols)
                         FrostedDockContainer(
                             preferences = preferences,
@@ -1821,12 +1822,6 @@ internal fun AppDrawerPreviewCard(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = null,
-                                tint = overlayContentColor,
-                                modifier = Modifier.size(18.dp)
-                            )
                             Text(
                                 text = folderTitle,
                                 style = MaterialTheme.typography.titleMedium,
@@ -1849,6 +1844,12 @@ internal fun AppDrawerPreviewCard(
                                         .testTag("drawer_preview_folder_bg_badge")
                                 )
                             }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                contentDescription = null,
+                                tint = overlayContentColor,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
 
                         HorizontalDivider(color = overlayContentColor.copy(alpha = 0.18f))

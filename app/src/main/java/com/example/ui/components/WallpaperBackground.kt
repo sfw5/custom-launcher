@@ -726,24 +726,15 @@ fun FrostedDrawerContainer(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    if (!preferences.drawerBackgroundEnabled) {
-        Box(
-            modifier = modifier
-                .clip(shape)
-                .background(Color.Transparent),
-            content = content
-        )
-        return
-    }
-
+    val enabled = preferences.drawerBackgroundEnabled
     val baseColor = preferences.drawerBackgroundColorHex?.let { Color(it) }
         ?: MaterialTheme.colorScheme.surface
     FrostedSurfaceContainer(
         wallpaperStyle = preferences.wallpaperStyle,
         customWallpaperUri = preferences.customWallpaperUri,
         baseColor = baseColor,
-        opacity = preferences.drawerBackgroundOpacity,
-        blurDp = preferences.drawerBackgroundBlurDp,
+        opacity = if (enabled) preferences.drawerBackgroundOpacity else 0f,
+        blurDp = if (enabled) preferences.drawerBackgroundBlurDp else 0f,
         shape = shape,
         wallpaperAlignment = Alignment.Center,
         showBorder = false,

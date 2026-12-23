@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -199,6 +200,12 @@ fun HomeFolderGridTile(
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                onClick {
+                    currentOnOpen.value()
+                    true
+                }
+            }
             .onGloballyPositioned { coords ->
                 tilePosition.value = coords.positionInRoot()
                 tileSize.value = Offset(coords.size.width.toFloat(), coords.size.height.toFloat())
@@ -383,6 +390,7 @@ fun HomeFolderOverlay(
     onSelectColor: (Long?) -> Unit,
     onDissolveFolder: () -> Unit,
     onCustomizeFolder: () -> Unit = {},
+    isInteractive: Boolean = true,
     cardModifier: Modifier = Modifier
 ) {
     val layoutLocked = preferences.homeLayoutLocked
@@ -390,6 +398,7 @@ fun HomeFolderOverlay(
     var nameDraft by remember(folder.id, folder.name) { mutableStateOf(folder.name) }
     val openStyle = folder.openStyle ?: preferences.homeFolderOpenStyle
     val overlayVisibilityModifier = if (isDraggingAppOut) Modifier.alpha(0f) else Modifier
+    val latestIsInteractive by rememberUpdatedState(isInteractive && !isDraggingAppOut)
 
     LaunchedEffect(layoutLocked) {
         if (layoutLocked) {
@@ -397,7 +406,14 @@ fun HomeFolderOverlay(
         }
     }
 
-    BackHandler {
+    fun commitRenameIfEditing() {
+        if (editingName) {
+            onRenameFolder(nameDraft)
+            editingName = false
+        }
+    }
+
+    BackHandler(enabled = latestIsInteractive) {
         if (editingName) {
             onRenameFolder(nameDraft)
             editingName = false
@@ -406,15 +422,8 @@ fun HomeFolderOverlay(
         }
     }
 
-    LaunchedEffect(apps.size) {
-        if (apps.isEmpty()) onDismiss()
-    }
-
-    fun commitRenameIfEditing() {
-        if (editingName) {
-            onRenameFolder(nameDraft)
-            editingName = false
-        }
+    LaunchedEffect(apps.size, latestIsInteractive) {
+        if (latestIsInteractive && apps.isEmpty()) onDismiss()
     }
 
     @Composable
@@ -473,6 +482,7 @@ fun HomeFolderOverlay(
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.52f))
                     .clickable(
+                        enabled = latestIsInteractive,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {
@@ -482,7 +492,15 @@ fun HomeFolderOverlay(
                     )
                     .testTag("home_folder_background_dismiss")
             )
-            val maxPopupHeight = (maxHeight * 0.72f).coerceIn(320.dp, if (adaptive.isTablet) 560.dp else 460.dp)
+            val widthFrac = preferences.windowFolderWidthPercent.coerceIn(60, 100) / 100f
+            val heightFrac = preferences.windowFolderHeightPercent.coerceIn(35, 95) / 100f
+            val popupMaxWidth = (maxWidth * widthFrac).coerceAtLeast(220.dp)
+            val maxPopupHeight = (maxHeight * heightFrac).coerceIn(220.dp, (maxHeight - 24.dp).coerceAtLeast(220.dp))
+            val popupHorizPad = when {
+                preferences.windowFolderWidthPercent >= 98 -> 6.dp
+                adaptive.isTablet -> 24.dp
+                else -> 12.dp
+            }
             FrostedFolderContainer(
                 preferences = preferences,
                 colorHex = effectiveFolderColorHex,
@@ -494,11 +512,12 @@ fun HomeFolderOverlay(
                 borderColor = popupBorderColor,
                 borderWidth = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f).dp,
                 modifier = cardModifier
-                    .padding(horizontal = if (adaptive.isTablet) 32.dp else 20.dp, vertical = 28.dp)
-                    .fillMaxWidth()
-                    .widthIn(max = adaptive.homeFolderPopupMaxWidth)
-                    .heightIn(min = 240.dp, max = maxPopupHeight)
+                    .padding(horizontal = popupHorizPad, vertical = 16.dp)
+                    .fillMaxWidth(widthFrac)
+                    .widthIn(max = popupMaxWidth)
+                    .heightIn(min = 220.dp, max = maxPopupHeight)
                     .clickable(
+                        enabled = latestIsInteractive,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = {
@@ -641,6 +660,7 @@ fun HomeFolderOverlay(
                         preferences = preferences,
                         externalIconMap = externalIconMap,
                         labelColor = popupContentColor,
+                        isInteractive = latestIsInteractive,
                         onDismiss = onDismiss,
                         onBackgroundTap = {
                             commitRenameIfEditing()
@@ -703,74 +723,22 @@ fun HomeFolderOverlay(
         enforceDefaultColorContrast = true
     )
 
-    Box(
-        modifier = cardModifier
-            .fillMaxSize()
-            .then(overlayVisibilityModifier)
-            .clip(fullscreenShape)
-            .testTag("home_folder_modal")
-    ) {
-        if (useWallpaper) {
-            val wallpaperBorderTint = fullscreenBorderColor
-                ?: adaptiveWallpaperContentColor(
-                    style = preferences.wallpaperStyle,
-                    customWallpaperUri = preferences.customWallpaperUri
-                ).copy(alpha = 0.55f)
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(fullscreenShape)
-                    .then(
-                        if (fullscreenShowBorder) {
-                            Modifier.border(
-                                width = fullscreenBorderWidth,
-                                color = wallpaperBorderTint,
-                                shape = fullscreenShape
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .testTag("home_folder_wallpaper_backdrop")
-            ) {
-                WallpaperBackground(
-                    style = preferences.wallpaperStyle,
-                    customWallpaperUri = preferences.customWallpaperUri,
-                    blurDp = effectiveFullscreenBlur,
-                    opaqueSystemLiveBackdrop = true,
-                    modifier = Modifier.fillMaxSize()
-                )
-                if (effectiveFullscreenColorHex != null && effectiveFullscreenOpacity > 0.01f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Color(effectiveFullscreenColorHex).copy(
-                                    alpha = (effectiveFullscreenOpacity * 0.55f).coerceIn(0f, 0.85f)
-                                )
-                            )
-                    )
-                }
-            }
-        } else {
-            FrostedFolderContainer(
-                preferences = preferences,
-                colorHex = effectiveFullscreenColorHex,
-                backgroundEnabled = bgEnabled,
-                opacity = effectiveFullscreenOpacity,
-                blurDp = effectiveFullscreenBlur,
-                shape = fullscreenShape,
-                showBorder = fullscreenShowBorder,
-                borderColor = fullscreenBorderColor,
-                borderWidth = fullscreenBorderWidth,
-                modifier = Modifier.fillMaxSize()
-            ) {}
-        }
+    val fullscreenWidthFrac = preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f
+    val fullscreenHeightFrac = preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f
+    val isResizedFullscreen = preferences.fullscreenFolderWidthPercent < 100 || preferences.fullscreenFolderHeightPercent < 100
 
-        BoxWithConstraints(
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(overlayVisibilityModifier),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(if (isResizedFullscreen) Color.Black.copy(alpha = 0.45f) else Color.Transparent)
                 .clickable(
+                    enabled = latestIsInteractive,
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {
@@ -778,74 +746,152 @@ fun HomeFolderOverlay(
                         onDismiss()
                     }
                 )
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .testTag("home_folder_immersive_view"),
-            contentAlignment = Alignment.TopCenter
+                .testTag("home_folder_background_dismiss")
+        )
+        Box(
+            modifier = cardModifier
+                .fillMaxWidth(fullscreenWidthFrac)
+                .fillMaxHeight(fullscreenHeightFrac)
+                .clip(fullscreenShape)
+                .testTag("home_folder_modal")
         ) {
-            val adaptive = remember(maxWidth, maxHeight) {
-                calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+            if (useWallpaper) {
+                val wallpaperBorderTint = fullscreenBorderColor
+                    ?: adaptiveWallpaperContentColor(
+                        style = preferences.wallpaperStyle,
+                        customWallpaperUri = preferences.customWallpaperUri
+                    ).copy(alpha = 0.55f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(fullscreenShape)
+                        .then(
+                            if (fullscreenShowBorder) {
+                                Modifier.border(
+                                    width = fullscreenBorderWidth,
+                                    color = wallpaperBorderTint,
+                                    shape = fullscreenShape
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .testTag("home_folder_wallpaper_backdrop")
+                ) {
+                    WallpaperBackground(
+                        style = preferences.wallpaperStyle,
+                        customWallpaperUri = preferences.customWallpaperUri,
+                        blurDp = effectiveFullscreenBlur,
+                        opaqueSystemLiveBackdrop = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (effectiveFullscreenColorHex != null && effectiveFullscreenOpacity > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Color(effectiveFullscreenColorHex).copy(
+                                        alpha = (effectiveFullscreenOpacity * 0.55f).coerceIn(0f, 0.85f)
+                                    )
+                                )
+                        )
+                    }
+                }
+            } else {
+                FrostedFolderContainer(
+                    preferences = preferences,
+                    colorHex = effectiveFullscreenColorHex,
+                    backgroundEnabled = bgEnabled,
+                    opacity = effectiveFullscreenOpacity,
+                    blurDp = effectiveFullscreenBlur,
+                    shape = fullscreenShape,
+                    showBorder = fullscreenShowBorder,
+                    borderColor = fullscreenBorderColor,
+                    borderWidth = fullscreenBorderWidth,
+                    modifier = Modifier.fillMaxSize()
+                ) {}
             }
-            Column(
+
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .widthIn(max = adaptive.homeFolderFullscreenMaxWidth)
-                    .padding(
-                        horizontal = if (adaptive.isTablet) 32.dp else 20.dp,
-                        vertical = if (adaptive.isTablet) 20.dp else 12.dp
-                    )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    IconButton(
+                    .clickable(
+                        enabled = latestIsInteractive,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
                         onClick = {
                             commitRenameIfEditing()
                             onDismiss()
-                        },
-                        modifier = Modifier.testTag("home_folder_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Close folder",
-                            tint = fullscreenContentColor
+                        }
+                    )
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .testTag("home_folder_immersive_view"),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                val adaptive = remember(maxWidth, maxHeight) {
+                    calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .widthIn(max = adaptive.homeFolderFullscreenMaxWidth)
+                        .padding(
+                            horizontal = if (adaptive.isTablet) 28.dp else 16.dp,
+                            vertical = if (adaptive.isTablet) 18.dp else 10.dp
                         )
-                    }
-
-                    if (!layoutLocked) {
-                        Surface(
-                            onClick = {
-                                commitRenameIfEditing()
-                                onCustomizeFolder()
-                            },
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("home_folder_customize_button")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    ) {
+                        if (!layoutLocked) {
+                            Surface(
+                                onClick = {
+                                    commitRenameIfEditing()
+                                    onCustomizeFolder()
+                                },
+                                shape = RoundedCornerShape(20.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("home_folder_customize_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Tune,
-                                    contentDescription = "Customize folder",
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "Customize",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Medium
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Tune,
+                                        contentDescription = "Customize folder",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Customize",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
                             }
                         }
+
+                        IconButton(
+                            onClick = {
+                                commitRenameIfEditing()
+                                onDismiss()
+                            },
+                            modifier = Modifier.testTag("home_folder_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Close folder",
+                                tint = fullscreenContentColor
+                            )
+                        }
                     }
-                }
 
                 Spacer(modifier = Modifier.height(6.dp))
 
@@ -926,6 +972,7 @@ fun HomeFolderOverlay(
                     preferences = preferences,
                     externalIconMap = externalIconMap,
                     labelColor = fullscreenContentColor,
+                    isInteractive = latestIsInteractive,
                     onDismiss = onDismiss,
                     onBackgroundTap = {
                         commitRenameIfEditing()
@@ -945,6 +992,7 @@ fun HomeFolderOverlay(
                 )
             }
         }
+        }
     }
 }
 
@@ -955,6 +1003,7 @@ private fun HomeFolderAppGrid(
     preferences: LauncherPreferences,
     externalIconMap: Map<String, Drawable>,
     labelColor: Color = MaterialTheme.colorScheme.onSurface,
+    isInteractive: Boolean = true,
     onDismiss: () -> Unit,
     onBackgroundTap: () -> Unit = onDismiss,
     onLaunchApp: (LauncherAppInfo) -> Unit,
@@ -973,13 +1022,14 @@ private fun HomeFolderAppGrid(
     val coroutineScope = rememberCoroutineScope()
     val launchOriginRecorder = LocalLaunchOriginRecorder.current
     val latestHomeLayoutLocked by rememberUpdatedState(preferences.homeLayoutLocked)
-
+    val latestIsInteractive by rememberUpdatedState(isInteractive)
     val latestOnBackgroundTap by rememberUpdatedState(onBackgroundTap)
 
     Box(
         modifier = modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = true)
+                if (!latestIsInteractive) return@awaitEachGesture
                 val touchSlop = viewConfiguration.touchSlop
                 var moved = false
                 while (true) {
@@ -990,7 +1040,7 @@ private fun HomeFolderAppGrid(
                         moved = true
                     }
                     if (!change.pressed) {
-                        if (!moved && !change.isConsumed) {
+                        if (!moved && !change.isConsumed && latestIsInteractive) {
                             change.consume()
                             latestOnBackgroundTap()
                         }

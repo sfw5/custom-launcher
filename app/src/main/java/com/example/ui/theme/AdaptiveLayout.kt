@@ -69,7 +69,7 @@ data class AdaptiveLayoutMetrics(
         get() = windowClass == LayoutWindowClass.EXPANDED
 
     fun effectiveDrawerGridColumns(configuredColumns: Int): Int {
-        if (configuredColumns in 2..6) return configuredColumns
+        if (configuredColumns in 2..8) return configuredColumns
         return when (windowClass) {
             LayoutWindowClass.COMPACT -> if (isLandscapeLike && containerWidth >= 520.dp) 5 else 4
             LayoutWindowClass.MEDIUM -> if (isLandscapeLike) 6 else 5
@@ -78,20 +78,43 @@ data class AdaptiveLayoutMetrics(
     }
 
     fun effectiveDrawerCategoryColumns(configuredColumns: Int): Int {
-        if (configuredColumns in 2..6) return configuredColumns
+        if (configuredColumns in 2..8) return configuredColumns
         return drawerCategoryColumns.coerceIn(2, 8)
     }
 
     fun effectiveDrawerOpenedFolderColumns(configuredColumns: Int): Int {
-        if (configuredColumns in 2..6) return configuredColumns.coerceIn(2, 6)
+        if (configuredColumns in 2..8) return configuredColumns.coerceIn(2, 8)
         return drawerOpenedFolderColumns.coerceIn(3, 6)
     }
 
     fun effectiveDrawerListColumns(configuredColumns: Int): Int {
-        if (configuredColumns in 2..6) {
+        if (configuredColumns in 2..8) {
             return if (isTablet) configuredColumns.coerceIn(1, 2) else 1
         }
         return drawerListColumns.coerceIn(1, 2)
+    }
+
+    fun adaptiveHomeGapX(cols: Int): Dp = when {
+        cols >= 7 -> 3.dp
+        cols == 6 -> 4.dp
+        cols == 5 -> 5.dp
+        else -> homeGridGapX
+    }
+
+    fun adaptiveHomeGapY(rows: Int): Dp = when {
+        rows >= 7 -> 3.dp
+        rows == 6 -> 4.dp
+        else -> homeGridGapY
+    }
+
+    fun adaptiveDrawerGridGap(cols: Int, userPaddingDp: Int): Dp {
+        val base = when {
+            cols >= 7 -> 4.dp
+            cols == 6 -> 6.dp
+            cols == 5 -> 7.dp
+            else -> 9.dp
+        }
+        return (base + (userPaddingDp / 6f).dp).coerceIn(3.dp, 16.dp)
     }
 
     fun adaptiveDrawerIconSizeDp(
@@ -106,16 +129,16 @@ data class AdaptiveLayoutMetrics(
             LayoutWindowClass.EXPANDED -> 1.20f
         }
         val maxFitW = (cellWidth - 10.dp).value
-        val maxFitH = (cellHeight - labelReserveDp - 12.dp).value
+        val maxFitH = (cellHeight - labelReserveDp - 10.dp).value
         val maxUpper = when (windowClass) {
             LayoutWindowClass.COMPACT -> 68
             LayoutWindowClass.MEDIUM -> 84
             LayoutWindowClass.EXPANDED -> 92
         }
-        val maxCellFit = minOf(maxFitW, maxFitH).toInt().coerceIn(28, maxUpper)
+        val maxCellFit = minOf(maxFitW, maxFitH).toInt().coerceIn(26, maxUpper)
         return kotlin.math.round(requestedDp.coerceIn(36, 84) * screenScale)
             .toInt()
-            .coerceIn(28, maxCellFit)
+            .coerceIn(26, maxCellFit)
     }
 }
 

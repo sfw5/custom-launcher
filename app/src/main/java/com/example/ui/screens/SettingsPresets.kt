@@ -33,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -72,26 +73,28 @@ internal fun SectionPresetStrip(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(bottom = 8.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.AutoAwesome,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.1.sp
-                ),
-                color = MaterialTheme.colorScheme.onSurface
-            )
+        if (title.isNotBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(bottom = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.1.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
 
         LazyRow(
@@ -274,6 +277,8 @@ internal fun PresetControlledSection(
     onDisablePreset: () -> Unit,
     title: String = "Presets",
     showPreviewBar: Boolean = true,
+    showPresetListOnly: Boolean = false,
+    onTogglePresetListOnly: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     customizationContent: @Composable ColumnScope.() -> Unit
 ) {
@@ -297,15 +302,159 @@ internal fun PresetControlledSection(
             .fillMaxWidth()
             .animateContentSize(animationSpec = tween(200))
     ) {
-        SectionPresetStrip(
-            presets = resolvedPresets,
-            rowTag = rowTag,
-            title = title,
-            showBottomDivider = activePreset == null,
-            showPreviewBar = showPreviewBar
-        )
+        if (onTogglePresetListOnly != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.1.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
 
-        if (activePreset != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .minimumInteractiveComponentSize()
+                        .clickable { onTogglePresetListOnly(!showPresetListOnly) }
+                        .padding(horizontal = 6.dp)
+                        .testTag("${rowTag}_list_toggle")
+                ) {
+                    Text(
+                        text = "Preset list",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Switch(
+                        checked = showPresetListOnly,
+                        onCheckedChange = null
+                    )
+                }
+            }
+        }
+
+        if (showPresetListOnly) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${rowTag}_list")
+            ) {
+                resolvedPresets.forEach { preset ->
+                    val accent = Color(preset.accentHex)
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (preset.selected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerLow
+                        },
+                        border = BorderStroke(
+                            width = if (preset.selected) 2.dp else 1.dp,
+                            color = if (preset.selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { preset.onClick() }
+                            .testTag("${rowTag}_list_${preset.id}")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(accent.copy(alpha = 0.25f))
+                                    .border(1.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                            ) {
+                                if (preset.icon != null) {
+                                    Icon(
+                                        imageVector = preset.icon,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(accent)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = preset.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (preset.selected) "${preset.subtitle} · Active (tap to disable)" else preset.subtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            if (preset.selected) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Check,
+                                    contentDescription = "Selected preset ${preset.title}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            SectionPresetStrip(
+                presets = resolvedPresets,
+                rowTag = rowTag,
+                title = if (onTogglePresetListOnly != null) "" else title,
+                showBottomDivider = activePreset == null,
+                showPreviewBar = showPreviewBar
+            )
+        }
+
+        if (activePreset != null && !showPresetListOnly) {
             Spacer(modifier = Modifier.height(8.dp))
             Surface(
                 shape = RoundedCornerShape(12.dp),
@@ -339,7 +488,7 @@ internal fun PresetControlledSection(
         }
 
         AnimatedVisibility(
-            visible = activePreset == null,
+            visible = activePreset == null && !showPresetListOnly,
             enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(160)),
             exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120))
         ) {

@@ -670,6 +670,54 @@ fun WidgetCustomizeSheet(
                                     modifier = Modifier.testTag("customize_folder_open_window")
                                 )
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            if (currentOpenStyle == HomeFolderOpenStyle.WINDOW_POPUP) {
+                                Text(
+                                    text = "Popup Width (${preferences.windowFolderWidthPercent}%)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Slider(
+                                    value = preferences.windowFolderWidthPercent.coerceIn(60, 100).toFloat(),
+                                    onValueChange = { viewModel.setWindowFolderWidthPercent(it.roundToInt()) },
+                                    valueRange = 60f..100f,
+                                    modifier = Modifier.testTag("customize_folder_width_slider")
+                                )
+                                Text(
+                                    text = "Popup Max Height (${preferences.windowFolderHeightPercent}%)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Slider(
+                                    value = preferences.windowFolderHeightPercent.coerceIn(35, 95).toFloat(),
+                                    onValueChange = { viewModel.setWindowFolderHeightPercent(it.roundToInt()) },
+                                    valueRange = 35f..95f,
+                                    modifier = Modifier.testTag("customize_folder_height_slider")
+                                )
+                            } else {
+                                Text(
+                                    text = "Fullscreen Width (${preferences.fullscreenFolderWidthPercent}%)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Slider(
+                                    value = preferences.fullscreenFolderWidthPercent.coerceIn(65, 100).toFloat(),
+                                    onValueChange = { viewModel.setFullscreenFolderWidthPercent(it.roundToInt()) },
+                                    valueRange = 65f..100f,
+                                    modifier = Modifier.testTag("customize_folder_width_slider")
+                                )
+                                Text(
+                                    text = "Fullscreen Height (${preferences.fullscreenFolderHeightPercent}%)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Slider(
+                                    value = preferences.fullscreenFolderHeightPercent.coerceIn(50, 100).toFloat(),
+                                    onValueChange = { viewModel.setFullscreenFolderHeightPercent(it.roundToInt()) },
+                                    valueRange = 50f..100f,
+                                    modifier = Modifier.testTag("customize_folder_height_slider")
+                                )
+                            }
                             Spacer(modifier = Modifier.height(10.dp))
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             Spacer(modifier = Modifier.height(10.dp))
@@ -941,7 +989,7 @@ fun WidgetCustomizeSheet(
                             )
                         }
 
-                        if (snapshot.backgroundEnabled || (isPopupFolderTarget && isOutline)) {
+                        if (snapshot.backgroundEnabled || isFullscreenFolder || (isPopupFolderTarget && isOutline)) {
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "Corner Radius (${cornerRadiusDraft.roundToInt()} dp)",
@@ -1267,7 +1315,60 @@ fun WidgetCustomizeSheet(
                             }
                         }
 
-
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = { resetTargetStyle() },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.RestartAlt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = snapshot.resetButtonLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    viewModel.syncAllFromDesign(
+                                        backgroundEnabled = snapshot.backgroundEnabled,
+                                        backgroundColorHex = snapshot.backgroundColorHex,
+                                        backgroundOpacity = snapshot.backgroundOpacity,
+                                        backgroundBlurDp = snapshot.backgroundBlurDp,
+                                        cornerRadiusDp = snapshot.cornerRadiusDp,
+                                        showBorder = snapshot.showBorder,
+                                        borderColorHex = snapshot.borderColorHex,
+                                        borderWidthDp = snapshot.borderWidthDp
+                                    )
+                                    justSyncedAll = true
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("customize_sync_all_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (justSyncedAll) Icons.Outlined.Check else Icons.Outlined.Sync,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (justSyncedAll) "Synchronized" else "Synchronize",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

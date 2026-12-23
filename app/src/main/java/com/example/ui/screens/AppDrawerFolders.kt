@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,6 +51,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -79,13 +83,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,12 +100,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -481,8 +492,13 @@ fun AppDrawerCategoryFoldersGrid(
     preferences: LauncherPreferences,
     externalIconMap: Map<String, Drawable>,
     gridState: LazyGridState,
+    folderScrollState: ScrollState = rememberScrollState(),
     onOpenFolder: (DrawerCategoryFolder) -> Unit,
     onCustomizeFolder: (DrawerCategoryFolder, Rect?) -> Unit = { _, _ -> },
+    onStartCategoryDrag: ((DrawerCategoryFolder, Offset) -> Unit)? = null,
+    onUpdateCategoryDrag: ((Offset) -> Unit)? = null,
+    onEndCategoryDrag: ((Boolean) -> Unit)? = null,
+    isDraggingCategory: Boolean = false,
     onCreateNewFolder: (() -> Unit)? = null,
     onResetAutoFolders: (() -> Unit)? = null,
     modifier: Modifier = Modifier
@@ -497,10 +513,12 @@ fun AppDrawerCategoryFoldersGrid(
     }
     val contentTint = drawerContentColor(preferences)
     val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
     val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
     val folderShape = RoundedCornerShape(percent = roundnessPercent)
+    val latestHomeLayoutLocked by rememberUpdatedState(preferences.homeLayoutLocked)
 
-    val folderScrollState = rememberScrollState()
     BoxWithConstraints(
         contentAlignment = Alignment.TopCenter,
         modifier = modifier
@@ -517,30 +535,26 @@ fun AppDrawerCategoryFoldersGrid(
             (folderScale * 1.06f).coerceIn(0.65f, 1.0f)
         }
         val targetCols = adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
-        val minGridSpacing = when {
-            targetCols >= 6 -> maxOf(10.dp, adaptive.drawerCategorySpacing * 0.6f)
-            adaptive.isTablet -> adaptive.drawerCategorySpacing * 0.65f
-            targetCols >= 4 -> 10.dp
-            else -> 12.dp
-        }
+        val minGridSpacing = adaptive.adaptiveDrawerGridGap(targetCols, preferences.drawerPaddingDp)
+            .coerceAtLeast(if (targetCols >= 6) 6.dp else 8.dp)
         val availableW = maxWidth.coerceAtLeast(140.dp)
         val widthBasedSide = ((availableW - (minGridSpacing * (targetCols - 1))) / targetCols)
-            .coerceAtLeast(48.dp)
+            .coerceAtLeast(44.dp)
         val showLabels = preferences.showAppLabelsDrawer && !preferences.themeHideText
-        val labelReserve = if (showLabels) (preferences.effectiveDrawerLabelSizeSp + 14).dp else 0.dp
+        val labelReserve = if (showLabels) (preferences.effectiveDrawerLabelSizeSp * 1.55f + 14f).dp else 0.dp
         val rowCount = ((folders.size + targetCols - 1) / targetCols).coerceAtLeast(1)
         val desiredVisibleRows = if (adaptive.isLandscapeLike) {
             rowCount.coerceIn(1, 3)
         } else {
             rowCount.coerceIn(2, 4)
         }
-        val baseTopPad = 10.dp
-        val baseBottomPad = 14.dp
+        val baseTopPad = (preferences.drawerPaddingDp.coerceIn(0, 32) / 2f + 4f).dp
+        val baseBottomPad = (preferences.drawerPaddingDp.coerceIn(0, 32) / 2f + 8f).dp
         val heightBasedSide = if (maxHeight.value.isFinite()) {
             val usableH = (maxHeight - baseTopPad - baseBottomPad - (minGridSpacing * (desiredVisibleRows - 1)))
                 .coerceAtLeast(140.dp)
             (((usableH / desiredVisibleRows) - labelReserve) / folderWidthFraction)
-                .coerceAtLeast(56.dp)
+                .coerceAtLeast(48.dp)
         } else {
             adaptive.drawerCategoryCardMaxSide
         }
@@ -550,10 +564,11 @@ fun AppDrawerCategoryFoldersGrid(
             adaptive.drawerCategoryCardMaxSide
         }
         val computedCardSide = minOf(widthBasedSide, heightBasedSide, adaptiveMaxSide)
-            .coerceIn(48.dp, widthBasedSide)
-        val cardFitRatio = ((computedCardSide * folderWidthFraction).value / 128f).coerceIn(0.55f, 1.55f)
+            .coerceIn(44.dp, widthBasedSide)
+        val cardVisualSide = computedCardSide * folderWidthFraction
+        val cardFitRatio = (cardVisualSide.value / 128f).coerceIn(0.50f, 1.55f)
 
-        // Evenly distribute remaining horizontal width across columns
+        // Uniform column width and parallel row spacing
         val expandedRowSpacing = if (targetCols > 1) {
             val remainingW = (availableW - computedCardSide * targetCols).coerceAtLeast(0.dp)
             val fullSpanGap = (remainingW / (targetCols - 1)).coerceAtLeast(minGridSpacing)
@@ -566,8 +581,8 @@ fun AppDrawerCategoryFoldersGrid(
             0.dp
         }
 
-        // Evenly distribute vertical spacing to fill the viewport height when all rows fit on screen
-        val rowBlockHeight = (computedCardSide * folderWidthFraction) + labelReserve
+        // Parallel uniform row block height: every card + fixed label slot matches across the grid
+        val rowBlockHeight = cardVisualSide + labelReserve
         val minAllRowsHeight = (rowBlockHeight * rowCount) + (minGridSpacing * (rowCount - 1).coerceAtLeast(0))
         val verticalSpaceAvailable = if (maxHeight.value.isFinite()) {
             (maxHeight - baseTopPad - baseBottomPad).coerceAtLeast(rowBlockHeight)
@@ -579,22 +594,22 @@ fun AppDrawerCategoryFoldersGrid(
             val rawExtra = (maxHeight - (rowBlockHeight * rowCount)).coerceAtLeast(0.dp)
             val balanced = rawExtra / (rowCount + 1)
             if (balanced >= minGridSpacing) {
-                balanced.coerceAtMost(56.dp)
+                balanced.coerceAtMost(48.dp)
             } else {
                 ((maxHeight - baseTopPad - baseBottomPad - (rowBlockHeight * rowCount)) / (rowCount - 1))
                     .coerceAtLeast(minGridSpacing)
             }
         } else {
-            adaptive.drawerCategorySpacing.coerceAtLeast(minGridSpacing)
+            minGridSpacing
         }
         val effectiveTopPad = if (fitsOnOneScreen) {
-            if (rowCount > 1) evenVerticalGap.coerceIn(baseTopPad, 40.dp)
+            if (rowCount > 1) evenVerticalGap.coerceIn(baseTopPad, 32.dp)
             else ((maxHeight - rowBlockHeight) / 2f).coerceAtLeast(baseTopPad)
         } else {
             baseTopPad
         }
         val effectiveBottomPad = if (fitsOnOneScreen && rowCount > 1) {
-            evenVerticalGap.coerceIn(baseBottomPad, 40.dp)
+            evenVerticalGap.coerceIn(baseBottomPad, 32.dp)
         } else {
             baseBottomPad
         }
@@ -670,13 +685,15 @@ fun AppDrawerCategoryFoldersGrid(
             verticalArrangement = Arrangement.spacedBy(evenVerticalGap),
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(folderScrollState)
+                .verticalScroll(folderScrollState, enabled = !isDraggingCategory)
                 .padding(top = effectiveTopPad, bottom = effectiveBottomPad)
         ) {
+            val dragThresholdPx = with(density) { 28.dp.toPx() }
             val rows = folders.chunked(targetCols)
             rows.forEach { rowFolders ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(expandedRowSpacing, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.Top,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     rowFolders.forEach { folder ->
@@ -691,9 +708,26 @@ fun AppDrawerCategoryFoldersGrid(
                             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                         }
 
-                        val interactionSource = remember { MutableInteractionSource() }
-                        val isPressed by interactionSource.collectIsPressedAsState()
                         var folderBounds by remember(folder.id) { mutableStateOf<Rect?>(null) }
+                        var folderCoords by remember(folder.id) { mutableStateOf<LayoutCoordinates?>(null) }
+                        var isPressed by remember(folder.id) { mutableStateOf(false) }
+                        var isThisCategoryDragging by remember(folder.id) { mutableStateOf(false) }
+                        val latestFolder by rememberUpdatedState(folder)
+                        val latestOnOpen by rememberUpdatedState(onOpenFolder)
+                        val latestOnCustomize by rememberUpdatedState(onCustomizeFolder)
+                        val latestStartDrag by rememberUpdatedState(onStartCategoryDrag)
+                        val latestUpdateDrag by rememberUpdatedState(onUpdateCategoryDrag)
+                        val latestEndDrag by rememberUpdatedState(onEndCategoryDrag)
+
+                        DisposableEffect(folder.id) {
+                            onDispose {
+                                if (isThisCategoryDragging) {
+                                    isThisCategoryDragging = false
+                                    latestEndDrag?.invoke(true)
+                                }
+                            }
+                        }
+
                         val pressScale by animateFloatAsState(
                             targetValue = if (isPressed) 0.94f else 1f,
                             animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
@@ -702,25 +736,152 @@ fun AppDrawerCategoryFoldersGrid(
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Top,
                             modifier = Modifier
                                 .width(computedCardSide)
-                                .onGloballyPositioned { coords -> folderBounds = coords.boundsInRoot() }
+                                .height(rowBlockHeight)
+                                .onGloballyPositioned { coords ->
+                                    if (coords.isAttached) {
+                                        folderCoords = coords
+                                        folderBounds = coords.boundsInRoot()
+                                    }
+                                }
                                 .graphicsLayer {
                                     scaleX = pressScale
                                     scaleY = pressScale
                                 }
                                 .clip(RoundedCornerShape(18.dp))
-                                .combinedClickable(
-                                    interactionSource = interactionSource,
-                                    indication = null,
-                                    onClick = { onOpenFolder(folder) },
-                                    onLongClick = if (!preferences.homeLayoutLocked) {
-                                        {
+                                .semantics(mergeDescendants = true) {
+                                    onClick {
+                                        latestOnOpen(latestFolder)
+                                        true
+                                    }
+                                    if (!latestHomeLayoutLocked) {
+                                        onLongClick {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onCustomizeFolder(folder, folderBounds)
+                                            latestOnCustomize(latestFolder, folderBounds)
+                                            true
                                         }
-                                    } else null
-                                )
+                                    }
+                                }
+                                .pointerInput(folder.id, onStartCategoryDrag != null) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = true)
+                                        val downInBounds = down.position.x in 0f..size.width.toFloat() &&
+                                            down.position.y in 0f..size.height.toFloat()
+                                        if (!downInBounds) return@awaitEachGesture
+                                        isPressed = true
+                                        val touchSlop = viewConfiguration.touchSlop
+                                        val holdSlop = touchSlop * 0.75f
+                                        val longPressTimeout = viewConfiguration.longPressTimeoutMillis
+                                        var tapped = false
+                                        var lastPos = down.position
+
+                                        val beforeTimeoutResult = withTimeoutOrNull(longPressTimeout) {
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                lastPos = change.position
+                                                if (event.changes.count { it.pressed } > 1 || change.isConsumed) {
+                                                    break
+                                                }
+                                                if (!change.pressed) {
+                                                    val inBounds = change.position.x in 0f..size.width.toFloat() &&
+                                                        change.position.y in 0f..size.height.toFloat()
+                                                    if (!change.isConsumed && inBounds &&
+                                                        (change.position - down.position).getDistance() <= touchSlop
+                                                    ) {
+                                                        change.consume()
+                                                        tapped = true
+                                                    }
+                                                    break
+                                                }
+                                                if ((change.position - down.position).getDistance() > holdSlop) {
+                                                    break
+                                                }
+                                            }
+                                            true
+                                        }
+
+                                        if (tapped) {
+                                            isPressed = false
+                                            latestOnOpen(latestFolder)
+                                            return@awaitEachGesture
+                                        }
+
+                                        if (beforeTimeoutResult != null || latestHomeLayoutLocked) {
+                                            isPressed = false
+                                            return@awaitEachGesture
+                                        }
+
+                                        // Long-press fired: drag onto Home screen or release for folder customize editor
+                                        isPressed = false
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val startDragHandler = latestStartDrag
+                                        var dragStarted = false
+                                        var completedNormally = false
+                                        var cancelled = false
+                                        var accum = Offset.Zero
+                                        var globalPointer = folderCoords
+                                            ?.takeIf { it.isAttached }
+                                            ?.localToRoot(lastPos)
+                                            ?: Offset(
+                                                (folderBounds?.left ?: 0f) + lastPos.x,
+                                                (folderBounds?.top ?: 0f) + lastPos.y
+                                            )
+
+                                        try {
+                                            while (true) {
+                                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                                val change = event.changes.firstOrNull { it.id == down.id }
+                                                if (change == null) {
+                                                    if (event.changes.none { it.pressed }) {
+                                                        completedNormally = true
+                                                    } else {
+                                                        cancelled = true
+                                                    }
+                                                    break
+                                                }
+                                                if (!dragStarted && event.changes.count { it.pressed } > 1) {
+                                                    cancelled = true
+                                                    break
+                                                }
+                                                if (!change.pressed) {
+                                                    change.consume()
+                                                    completedNormally = true
+                                                    break
+                                                }
+                                                val delta = change.positionChange()
+                                                if (delta != Offset.Zero) {
+                                                    change.consume()
+                                                    accum += delta
+                                                    globalPointer = folderCoords
+                                                        ?.takeIf { it.isAttached }
+                                                        ?.localToRoot(change.position)
+                                                        ?: (globalPointer + delta)
+                                                    if (!dragStarted && startDragHandler != null && accum.getDistance() >= dragThresholdPx) {
+                                                        dragStarted = true
+                                                        isThisCategoryDragging = true
+                                                        startDragHandler(latestFolder, globalPointer)
+                                                    } else if (dragStarted) {
+                                                        latestUpdateDrag?.invoke(globalPointer)
+                                                    }
+                                                } else if (dragStarted) {
+                                                    change.consume()
+                                                }
+                                            }
+                                        } finally {
+                                            if (dragStarted && isThisCategoryDragging) {
+                                                isThisCategoryDragging = false
+                                                latestEndDrag?.invoke(cancelled || !completedNormally)
+                                            }
+                                        }
+
+                                        if (!dragStarted && !cancelled && completedNormally) {
+                                            latestOnCustomize(latestFolder, folderBounds)
+                                        }
+                                    }
+                                }
                                 .testTag("drawer_folder_${folder.name.lowercase().replace(" ", "_")}")
                         ) {
                             val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
@@ -732,8 +893,7 @@ fun AppDrawerCategoryFoldersGrid(
                             }
                             Box(
                                 modifier = Modifier
-                                    .width(computedCardSide * folderWidthFraction)
-                                    .aspectRatio(1f)
+                                    .size(cardVisualSide)
                             ) {
                                 FrostedFolderContainer(
                                     preferences = preferences,
@@ -830,22 +990,33 @@ fun AppDrawerCategoryFoldersGrid(
                         }
 
                         if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            AppLabelText(
-                                text = "${folder.name} (${folder.apps.size})",
-                                style = drawerLabelTextStyle(preferences),
-                                highContrast = preferences.effectiveDrawerLabelHighContrast,
-                                maxLines = 1
-                            )
+                            Box(
+                                contentAlignment = Alignment.TopCenter,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(labelReserve)
+                                    .padding(top = 5.dp)
+                            ) {
+                                AppLabelText(
+                                    text = "${folder.name} (${folder.apps.size})",
+                                    style = drawerLabelTextStyle(preferences),
+                                    highContrast = preferences.effectiveDrawerLabelHighContrast,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
+                    }
                     repeat((targetCols - rowFolders.size).coerceAtLeast(0)) {
-                        Spacer(modifier = Modifier.width(computedCardSide))
+                        Spacer(
+                            modifier = Modifier
+                                .width(computedCardSide)
+                                .height(rowBlockHeight)
+                        )
                     }
                 }
             }
         }
-    }
     }
     }
 }
@@ -1345,7 +1516,7 @@ fun CategoryFolderModalOverlay(
     val latestIsInteractive by rememberUpdatedState(isInteractive && !isDraggingApp)
     val latestDismissAndCommitRename by rememberUpdatedState(::dismissAndCommitRename)
 
-    BackHandler {
+    BackHandler(enabled = latestIsInteractive) {
         if (editingName) {
             onRenameFolder(nameDraft)
             editingName = false
@@ -1395,25 +1566,47 @@ fun CategoryFolderModalOverlay(
     }
     val overlaySecondaryColor = overlayContentColor.copy(alpha = 0.78f)
     val overlayDividerColor = overlayContentColor.copy(alpha = 0.22f)
+    val fullscreenWidthFrac = preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f
+    val fullscreenHeightFrac = preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f
+    val isResizedFullscreen = preferences.fullscreenFolderWidthPercent < 100 || preferences.fullscreenFolderHeightPercent < 100
+    val modalShape = if (isResizedFullscreen) RoundedCornerShape(24.dp) else RoundedCornerShape(0.dp)
 
-    // Unscaled full-screen pointer barrier prevents any touch from leaking to underlying
-    // App Drawer or Home Screen layers, including during open/close scale animations.
+    // Unscaled full-screen pointer barrier prevents touches from leaking while interactive,
+    // without swallowing events once closing animation starts.
     Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
             .pointerInput(Unit) {
                 awaitEachGesture {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Final)
-                        event.changes.forEach { it.consume() }
+                        if (latestIsInteractive) {
+                            event.changes.forEach { it.consume() }
+                        }
                         if (event.changes.none { it.pressed }) break
                     }
                 }
             }
     ) {
+        if (isResizedFullscreen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable(
+                        enabled = latestIsInteractive,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { latestDismissAndCommitRename() }
+                    )
+            )
+        }
         Box(
             modifier = cardModifier
-                .fillMaxSize()
+                .fillMaxWidth(fullscreenWidthFrac)
+                .fillMaxHeight(fullscreenHeightFrac)
+                .clip(modalShape)
                 .graphicsLayer { alpha = if (isDraggingApp) 0f else 1f }
                 .testTag("drawer_folder_modal")
         ) {
@@ -1476,6 +1669,16 @@ fun CategoryFolderModalOverlay(
                             }
                         }
                     }
+                    .semantics {
+                        onClick {
+                            if (latestIsInteractive) {
+                                latestDismissAndCommitRename()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .testTag("drawer_folder_background_dismiss"),
@@ -1493,25 +1696,15 @@ fun CategoryFolderModalOverlay(
                         .fillMaxSize()
                         .widthIn(max = adaptive.drawerOpenedFolderMaxWidth)
                         .padding(
-                            horizontal = if (adaptive.isTablet) 32.dp else 20.dp,
-                            vertical = if (adaptive.isTablet) 20.dp else 12.dp
+                            horizontal = if (adaptive.isTablet) 28.dp else 16.dp,
+                            vertical = if (adaptive.isTablet) 18.dp else 10.dp
                         )
                 ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
                 ) {
-                    IconButton(
-                        onClick = ::dismissAndCommitRename,
-                        modifier = Modifier.testTag("drawer_folder_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Close folder",
-                            tint = overlayContentColor
-                        )
-                    }
                     IconButton(
                         onClick = {
                             if (editingName) {
@@ -1525,6 +1718,16 @@ fun CategoryFolderModalOverlay(
                         Icon(
                             imageVector = Icons.Outlined.Edit,
                             contentDescription = "Edit category apps",
+                            tint = overlayContentColor
+                        )
+                    }
+                    IconButton(
+                        onClick = ::dismissAndCommitRename,
+                        modifier = Modifier.testTag("drawer_folder_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Close folder",
                             tint = overlayContentColor
                         )
                     }

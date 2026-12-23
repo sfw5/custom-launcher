@@ -405,8 +405,8 @@ private fun ZoomedOutHomePageCard(
     onSetDefault: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val gridCols = preferences.gridColumns.coerceIn(4, 6)
-    val gridRows = preferences.gridRows.coerceIn(4, 6)
+    val gridCols = preferences.gridColumns.coerceIn(3, 8)
+    val gridRows = preferences.gridRows.coerceIn(4, 8)
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

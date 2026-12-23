@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -146,6 +147,7 @@ import com.example.model.GestureAction
 import com.example.model.GestureActionCategory
 import com.example.model.GestureBinding
 import com.example.model.GlobalStylePreset
+import com.example.model.HomeFolderOpenStyle
 import com.example.model.IconPackStyle
 import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
@@ -174,6 +176,7 @@ enum class SettingsTab(val label: String) {
 private enum class GestureSettingTarget(val title: String, val tag: String) {
     SWIPE_UP("Swipe Up", "gesture_row_swipe_up"),
     SWIPE_DOWN("Swipe Down", "gesture_row_swipe_down"),
+    SWIPE_RIGHT("Swipe Right (Page 0)", "gesture_row_swipe_right"),
     DOUBLE_TAP("Double Tap", "gesture_row_double_tap"),
     TWO_FINGER_SWIPE_UP("Two-Finger Swipe Up", "gesture_row_two_finger_swipe_up"),
     TWO_FINGER_SWIPE_DOWN("Two-Finger Swipe Down", "gesture_row_two_finger_swipe_down"),
@@ -197,7 +200,7 @@ private val GRID_SIZE_PRESETS = listOf(
     6 to 6
 )
 
-private val DRAWER_COLUMN_OPTIONS = listOf(0, 2, 3, 4, 5, 6)
+private val DRAWER_COLUMN_OPTIONS = listOf(0, 2, 3, 4, 5, 6, 7, 8)
 private val DOCK_COLUMN_OPTIONS = (3..12).toList()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -469,6 +472,7 @@ fun SettingsScreen(
     fun currentBindingFor(target: GestureSettingTarget): GestureBinding = when (target) {
         GestureSettingTarget.SWIPE_UP -> preferences.swipeUpAction
         GestureSettingTarget.SWIPE_DOWN -> preferences.swipeDownAction
+        GestureSettingTarget.SWIPE_RIGHT -> preferences.swipeRightAction
         GestureSettingTarget.DOUBLE_TAP -> preferences.doubleTapAction
         GestureSettingTarget.TWO_FINGER_SWIPE_UP -> preferences.twoFingerSwipeUpAction
         GestureSettingTarget.TWO_FINGER_SWIPE_DOWN -> preferences.twoFingerSwipeDownAction
@@ -490,6 +494,7 @@ fun SettingsScreen(
         when (target) {
             GestureSettingTarget.SWIPE_UP -> viewModel.setSwipeUpAction(binding)
             GestureSettingTarget.SWIPE_DOWN -> viewModel.setSwipeDownAction(binding)
+            GestureSettingTarget.SWIPE_RIGHT -> viewModel.setSwipeRightAction(binding)
             GestureSettingTarget.DOUBLE_TAP -> viewModel.setDoubleTapAction(binding)
             GestureSettingTarget.TWO_FINGER_SWIPE_UP -> viewModel.setTwoFingerSwipeUpAction(binding)
             GestureSettingTarget.TWO_FINGER_SWIPE_DOWN -> viewModel.setTwoFingerSwipeDownAction(binding)
@@ -508,7 +513,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.titleLarge
                     )
                 },
-                navigationIcon = {
+                actions = {
                     IconButton(
                         onClick = onNavigateBack,
                         modifier = Modifier.testTag("settings_back_button")
@@ -794,6 +799,8 @@ fun SettingsScreen(
                                     rowTag = "home_layout_presets",
                                     showPreviewBar = false,
                                     activePresetId = preferences.activeSectionPresets["home_layout_presets"],
+                                    showPresetListOnly = "home_layout_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("home_layout_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("home_layout_presets", preset.id)
@@ -856,6 +863,38 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                SettingGroupLabel("Columns (${preferences.gridColumns})")
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("grid_columns_row")
+                                ) {
+                                    (3..8).forEach { cols ->
+                                        FilterChip(
+                                            selected = preferences.gridColumns == cols,
+                                            onClick = { viewModel.setGridColumns(cols) },
+                                            label = { Text("$cols") },
+                                            modifier = Modifier.testTag("grid_cols_$cols")
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                SettingGroupLabel("Rows (${preferences.gridRows})")
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("grid_rows_row")
+                                ) {
+                                    (4..8).forEach { rows ->
+                                        FilterChip(
+                                            selected = preferences.gridRows == rows,
+                                            onClick = { viewModel.setGridRows(rows) },
+                                            label = { Text("$rows") },
+                                            modifier = Modifier.testTag("grid_rows_$rows")
+                                        )
+                                    }
+                                }
 
                                 SettingsSubheader("Layout & Feed", showTopDivider = true)
                                 ToggleRow(
@@ -879,6 +918,94 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setFeedPluginEnabled,
                                     modifier = Modifier.testTag("settings_still_feed_plugin_toggle")
                                 )
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp)
+                                        .testTag("google_app_info_card")
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.padding(12.dp)
+                                    ) {
+                                        Text(
+                                            text = "Google App & Feed Tips",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = "If Google Discover stops loading after an update: open Google App Info → tap ⋮ → Uninstall updates, then open Play Store → Google App → tap ⋮ → uncheck Enable auto-update.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.testTag("google_app_info_text")
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    runCatching {
+                                                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                            data = Uri.fromParts("package", StillFeedBridgeClient.GOOGLE_APP_PACKAGE, null)
+                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        }
+                                                        context.startActivity(intent)
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("google_app_info_button")
+                                            ) {
+                                                Text(
+                                                    text = "App Info",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    val openedPlay = runCatching {
+                                                        val marketIntent = Intent(
+                                                            Intent.ACTION_VIEW,
+                                                            Uri.parse("market://details?id=${StillFeedBridgeClient.GOOGLE_APP_PACKAGE}")
+                                                        ).apply {
+                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        }
+                                                        context.startActivity(marketIntent)
+                                                    }.isSuccess
+                                                    if (!openedPlay) {
+                                                        runCatching {
+                                                            val webIntent = Intent(
+                                                                Intent.ACTION_VIEW,
+                                                                Uri.parse("https://play.google.com/store/apps/details?id=${StillFeedBridgeClient.GOOGLE_APP_PACKAGE}")
+                                                            ).apply {
+                                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                            }
+                                                            context.startActivity(webIntent)
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("google_play_store_button")
+                                            ) {
+                                                Text(
+                                                    text = "Play Store",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                                 ToggleRow(
                                     title = "App Drawer Up Arrow",
                                     subtitle = "Show an arrow above the dock to open the drawer",
@@ -911,6 +1038,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "dock_presets",
                                     activePresetId = preferences.activeSectionPresets["dock_presets"],
+                                    showPresetListOnly = "dock_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("dock_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("dock_presets", preset.id)
@@ -999,7 +1128,7 @@ fun SettingsScreen(
                                     )
                                 ) {
                                 SettingGroupLabel("Dock Grid Size")
-                                val dockColumnOptions = if (adaptive.isTablet) (3..12).toList() else (3..7).toList()
+                                val dockColumnOptions = if (adaptive.isTablet) (3..12).toList() else (3..8).toList()
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1145,6 +1274,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "search_bar_presets",
                                     activePresetId = preferences.activeSectionPresets["search_bar_presets"],
+                                    showPresetListOnly = "search_bar_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("search_bar_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("search_bar_presets", preset.id)
@@ -1353,7 +1484,7 @@ fun SettingsScreen(
 
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "After a new update install, force stop the Google app once to reset the Google feed properly.",
+                                    text = "After a Google app update, open Google App Info → ⋮ → Uninstall updates (or Force stop once) and uncheck Enable auto-update in Google Play Store.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -1375,6 +1506,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "widget_presets",
                                     activePresetId = preferences.activeSectionPresets["widget_presets"],
+                                    showPresetListOnly = "widget_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("widget_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("widget_presets", preset.id)
@@ -1513,6 +1646,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "icons_presets",
                                     activePresetId = preferences.activeSectionPresets["icons_presets"],
+                                    showPresetListOnly = "icons_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("icons_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("icons_presets", preset.id)
@@ -1908,6 +2043,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "colors_presets",
                                     activePresetId = preferences.activeSectionPresets["colors_presets"],
+                                    showPresetListOnly = "colors_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("colors_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("colors_presets", preset.id)
@@ -2266,6 +2403,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "text_presets",
                                     activePresetId = preferences.activeSectionPresets["text_presets"],
+                                    showPresetListOnly = "text_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("text_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("text_presets", preset.id)
@@ -2351,6 +2490,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "wallpaper_presets",
                                     activePresetId = preferences.activeSectionPresets["wallpaper_presets"],
+                                    showPresetListOnly = "wallpaper_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("wallpaper_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("wallpaper_presets", preset.id)
@@ -2561,6 +2702,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "drawer_layout_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_layout_presets"],
+                                    showPresetListOnly = "drawer_layout_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("drawer_layout_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("drawer_layout_presets", preset.id)
@@ -2697,6 +2840,18 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+
+                                SettingsSubheader("Spacing & Margin", showTopDivider = true)
+                                SettingsSliderHeader(
+                                    label = "Drawer Padding",
+                                    valueText = "${preferences.drawerPaddingDp.coerceIn(0, 32)} dp"
+                                )
+                                Slider(
+                                    value = preferences.drawerPaddingDp.coerceIn(0, 32).toFloat(),
+                                    onValueChange = { viewModel.setDrawerPaddingDp(it.roundToInt()) },
+                                    valueRange = 0f..32f,
+                                    modifier = Modifier.testTag("drawer_padding_slider")
+                                )
 
                                 SettingsSubheader("Search Bar Position", showTopDivider = true)
                                 ToggleRow(
@@ -2839,6 +2994,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "drawer_icons_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_icons_presets"],
+                                    showPresetListOnly = "drawer_icons_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("drawer_icons_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("drawer_icons_presets", preset.id)
@@ -2928,6 +3085,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "drawer_bg_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_bg_presets"],
+                                    showPresetListOnly = "drawer_bg_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("drawer_bg_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("drawer_bg_presets", preset.id)
@@ -3166,6 +3325,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "drawer_category_tile_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_category_tile_presets"],
+                                    showPresetListOnly = "drawer_category_tile_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("drawer_category_tile_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("drawer_category_tile_presets", preset.id)
@@ -3536,6 +3697,8 @@ fun SettingsScreen(
                                 PresetControlledSection(
                                     rowTag = "drawer_folder_bg_presets",
                                     activePresetId = preferences.activeSectionPresets["drawer_folder_bg_presets"],
+                                    showPresetListOnly = "drawer_folder_bg_presets" in preferences.presetListSections,
+                                    onTogglePresetListOnly = { viewModel.setPresetListSection("drawer_folder_bg_presets", it) },
                                     onSelectPreset = { preset ->
                                         preset.onClick()
                                         viewModel.activateSectionPreset("drawer_folder_bg_presets", preset.id)
@@ -3766,7 +3929,7 @@ fun SettingsScreen(
                                     )
                                 }
 
-                                SettingsSubheader("Shape", showTopDivider = true)
+                                SettingsSubheader("Shape & Window Size", showTopDivider = true)
                                 val drawerCatRoundness = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
                                 SettingsSliderHeader(
                                     label = "Roundness",
@@ -3783,6 +3946,72 @@ fun SettingsScreen(
                                     valueRange = 6f..50f,
                                     modifier = Modifier.testTag("drawer_category_roundness_slider")
                                 )
+
+                                Spacer(modifier = Modifier.height(6.dp))
+                                SettingGroupLabel("Open Folder Mode")
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("settings_folder_open_style_row")
+                                ) {
+                                    FilterChip(
+                                        selected = preferences.homeFolderOpenStyle == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN,
+                                        onClick = { viewModel.setHomeFolderOpenStyle("", HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN) },
+                                        label = { Text(HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN.displayName) },
+                                        modifier = Modifier.testTag("settings_folder_open_immersive")
+                                    )
+                                    FilterChip(
+                                        selected = preferences.homeFolderOpenStyle == HomeFolderOpenStyle.WINDOW_POPUP,
+                                        onClick = { viewModel.setHomeFolderOpenStyle("", HomeFolderOpenStyle.WINDOW_POPUP) },
+                                        label = { Text(HomeFolderOpenStyle.WINDOW_POPUP.displayName) },
+                                        modifier = Modifier.testTag("settings_folder_open_window")
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (preferences.homeFolderOpenStyle == HomeFolderOpenStyle.WINDOW_POPUP) {
+                                    SettingsSliderHeader(
+                                        label = "Popup Width",
+                                        valueText = "${preferences.windowFolderWidthPercent}%"
+                                    )
+                                    Slider(
+                                        value = preferences.windowFolderWidthPercent.coerceIn(60, 100).toFloat(),
+                                        onValueChange = { viewModel.setWindowFolderWidthPercent(it.roundToInt()) },
+                                        valueRange = 60f..100f,
+                                        modifier = Modifier.testTag("settings_folder_width_slider")
+                                    )
+                                    SettingsSliderHeader(
+                                        label = "Popup Max Height",
+                                        valueText = "${preferences.windowFolderHeightPercent}%"
+                                    )
+                                    Slider(
+                                        value = preferences.windowFolderHeightPercent.coerceIn(35, 95).toFloat(),
+                                        onValueChange = { viewModel.setWindowFolderHeightPercent(it.roundToInt()) },
+                                        valueRange = 35f..95f,
+                                        modifier = Modifier.testTag("settings_folder_height_slider")
+                                    )
+                                } else {
+                                    SettingsSliderHeader(
+                                        label = "Fullscreen Width",
+                                        valueText = "${preferences.fullscreenFolderWidthPercent}%"
+                                    )
+                                    Slider(
+                                        value = preferences.fullscreenFolderWidthPercent.coerceIn(65, 100).toFloat(),
+                                        onValueChange = { viewModel.setFullscreenFolderWidthPercent(it.roundToInt()) },
+                                        valueRange = 65f..100f,
+                                        modifier = Modifier.testTag("settings_folder_width_slider")
+                                    )
+                                    SettingsSliderHeader(
+                                        label = "Fullscreen Height",
+                                        valueText = "${preferences.fullscreenFolderHeightPercent}%"
+                                    )
+                                    Slider(
+                                        value = preferences.fullscreenFolderHeightPercent.coerceIn(50, 100).toFloat(),
+                                        onValueChange = { viewModel.setFullscreenFolderHeightPercent(it.roundToInt()) },
+                                        valueRange = 50f..100f,
+                                        modifier = Modifier.testTag("settings_folder_height_slider")
+                                    )
+                                }
 
                                 Spacer(modifier = Modifier.height(4.dp))
                                 TextButton(
@@ -4704,9 +4933,10 @@ private fun LabelTextSettingsControls(
             valueText = "$sizeSp sp"
         )
         Slider(
-            value = sizeSp.toFloat(),
+            value = sizeSp.coerceIn(9, 18).toFloat(),
             onValueChange = { onSelectSizeSp(it.roundToInt()) },
-            valueRange = 9f..16f,
+            valueRange = 9f..18f,
+            steps = 8,
             modifier = Modifier.testTag("${tagPrefix}_size_slider")
         )
 

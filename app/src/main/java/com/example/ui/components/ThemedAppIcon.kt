@@ -62,8 +62,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -500,11 +502,16 @@ fun globalTextStyle(
     return TextStyle(
         fontFamily = fontFamily,
         fontSize = scaledSp.sp,
-        lineHeight = (scaledSp + 4f).sp,
+        lineHeight = (scaledSp * 1.42f).coerceAtLeast(scaledSp + 6f).sp,
         fontWeight = weight,
         color = finalColor,
         textAlign = textAlign,
-        shadow = shadow
+        shadow = shadow,
+        platformStyle = PlatformTextStyle(includeFontPadding = true),
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None
+        )
     )
 }
 
@@ -524,7 +531,7 @@ private fun buildLabelTextStyle(
         TypographyPreset.EDITORIAL_SERIF -> PlayfairDisplayFamily
         TypographyPreset.TECHNICAL_MONO -> JetBrainsMonoFamily
     }
-    val sizeSp = (baseSizeSp * scaleFactor).coerceIn(7.5f, 18f)
+    val sizeSp = (baseSizeSp * scaleFactor).coerceIn(7.5f, 22f)
     val weight = if (bold) FontWeight.ExtraBold else FontWeight.Normal
     val resolvedColor = customColorHex?.let { Color(it) } ?: defaultColor
     val finalColor = if (highContrast && customColorHex == null) {
@@ -549,11 +556,16 @@ private fun buildLabelTextStyle(
     return TextStyle(
         fontFamily = fontFamily,
         fontSize = sizeSp.sp,
-        lineHeight = (sizeSp + 3f).sp,
+        lineHeight = (sizeSp * 1.45f).coerceAtLeast(sizeSp + 6f).sp,
         fontWeight = weight,
         color = finalColor,
         textAlign = textAlign,
-        shadow = shadow
+        shadow = shadow,
+        platformStyle = PlatformTextStyle(includeFontPadding = true),
+        lineHeightStyle = LineHeightStyle(
+            alignment = LineHeightStyle.Alignment.Center,
+            trim = LineHeightStyle.Trim.None
+        )
     )
 }
 

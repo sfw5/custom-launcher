@@ -330,6 +330,7 @@ enum class GestureAction(
     // Android & Launcher Shortcuts
     OPEN_DRAWER("Open App Drawer", GestureActionCategory.SHORTCUTS),
     OPEN_FEED("Still Feed Companion", GestureActionCategory.SHORTCUTS),
+    OPEN_GOOGLE_APP("Open Google App", GestureActionCategory.SHORTCUTS),
     GOOGLE_SEARCH("Google Search", GestureActionCategory.SHORTCUTS),
     VOICE_SEARCH("Voice Search", GestureActionCategory.SHORTCUTS),
     QUICK_SEARCH("Quick App Search", GestureActionCategory.SHORTCUTS),
@@ -471,16 +472,16 @@ fun defaultClockWidgetItem(pageIndex: Int = 0): HomeWidgetItem = HomeWidgetItem(
     pageIndex = pageIndex,
     cellCol = 0,
     cellRow = 0,
-    colSpan = 2,
-    rowSpan = 1,
-    heightDp = 88,
-    widthFraction = 0.5f,
-    backgroundEnabled = true,
+    colSpan = 4,
+    rowSpan = 2,
+    heightDp = 160,
+    widthFraction = 1.0f,
+    backgroundEnabled = false,
     backgroundColorHex = null,
     backgroundOpacity = 0.34f,
     backgroundBlurDp = 10f,
     cornerRadiusDp = 22,
-    showBorder = true,
+    showBorder = false,
     borderColorHex = null,
     borderWidthDp = 1.5f,
     fontPreset = null,
@@ -636,11 +637,12 @@ data class FormFactorLayoutSnapshot(
     }
 }
 
-fun normalizeDrawerColumns(value: Int): Int = if (value <= 0) 0 else value.coerceIn(2, 6)
+fun normalizeDrawerColumns(value: Int): Int = if (value <= 0) 0 else value.coerceIn(2, 8)
 
 data class LauncherPreferences(
     val activeGlobalStylePreset: String? = null,
     val activeSectionPresets: Map<String, String> = emptyMap(),
+    val presetListSections: Set<String> = emptySet(),
     val separateTabletLayoutEnabled: Boolean = true,
     val activeLayoutProfile: DeviceLayoutProfile = DeviceLayoutProfile.PHONE,
     val phoneLayoutSnapshot: FormFactorLayoutSnapshot? = null,
@@ -732,12 +734,12 @@ data class LauncherPreferences(
     val dockBorderColorHex: Long? = null,
     val dockBorderWidthDp: Float = 1.5f,
     val dockBackgroundOverwrite: Boolean = false,
-    val clockBackgroundEnabled: Boolean = true,
+    val clockBackgroundEnabled: Boolean = false,
     val clockBackgroundColorHex: Long? = null,
     val clockBackgroundOpacity: Float = 0.34f,
     val clockBackgroundBlurDp: Float = 10f,
     val widgetCornerRadiusDp: Int = 22,
-    val widgetShowBorder: Boolean = true,
+    val widgetShowBorder: Boolean = false,
     val widgetBorderColorHex: Long? = null,
     val widgetBorderWidthDp: Float = 1.5f,
     val widgetBackgroundOverwrite: Boolean = false,
@@ -746,6 +748,7 @@ data class LauncherPreferences(
     val drawerScrollDirection: DrawerScrollDirection = DrawerScrollDirection.VERTICAL,
     val drawerGridColumns: Int = 0,
     val drawerIconSizeDp: Int = 56,
+    val drawerPaddingDp: Int = 4,
     val drawerSearchAtBottom: Boolean = false,
     val drawerSearchBarBackgroundEnabled: Boolean = true,
     val drawerSearchBarColorHex: Long? = null,
@@ -801,11 +804,16 @@ data class LauncherPreferences(
     val fullscreenFolderBorderColorHex: Long? = null,
     val fullscreenFolderBorderWidthDp: Float = 1.5f,
     val homeFolderOpenStyle: HomeFolderOpenStyle = HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN,
+    val windowFolderWidthPercent: Int = 92,
+    val windowFolderHeightPercent: Int = 72,
+    val fullscreenFolderWidthPercent: Int = 100,
+    val fullscreenFolderHeightPercent: Int = 100,
     val navAndPageDotsAutoInvert: Boolean = true,
     val navAndPageDotsColorHex: Long? = null,
     val googleSearchHistory: List<String> = emptyList(),
     val swipeUpAction: GestureBinding = GestureBinding(GestureAction.OPEN_DRAWER),
     val swipeDownAction: GestureBinding = GestureBinding(GestureAction.EXPAND_NOTIFICATIONS),
+    val swipeRightAction: GestureBinding = GestureBinding(GestureAction.OPEN_GOOGLE_APP),
     val doubleTapAction: GestureBinding = GestureBinding(GestureAction.NONE),
     val twoFingerSwipeUpAction: GestureBinding = GestureBinding(GestureAction.NONE),
     val twoFingerSwipeDownAction: GestureBinding = GestureBinding(GestureAction.NONE),
@@ -874,8 +882,8 @@ data class LauncherPreferences(
     fun toLayoutSnapshot(): FormFactorLayoutSnapshot {
         val pages = effectiveHomePages
         return FormFactorLayoutSnapshot(
-            gridColumns = gridColumns.coerceIn(4, 6),
-            gridRows = gridRows.coerceIn(4, 6),
+            gridColumns = gridColumns.coerceIn(3, 8),
+            gridRows = gridRows.coerceIn(4, 8),
             iconSizeDp = iconSizeDp.coerceIn(40, 84),
             dockColumns = dockColumns.coerceIn(3, 12),
             dockIconSizeDp = dockIconSizeDp.coerceIn(36, 84),
@@ -900,8 +908,8 @@ data class LauncherPreferences(
         val pages = snapshot.effectiveHomePages.ifEmpty { listOf(emptyList()) }
         val safeDefault = snapshot.defaultHomePageIndex.coerceIn(0, pages.lastIndex)
         return copy(
-            gridColumns = snapshot.gridColumns.coerceIn(4, 6),
-            gridRows = snapshot.gridRows.coerceIn(4, 6),
+            gridColumns = snapshot.gridColumns.coerceIn(3, 8),
+            gridRows = snapshot.gridRows.coerceIn(4, 8),
             iconSizeDp = snapshot.iconSizeDp.coerceIn(40, 84),
             dockColumns = snapshot.dockColumns.coerceIn(3, 12),
             dockIconSizeDp = snapshot.dockIconSizeDp.coerceIn(36, 84),

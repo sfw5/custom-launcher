@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AccentPalette
 import com.example.model.AppOverride
@@ -137,6 +138,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAWER_SCROLL_DIRECTION = stringPreferencesKey("drawer_scroll_direction")
         val DRAWER_GRID_COLUMNS = intPreferencesKey("drawer_grid_columns")
         val DRAWER_ICON_SIZE_DP = intPreferencesKey("drawer_icon_size_dp")
+        val DRAWER_PADDING_DP = intPreferencesKey("drawer_padding_dp")
         val DRAWER_SEARCH_BOTTOM = booleanPreferencesKey("drawer_search_bottom")
         val DRAWER_SEARCH_BAR_BG_ENABLED = booleanPreferencesKey("drawer_search_bar_bg_enabled")
         val DRAWER_SEARCH_BAR_COLOR_HEX = stringPreferencesKey("drawer_search_bar_color_hex")
@@ -190,6 +192,10 @@ class PreferencesRepository(private val context: Context) {
         val FULLSCREEN_FOLDER_BORDER_COLOR_HEX = stringPreferencesKey("fullscreen_folder_border_color_hex")
         val FULLSCREEN_FOLDER_BORDER_WIDTH_DP = floatPreferencesKey("fullscreen_folder_border_width_dp")
         val HOME_FOLDER_OPEN_STYLE = stringPreferencesKey("home_folder_open_style")
+        val WINDOW_FOLDER_WIDTH_PERCENT = intPreferencesKey("window_folder_width_percent")
+        val WINDOW_FOLDER_HEIGHT_PERCENT = intPreferencesKey("window_folder_height_percent")
+        val FULLSCREEN_FOLDER_WIDTH_PERCENT = intPreferencesKey("fullscreen_folder_width_percent")
+        val FULLSCREEN_FOLDER_HEIGHT_PERCENT = intPreferencesKey("fullscreen_folder_height_percent")
         val NAV_AND_PAGE_DOTS_AUTO_INVERT = booleanPreferencesKey("nav_and_page_dots_auto_invert")
         val MATCH_UNTHEMED_ICON_SHAPE = booleanPreferencesKey("match_unthemed_icon_shape")
         val ICON_AUTOGEN_VERSION = intPreferencesKey("icon_autogen_version")
@@ -197,6 +203,7 @@ class PreferencesRepository(private val context: Context) {
         val GOOGLE_SEARCH_HISTORY = stringPreferencesKey("google_search_history")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
         val SWIPE_DOWN_ACTION = stringPreferencesKey("swipe_down_action")
+        val SWIPE_RIGHT_ACTION = stringPreferencesKey("swipe_right_action")
         val DOUBLE_TAP_ACTION = stringPreferencesKey("double_tap_action")
         val TWO_FINGER_SWIPE_UP_ACTION = stringPreferencesKey("two_finger_swipe_up_action")
         val TWO_FINGER_SWIPE_DOWN_ACTION = stringPreferencesKey("two_finger_swipe_down_action")
@@ -221,6 +228,7 @@ class PreferencesRepository(private val context: Context) {
         val CLOCK_WIDGET_SEEDED = booleanPreferencesKey("clock_widget_seeded")
         val ACTIVE_GLOBAL_STYLE_PRESET = stringPreferencesKey("active_global_style_preset")
         val ACTIVE_SECTION_PRESETS = stringPreferencesKey("active_section_presets")
+        val PRESET_LIST_SECTIONS = stringSetPreferencesKey("preset_list_sections")
         val SEPARATE_TABLET_LAYOUT_ENABLED = booleanPreferencesKey("separate_tablet_layout_enabled")
         val ACTIVE_LAYOUT_PROFILE = stringPreferencesKey("active_layout_profile")
         val PHONE_LAYOUT_SNAPSHOT_JSON = stringPreferencesKey("phone_layout_snapshot_json")
@@ -284,6 +292,11 @@ class PreferencesRepository(private val context: Context) {
                 prefs[Keys.ACTIVE_SECTION_PRESETS] = sectionObj.toString()
             } else {
                 prefs.remove(Keys.ACTIVE_SECTION_PRESETS)
+            }
+            if (next.presetListSections.isNotEmpty()) {
+                prefs[Keys.PRESET_LIST_SECTIONS] = next.presetListSections
+            } else {
+                prefs.remove(Keys.PRESET_LIST_SECTIONS)
             }
             prefs[Keys.UNIVERSAL_BG_ENABLED] = next.universalBackgroundEnabled
             if (next.universalBackgroundColorHex != null) {
@@ -454,6 +467,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.DRAWER_SCROLL_DIRECTION] = next.drawerScrollDirection.name
             prefs[Keys.DRAWER_GRID_COLUMNS] = next.drawerGridColumns
             prefs[Keys.DRAWER_ICON_SIZE_DP] = next.drawerIconSizeDp
+            prefs[Keys.DRAWER_PADDING_DP] = next.drawerPaddingDp.coerceIn(0, 32)
             prefs[Keys.DRAWER_SEARCH_BOTTOM] = next.drawerSearchAtBottom
             prefs[Keys.DRAWER_SEARCH_BAR_BG_ENABLED] = next.drawerSearchBarBackgroundEnabled
             if (next.drawerSearchBarColorHex != null) {
@@ -547,6 +561,10 @@ class PreferencesRepository(private val context: Context) {
             }
             prefs[Keys.FULLSCREEN_FOLDER_BORDER_WIDTH_DP] = next.fullscreenFolderBorderWidthDp.coerceIn(0.5f, 5f)
             prefs[Keys.HOME_FOLDER_OPEN_STYLE] = next.homeFolderOpenStyle.name
+            prefs[Keys.WINDOW_FOLDER_WIDTH_PERCENT] = next.windowFolderWidthPercent.coerceIn(60, 100)
+            prefs[Keys.WINDOW_FOLDER_HEIGHT_PERCENT] = next.windowFolderHeightPercent.coerceIn(35, 95)
+            prefs[Keys.FULLSCREEN_FOLDER_WIDTH_PERCENT] = next.fullscreenFolderWidthPercent.coerceIn(65, 100)
+            prefs[Keys.FULLSCREEN_FOLDER_HEIGHT_PERCENT] = next.fullscreenFolderHeightPercent.coerceIn(50, 100)
             prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT] = next.navAndPageDotsAutoInvert
             prefs[Keys.MATCH_UNTHEMED_ICON_SHAPE] = next.matchUnthemedIconShape
             prefs[Keys.ICON_AUTOGEN_VERSION] = next.iconAutogenVersion
@@ -558,6 +576,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.GOOGLE_SEARCH_HISTORY] = encodeStringList(next.googleSearchHistory)
             prefs[Keys.SWIPE_UP_ACTION] = next.swipeUpAction.serialize()
             prefs[Keys.SWIPE_DOWN_ACTION] = next.swipeDownAction.serialize()
+            prefs[Keys.SWIPE_RIGHT_ACTION] = next.swipeRightAction.serialize()
             prefs[Keys.DOUBLE_TAP_ACTION] = next.doubleTapAction.serialize()
             prefs[Keys.TWO_FINGER_SWIPE_UP_ACTION] = next.twoFingerSwipeUpAction.serialize()
             prefs[Keys.TWO_FINGER_SWIPE_DOWN_ACTION] = next.twoFingerSwipeDownAction.serialize()
@@ -735,6 +754,7 @@ class PreferencesRepository(private val context: Context) {
             activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET]
                 ?.takeIf { it.isNotBlank() && it != "NONE" },
             activeSectionPresets = parseActiveSectionPresets(prefs[Keys.ACTIVE_SECTION_PRESETS]),
+            presetListSections = prefs[Keys.PRESET_LIST_SECTIONS] ?: emptySet(),
             separateTabletLayoutEnabled = prefs[Keys.SEPARATE_TABLET_LAYOUT_ENABLED] ?: true,
             activeLayoutProfile = enumOrDefault(prefs[Keys.ACTIVE_LAYOUT_PROFILE], DeviceLayoutProfile.PHONE),
             phoneLayoutSnapshot = parseLayoutSnapshot(prefs[Keys.PHONE_LAYOUT_SNAPSHOT_JSON]),
@@ -754,7 +774,7 @@ class PreferencesRepository(private val context: Context) {
             accentPalette = enumOrDefault(prefs[Keys.ACCENT_PALETTE], AccentPalette.SAGE),
             dynamicColorEnabled = prefs[Keys.DYNAMIC_COLOR_ENABLED] ?: false,
             typographyPreset = enumOrDefault(prefs[Keys.TYPOGRAPHY_PRESET], TypographyPreset.GEOMETRIC_SANS),
-            themeTextSizeSp = (prefs[Keys.THEME_TEXT_SIZE_SP] ?: 12).coerceIn(9, 16),
+            themeTextSizeSp = (prefs[Keys.THEME_TEXT_SIZE_SP] ?: 12).coerceIn(9, 18),
             themeTextBold = prefs[Keys.THEME_TEXT_BOLD] ?: false,
             themeTextShadowEnabled = prefs[Keys.THEME_TEXT_SHADOW] ?: true,
             themeTextColorHex = when (val rawTextColor = prefs[Keys.THEME_TEXT_COLOR_HEX]) {
@@ -774,14 +794,14 @@ class PreferencesRepository(private val context: Context) {
             showSearchBarLabels = prefs[Keys.SHOW_SEARCH_BAR_LABELS] ?: true,
             iconLabelUseTheme = prefs[Keys.ICON_LABEL_USE_THEME] ?: true,
             iconLabelFontPreset = enumOrDefault(prefs[Keys.ICON_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
-            iconLabelSizeSp = (prefs[Keys.ICON_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
+            iconLabelSizeSp = (prefs[Keys.ICON_LABEL_SIZE_SP] ?: 12).coerceIn(9, 18),
             iconLabelBold = prefs[Keys.ICON_LABEL_BOLD] ?: false,
             iconLabelShadowEnabled = prefs[Keys.ICON_LABEL_SHADOW] ?: true,
             iconLabelColorHex = prefs[Keys.ICON_LABEL_COLOR_HEX]?.toLongOrNull(),
             iconLabelHighContrast = prefs[Keys.ICON_LABEL_HIGH_CONTRAST] ?: false,
             showAppLabelsDrawer = prefs[Keys.SHOW_LABELS_DRAWER] ?: true,
-            gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 4).coerceIn(4, 6),
-            gridRows = (prefs[Keys.GRID_ROWS] ?: 5).coerceIn(4, 6),
+            gridColumns = (prefs[Keys.GRID_COLUMNS] ?: 4).coerceIn(3, 8),
+            gridRows = (prefs[Keys.GRID_ROWS] ?: 5).coerceIn(4, 8),
             homeLayoutLocked = prefs[Keys.HOME_LAYOUT_LOCKED] ?: false,
             notificationDotsEnabled = prefs[Keys.NOTIFICATION_DOTS] ?: false,
             notificationBadgeStyle = enumOrDefault(prefs[Keys.NOTIFICATION_BADGE_STYLE], NotificationBadgeStyle.DOT),
@@ -822,12 +842,12 @@ class PreferencesRepository(private val context: Context) {
             dockBorderColorHex = prefs[Keys.DOCK_BORDER_COLOR_HEX]?.toLongOrNull(),
             dockBorderWidthDp = (prefs[Keys.DOCK_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             dockBackgroundOverwrite = prefs[Keys.DOCK_BG_OVERWRITE] ?: false,
-            clockBackgroundEnabled = prefs[Keys.CLOCK_BG_ENABLED] ?: true,
+            clockBackgroundEnabled = prefs[Keys.CLOCK_BG_ENABLED] ?: false,
             clockBackgroundColorHex = prefs[Keys.CLOCK_BG_COLOR_HEX]?.toLongOrNull(),
             clockBackgroundOpacity = prefs[Keys.CLOCK_BG_OPACITY] ?: 0.34f,
             clockBackgroundBlurDp = prefs[Keys.CLOCK_BG_BLUR_DP] ?: 10f,
             widgetCornerRadiusDp = (prefs[Keys.WIDGET_CORNER_RADIUS_DP] ?: 22).coerceIn(0, 36),
-            widgetShowBorder = prefs[Keys.WIDGET_SHOW_BORDER] ?: true,
+            widgetShowBorder = prefs[Keys.WIDGET_SHOW_BORDER] ?: false,
             widgetBorderColorHex = prefs[Keys.WIDGET_BORDER_COLOR_HEX]?.toLongOrNull(),
             widgetBorderWidthDp = (prefs[Keys.WIDGET_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             widgetBackgroundOverwrite = prefs[Keys.WIDGET_BG_OVERWRITE] ?: false,
@@ -836,6 +856,7 @@ class PreferencesRepository(private val context: Context) {
             drawerScrollDirection = enumOrDefault(prefs[Keys.DRAWER_SCROLL_DIRECTION], DrawerScrollDirection.VERTICAL),
             drawerGridColumns = normalizeDrawerColumns(prefs[Keys.DRAWER_GRID_COLUMNS] ?: 0),
             drawerIconSizeDp = (prefs[Keys.DRAWER_ICON_SIZE_DP] ?: 56).coerceIn(36, 84),
+            drawerPaddingDp = (prefs[Keys.DRAWER_PADDING_DP] ?: 4).coerceIn(0, 32),
             drawerSearchAtBottom = prefs[Keys.DRAWER_SEARCH_BOTTOM] ?: false,
             drawerSearchBarBackgroundEnabled = prefs[Keys.DRAWER_SEARCH_BAR_BG_ENABLED] ?: true,
             drawerSearchBarColorHex = prefs[Keys.DRAWER_SEARCH_BAR_COLOR_HEX]?.toLongOrNull(),
@@ -856,7 +877,7 @@ class PreferencesRepository(private val context: Context) {
             drawerBackgroundOverwrite = prefs[Keys.DRAWER_BG_OVERWRITE] ?: false,
             drawerLabelUseTheme = prefs[Keys.DRAWER_LABEL_USE_THEME] ?: true,
             drawerLabelFontPreset = enumOrDefault(prefs[Keys.DRAWER_LABEL_FONT_PRESET], TypographyPreset.GEOMETRIC_SANS),
-            drawerLabelSizeSp = (prefs[Keys.DRAWER_LABEL_SIZE_SP] ?: 12).coerceIn(9, 16),
+            drawerLabelSizeSp = (prefs[Keys.DRAWER_LABEL_SIZE_SP] ?: 12).coerceIn(9, 18),
             drawerLabelBold = prefs[Keys.DRAWER_LABEL_BOLD] ?: false,
             drawerLabelShadowEnabled = prefs[Keys.DRAWER_LABEL_SHADOW] ?: false,
             drawerLabelColorHex = prefs[Keys.DRAWER_LABEL_COLOR_HEX]?.toLongOrNull(),
@@ -893,6 +914,10 @@ class PreferencesRepository(private val context: Context) {
             fullscreenFolderBorderColorHex = prefs[Keys.FULLSCREEN_FOLDER_BORDER_COLOR_HEX]?.toLongOrNull(),
             fullscreenFolderBorderWidthDp = (prefs[Keys.FULLSCREEN_FOLDER_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             homeFolderOpenStyle = enumOrDefault(prefs[Keys.HOME_FOLDER_OPEN_STYLE], HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN),
+            windowFolderWidthPercent = (prefs[Keys.WINDOW_FOLDER_WIDTH_PERCENT] ?: 92).coerceIn(60, 100),
+            windowFolderHeightPercent = (prefs[Keys.WINDOW_FOLDER_HEIGHT_PERCENT] ?: 72).coerceIn(35, 95),
+            fullscreenFolderWidthPercent = (prefs[Keys.FULLSCREEN_FOLDER_WIDTH_PERCENT] ?: 100).coerceIn(65, 100),
+            fullscreenFolderHeightPercent = (prefs[Keys.FULLSCREEN_FOLDER_HEIGHT_PERCENT] ?: 100).coerceIn(50, 100),
             navAndPageDotsAutoInvert = prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT]
                 ?: (prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] == null),
             matchUnthemedIconShape = prefs[Keys.MATCH_UNTHEMED_ICON_SHAPE] ?: true,
@@ -901,6 +926,7 @@ class PreferencesRepository(private val context: Context) {
             googleSearchHistory = parseStringList(prefs[Keys.GOOGLE_SEARCH_HISTORY]),
             swipeUpAction = GestureBinding.parse(prefs[Keys.SWIPE_UP_ACTION], GestureBinding(GestureAction.OPEN_DRAWER)),
             swipeDownAction = GestureBinding.parse(prefs[Keys.SWIPE_DOWN_ACTION], GestureBinding(GestureAction.EXPAND_NOTIFICATIONS)),
+            swipeRightAction = GestureBinding.parse(prefs[Keys.SWIPE_RIGHT_ACTION], GestureBinding(GestureAction.OPEN_GOOGLE_APP)),
             doubleTapAction = GestureBinding.parse(prefs[Keys.DOUBLE_TAP_ACTION], GestureBinding(GestureAction.NONE)),
             twoFingerSwipeUpAction = GestureBinding.parse(prefs[Keys.TWO_FINGER_SWIPE_UP_ACTION], GestureBinding(GestureAction.NONE)),
             twoFingerSwipeDownAction = GestureBinding.parse(prefs[Keys.TWO_FINGER_SWIPE_DOWN_ACTION], GestureBinding(GestureAction.NONE)),
@@ -1029,10 +1055,10 @@ class PreferencesRepository(private val context: Context) {
                             providerPackage = obj.optString("providerPackage", "").takeIf { it.isNotBlank() },
                             providerLabel = obj.optString("providerLabel", "").takeIf { it.isNotBlank() },
                             pageIndex = obj.optInt("pageIndex", 0).coerceAtLeast(0),
-                            cellCol = obj.optInt("cellCol", 0).coerceIn(0, 4),
-                            cellRow = obj.optInt("cellRow", (i * 2).coerceAtMost(4)).coerceIn(0, 5),
-                            colSpan = obj.optInt("colSpan", 2).coerceIn(1, 6),
-                            rowSpan = obj.optInt("rowSpan", defaultRowSpan).coerceIn(1, 6),
+                            cellCol = obj.optInt("cellCol", 0).coerceIn(0, 7),
+                            cellRow = obj.optInt("cellRow", (i * 2).coerceAtMost(4)).coerceIn(0, 7),
+                            colSpan = obj.optInt("colSpan", 2).coerceIn(1, 8),
+                            rowSpan = obj.optInt("rowSpan", defaultRowSpan).coerceIn(1, 8),
                             heightDp = obj.optInt("heightDp", if (builtIn == BuiltInWidgetType.CLOCK) 88 else 84),
                             widthFraction = obj.optDouble("widthFraction", 0.5).toFloat().coerceIn(0.20f, 1f),
                             backgroundEnabled = obj.optBoolean("backgroundEnabled", false),
@@ -1418,8 +1444,8 @@ class PreferencesRepository(private val context: Context) {
     private fun encodeLayoutSnapshot(snapshot: FormFactorLayoutSnapshot): String {
         val pages = snapshot.effectiveHomePages
         return JSONObject().apply {
-            put("gridColumns", snapshot.gridColumns.coerceIn(4, 6))
-            put("gridRows", snapshot.gridRows.coerceIn(4, 6))
+            put("gridColumns", snapshot.gridColumns.coerceIn(3, 8))
+            put("gridRows", snapshot.gridRows.coerceIn(4, 8))
             put("iconSizeDp", snapshot.iconSizeDp.coerceIn(40, 84))
             put("dockColumns", snapshot.dockColumns.coerceIn(3, 12))
             put("dockIconSizeDp", snapshot.dockIconSizeDp.coerceIn(36, 84))
@@ -1455,8 +1481,8 @@ class PreferencesRepository(private val context: Context) {
                 parseWidgets(widgetsRaw)
             }
             FormFactorLayoutSnapshot(
-                gridColumns = obj.optInt("gridColumns", 4).coerceIn(4, 6),
-                gridRows = obj.optInt("gridRows", 5).coerceIn(4, 6),
+                gridColumns = obj.optInt("gridColumns", 4).coerceIn(3, 8),
+                gridRows = obj.optInt("gridRows", 5).coerceIn(4, 8),
                 iconSizeDp = obj.optInt("iconSizeDp", 52).coerceIn(40, 84),
                 dockColumns = obj.optInt("dockColumns", 5).coerceIn(3, 12),
                 dockIconSizeDp = obj.optInt("dockIconSizeDp", 52).coerceIn(36, 84),

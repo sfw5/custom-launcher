@@ -174,7 +174,7 @@ fun resolveDockDropTarget(
     dockCols: Int,
     verticalPaddingPx: Float
 ): HomeDropTarget.DockSlot? {
-    val safeCols = dockCols.coerceIn(3, 7)
+    val safeCols = dockCols.coerceIn(3, 12)
     val directSlotHit = dockSlotBounds.entries.firstOrNull { (_, rect) ->
         position.x >= (rect.left - 12f) &&
             position.x <= (rect.right + 12f) &&
@@ -253,8 +253,8 @@ fun HomeScreen(
     isActivePage: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val cols = preferences.gridColumns.coerceIn(4, 6)
-    val maxRows = preferences.gridRows.coerceIn(4, 6)
+    val cols = preferences.gridColumns.coerceIn(3, 8)
+    val maxRows = preferences.gridRows.coerceIn(4, 8)
     val capacity = cols * maxRows
 
     val slotTokens = remember(pageSlots, capacity) {
@@ -438,8 +438,8 @@ fun HomeScreen(
                 val gridMarginH = adaptive.homeGridMarginH
                 val gridMarginTop = adaptive.homeGridMarginV
                 val gridMarginBottom = adaptive.homeGridMarginV
-                val gapX = adaptive.homeGridGapX
-                val gapY = adaptive.homeGridGapY
+                val gapX = adaptive.adaptiveHomeGapX(cols)
+                val gapY = adaptive.adaptiveHomeGapY(maxRows)
                 val gridInnerW = (maxWidth - gridMarginH * 2).coerceAtLeast(160.dp)
                 val gridInnerH = (maxHeight - gridMarginTop - gridMarginBottom).coerceAtLeast(180.dp)
                 val cellW = ((gridInnerW - gapX * (cols - 1)) / cols).coerceAtLeast(48.dp)
@@ -563,10 +563,15 @@ fun HomeScreen(
                         val offsetX = gridMarginH + (cellW + gapX) * colIdx
                         val offsetY = gridMarginTop + (cellH + gapY) * rowIdx
 
+                        val homeLabelReserve = if (preferences.showAppLabelsHome && !preferences.themeHideText) {
+                            (preferences.effectiveHomeLabelSizeSp * 1.65f + 10f)
+                        } else {
+                            8f
+                        }
                         val cellMaxIcon = minOf(
-                            cellH.value - if (preferences.showAppLabelsHome && !preferences.themeHideText) 24f else 8f,
+                            cellH.value - homeLabelReserve,
                             cellW.value - 8f
-                        ).toInt().coerceIn(36, adaptive.homeIconMaxSizeDp)
+                        ).toInt().coerceIn(32, adaptive.homeIconMaxSizeDp)
                         val homeScreenScale = when {
                             adaptive.isExpanded -> 1.06f
                             adaptive.isTablet -> 1.03f
@@ -1142,7 +1147,7 @@ fun StationaryHomeBottomBar(
         val adaptive = remember(maxWidth, maxHeight) {
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
         }
-        val maxDockCols = if (adaptive.isTablet) 12 else 7
+        val maxDockCols = if (adaptive.isTablet) 12 else 8
         val dockCols = preferences.dockColumns.coerceIn(3, maxDockCols)
         val dockMaxTotal = if (adaptive.isTablet) 24 else 14
         val dockApps = remember(preferences.dockKeys, appsByKey, dockMaxTotal) {
@@ -1270,6 +1275,7 @@ fun StationaryHomeBottomBar(
                     onEndAppDrag = onEndAppDrag,
                     onDockSlotBoundsChanged = onDockSlotBoundsChanged,
                     onDockContainerBoundsChanged = onDockContainerBoundsChanged,
+                    onCustomizeDock = onCustomizeDock,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1288,6 +1294,7 @@ fun StationaryHomeBottomBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeDockView(
     preferences: LauncherPreferences,
@@ -1307,11 +1314,12 @@ fun HomeDockView(
     onEndAppDrag: ((cancelled: Boolean) -> Unit)? = null,
     onDockSlotBoundsChanged: ((HomeDropTarget.DockSlot, Rect) -> Unit)? = null,
     onDockContainerBoundsChanged: ((Rect?) -> Unit)? = null,
+    onCustomizeDock: ((Rect?) -> Unit)? = null,
     containerTestTag: String = "home_dock_container",
     modifier: Modifier = Modifier
 ) {
     val showDockLabels = preferences.showDockLabels && !preferences.themeHideText
-    val labelExtraDp = if (showDockLabels) (preferences.effectiveHomeLabelSizeSp + 16) else 8
+    val labelExtraDp = if (showDockLabels) (preferences.effectiveHomeLabelSizeSp * 1.6f + 12f).roundToInt() else 8
     val dockHorizontalPadding = when {
         dockCols >= 10 -> 6.dp
         dockCols >= 6 -> 8.dp
@@ -1320,6 +1328,8 @@ fun HomeDockView(
     val dockVerticalPadding = 8.dp
     val shelfBottomLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 14.dp else 0.dp
     val dockShape = effectiveDockShape(preferences)
+    val haptic = LocalHapticFeedback.current
+    var dockBounds by remember { mutableStateOf<Rect?>(null) }
     var dockChildTouchActive by remember { mutableStateOf(false) }
     val dockSlotCount = (if (isDraggingApp) dockCols else dockApps.size).coerceAtLeast(1)
     val customWidthPercent = preferences.dockWidthPercent
@@ -1368,13 +1378,21 @@ fun HomeDockView(
                 .then(containerHeightMod)
                 .onGloballyPositioned { coords ->
                     if (coords.isAttached) {
-                        onDockContainerBoundsChanged?.invoke(coords.boundsInRoot())
+                        val bounds = coords.boundsInRoot()
+                        dockBounds = bounds
+                        onDockContainerBoundsChanged?.invoke(bounds)
                     }
                 }
-                .clickable(
+                .combinedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = {}
+                    onClick = {},
+                    onLongClick = {
+                        if (!preferences.homeLayoutLocked && !dockChildTouchActive) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onCustomizeDock?.invoke(dockBounds)
+                        }
+                    }
                 )
                 .testTag(containerTestTag)
         ) {
