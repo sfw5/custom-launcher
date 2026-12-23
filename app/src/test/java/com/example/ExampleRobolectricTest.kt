@@ -4632,6 +4632,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("universal_bg_preset_clear").assertIsDisplayed().performClick()
         scrollSettingsToTag("universal_theme_apply_button")
         composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("universal_theme_reapply_confirm_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             !p.dockBackgroundEnabled && !p.searchBarBackgroundEnabled && p.widgets.all { !it.backgroundEnabled }
@@ -6756,7 +6758,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        // 1. Selecting a preset stages it without overwriting launcher settings until Apply is tapped
+        // 1. No toggle exists; single-press Apply button is in the card header, and selecting a preset stages it without overwriting launcher settings until Apply is tapped
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertDoesNotExist()
+        scrollSettingsToTag("universal_theme_header_apply_button")
+        composeTestRule.onNodeWithTag("universal_theme_header_apply_button").assertIsDisplayed()
         scrollSettingsToTag("universal_backgrounds_section_header")
         composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
         composeTestRule.waitForIdle()
@@ -6768,12 +6773,14 @@ class ExampleRobolectricTest {
         assertEquals(20, beforeApply.dockCornerRadiusDp)
         assertEquals(null, beforeApply.activeGlobalStylePreset)
 
-        // 2. Tapping Apply applies Rounded Pill across Dock, Search Bar, and Widgets
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
+        // 2. Single button press on Apply applies Rounded Pill directly (no dialog when no custom styles were modified)
+        scrollSettingsToTag("universal_theme_header_apply_button")
+        composeTestRule.onNodeWithTag("universal_theme_header_apply_button").performClick()
+        composeTestRule.onNodeWithTag("universal_theme_reapply_dialog").assertDoesNotExist()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.ROUNDED.name &&
+                !p.universalThemeCustomStylesDirty &&
                 p.dockCornerRadiusDp == 34 &&
                 p.searchBarCornerRadiusDp == 34
         }
@@ -6792,10 +6799,11 @@ class ExampleRobolectricTest {
                 p.dockCornerRadiusDp == 22 &&
                 p.searchBarCornerRadiusDp == 34 &&
                 p.universalBackgroundCornerRadiusDp == 22 &&
-                p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.ROUNDED.name
+                p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.ROUNDED.name &&
+                p.universalThemeCustomStylesDirty
         }
 
-        // 4. Editing Custom Universal Theme's Surfaces keeps Dock unchanged until Apply is tapped
+        // 4. Editing Custom Universal Theme's Surfaces keeps Dock unchanged until Apply is confirmed
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("global_preset_custom")
@@ -6810,11 +6818,31 @@ class ExampleRobolectricTest {
         assertTrue(beforeCustomApply.universalBackgroundEnabled)
         assertFalse("Dock should remain overwritten until Universal Theme Apply is tapped", beforeCustomApply.dockBackgroundEnabled)
 
+        // 5. Reactivating Universal Theme after custom edits prompts "Reapply? Your custom styles will be lost."
         scrollSettingsToTag("universal_theme_apply_button")
         composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("universal_theme_reapply_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Reapply?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Your custom styles will be lost.").assertIsDisplayed()
+
+        // 6. Canceling keeps custom Dock style intact
+        composeTestRule.onNodeWithTag("universal_theme_reapply_cancel_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("universal_theme_reapply_dialog").assertDoesNotExist()
+        val afterCancel = runBlocking { repo.preferencesFlow.first() }
+        assertFalse("Canceling Reapply should preserve custom Dock style", afterCancel.dockBackgroundEnabled)
+        assertTrue(afterCancel.universalThemeCustomStylesDirty)
+
+        // 7. Confirming Reapply applies Universal Theme and clears the custom styles dirty flag
+        scrollSettingsToTag("universal_theme_apply_button")
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("universal_theme_reapply_confirm_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.CUSTOM.name &&
+                !p.universalThemeCustomStylesDirty &&
                 p.dockBackgroundEnabled &&
                 p.searchBarBackgroundEnabled
         }

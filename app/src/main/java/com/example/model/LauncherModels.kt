@@ -666,6 +666,7 @@ fun normalizeDrawerColumns(value: Int): Int = if (value <= 0) 0 else value.coerc
 
 data class LauncherPreferences(
     val activeGlobalStylePreset: String? = null,
+    val universalThemeCustomStylesDirty: Boolean = false,
     val activeSectionPresets: Map<String, String> = emptyMap(),
     val presetListSections: Set<String> = emptySet(),
     val separateTabletLayoutEnabled: Boolean = true,

@@ -227,6 +227,7 @@ class PreferencesRepository(private val context: Context) {
         val INITIALIZED_DEFAULTS = booleanPreferencesKey("initialized_defaults")
         val CLOCK_WIDGET_SEEDED = booleanPreferencesKey("clock_widget_seeded")
         val ACTIVE_GLOBAL_STYLE_PRESET = stringPreferencesKey("active_global_style_preset")
+        val UNIVERSAL_THEME_CUSTOM_STYLES_DIRTY = booleanPreferencesKey("universal_theme_custom_styles_dirty")
         val ACTIVE_SECTION_PRESETS = stringPreferencesKey("active_section_presets")
         val PRESET_LIST_SECTIONS = stringSetPreferencesKey("preset_list_sections")
         val SEPARATE_TABLET_LAYOUT_ENABLED = booleanPreferencesKey("separate_tablet_layout_enabled")
@@ -282,6 +283,7 @@ class PreferencesRepository(private val context: Context) {
             } else {
                 prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = "NONE"
             }
+            prefs[Keys.UNIVERSAL_THEME_CUSTOM_STYLES_DIRTY] = next.universalThemeCustomStylesDirty
             if (next.activeSectionPresets.isNotEmpty()) {
                 val sectionObj = JSONObject()
                 next.activeSectionPresets.forEach { (sectionKey, presetId) ->
@@ -753,6 +755,7 @@ class PreferencesRepository(private val context: Context) {
         return LauncherPreferences(
             activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET]
                 ?.takeIf { it.isNotBlank() && it != "NONE" },
+            universalThemeCustomStylesDirty = prefs[Keys.UNIVERSAL_THEME_CUSTOM_STYLES_DIRTY] ?: false,
             activeSectionPresets = parseActiveSectionPresets(prefs[Keys.ACTIVE_SECTION_PRESETS]),
             presetListSections = prefs[Keys.PRESET_LIST_SECTIONS] ?: emptySet(),
             separateTabletLayoutEnabled = prefs[Keys.SEPARATE_TABLET_LAYOUT_ENABLED] ?: true,

@@ -2102,13 +2102,62 @@ fun SettingsScreen(
                                     ?: GlobalStylePreset.CUSTOM
                             }
                             var justAppliedPresetName by remember { mutableStateOf<String?>(null) }
+                            var showReapplyUniversalThemeDialog by remember { mutableStateOf(false) }
+                            val applyUniversalThemeNow: () -> Unit = {
+                                viewModel.applyGlobalStylePreset(stagedPreset)
+                                justAppliedPresetName = stagedPreset.name
+                            }
+                            val requestApplyUniversalTheme: () -> Unit = {
+                                if (preferences.universalThemeCustomStylesDirty) {
+                                    showReapplyUniversalThemeDialog = true
+                                } else {
+                                    applyUniversalThemeNow()
+                                }
+                            }
+
+                            if (showReapplyUniversalThemeDialog) {
+                                AlertDialog(
+                                    onDismissRequest = { showReapplyUniversalThemeDialog = false },
+                                    title = { Text("Reapply?") },
+                                    text = { Text("Your custom styles will be lost.") },
+                                    confirmButton = {
+                                        Button(
+                                            onClick = {
+                                                showReapplyUniversalThemeDialog = false
+                                                applyUniversalThemeNow()
+                                            },
+                                            modifier = Modifier.testTag("universal_theme_reapply_confirm_button")
+                                        ) {
+                                            Text("Reapply")
+                                        }
+                                    },
+                                    dismissButton = {
+                                        TextButton(
+                                            onClick = { showReapplyUniversalThemeDialog = false },
+                                            modifier = Modifier.testTag("universal_theme_reapply_cancel_button")
+                                        ) {
+                                            Text("Cancel")
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("universal_theme_reapply_dialog")
+                                )
+                            }
 
                             SettingsDropdownSectionCard(
                                 title = "Universal Theme",
-                                subtitle = "Pick or customize a unified theme, then tap Apply — individual sections can overwrite any setting",
+                                subtitle = "Pick or customize a unified theme and tap Apply — individual sections can overwrite any setting",
                                 icon = Icons.Outlined.AutoAwesome,
                                 sectionTag = "universal_backgrounds_section",
-                                initialExpanded = false
+                                initialExpanded = false,
+                                headerAction = {
+                                    Button(
+                                        onClick = requestApplyUniversalTheme,
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                        modifier = Modifier.testTag("universal_theme_header_apply_button")
+                                    ) {
+                                        Text("Apply")
+                                    }
+                                }
                             ) {
                                 GlobalThemePresetRow(
                                     activePresetName = stagedPreset.name,
@@ -2207,17 +2256,17 @@ fun SettingsScreen(
                                         ) {
                                             LabelTextSettingsControls(
                                                 fontPreset = preferences.typographyPreset,
-                                                onSelectFontPreset = viewModel::setTypographyPreset,
+                                                onSelectFontPreset = { viewModel.setTypographyPreset(it, markCustomStyle = false) },
                                                 sizeSp = preferences.themeTextSizeSp,
-                                                onSelectSizeSp = viewModel::setThemeTextSizeSp,
+                                                onSelectSizeSp = { viewModel.setThemeTextSizeSp(it, markCustomStyle = false) },
                                                 bold = preferences.themeTextBold,
-                                                onSelectBold = viewModel::setThemeTextBold,
+                                                onSelectBold = { viewModel.setThemeTextBold(it, markCustomStyle = false) },
                                                 shadowEnabled = preferences.themeTextShadowEnabled,
-                                                onSelectShadowEnabled = viewModel::setThemeTextShadowEnabled,
+                                                onSelectShadowEnabled = { viewModel.setThemeTextShadowEnabled(it, markCustomStyle = false) },
                                                 highContrast = preferences.themeTextHighContrast,
-                                                onSelectHighContrast = viewModel::setThemeTextHighContrast,
+                                                onSelectHighContrast = { viewModel.setThemeTextHighContrast(it, markCustomStyle = false) },
                                                 colorHex = preferences.themeTextColorHex,
-                                                onSelectColorHex = viewModel::setThemeTextColorHex,
+                                                onSelectColorHex = { viewModel.setThemeTextColorHex(it, markCustomStyle = false) },
                                                 tagPrefix = "universal_text"
                                             )
                                         }
@@ -2241,7 +2290,7 @@ fun SettingsScreen(
                                                 ).forEach { (mode, label, icon) ->
                                                     FilterChip(
                                                         selected = preferences.themeMode == mode,
-                                                        onClick = { viewModel.setThemeMode(mode) },
+                                                        onClick = { viewModel.setThemeMode(mode, markCustomStyle = false) },
                                                         leadingIcon = {
                                                             Icon(
                                                                 imageVector = icon,
@@ -2259,7 +2308,7 @@ fun SettingsScreen(
                                                 title = "Dynamic Color",
                                                 subtitle = "Adapt colors from your device wallpaper",
                                                 checked = preferences.dynamicColorEnabled,
-                                                onCheckedChange = viewModel::setDynamicColorEnabled,
+                                                onCheckedChange = { viewModel.setDynamicColorEnabled(it, markCustomStyle = false) },
                                                 modifier = Modifier.testTag("custom_theme_dynamic_color_toggle")
                                             )
                                             SettingsSubheader("Accent Palette", showTopDivider = true)
@@ -2274,7 +2323,7 @@ fun SettingsScreen(
                                                         horizontalAlignment = Alignment.CenterHorizontally,
                                                         modifier = Modifier
                                                             .clip(RoundedCornerShape(12.dp))
-                                                            .clickable { viewModel.setAccentPalette(palette) }
+                                                            .clickable { viewModel.setAccentPalette(palette, markCustomStyle = false) }
                                                             .padding(4.dp)
                                                             .testTag("custom_theme_accent_${palette.name.lowercase()}")
                                                     ) {
@@ -2605,7 +2654,8 @@ fun SettingsScreen(
                                                             backgroundEnabled = true,
                                                             opacity = 0.25f,
                                                             blurDp = 10f,
-                                                            showBorder = false
+                                                            showBorder = false,
+                                                            markCustomStyle = false
                                                         )
                                                     },
                                                     label = { Text("Frosted") }
@@ -2619,7 +2669,8 @@ fun SettingsScreen(
                                                             blurDp = 0f,
                                                             showBorder = false,
                                                             colorHex = 0xFFF4F1EAL,
-                                                            updateColor = true
+                                                            updateColor = true,
+                                                            markCustomStyle = false
                                                         )
                                                     },
                                                     label = { Text("Solid") }
@@ -2633,7 +2684,8 @@ fun SettingsScreen(
                                                             blurDp = 0f,
                                                             showBorder = false,
                                                             colorHex = null,
-                                                            updateColor = true
+                                                            updateColor = true,
+                                                            markCustomStyle = false
                                                         )
                                                     },
                                                     label = { Text("Clear") }
@@ -2647,7 +2699,13 @@ fun SettingsScreen(
                                                 )
                                                 Slider(
                                                     value = preferences.drawerBackgroundOpacity,
-                                                    onValueChange = { viewModel.setDrawerBackgroundOpacity(it, activateCustom = false) },
+                                                    onValueChange = {
+                                                        viewModel.setDrawerBackgroundOpacity(
+                                                            it,
+                                                            activateCustom = false,
+                                                            markCustomStyle = false
+                                                        )
+                                                    },
                                                     valueRange = 0f..1f
                                                 )
                                             }
@@ -2658,14 +2716,26 @@ fun SettingsScreen(
                                             )
                                             Slider(
                                                 value = preferences.drawerFolderCornerRadiusDp.coerceIn(0, 36).toFloat(),
-                                                onValueChange = { viewModel.setDrawerFolderCornerRadiusDp(it.roundToInt(), syncDrawerSearchBar = true) },
+                                                onValueChange = {
+                                                    viewModel.setDrawerFolderCornerRadiusDp(
+                                                        it.roundToInt(),
+                                                        syncDrawerSearchBar = true,
+                                                        markCustomStyle = false
+                                                    )
+                                                },
                                                 valueRange = 0f..36f
                                             )
                                             ToggleRow(
                                                 title = "Folder Outline Border",
                                                 subtitle = "Show border around drawer folders",
                                                 checked = preferences.drawerFolderShowBorder,
-                                                onCheckedChange = { viewModel.setDrawerFolderShowBorder(it, syncDrawerSearchBar = true) }
+                                                onCheckedChange = {
+                                                    viewModel.setDrawerFolderShowBorder(
+                                                        it,
+                                                        syncDrawerSearchBar = true,
+                                                        markCustomStyle = false
+                                                    )
+                                                }
                                             )
                                         }
                                     }
@@ -2705,12 +2775,13 @@ fun SettingsScreen(
                                                 )
                                                 Text(
                                                     text = when {
+                                                        preferences.universalThemeCustomStylesDirty -> "Custom styles active — tap Apply to reapply"
                                                         justAppliedPresetName == stagedPreset.name -> "Applied across launcher"
                                                         appliedThemePreset != null -> "Last applied: ${appliedThemePreset.displayName}"
                                                         else -> "Ready to apply across launcher"
                                                     },
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = if (justAppliedPresetName == stagedPreset.name) {
+                                                    color = if (justAppliedPresetName == stagedPreset.name && !preferences.universalThemeCustomStylesDirty) {
                                                         MaterialTheme.colorScheme.primary
                                                     } else {
                                                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -2731,10 +2802,7 @@ fun SettingsScreen(
                                             }
                                         }
                                         Button(
-                                            onClick = {
-                                                viewModel.applyGlobalStylePreset(stagedPreset)
-                                                justAppliedPresetName = stagedPreset.name
-                                            },
+                                            onClick = requestApplyUniversalTheme,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .testTag("universal_theme_apply_button")
