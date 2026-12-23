@@ -1,8 +1,12 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.app.WallpaperManager
 import android.content.Intent
 import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AppWidgetController
@@ -10,6 +14,10 @@ import com.example.data.InstalledAppsRepository
 import com.example.data.PreferencesRepository
 import com.example.data.SystemWidgetProviderItem
 import com.example.model.AccentPalette
+import com.example.ui.theme.WallpaperPalette
+import com.example.ui.theme.WallpaperPaletteExtractor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.model.AppKey
 import com.example.model.AppOverride
 import com.example.model.BuiltInWidgetType
@@ -147,10 +155,64 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.copy(appOverrides = updatedOverrides)
     }
 
+    private val _wallpaperPalette = MutableStateFlow(
+        WallpaperPaletteExtractor.extract(
+            context = application,
+            style = WallpaperStyle.ALPINE_DAWN,
+            customWallpaperUri = null
+        )
+    )
+    val wallpaperPalette: StateFlow<WallpaperPalette> = _wallpaperPalette.asStateFlow()
+
+    private var wallpaperColorsListener: Any? = null
+
     init {
         // Ensure saved config profiles remain synced with durable backup storage across updates
         viewModelScope.launch {
             runCatching { preferencesRepository.syncSavedProfilesMirror() }
+        }
+
+        // Keep dynamic wallpaper palette synchronized with wallpaper selection and system wallpaper changes
+        viewModelScope.launch {
+            preferences
+                .map { Triple(it.wallpaperStyle, it.customWallpaperUri, it.accentPalette) }
+                .distinctUntilChanged()
+                .collect { (style, customUri, accent) ->
+                    val extracted = withContext(Dispatchers.IO) {
+                        WallpaperPaletteExtractor.extract(
+                            context = getApplication(),
+                            style = style,
+                            customWallpaperUri = customUri,
+                            fallbackAccent = accent,
+                            fallbackDark = preferences.value.themeMode == ThemeMode.DARK
+                        )
+                    }
+                    _wallpaperPalette.value = extracted
+                    val activePreset = activeGlobalStylePresetOrNull(preferences.value)
+                    if (activePreset?.isDynamicWallpaperTheme == true) {
+                        reapplyActiveDynamicWallpaperTheme(extracted)
+                    }
+                }
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            val wm = runCatching { WallpaperManager.getInstance(application) }.getOrNull()
+            val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
+                if (colors != null && (which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                    if (preferences.value.wallpaperStyle == WallpaperStyle.SYSTEM_LIVE) {
+                        val extracted = WallpaperPaletteExtractor.fromWallpaperColors(colors)
+                        _wallpaperPalette.value = extracted
+                        val activePreset = activeGlobalStylePresetOrNull(preferences.value)
+                        if (activePreset?.isDynamicWallpaperTheme == true) {
+                            reapplyActiveDynamicWallpaperTheme(extracted)
+                        }
+                    }
+                }
+            }
+            wallpaperColorsListener = listener
+            runCatching {
+                wm?.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+            }
         }
 
         // Seed initial default home & dock apps and default Clock widget once
@@ -2995,6 +3057,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val themeMode: ThemeMode,
         val accentPalette: AccentPalette,
         val typographyPreset: TypographyPreset,
+        val dynamicColorEnabled: Boolean? = null,
         val wallpaperStyle: WallpaperStyle? = null,
         val bgEnabled: Boolean,
         val colorHex: Long?,
@@ -3010,14 +3073,117 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val drawerBgColorHex: Long?,
         val drawerBgOpacity: Float,
         val drawerBgBlurDp: Float,
+        val textSizeSp: Int = 12,
+        val textBold: Boolean = false,
         val textShadow: Boolean = true,
+        val textHighContrast: Boolean = false,
+        val textColorHex: Long? = 0xFFFFFFFFL,
+        val hideText: Boolean = false,
         val showHomeLabels: Boolean = true,
         val showDockLabels: Boolean = false
     )
 
-    private fun globalPresetSurfaceStyle(preset: GlobalStylePreset, prefs: LauncherPreferences): GlobalPresetSurfaceStyle {
+    private fun extractCurrentWallpaperPalette(prefs: LauncherPreferences): WallpaperPalette {
+        return WallpaperPaletteExtractor.extract(
+            context = getApplication(),
+            style = prefs.wallpaperStyle,
+            customWallpaperUri = prefs.customWallpaperUri,
+            fallbackAccent = prefs.accentPalette,
+            fallbackDark = prefs.themeMode == ThemeMode.DARK
+        ).also { _wallpaperPalette.value = it }
+    }
+
+    private fun globalPresetSurfaceStyle(
+        preset: GlobalStylePreset,
+        prefs: LauncherPreferences,
+        wallpaperPaletteOverride: WallpaperPalette? = null
+    ): GlobalPresetSurfaceStyle {
         val d = LauncherPreferences()
         return when (preset) {
+            GlobalStylePreset.WALLPAPER_FROST -> {
+                val wp = wallpaperPaletteOverride ?: extractCurrentWallpaperPalette(prefs)
+                GlobalPresetSurfaceStyle(
+                    themeMode = wp.suggestedThemeMode,
+                    accentPalette = wp.closestAccentPalette,
+                    typographyPreset = preset.textFontPreset,
+                    dynamicColorEnabled = true,
+                    bgEnabled = true,
+                    colorHex = wp.surfaceTintArgb,
+                    opacity = if (wp.isLightWallpaper) 0.48f else 0.42f,
+                    blurDp = 12f,
+                    cornerRadiusDp = 24,
+                    showBorder = true,
+                    borderColorHex = wp.borderArgb,
+                    borderWidthDp = 1.2f,
+                    folderColorHex = wp.folderSurfaceArgb,
+                    folderCornerRadiusDp = 24,
+                    drawerBgEnabled = true,
+                    drawerBgColorHex = wp.drawerSurfaceArgb,
+                    drawerBgOpacity = if (wp.isLightWallpaper) 0.68f else 0.78f,
+                    drawerBgBlurDp = 14f,
+                    textSizeSp = preset.textSizeSp,
+                    textBold = preset.textBold,
+                    textShadow = !wp.isLightWallpaper,
+                    textHighContrast = wp.isLightWallpaper,
+                    textColorHex = wp.textArgb
+                )
+            }
+            GlobalStylePreset.WALLPAPER_MATTE -> {
+                val wp = wallpaperPaletteOverride ?: extractCurrentWallpaperPalette(prefs)
+                GlobalPresetSurfaceStyle(
+                    themeMode = wp.suggestedThemeMode,
+                    accentPalette = wp.closestAccentPalette,
+                    typographyPreset = preset.textFontPreset,
+                    dynamicColorEnabled = true,
+                    bgEnabled = true,
+                    colorHex = wp.matteSurfaceArgb,
+                    opacity = 0.94f,
+                    blurDp = 0f,
+                    cornerRadiusDp = 18,
+                    showBorder = true,
+                    borderColorHex = wp.primaryArgb,
+                    borderWidthDp = 1.2f,
+                    folderColorHex = wp.matteSurfaceArgb,
+                    folderCornerRadiusDp = 20,
+                    drawerBgEnabled = true,
+                    drawerBgColorHex = wp.drawerSurfaceArgb,
+                    drawerBgOpacity = 0.94f,
+                    drawerBgBlurDp = 0f,
+                    textSizeSp = preset.textSizeSp,
+                    textBold = preset.textBold,
+                    textShadow = false,
+                    textHighContrast = true,
+                    textColorHex = wp.matteTextArgb
+                )
+            }
+            GlobalStylePreset.WALLPAPER_EDITORIAL -> {
+                val wp = wallpaperPaletteOverride ?: extractCurrentWallpaperPalette(prefs)
+                GlobalPresetSurfaceStyle(
+                    themeMode = wp.suggestedThemeMode,
+                    accentPalette = wp.closestAccentPalette,
+                    typographyPreset = preset.textFontPreset,
+                    dynamicColorEnabled = true,
+                    bgEnabled = true,
+                    colorHex = wp.surfaceTintArgb,
+                    opacity = if (wp.isLightWallpaper) 0.56f else 0.48f,
+                    blurDp = 10f,
+                    cornerRadiusDp = 22,
+                    showBorder = true,
+                    borderColorHex = wp.secondaryArgb,
+                    borderWidthDp = 1.5f,
+                    folderColorHex = wp.folderSurfaceArgb,
+                    folderCornerRadiusDp = 24,
+                    drawerBgEnabled = true,
+                    drawerBgColorHex = wp.drawerSurfaceArgb,
+                    drawerBgOpacity = if (wp.isLightWallpaper) 0.74f else 0.84f,
+                    drawerBgBlurDp = 12f,
+                    textSizeSp = preset.textSizeSp,
+                    textBold = preset.textBold,
+                    textShadow = true,
+                    textHighContrast = wp.isLightWallpaper,
+                    textColorHex = wp.textArgb
+                )
+            }
             GlobalStylePreset.CUSTOM -> GlobalPresetSurfaceStyle(
                 themeMode = prefs.themeMode,
                 accentPalette = prefs.accentPalette,
@@ -3037,12 +3203,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = prefs.universalBackgroundColorHex,
                 drawerBgOpacity = prefs.universalBackgroundOpacity,
                 drawerBgBlurDp = prefs.universalBackgroundBlurDp,
-                textShadow = prefs.themeTextShadowEnabled
+                textSizeSp = prefs.themeTextSizeSp,
+                textBold = prefs.themeTextBold,
+                textShadow = prefs.themeTextShadowEnabled,
+                textHighContrast = prefs.themeTextHighContrast,
+                textColorHex = prefs.themeTextColorHex,
+                hideText = prefs.themeHideText
             )
             GlobalStylePreset.DEFAULT -> GlobalPresetSurfaceStyle(
                 themeMode = d.themeMode,
                 accentPalette = d.accentPalette,
-                typographyPreset = d.typographyPreset,
+                typographyPreset = preset.textFontPreset,
                 wallpaperStyle = d.wallpaperStyle,
                 bgEnabled = d.dockBackgroundEnabled,
                 colorHex = d.dockBackgroundColorHex,
@@ -3057,12 +3228,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgEnabled = d.drawerBackgroundEnabled,
                 drawerBgColorHex = d.drawerBackgroundColorHex,
                 drawerBgOpacity = d.drawerBackgroundOpacity,
-                drawerBgBlurDp = d.drawerBackgroundBlurDp
+                drawerBgBlurDp = d.drawerBackgroundBlurDp,
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.FROSTED_CLEAR -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.SYSTEM,
                 accentPalette = AccentPalette.SLATE,
-                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFFFFFFFFL,
                 opacity = 0.14f,
@@ -3077,12 +3253,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = null,
                 drawerBgOpacity = 0f,
                 drawerBgBlurDp = 0f,
-                textShadow = true
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.ROUNDED -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.SYSTEM,
                 accentPalette = AccentPalette.SLATE,
-                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = null,
                 opacity = 0.42f,
@@ -3097,12 +3277,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = null,
                 drawerBgOpacity = 0.22f,
                 drawerBgBlurDp = 0f,
-                textShadow = true
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.MATTE_SOLID -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.SYSTEM,
                 accentPalette = AccentPalette.SAND,
-                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = null,
                 opacity = 0.94f,
@@ -3117,12 +3301,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = null,
                 drawerBgOpacity = 0.94f,
                 drawerBgBlurDp = 0f,
-                textShadow = false
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.NEON_CYBER -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.DARK,
                 accentPalette = AccentPalette.SLATE,
-                typographyPreset = TypographyPreset.TECHNICAL_MONO,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFF00E5FFL,
                 opacity = 0.28f,
@@ -3137,12 +3325,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = 0xFF001122L,
                 drawerBgOpacity = 0.85f,
                 drawerBgBlurDp = 16f,
-                textShadow = true
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.MIDNIGHT_AMOLED -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.DARK,
                 accentPalette = AccentPalette.SLATE,
-                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFF0A0A0AL,
                 opacity = 0.98f,
@@ -3157,12 +3349,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = 0xFF000000L,
                 drawerBgOpacity = 0.98f,
                 drawerBgBlurDp = 0f,
-                textShadow = false
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.SUNSET_GLOW -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.LIGHT,
                 accentPalette = AccentPalette.SAND,
-                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFFFF7043L,
                 opacity = 0.32f,
@@ -3171,18 +3367,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 showBorder = true,
                 borderColorHex = 0xFFFFAB91L,
                 borderWidthDp = 1.5f,
-                folderColorHex = 0xFFFFCCBC_40.toLong(),
+                folderColorHex = 0xFFFFCCBCL,
                 folderCornerRadiusDp = 28,
                 drawerBgEnabled = true,
                 drawerBgColorHex = 0xFFFFF3E0L,
                 drawerBgOpacity = 0.78f,
                 drawerBgBlurDp = 12f,
-                textShadow = true
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.ARCTIC_FROST -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.LIGHT,
                 accentPalette = AccentPalette.SLATE,
-                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFFE0F7FAL,
                 opacity = 0.45f,
@@ -3197,12 +3397,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = 0xFFE0F7FAL,
                 drawerBgOpacity = 0.65f,
                 drawerBgBlurDp = 14f,
-                textShadow = true
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.EMERALD_HAZE -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.DARK,
                 accentPalette = AccentPalette.SAGE,
-                typographyPreset = TypographyPreset.GEOMETRIC_SANS,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFF004D40L,
                 opacity = 0.42f,
@@ -3217,12 +3421,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = 0xFF00251AL,
                 drawerBgOpacity = 0.82f,
                 drawerBgBlurDp = 12f,
-                textShadow = true
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.ROYAL_AMETHYST -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.DARK,
                 accentPalette = AccentPalette.SLATE,
-                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFF311B92L,
                 opacity = 0.45f,
@@ -3237,12 +3445,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = 0xFF120831L,
                 drawerBgOpacity = 0.88f,
                 drawerBgBlurDp = 14f,
-                textShadow = true
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.VINTAGE_SEPIA -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.LIGHT,
                 accentPalette = AccentPalette.SAND,
-                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFFD7CCC8L,
                 opacity = 0.60f,
@@ -3257,12 +3469,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = 0xFFEFEBE9L,
                 drawerBgOpacity = 0.82f,
                 drawerBgBlurDp = 8f,
-                textShadow = false
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
             GlobalStylePreset.OBSIDIAN_GOLD -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.DARK,
                 accentPalette = AccentPalette.SAND,
-                typographyPreset = TypographyPreset.EDITORIAL_SERIF,
+                typographyPreset = preset.textFontPreset,
                 bgEnabled = true,
                 colorHex = 0xFF1A1A1AL,
                 opacity = 0.90f,
@@ -3277,7 +3493,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 drawerBgColorHex = 0xFF0F0F0FL,
                 drawerBgOpacity = 0.95f,
                 drawerBgBlurDp = 0f,
-                textShadow = true
+                textSizeSp = preset.textSizeSp,
+                textBold = preset.textBold,
+                textShadow = preset.textShadow,
+                textHighContrast = preset.textHighContrast,
+                textColorHex = preset.textColorHex
             )
         }
     }
@@ -3288,22 +3508,37 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun applySurfaceStyleToPrefs(prefs: LauncherPreferences, s: GlobalPresetSurfaceStyle): LauncherPreferences {
+        val clampedTextSize = s.textSizeSp.coerceIn(9, 16)
         return prefs.copy(
             themeMode = s.themeMode,
             accentPalette = s.accentPalette,
+            dynamicColorEnabled = s.dynamicColorEnabled ?: prefs.dynamicColorEnabled,
             typographyPreset = s.typographyPreset,
             wallpaperStyle = s.wallpaperStyle ?: prefs.wallpaperStyle,
             showAppLabelsHome = s.showHomeLabels,
             showDockLabels = s.showDockLabels,
             showSearchBarLabels = true,
             showAppLabelsDrawer = true,
+            themeHideText = s.hideText,
+            themeTextSizeSp = clampedTextSize,
+            themeTextBold = s.textBold,
             themeTextShadowEnabled = s.textShadow,
+            themeTextHighContrast = s.textHighContrast,
+            themeTextColorHex = s.textColorHex,
             iconLabelUseTheme = true,
             iconLabelFontPreset = s.typographyPreset,
+            iconLabelSizeSp = clampedTextSize,
+            iconLabelBold = s.textBold,
             iconLabelShadowEnabled = s.textShadow,
+            iconLabelHighContrast = s.textHighContrast,
+            iconLabelColorHex = s.textColorHex,
             drawerLabelUseTheme = true,
             drawerLabelFontPreset = s.typographyPreset,
+            drawerLabelSizeSp = clampedTextSize,
+            drawerLabelBold = s.textBold,
             drawerLabelShadowEnabled = s.textShadow,
+            drawerLabelHighContrast = s.textHighContrast,
+            drawerLabelColorHex = s.textColorHex,
             // Dock
             dockBackgroundEnabled = s.bgEnabled,
             dockBackgroundColorHex = s.colorHex,
@@ -3351,7 +3586,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     showBorder = s.showBorder,
                     borderColorHex = s.borderColorHex,
                     borderWidthDp = s.borderWidthDp,
-                    fontPreset = null
+                    fontPreset = null,
+                    textColorHex = null
                 )
             },
             // Drawer Category Tiles
@@ -3371,10 +3607,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
+    private fun reapplyActiveDynamicWallpaperTheme(palette: WallpaperPalette) {
+        updatePref { current ->
+            val preset = activeGlobalStylePresetOrNull(current)
+            if (preset?.isDynamicWallpaperTheme == true) {
+                val s = globalPresetSurfaceStyle(preset, current, wallpaperPaletteOverride = palette)
+                applySurfaceStyleToPrefs(current, s)
+            } else {
+                current
+            }
+        }
+    }
+
     fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
         val interim = prefs.copy(activeGlobalStylePreset = preset.name)
         val s = globalPresetSurfaceStyle(preset, interim)
         applySurfaceStyleToPrefs(interim, s)
+    }
+
+    fun toggleGlobalStylePreset(preset: GlobalStylePreset) = updatePref { prefs ->
+        if (prefs.activeGlobalStylePreset == preset.name) {
+            prefs.copy(activeGlobalStylePreset = null)
+        } else {
+            val interim = prefs.copy(activeGlobalStylePreset = preset.name)
+            val s = globalPresetSurfaceStyle(preset, interim)
+            applySurfaceStyleToPrefs(interim, s)
+        }
+    }
+
+    fun activateSectionPreset(sectionId: String, presetId: String) = updatePref { prefs ->
+        prefs.copy(activeSectionPresets = prefs.activeSectionPresets + (sectionId to presetId))
+    }
+
+    fun deactivateSectionPreset(sectionId: String) = updatePref { prefs ->
+        if (sectionId !in prefs.activeSectionPresets) {
+            prefs
+        } else {
+            prefs.copy(activeSectionPresets = prefs.activeSectionPresets - sectionId)
+        }
     }
 
     private fun updatePrefAndReapplyGlobalPreset(transform: (LauncherPreferences) -> LauncherPreferences) {
@@ -3814,7 +4084,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefs.copy(
                 typographyPreset = preset,
                 iconLabelUseTheme = true,
+                iconLabelFontPreset = preset,
                 drawerLabelUseTheme = true,
+                drawerLabelFontPreset = preset,
                 themeHideText = false,
                 showAppLabelsHome = true,
                 showAppLabelsDrawer = true,
@@ -3824,7 +4096,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             prefs.copy(
                 typographyPreset = preset,
                 iconLabelUseTheme = true,
-                drawerLabelUseTheme = true
+                iconLabelFontPreset = preset,
+                drawerLabelUseTheme = true,
+                drawerLabelFontPreset = preset
             )
         }
     }
@@ -3848,46 +4122,76 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setHomeLayoutLocked(locked: Boolean) = updatePref { it.copy(homeLayoutLocked = locked) }
     fun setThemeTextSizeSp(sizeSp: Int) = updatePref {
+        val clamped = sizeSp.coerceIn(9, 16)
         it.copy(
-            themeTextSizeSp = sizeSp.coerceIn(9, 16),
+            themeTextSizeSp = clamped,
             iconLabelUseTheme = true,
-            drawerLabelUseTheme = true
+            iconLabelSizeSp = clamped,
+            drawerLabelUseTheme = true,
+            drawerLabelSizeSp = clamped
         )
     }
     fun setThemeTextBold(bold: Boolean) = updatePref {
         it.copy(
             themeTextBold = bold,
             iconLabelUseTheme = true,
-            drawerLabelUseTheme = true
+            iconLabelBold = bold,
+            drawerLabelUseTheme = true,
+            drawerLabelBold = bold
         )
     }
     fun setThemeTextShadowEnabled(enabled: Boolean) = updatePref {
         it.copy(
             themeTextShadowEnabled = enabled,
             iconLabelUseTheme = true,
-            drawerLabelUseTheme = true
+            iconLabelShadowEnabled = enabled,
+            drawerLabelUseTheme = true,
+            drawerLabelShadowEnabled = enabled
         )
     }
     fun setThemeTextColorHex(hex: Long?) = updatePref {
         it.copy(
             themeTextColorHex = hex,
             iconLabelUseTheme = true,
-            drawerLabelUseTheme = true
+            iconLabelColorHex = hex,
+            drawerLabelUseTheme = true,
+            drawerLabelColorHex = hex
         )
     }
     fun setThemeTextHighContrast(enabled: Boolean) = updatePref {
         it.copy(
             themeTextHighContrast = enabled,
             iconLabelUseTheme = true,
-            drawerLabelUseTheme = true
+            iconLabelHighContrast = enabled,
+            drawerLabelUseTheme = true,
+            drawerLabelHighContrast = enabled
         )
     }
-    fun setWallpaperStyle(style: WallpaperStyle) = updatePref { it.copy(wallpaperStyle = style) }
-    fun setCustomWallpaperUri(uri: String?) = updatePref {
-        it.copy(
+    fun setWallpaperStyle(style: WallpaperStyle) = updatePref { prefs ->
+        val updated = prefs.copy(wallpaperStyle = style)
+        val palette = extractCurrentWallpaperPalette(updated)
+        val activePreset = activeGlobalStylePresetOrNull(updated)
+        if (activePreset?.isDynamicWallpaperTheme == true) {
+            val s = globalPresetSurfaceStyle(activePreset, updated, wallpaperPaletteOverride = palette)
+            applySurfaceStyleToPrefs(updated, s)
+        } else {
+            updated
+        }
+    }
+    fun setCustomWallpaperUri(uri: String?) = updatePref { prefs ->
+        WallpaperPaletteExtractor.clearCacheForUri(uri)
+        val updated = prefs.copy(
             wallpaperStyle = if (uri != null) WallpaperStyle.CUSTOM_PHOTO else WallpaperStyle.MIST,
             customWallpaperUri = uri
         )
+        val palette = extractCurrentWallpaperPalette(updated)
+        val activePreset = activeGlobalStylePresetOrNull(updated)
+        if (activePreset?.isDynamicWallpaperTheme == true) {
+            val s = globalPresetSurfaceStyle(activePreset, updated, wallpaperPaletteOverride = palette)
+            applySurfaceStyleToPrefs(updated, s)
+        } else {
+            updated
+        }
     }
     fun setIconPackStyle(style: IconPackStyle) = updatePref {
         it.copy(iconPackStyle = style, externalIconPackPackage = null)
@@ -5469,5 +5773,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerLayoutMode = DrawerLayoutMode.CLEAN_GRID,
             appOverrides = emptyMap()
         )
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            val listener = wallpaperColorsListener as? WallpaperManager.OnColorsChangedListener
+            if (listener != null) {
+                runCatching {
+                    WallpaperManager.getInstance(getApplication()).removeOnColorsChangedListener(listener)
+                }
+            }
+            wallpaperColorsListener = null
+        }
     }
 }

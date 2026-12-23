@@ -257,7 +257,9 @@ fun AppDrawerScreen(
     val latestBlockUnderlyingDrawer by rememberUpdatedState(openFolder != null && !isDraggingApp)
 
     @Composable
-    fun rememberTopPullHandleModifier(): Modifier {
+    fun rememberTopPullHandleModifier(
+        interceptChildrenOnDownwardDrag: Boolean = false
+    ): Modifier {
         var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
         return Modifier
             .onGloballyPositioned { coords ->
@@ -265,49 +267,76 @@ fun AppDrawerScreen(
                     handleCoords = coords
                 }
             }
-            .pointerInput(Unit) {
-                val velocityTracker = VelocityTracker()
-                var lastRootY = 0f
-                var isFirstDragEvent = true
-                detectVerticalDragGestures(
-                    onDragStart = { startOffset ->
-                        velocityTracker.resetTracking()
-                        val rootPos = handleCoords?.takeIf { it.isAttached }?.localToRoot(startOffset) ?: startOffset
-                        lastRootY = rootPos.y
-                        isFirstDragEvent = true
-                    },
-                    onDragEnd = {
-                        val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
-                        latestOnSettleDrawerAfterDrag(vy)
-                    },
-                    onDragCancel = { latestOnSettleDrawerAfterDrag(0f) },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        val rootPos = handleCoords?.takeIf { it.isAttached }?.localToRoot(change.position)
-                        val deltaY = if (rootPos != null) {
-                            val d = if (isFirstDragEvent) {
-                                isFirstDragEvent = false
-                                val computed = rootPos.y - lastRootY
-                                if (abs(computed) < 0.5f) dragAmount else computed
-                            } else {
-                                rootPos.y - lastRootY
+            .pointerInput(interceptChildrenOnDownwardDrag) {
+                val pass = if (interceptChildrenOnDownwardDrag) {
+                    PointerEventPass.Initial
+                } else {
+                    PointerEventPass.Main
+                }
+                val slop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(
+                        requireUnconsumed = !interceptChildrenOnDownwardDrag,
+                        pass = pass
+                    )
+                    val startRootPos = handleCoords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(down.position)
+                        ?: down.position
+                    var lastRootY = startRootPos.y
+                    var draggingDown = false
+                    val velocityTracker = VelocityTracker()
+
+                    while (true) {
+                        val event = awaitPointerEvent(pass = pass)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+
+                        val rootPos = handleCoords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(change.position)
+                            ?: change.position
+
+                        if (!draggingDown) {
+                            val totalDy = rootPos.y - startRootPos.y
+                            val totalDx = rootPos.x - startRootPos.x
+                            // Ignore upward swipes and horizontal drags completely
+                            if (totalDy < -slop || (abs(totalDx) > slop && abs(totalDx) > abs(totalDy))) {
+                                break
                             }
+                            if (totalDy > slop && totalDy > abs(totalDx)) {
+                                draggingDown = true
+                                change.consume()
+                                velocityTracker.resetTracking()
+                                velocityTracker.addPosition(down.uptimeMillis, startRootPos)
+                                velocityTracker.addPosition(change.uptimeMillis, rootPos)
+                                val initialDelta = (rootPos.y - lastRootY).coerceAtLeast(0f)
+                                lastRootY = rootPos.y
+                                if (initialDelta > 0f) {
+                                    latestOnDragDrawerDelta(initialDelta)
+                                }
+                            }
+                        } else {
+                            change.consume()
+                            val deltaY = rootPos.y - lastRootY
                             lastRootY = rootPos.y
                             velocityTracker.addPosition(change.uptimeMillis, rootPos)
-                            d
-                        } else {
-                            isFirstDragEvent = false
-                            velocityTracker.addPosition(change.uptimeMillis, change.position)
-                            dragAmount
+                            if (deltaY != 0f) {
+                                latestOnDragDrawerDelta(deltaY)
+                            }
                         }
-                        latestOnDragDrawerDelta(deltaY)
                     }
-                )
+
+                    if (draggingDown) {
+                        val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+                        latestOnSettleDrawerAfterDrag(vy)
+                    }
+                }
             }
     }
 
-    val topHandleDragModifier = rememberTopPullHandleModifier()
-    val topSearchDragModifier = rememberTopPullHandleModifier()
+    val topHandleDragModifier = rememberTopPullHandleModifier(interceptChildrenOnDownwardDrag = false)
+    val topSearchDragModifier = rememberTopPullHandleModifier(interceptChildrenOnDownwardDrag = true)
 
 
     FrostedDrawerContainer(
@@ -362,17 +391,17 @@ fun AppDrawerScreen(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 36.dp)
+                        .heightIn(min = 48.dp)
                         .then(topHandleDragModifier)
                         .padding(top = if (adaptive.isTablet) 14.dp else 10.dp, bottom = 8.dp)
                         .testTag("drawer_top_pull_handle")
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(if (adaptive.isTablet) 42.dp else 34.dp)
+                            .width(if (adaptive.isTablet) 44.dp else 36.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(drawerContentColor(preferences).copy(alpha = 0.28f))
+                            .background(drawerContentColor(preferences).copy(alpha = 0.32f))
                     )
                 }
 

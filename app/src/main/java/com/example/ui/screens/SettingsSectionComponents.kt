@@ -57,16 +57,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.GlobalStylePreset
+import com.example.model.TypographyPreset
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.PlayfairDisplayFamily
+import com.example.ui.theme.PlusJakartaSansFamily
+import com.example.ui.theme.WallpaperPalette
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -789,11 +797,23 @@ private fun SurfaceSliderLabel(
     }
 }
 
+private fun presetPreviewFontFamily(preset: TypographyPreset): FontFamily = when (preset) {
+    TypographyPreset.GEOMETRIC_SANS -> PlusJakartaSansFamily
+    TypographyPreset.EDITORIAL_SERIF -> PlayfairDisplayFamily
+    TypographyPreset.TECHNICAL_MONO -> JetBrainsMonoFamily
+}
+
 @Composable
 internal fun GlobalThemePresetRow(
     activePresetName: String?,
     onSelectPreset: (GlobalStylePreset) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    wallpaperPalette: WallpaperPalette? = null,
+    customTypographyPreset: TypographyPreset = TypographyPreset.GEOMETRIC_SANS,
+    customTextBold: Boolean = false,
+    customTextShadow: Boolean = true,
+    customTextHighContrast: Boolean = false,
+    customTextColorHex: Long? = 0xFFFFFFFFL
 ) {
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -803,10 +823,60 @@ internal fun GlobalThemePresetRow(
     ) {
         items(GlobalStylePreset.entries, key = { it.name }) { preset ->
             val selected = activePresetName == preset.name
-            val accent = Color(preset.previewAccentHex)
+            val dynamicWp = if (preset.isDynamicWallpaperTheme) wallpaperPalette else null
+            val accent = if (dynamicWp != null) {
+                Color(dynamicWp.primaryArgb)
+            } else {
+                Color(preset.previewAccentHex)
+            }
+            val secondaryAccent = if (dynamicWp != null) {
+                Color(dynamicWp.secondaryArgb)
+            } else {
+                accent.copy(alpha = 0.16f)
+            }
             val corner = (preset.previewCornerDp / 3f).roundToInt().coerceIn(5, 14).dp
-            val isSolidPreset = preset == GlobalStylePreset.MATTE_SOLID
+            val isSolidPreset = preset == GlobalStylePreset.MATTE_SOLID || preset == GlobalStylePreset.WALLPAPER_MATTE
             val isLowOpacityPreset = preset == GlobalStylePreset.FROSTED_CLEAR
+            val isCustomPreset = preset == GlobalStylePreset.CUSTOM
+
+            val previewFontPreset = if (isCustomPreset) customTypographyPreset else preset.textFontPreset
+            val previewTextBold = if (isCustomPreset) customTextBold else preset.textBold
+            val previewTextShadow = when {
+                isCustomPreset -> customTextShadow
+                dynamicWp != null && preset == GlobalStylePreset.WALLPAPER_FROST -> !dynamicWp.isLightWallpaper
+                else -> preset.textShadow
+            }
+            val previewTextHighContrast = when {
+                isCustomPreset -> customTextHighContrast
+                dynamicWp != null && preset == GlobalStylePreset.WALLPAPER_FROST -> dynamicWp.isLightWallpaper
+                dynamicWp != null && preset == GlobalStylePreset.WALLPAPER_EDITORIAL -> dynamicWp.isLightWallpaper
+                else -> preset.textHighContrast
+            }
+            val previewTextColorHex = when {
+                isCustomPreset -> customTextColorHex
+                dynamicWp != null && preset == GlobalStylePreset.WALLPAPER_MATTE -> dynamicWp.matteTextArgb
+                dynamicWp != null -> dynamicWp.textArgb
+                else -> preset.textColorHex
+            }
+            val previewFontFamily = presetPreviewFontFamily(previewFontPreset)
+            val previewTextColor = previewTextColorHex?.let { Color(it) } ?: Color.White
+            val previewSummary = if (isCustomPreset) {
+                buildString {
+                    append(customTypographyPreset.displayName)
+                    if (customTextBold) append(" · Bold")
+                }
+            } else {
+                preset.textStyleSummary
+            }
+
+            val isDarkSurfaceTheme = when {
+                dynamicWp != null -> !dynamicWp.isLightWallpaper
+                else -> preset == GlobalStylePreset.NEON_CYBER ||
+                    preset == GlobalStylePreset.MIDNIGHT_AMOLED ||
+                    preset == GlobalStylePreset.EMERALD_HAZE ||
+                    preset == GlobalStylePreset.ROYAL_AMETHYST ||
+                    preset == GlobalStylePreset.OBSIDIAN_GOLD
+            }
 
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -824,7 +894,7 @@ internal fun GlobalThemePresetRow(
                     }
                 ),
                 modifier = Modifier
-                    .width(132.dp)
+                    .width(138.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .clickable { onSelectPreset(preset) }
                     .testTag("global_preset_${preset.name.lowercase()}")
@@ -836,69 +906,126 @@ internal fun GlobalThemePresetRow(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(52.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(
                                 Brush.linearGradient(
-                                    colors = listOf(
-                                        accent.copy(alpha = 0.36f),
-                                        accent.copy(alpha = 0.14f)
-                                    )
+                                    colors = when {
+                                        dynamicWp != null -> listOf(
+                                            accent.copy(alpha = if (dynamicWp.isLightWallpaper) 0.52f else 0.72f),
+                                            secondaryAccent.copy(alpha = if (dynamicWp.isLightWallpaper) 0.35f else 0.55f)
+                                        )
+                                        isDarkSurfaceTheme -> listOf(
+                                            Color(0xFF101318L),
+                                            accent.copy(alpha = 0.42f)
+                                        )
+                                        else -> listOf(
+                                            accent.copy(alpha = 0.42f),
+                                            accent.copy(alpha = 0.16f)
+                                        )
+                                    }
                                 )
                             )
                             .padding(6.dp)
                     ) {
                         val chipFill = when {
+                            dynamicWp != null && preset == GlobalStylePreset.WALLPAPER_MATTE -> Color(dynamicWp.matteSurfaceArgb).copy(alpha = 0.94f)
+                            dynamicWp != null -> Color(dynamicWp.surfaceTintArgb).copy(alpha = 0.62f)
+                            isDarkSurfaceTheme -> Color(0xFF161A20L).copy(alpha = 0.78f)
                             isLowOpacityPreset -> Color.White.copy(alpha = 0.24f)
                             isSolidPreset -> MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
-                            else -> Color.White.copy(alpha = 0.52f)
+                            else -> Color.White.copy(alpha = 0.48f)
                         }
                         val chipBorderColor = when {
+                            dynamicWp != null -> Color(dynamicWp.borderArgb).copy(alpha = 0.85f)
+                            isDarkSurfaceTheme -> accent.copy(alpha = 0.75f)
                             isLowOpacityPreset -> Color.White.copy(alpha = 0.85f)
                             preset == GlobalStylePreset.ROUNDED -> Color.Transparent
                             else -> accent.copy(alpha = 0.45f)
                         }
-                        Column(
+                        Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.82f)
+                                        .height(14.dp)
+                                        .clip(RoundedCornerShape(corner))
+                                        .background(chipFill)
+                                        .then(
+                                            if (chipBorderColor != Color.Transparent) {
+                                                Modifier.border(
+                                                    width = 0.8.dp,
+                                                    color = chipBorderColor,
+                                                    shape = RoundedCornerShape(corner)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(14.dp)
+                                        .clip(RoundedCornerShape(corner))
+                                        .background(chipFill)
+                                        .then(
+                                            if (chipBorderColor != Color.Transparent) {
+                                                Modifier.border(
+                                                    width = 0.8.dp,
+                                                    color = chipBorderColor,
+                                                    shape = RoundedCornerShape(corner)
+                                                )
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                )
+                            }
+
+                            val samplePillBg = when {
+                                previewTextHighContrast && previewTextColor.luminance() > 0.5f -> Color.Black.copy(alpha = 0.72f)
+                                previewTextHighContrast -> Color.White.copy(alpha = 0.88f)
+                                isDarkSurfaceTheme -> Color.Black.copy(alpha = 0.48f)
+                                previewTextColor.luminance() > 0.65f -> Color.Black.copy(alpha = 0.30f)
+                                else -> Color.White.copy(alpha = 0.68f)
+                            }
                             Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .fillMaxWidth(0.76f)
-                                    .height(14.dp)
-                                    .clip(RoundedCornerShape(corner))
-                                    .background(chipFill)
-                                    .then(
-                                        if (chipBorderColor != Color.Transparent) {
-                                            Modifier.border(
-                                                width = 0.8.dp,
-                                                color = chipBorderColor,
-                                                shape = RoundedCornerShape(corner)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(samplePillBg)
+                                    .padding(horizontal = 7.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Aa",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontFamily = previewFontFamily,
+                                        fontWeight = if (previewTextBold) FontWeight.Bold else FontWeight.Normal,
+                                        fontSize = 15.sp,
+                                        shadow = if (previewTextShadow) {
+                                            Shadow(
+                                                color = Color.Black.copy(alpha = 0.55f),
+                                                offset = Offset(0f, 1.5f),
+                                                blurRadius = 3f
                                             )
                                         } else {
-                                            Modifier
+                                            null
                                         }
-                                    )
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(14.dp)
-                                    .clip(RoundedCornerShape(corner))
-                                    .background(chipFill)
-                                    .then(
-                                        if (chipBorderColor != Color.Transparent) {
-                                            Modifier.border(
-                                                width = 0.8.dp,
-                                                color = chipBorderColor,
-                                                shape = RoundedCornerShape(corner)
-                                            )
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
-                            )
+                                    ),
+                                    color = previewTextColor,
+                                    maxLines = 1
+                                )
+                            }
                         }
+
                         if (selected) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -910,7 +1037,7 @@ internal fun GlobalThemePresetRow(
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Check,
-                                    contentDescription = "Active background preset",
+                                    contentDescription = "Active theme preset",
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     modifier = Modifier.size(12.dp)
                                 )
@@ -938,6 +1065,24 @@ internal fun GlobalThemePresetRow(
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Surface(
+                        shape = RoundedCornerShape(7.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                        modifier = Modifier.testTag("global_preset_text_style_${preset.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = previewSummary,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = previewFontFamily,
+                                fontWeight = if (previewTextBold) FontWeight.Bold else FontWeight.Medium,
+                                fontSize = 10.5.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
         }

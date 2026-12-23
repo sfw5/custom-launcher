@@ -1,5 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -252,6 +260,94 @@ internal fun SectionPresetStrip(
             HorizontalDivider(
                 modifier = Modifier.padding(top = 8.dp, bottom = 10.dp),
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PresetControlledSection(
+    rowTag: String,
+    presets: List<SectionPresetItem>,
+    activePresetId: String?,
+    onSelectPreset: (SectionPresetItem) -> Unit,
+    onDisablePreset: () -> Unit,
+    title: String = "Presets",
+    showPreviewBar: Boolean = true,
+    modifier: Modifier = Modifier,
+    customizationContent: @Composable ColumnScope.() -> Unit
+) {
+    val activePreset = presets.firstOrNull { it.id == activePresetId }
+    val resolvedPresets = presets.map { item ->
+        val isSelected = item.id == activePresetId
+        item.copy(
+            selected = isSelected,
+            onClick = {
+                if (isSelected) {
+                    onDisablePreset()
+                } else {
+                    onSelectPreset(item)
+                }
+            }
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(200))
+    ) {
+        SectionPresetStrip(
+            presets = resolvedPresets,
+            rowTag = rowTag,
+            title = title,
+            showBottomDivider = activePreset == null,
+            showPreviewBar = showPreviewBar
+        )
+
+        if (activePreset != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${rowTag}_minimized_notice")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = "${activePreset.title} preset active · Tap preset again to disable & customize",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = activePreset == null,
+            enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(160)),
+            exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("${rowTag}_customization_content"),
+                content = customizationContent
             )
         }
     }

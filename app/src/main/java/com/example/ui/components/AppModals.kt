@@ -5,12 +5,16 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -93,6 +97,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,6 +109,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -112,7 +118,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import kotlin.math.abs
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -1062,10 +1074,94 @@ fun WidgetPickerSheet(
             focusManager.clearFocus(force = true)
             runCatching { headerFocusRequester.requestFocus() }
         }
+        val coroutineScope = rememberCoroutineScope()
+        val sheetDragOffsetY = remember { Animatable(0f) }
+        val dismissThresholdPx = with(LocalDensity.current) { 96.dp.toPx() }
+        val latestOnDismiss by rememberUpdatedState(onDismiss)
+        var topHandleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+        val topPullToDismissModifier = Modifier
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    topHandleCoords = coords
+                }
+            }
+            .pointerInput(dismissThresholdPx) {
+                val slop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Main)
+                    val startRootPos = topHandleCoords
+                        ?.takeIf { it.isAttached }
+                        ?.localToRoot(down.position)
+                        ?: down.position
+                    var lastRootY = startRootPos.y
+                    var currentOffset = sheetDragOffsetY.value.coerceAtLeast(0f)
+                    var draggingDown = false
+                    val velocityTracker = VelocityTracker()
+
+                    while (true) {
+                        val event = awaitPointerEvent(pass = PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+
+                        val rootPos = topHandleCoords
+                            ?.takeIf { it.isAttached }
+                            ?.localToRoot(change.position)
+                            ?: change.position
+
+                        if (!draggingDown) {
+                            val totalDy = rootPos.y - startRootPos.y
+                            val totalDx = rootPos.x - startRootPos.x
+                            // Ignore upward swipes and horizontal drags completely
+                            if (totalDy < -slop || (abs(totalDx) > slop && abs(totalDx) > abs(totalDy))) {
+                                break
+                            }
+                            if (totalDy > slop && totalDy > abs(totalDx)) {
+                                draggingDown = true
+                                change.consume()
+                                velocityTracker.resetTracking()
+                                velocityTracker.addPosition(down.uptimeMillis, startRootPos)
+                                velocityTracker.addPosition(change.uptimeMillis, rootPos)
+                                currentOffset = (currentOffset + (rootPos.y - lastRootY)).coerceAtLeast(0f)
+                                lastRootY = rootPos.y
+                                val target = currentOffset
+                                coroutineScope.launch { sheetDragOffsetY.snapTo(target) }
+                            }
+                        } else {
+                            change.consume()
+                            val deltaY = rootPos.y - lastRootY
+                            lastRootY = rootPos.y
+                            velocityTracker.addPosition(change.uptimeMillis, rootPos)
+                            currentOffset = (currentOffset + deltaY).coerceAtLeast(0f)
+                            val target = currentOffset
+                            coroutineScope.launch { sheetDragOffsetY.snapTo(target) }
+                        }
+                    }
+
+                    if (draggingDown) {
+                        val vy = runCatching { velocityTracker.calculateVelocity().y }.getOrDefault(0f)
+                        val shouldDismiss = (currentOffset > dismissThresholdPx && vy >= -150f) ||
+                            (vy > 500f && currentOffset > 12f)
+                        if (shouldDismiss) {
+                            keyboardController?.hide()
+                            focusManager.clearFocus(force = true)
+                            latestOnDismiss()
+                        } else {
+                            coroutineScope.launch {
+                                sheetDragOffsetY.animateTo(0f, animationSpec = spring(stiffness = 420f))
+                            }
+                        }
+                    }
+                }
+            }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f)
+                .graphicsLayer {
+                    translationY = sheetDragOffsetY.value.coerceAtLeast(0f)
+                }
                 .nestedScroll(blockSheetVerticalDrag)
                 .pointerInput(Unit) {
                     detectVerticalDragGestures { change, _ ->
@@ -1079,47 +1175,69 @@ fun WidgetPickerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp)
             ) {
-                Row(
+                // Dedicated top pull-down handle & title header (only swiping down from here exits Widgets)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 20.dp, end = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .then(topPullToDismissModifier)
                 ) {
-                    Text(
-                        text = "Add Widget",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(vertical = 6.dp)
-                            .focusRequester(headerFocusRequester)
-                            .focusable()
-                    )
-                    IconButton(
-                        onClick = {
-                            keyboardController?.hide()
-                            focusManager.clearFocus(force = true)
-                            onDismiss()
-                        },
-                        modifier = Modifier.testTag("widget_picker_close_button")
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(top = 10.dp, bottom = 6.dp)
+                            .testTag("widget_picker_top_handle")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Close widgets list",
-                            modifier = Modifier.size(22.dp)
+                        Box(
+                            modifier = Modifier
+                                .width(38.dp)
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f))
                         )
                     }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Add Widget",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 6.dp)
+                                .focusRequester(headerFocusRequester)
+                                .focusable()
+                        )
+                        IconButton(
+                            onClick = {
+                                keyboardController?.hide()
+                                focusManager.clearFocus(force = true)
+                                onDismiss()
+                            },
+                            modifier = Modifier.testTag("widget_picker_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Close widgets list",
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Widgets are grouped by app. Tap an app to browse its widgets, then tap a widget to add it to Home.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
+                    )
                 }
-                Text(
-                    text = "Widgets are grouped by app. Tap an app to browse its widgets, then tap a widget to add it to Home.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)
-                )
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },

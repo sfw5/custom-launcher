@@ -101,6 +101,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -213,6 +214,7 @@ fun SettingsScreen(
     onNavigateBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val wallpaperPalette by viewModel.wallpaperPalette.collectAsStateWithLifecycle()
     val resolvedInitialTab = remember(initialTab) {
         initialTab ?: runCatching { SettingsTab.valueOf(viewModel.lastSettingsTabName) }
             .getOrDefault(SettingsTab.HOME)
@@ -788,16 +790,22 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Home,
                                 sectionTag = "settings_home_layout_section"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "home_layout_presets",
                                     showPreviewBar = false,
+                                    activePresetId = preferences.activeSectionPresets["home_layout_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("home_layout_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("home_layout_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "minimal",
                                             title = "Minimal",
                                             subtitle = "4×5 · No labels",
                                             accentHex = 0xFF548264L,
-                                            selected = preferences.gridColumns == 4 && preferences.gridRows == 5 && !preferences.showAppLabelsHome,
+                                            selected = false,
                                             icon = Icons.Outlined.Home,
                                             isClearPreview = true,
                                             onClick = { viewModel.applyHomeLayoutPreset(4, 5, showLabels = false, showDrawerArrow = false) }
@@ -807,7 +815,7 @@ fun SettingsScreen(
                                             title = "Balanced",
                                             subtitle = "4×6 · Labels on",
                                             accentHex = 0xFF4A6F94L,
-                                            selected = preferences.gridColumns == 4 && preferences.gridRows == 6 && preferences.showAppLabelsHome,
+                                            selected = false,
                                             icon = Icons.Outlined.Apps,
                                             onClick = { viewModel.applyHomeLayoutPreset(4, 6, showLabels = true, showDrawerArrow = true) }
                                         ),
@@ -816,7 +824,7 @@ fun SettingsScreen(
                                             title = "Dense",
                                             subtitle = "5×6 · More apps",
                                             accentHex = 0xFF72649EL,
-                                            selected = preferences.gridColumns == 5 && preferences.gridRows == 6 && preferences.showAppLabelsHome,
+                                            selected = false,
                                             icon = Icons.Outlined.Apps,
                                             isSolidPreview = true,
                                             onClick = { viewModel.applyHomeLayoutPreset(5, 6, showLabels = true, showDrawerArrow = true) }
@@ -826,13 +834,13 @@ fun SettingsScreen(
                                             title = "Clean Grid",
                                             subtitle = "5×5 · Icons only",
                                             accentHex = 0xFF93733FL,
-                                            selected = preferences.gridColumns == 5 && preferences.gridRows == 5 && !preferences.showAppLabelsHome,
+                                            selected = false,
                                             icon = Icons.Outlined.AutoAwesome,
                                             isOutlinePreview = true,
                                             onClick = { viewModel.applyHomeLayoutPreset(5, 5, showLabels = false, showDrawerArrow = true) }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingsSubheader("Grid Size")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -885,6 +893,7 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setShowAppLabelsHome,
                                     modifier = Modifier.testTag("show_home_labels_toggle")
                                 )
+                                }
                             }
                         }
 
@@ -899,15 +908,21 @@ fun SettingsScreen(
                                 toggleTag = "show_dock_toggle",
                                 initialExpanded = false
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "dock_presets",
+                                    activePresetId = preferences.activeSectionPresets["dock_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("dock_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("dock_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "frosted_pill",
                                             title = "Frosted Pill",
                                             subtitle = "Soft glass dock",
                                             accentHex = 0xFF548264L,
-                                            selected = preferences.dockStyle == DockStyle.ROUNDED && preferences.dockBackgroundEnabled && preferences.dockBackgroundBlurDp > 0.5f,
+                                            selected = false,
                                             cornerDp = 16,
                                             onClick = {
                                                 viewModel.applyDockPreset(
@@ -926,7 +941,7 @@ fun SettingsScreen(
                                             title = "Floating",
                                             subtitle = "Clear icons only",
                                             accentHex = 0xFF4A6F94L,
-                                            selected = preferences.dockStyle == DockStyle.NONE || (!preferences.dockBackgroundEnabled && !preferences.dockShowBorder),
+                                            selected = false,
                                             isClearPreview = true,
                                             onClick = {
                                                 viewModel.applyDockPreset(
@@ -945,7 +960,7 @@ fun SettingsScreen(
                                             title = "Matte Bar",
                                             subtitle = "Crisp solid bar",
                                             accentHex = 0xFF93733FL,
-                                            selected = preferences.dockStyle == DockStyle.RECTANGLE && preferences.dockBackgroundEnabled && preferences.dockBackgroundBlurDp <= 0.5f,
+                                            selected = false,
                                             isSolidPreview = true,
                                             cornerDp = 6,
                                             onClick = {
@@ -967,7 +982,7 @@ fun SettingsScreen(
                                             title = "3D Shelf",
                                             subtitle = "Elevated glass",
                                             accentHex = 0xFF72649EL,
-                                            selected = preferences.dockStyle == DockStyle.SHELF_3D,
+                                            selected = false,
                                             cornerDp = 10,
                                             onClick = {
                                                 viewModel.applyDockPreset(
@@ -982,7 +997,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingGroupLabel("Dock Grid Size")
                                 val dockColumnOptions = if (adaptive.isTablet) (3..12).toList() else (3..7).toList()
                                 FlowRow(
@@ -1113,6 +1128,7 @@ fun SettingsScreen(
                                         onResetStyle = viewModel::resetDockStyle
                                     )
                                 }
+                                }
                             }
                         }
 
@@ -1126,15 +1142,21 @@ fun SettingsScreen(
                                 sectionTag = "settings_search_bar_section",
                                 toggleTag = "persistent_search_bar_toggle"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "search_bar_presets",
+                                    activePresetId = preferences.activeSectionPresets["search_bar_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("search_bar_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("search_bar_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "frosted_pill",
                                             title = "Frosted Pill",
                                             subtitle = "Soft glass bar",
                                             accentHex = 0xFF548264L,
-                                            selected = preferences.searchBarStyle == SearchBarStyle.COMPACT_BAR && preferences.searchBarBackgroundEnabled && preferences.searchBarBlurDp > 0.5f,
+                                            selected = false,
                                             icon = Icons.Outlined.Search,
                                             cornerDp = 16,
                                             onClick = {
@@ -1154,7 +1176,7 @@ fun SettingsScreen(
                                             title = "Minimal Orb",
                                             subtitle = "Compact circle",
                                             accentHex = 0xFF4A6F94L,
-                                            selected = preferences.searchBarStyle == SearchBarStyle.CIRCLE_BUTTON,
+                                            selected = false,
                                             icon = Icons.Outlined.Search,
                                             cornerDp = 16,
                                             onClick = {
@@ -1174,7 +1196,7 @@ fun SettingsScreen(
                                             title = "Solid Bar",
                                             subtitle = "Full matte bar",
                                             accentHex = 0xFF93733FL,
-                                            selected = preferences.searchBarStyle == SearchBarStyle.FULL_BAR && preferences.searchBarBackgroundEnabled && preferences.searchBarBlurDp <= 0.5f && preferences.searchBarOpacity > 0.5f,
+                                            selected = false,
                                             icon = Icons.Outlined.Search,
                                             isSolidPreview = true,
                                             cornerDp = 8,
@@ -1197,7 +1219,7 @@ fun SettingsScreen(
                                             title = "Glass Outline",
                                             subtitle = "Crisp clear ring",
                                             accentHex = 0xFF72649EL,
-                                            selected = preferences.searchBarShowBorder && preferences.searchBarOpacity <= 0.01f && preferences.searchBarBlurDp <= 0.5f,
+                                            selected = false,
                                             icon = Icons.Outlined.Search,
                                             isOutlinePreview = true,
                                             cornerDp = 16,
@@ -1214,7 +1236,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingGroupLabel("Search Bar Mode")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1338,6 +1360,7 @@ fun SettingsScreen(
                                         .padding(horizontal = 4.dp, vertical = 4.dp)
                                         .testTag("google_feed_troubleshooting_text")
                                 )
+                                }
                             }
                         }
 
@@ -1349,19 +1372,21 @@ fun SettingsScreen(
                                 sectionTag = "home_widget_bg_card",
                                 initialExpanded = false
                             ) {
-                                val widgetClear = !preferences.clockBackgroundEnabled && !preferences.widgetShowBorder
-                                val widgetOutline = preferences.widgetShowBorder && (!preferences.clockBackgroundEnabled || (preferences.clockBackgroundOpacity <= 0.01f && preferences.clockBackgroundBlurDp <= 0.5f))
-                                val widgetSolid = !widgetOutline && preferences.clockBackgroundEnabled && preferences.clockBackgroundBlurDp <= 0.5f
-                                val widgetFrosted = !widgetOutline && preferences.clockBackgroundEnabled && preferences.clockBackgroundBlurDp > 0.5f
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "widget_presets",
+                                    activePresetId = preferences.activeSectionPresets["widget_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("widget_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("widget_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "frosted_glass",
                                             title = "Frosted Glass",
                                             subtitle = "Translucent card",
                                             accentHex = 0xFF548264L,
-                                            selected = widgetFrosted,
+                                            selected = false,
                                             icon = Icons.Outlined.Widgets,
                                             cornerDp = 12,
                                             onClick = {
@@ -1381,7 +1406,7 @@ fun SettingsScreen(
                                             title = "Matte Card",
                                             subtitle = "Solid alabaster",
                                             accentHex = 0xFF93733FL,
-                                            selected = widgetSolid,
+                                            selected = false,
                                             icon = Icons.Outlined.Widgets,
                                             isSolidPreview = true,
                                             cornerDp = 10,
@@ -1402,7 +1427,7 @@ fun SettingsScreen(
                                             title = "Crisp Outline",
                                             subtitle = "Clear with border",
                                             accentHex = 0xFF4A6F94L,
-                                            selected = widgetOutline,
+                                            selected = false,
                                             icon = Icons.Outlined.Widgets,
                                             isOutlinePreview = true,
                                             cornerDp = 12,
@@ -1423,7 +1448,7 @@ fun SettingsScreen(
                                             title = "Clear",
                                             subtitle = "Floating content",
                                             accentHex = 0xFF72649EL,
-                                            selected = widgetClear,
+                                            selected = false,
                                             icon = Icons.Outlined.Widgets,
                                             isClearPreview = true,
                                             cornerDp = 12,
@@ -1440,7 +1465,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     )
-                                )
+                                ) {
                                 SurfaceBackgroundControls(
                                     backgroundEnabled = preferences.clockBackgroundEnabled,
                                     colorHex = preferences.clockBackgroundColorHex,
@@ -1474,6 +1499,7 @@ fun SettingsScreen(
                                     onChangeBorderWidthDp = viewModel::setWidgetBorderWidthDp,
                                     onResetStyle = viewModel::resetWidgetStyle
                                 )
+                                }
                             }
                         }
 
@@ -1484,15 +1510,21 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Apps,
                                 sectionTag = "settings_icons_section"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "icons_presets",
+                                    activePresetId = preferences.activeSectionPresets["icons_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("icons_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("icons_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "compact",
                                             title = "Compact",
                                             subtitle = "48 dp · Dots",
                                             accentHex = 0xFF4A6F94L,
-                                            selected = preferences.iconSizeDp == 48 && preferences.notificationDotsEnabled && preferences.notificationBadgeStyle == NotificationBadgeStyle.DOT,
+                                            selected = false,
                                             icon = Icons.Outlined.Apps,
                                             onClick = { viewModel.applyIconsPreset(48, badgesEnabled = true, badgeStyle = NotificationBadgeStyle.DOT) }
                                         ),
@@ -1501,7 +1533,7 @@ fun SettingsScreen(
                                             title = "Balanced",
                                             subtitle = "56 dp · Dots",
                                             accentHex = 0xFF548264L,
-                                            selected = preferences.iconSizeDp == 56 && preferences.notificationDotsEnabled && preferences.notificationBadgeStyle == NotificationBadgeStyle.DOT,
+                                            selected = false,
                                             icon = Icons.Outlined.Apps,
                                             onClick = { viewModel.applyIconsPreset(56, badgesEnabled = true, badgeStyle = NotificationBadgeStyle.DOT) }
                                         ),
@@ -1510,7 +1542,7 @@ fun SettingsScreen(
                                             title = "Large",
                                             subtitle = "66 dp · Numbers",
                                             accentHex = 0xFF72649EL,
-                                            selected = preferences.iconSizeDp == 66 && preferences.notificationDotsEnabled && preferences.notificationBadgeStyle == NotificationBadgeStyle.NUMBER,
+                                            selected = false,
                                             icon = Icons.Outlined.NotificationsNone,
                                             isSolidPreview = true,
                                             onClick = { viewModel.applyIconsPreset(66, badgesEnabled = true, badgeStyle = NotificationBadgeStyle.NUMBER) }
@@ -1520,13 +1552,13 @@ fun SettingsScreen(
                                             title = "Clean",
                                             subtitle = "54 dp · No badges",
                                             accentHex = 0xFF93733FL,
-                                            selected = preferences.iconSizeDp == 54 && !preferences.notificationDotsEnabled,
+                                            selected = false,
                                             icon = Icons.Outlined.Apps,
                                             isClearPreview = true,
                                             onClick = { viewModel.applyIconsPreset(54, badgesEnabled = false, badgeStyle = NotificationBadgeStyle.DOT) }
                                         )
                                     )
-                                )
+                                ) {
                                 val activePackName = remember(preferences.externalIconPackPackage, externalIconPacks) {
                                     val pkg = preferences.externalIconPackPackage
                                     if (pkg == null) {
@@ -1859,6 +1891,7 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+                                }
                             }
                         }
 
@@ -1872,8 +1905,14 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Palette,
                                 sectionTag = "settings_theme_section"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "colors_presets",
+                                    activePresetId = preferences.activeSectionPresets["colors_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("colors_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("colors_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "daylight_sage",
@@ -1914,7 +1953,7 @@ fun SettingsScreen(
                                             onClick = { viewModel.applyColorsPreset(ThemeMode.SYSTEM, dynamicColor = true, accentPalette = AccentPalette.SAGE, navDotsColorHex = null) }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingsSubheader("Theme Mode")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2114,6 +2153,7 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+                                }
                             }
                         }
 
@@ -2121,7 +2161,7 @@ fun SettingsScreen(
                             val isThemeActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
                             SettingsToggleDropdownCard(
                                 title = "Themes",
-                                subtitle = "Apply a unified theme across Dock, Widgets, Search Bar, and Drawer",
+                                subtitle = "Apply a unified surface and text style across Dock, Widgets, Search Bar, and Drawer",
                                 icon = Icons.Outlined.AutoAwesome,
                                 checked = isThemeActive,
                                 onCheckedChange = { enabled ->
@@ -2137,7 +2177,13 @@ fun SettingsScreen(
                             ) {
                                 GlobalThemePresetRow(
                                     activePresetName = preferences.activeGlobalStylePreset,
-                                    onSelectPreset = viewModel::applyGlobalStylePreset
+                                    onSelectPreset = viewModel::toggleGlobalStylePreset,
+                                    customTypographyPreset = preferences.typographyPreset,
+                                    customTextBold = preferences.themeTextBold,
+                                    customTextShadow = preferences.themeTextShadowEnabled,
+                                    customTextHighContrast = preferences.themeTextHighContrast,
+                                    customTextColorHex = preferences.themeTextColorHex,
+                                    wallpaperPalette = wallpaperPalette
                                 )
                                 Spacer(modifier = Modifier.height(8.dp))
                                 if (preferences.activeGlobalStylePreset == GlobalStylePreset.CUSTOM.name) {
@@ -2176,10 +2222,31 @@ fun SettingsScreen(
                                             viewModel.applyGlobalStylePreset(GlobalStylePreset.CUSTOM)
                                         }
                                     )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    SettingGroupLabel("Theme Text Style")
+                                    LabelTextSettingsControls(
+                                        fontPreset = preferences.typographyPreset,
+                                        onSelectFontPreset = viewModel::setTypographyPreset,
+                                        sizeSp = preferences.themeTextSizeSp,
+                                        onSelectSizeSp = viewModel::setThemeTextSizeSp,
+                                        bold = preferences.themeTextBold,
+                                        onSelectBold = viewModel::setThemeTextBold,
+                                        shadowEnabled = preferences.themeTextShadowEnabled,
+                                        onSelectShadowEnabled = viewModel::setThemeTextShadowEnabled,
+                                        highContrast = preferences.themeTextHighContrast,
+                                        onSelectHighContrast = viewModel::setThemeTextHighContrast,
+                                        colorHex = preferences.themeTextColorHex,
+                                        onSelectColorHex = viewModel::setThemeTextColorHex,
+                                        tagPrefix = "universal_text"
+                                    )
                                     Spacer(modifier = Modifier.height(6.dp))
                                 }
                                 Text(
-                                    text = "Selecting a theme styles surfaces across your launcher. You can still adjust any section's design settings individually.",
+                                    text = "Selecting a theme styles surfaces and text across your launcher — including dynamic themes that adapt automatically to your wallpaper. Tap an active theme again to disable it.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -2196,8 +2263,14 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.TextFields,
                                 sectionTag = "home_text_settings_section"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "text_presets",
+                                    activePresetId = preferences.activeSectionPresets["text_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("text_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("text_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "crisp_white",
@@ -2239,7 +2312,7 @@ fun SettingsScreen(
                                             onClick = { viewModel.applyTextPreset(TypographyPreset.GEOMETRIC_SANS, 13, bold = true, shadow = true, highContrast = true, colorHex = 0xFFFFFFFFL) }
                                         )
                                     )
-                                )
+                                ) {
                                 Text(
                                     text = "Text style is universal and applies across Home, Dock, Search Bar, and App Drawer.",
                                     style = MaterialTheme.typography.bodySmall,
@@ -2264,6 +2337,7 @@ fun SettingsScreen(
                                     onSelectColorHex = viewModel::setThemeTextColorHex,
                                     tagPrefix = "icon_text"
                                 )
+                                }
                             }
                         }
 
@@ -2274,8 +2348,14 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Wallpaper,
                                 sectionTag = "settings_wallpaper_section"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "wallpaper_presets",
+                                    activePresetId = preferences.activeSectionPresets["wallpaper_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("wallpaper_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("wallpaper_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "system_live",
@@ -2316,7 +2396,7 @@ fun SettingsScreen(
                                             onClick = { viewModel.setWallpaperStyle(WallpaperStyle.MIST) }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingsSubheader("Backdrop Gallery")
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     item {
@@ -2465,6 +2545,7 @@ fun SettingsScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text("System Wallpaper Picker")
                                 }
+                                }
                             }
                         }
                     }
@@ -2477,8 +2558,14 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Apps,
                                 sectionTag = "drawer_layout_section"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "drawer_layout_presets",
+                                    activePresetId = preferences.activeSectionPresets["drawer_layout_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("drawer_layout_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("drawer_layout_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "clean_grid",
@@ -2547,7 +2634,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingsSubheader("App Drawer Layout")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2627,6 +2714,7 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setShowDockInDrawer,
                                     modifier = Modifier.testTag("show_dock_in_drawer_toggle")
                                 )
+                                }
                             }
                         }
 
@@ -2748,8 +2836,14 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Widgets,
                                 sectionTag = "drawer_text_card"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "drawer_icons_presets",
+                                    activePresetId = preferences.activeSectionPresets["drawer_icons_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("drawer_icons_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("drawer_icons_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "compact",
@@ -2790,7 +2884,7 @@ fun SettingsScreen(
                                             onClick = { viewModel.applyDrawerIconsPreset(58, showLabels = false) }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingsSubheader("Icon Sizing")
                                 SettingsSliderHeader(
                                     label = "Icon Size",
@@ -2813,6 +2907,7 @@ fun SettingsScreen(
                                     onCheckedChange = viewModel::setShowAppLabelsDrawer,
                                     modifier = Modifier.testTag("show_drawer_labels_toggle")
                                 )
+                                }
                             }
                         }
 
@@ -2830,8 +2925,14 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Layers,
                                 sectionTag = "drawer_background_card"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "drawer_bg_presets",
+                                    activePresetId = preferences.activeSectionPresets["drawer_bg_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("drawer_bg_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("drawer_bg_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "frosted_mist",
@@ -2906,7 +3007,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingsSubheader("Background Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3042,6 +3143,7 @@ fun SettingsScreen(
                                         modifier = Modifier.testTag("drawer_bg_blur_slider")
                                     )
                                 }
+                                }
                             }
                         }
 
@@ -3061,8 +3163,14 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.FolderOpen,
                                 sectionTag = "drawer_folder_style_card"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "drawer_category_tile_presets",
+                                    activePresetId = preferences.activeSectionPresets["drawer_category_tile_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("drawer_category_tile_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("drawer_category_tile_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "frosted_tiles",
@@ -3142,7 +3250,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingsSubheader("Background Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3404,6 +3512,7 @@ fun SettingsScreen(
                                 ) {
                                     Text("Reset Style")
                                 }
+                                }
                             }
                         }
 
@@ -3424,8 +3533,14 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Wallpaper,
                                 sectionTag = "drawer_category_bg_card"
                             ) {
-                                SectionPresetStrip(
+                                PresetControlledSection(
                                     rowTag = "drawer_folder_bg_presets",
+                                    activePresetId = preferences.activeSectionPresets["drawer_folder_bg_presets"],
+                                    onSelectPreset = { preset ->
+                                        preset.onClick()
+                                        viewModel.activateSectionPreset("drawer_folder_bg_presets", preset.id)
+                                    },
+                                    onDisablePreset = { viewModel.deactivateSectionPreset("drawer_folder_bg_presets") },
                                     presets = listOf(
                                         SectionPresetItem(
                                             id = "clear",
@@ -3494,7 +3609,7 @@ fun SettingsScreen(
                                             }
                                         )
                                     )
-                                )
+                                ) {
                                 SettingsSubheader("Background Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3675,6 +3790,7 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("drawer_category_bg_reset_button")
                                 ) {
                                     Text("Reset Style")
+                                }
                                 }
                             }
                         }

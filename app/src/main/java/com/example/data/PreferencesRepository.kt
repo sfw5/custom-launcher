@@ -220,6 +220,7 @@ class PreferencesRepository(private val context: Context) {
         val INITIALIZED_DEFAULTS = booleanPreferencesKey("initialized_defaults")
         val CLOCK_WIDGET_SEEDED = booleanPreferencesKey("clock_widget_seeded")
         val ACTIVE_GLOBAL_STYLE_PRESET = stringPreferencesKey("active_global_style_preset")
+        val ACTIVE_SECTION_PRESETS = stringPreferencesKey("active_section_presets")
         val SEPARATE_TABLET_LAYOUT_ENABLED = booleanPreferencesKey("separate_tablet_layout_enabled")
         val ACTIVE_LAYOUT_PROFILE = stringPreferencesKey("active_layout_profile")
         val PHONE_LAYOUT_SNAPSHOT_JSON = stringPreferencesKey("phone_layout_snapshot_json")
@@ -272,6 +273,17 @@ class PreferencesRepository(private val context: Context) {
                 prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = next.activeGlobalStylePreset
             } else {
                 prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = "NONE"
+            }
+            if (next.activeSectionPresets.isNotEmpty()) {
+                val sectionObj = JSONObject()
+                next.activeSectionPresets.forEach { (sectionKey, presetId) ->
+                    if (sectionKey.isNotBlank() && presetId.isNotBlank()) {
+                        sectionObj.put(sectionKey, presetId)
+                    }
+                }
+                prefs[Keys.ACTIVE_SECTION_PRESETS] = sectionObj.toString()
+            } else {
+                prefs.remove(Keys.ACTIVE_SECTION_PRESETS)
             }
             prefs[Keys.UNIVERSAL_BG_ENABLED] = next.universalBackgroundEnabled
             if (next.universalBackgroundColorHex != null) {
@@ -722,6 +734,7 @@ class PreferencesRepository(private val context: Context) {
         return LauncherPreferences(
             activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET]
                 ?.takeIf { it.isNotBlank() && it != "NONE" },
+            activeSectionPresets = parseActiveSectionPresets(prefs[Keys.ACTIVE_SECTION_PRESETS]),
             separateTabletLayoutEnabled = prefs[Keys.SEPARATE_TABLET_LAYOUT_ENABLED] ?: true,
             activeLayoutProfile = enumOrDefault(prefs[Keys.ACTIVE_LAYOUT_PROFILE], DeviceLayoutProfile.PHONE),
             phoneLayoutSnapshot = parseLayoutSnapshot(prefs[Keys.PHONE_LAYOUT_SNAPSHOT_JSON]),
@@ -1463,5 +1476,22 @@ class PreferencesRepository(private val context: Context) {
                 clockWidgetSeeded = seeded
             )
         }.getOrNull()
+    }
+
+    private fun parseActiveSectionPresets(raw: String?): Map<String, String> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            buildMap {
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val value = obj.optString(key)
+                    if (key.isNotBlank() && value.isNotBlank()) {
+                        put(key, value)
+                    }
+                }
+            }
+        }.getOrDefault(emptyMap())
     }
 }

@@ -5891,4 +5891,320 @@ class ExampleRobolectricTest {
         assertTrue(repo.savedProfilesFlow.first().none { it.id == profile.id })
         assertFalse(mirrorFile.readText(Charsets.UTF_8).contains("Update Safe Profile"))
     }
+
+    @Test
+    fun themesApplyTextStyles_andCustomThemeShowsTextStyleControls() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // Seed a widget with a custom text color so we can verify Themes reset widget text overrides to inherit
+        val clockWidget = com.example.model.defaultClockWidgetItem(pageIndex = 0).copy(
+            id = "theme_text_style_clock",
+            fontPreset = com.example.model.TypographyPreset.GEOMETRIC_SANS,
+            textColorHex = 0xFF123456L
+        )
+        runBlocking {
+            repo.update {
+                it.copy(
+                    widgets = listOf(clockWidget),
+                    clockWidgetSeeded = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Navigate to Settings -> Appearance -> Themes
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_backgrounds_section")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("global_theme_presets_row").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+        scrollSettingsToTag("global_theme_presets_row")
+
+        // 1. Selecting Neon Cyber applies Focus Mono, 11sp, bold, shadow, neon cyan text color across launcher & widgets
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_neon_cyber"))
+        composeTestRule.onNodeWithTag("global_preset_text_style_neon_cyber", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("global_preset_neon_cyber").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.NEON_CYBER.name &&
+                p.typographyPreset == com.example.model.TypographyPreset.TECHNICAL_MONO &&
+                p.themeTextSizeSp == 11 &&
+                p.themeTextBold &&
+                p.themeTextShadowEnabled &&
+                !p.themeTextHighContrast &&
+                p.themeTextColorHex == 0xFF80F6FFL &&
+                p.iconLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO &&
+                p.iconLabelSizeSp == 11 &&
+                p.iconLabelBold &&
+                p.iconLabelColorHex == 0xFF80F6FFL &&
+                p.drawerLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO &&
+                p.drawerLabelColorHex == 0xFF80F6FFL &&
+                p.widgets.all { it.fontPreset == null && it.textColorHex == null }
+        }
+
+        // 2. Selecting Vintage Sepia applies Editorial Serif, 13sp, regular weight, no shadow, high contrast, sepia ink
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_vintage_sepia"))
+        composeTestRule.onNodeWithTag("global_preset_text_style_vintage_sepia", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithTag("global_preset_vintage_sepia").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.VINTAGE_SEPIA.name &&
+                p.typographyPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
+                p.themeTextSizeSp == 13 &&
+                !p.themeTextBold &&
+                !p.themeTextShadowEnabled &&
+                p.themeTextHighContrast &&
+                p.themeTextColorHex == 0xFF3E2723L
+        }
+
+        // 3. Selecting Obsidian Gold applies Editorial Serif, 13sp, bold, shadow, luxury gold color
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_obsidian_gold"))
+        composeTestRule.onNodeWithTag("global_preset_obsidian_gold").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.OBSIDIAN_GOLD.name &&
+                p.typographyPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
+                p.themeTextSizeSp == 13 &&
+                p.themeTextBold &&
+                p.themeTextShadowEnabled &&
+                p.themeTextColorHex == 0xFFFFD700L
+        }
+
+        // 4. Selecting Custom Theme exposes Theme Text Style controls inside Themes and updates text preferences
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_custom"))
+        composeTestRule.onNodeWithTag("global_preset_custom").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_text_font_row")
+        composeTestRule.onNodeWithTag("universal_text_font_technical_mono").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.CUSTOM.name &&
+                p.typographyPreset == com.example.model.TypographyPreset.TECHNICAL_MONO &&
+                p.iconLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO &&
+                p.drawerLabelFontPreset == com.example.model.TypographyPreset.TECHNICAL_MONO
+        }
+    }
+
+    @Test
+    fun sectionPresets_minimizeCustomizationSettings_andTapAgainDisablesPreset() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update { it.copy(activeSectionPresets = emptyMap()) }
+        }
+        composeTestRule.waitForIdle()
+
+        // Open Settings -> Home tab
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        // 1. Before selecting a preset, Home Layout customization controls are visible
+        scrollSettingsToTag("home_layout_presets")
+        composeTestRule.onNodeWithTag("home_layout_presets_minimized_notice").assertDoesNotExist()
+        scrollSettingsToTag("grid_size_4x5")
+        composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
+
+        // 2. Selecting Dense preset applies settings AND minimizes customization controls
+        scrollSettingsToTag("home_layout_presets")
+        composeTestRule.onNodeWithTag("home_layout_presets")
+            .performScrollToNode(hasTestTag("home_layout_presets_dense"))
+        composeTestRule.onNodeWithTag("home_layout_presets_dense").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.gridColumns == 5 && p.gridRows == 6 &&
+                p.activeSectionPresets["home_layout_presets"] == "dense"
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_layout_presets_minimized_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("grid_size_4x5").assertDoesNotExist()
+
+        // 3. Clicking Dense preset again disables it and restores customization controls
+        composeTestRule.onNodeWithTag("home_layout_presets_dense").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeSectionPresets["home_layout_presets"] == null
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_layout_presets_minimized_notice").assertDoesNotExist()
+        scrollSettingsToTag("grid_size_4x5")
+        composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
+
+        // 4. Verify the same minimize & tap-again-to-disable behavior on Appearance -> Colors
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("colors_presets")
+        composeTestRule.onNodeWithTag("colors_presets")
+            .performScrollToNode(hasTestTag("colors_presets_midnight_ink"))
+        composeTestRule.onNodeWithTag("colors_presets_midnight_ink").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.themeMode == com.example.model.ThemeMode.DARK &&
+                p.activeSectionPresets["colors_presets"] == "midnight_ink"
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("colors_presets_minimized_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_theme_mode_row").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("colors_presets_midnight_ink").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeSectionPresets["colors_presets"] == null }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("colors_presets_minimized_notice").assertDoesNotExist()
+        scrollSettingsToTag("settings_theme_mode_row")
+        composeTestRule.onNodeWithTag("settings_theme_mode_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun dynamicWallpaperThemes_adaptToWallpaperChanges_andTapAgainDisablesTheme() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    wallpaperStyle = com.example.model.WallpaperStyle.ALPINE_DAWN,
+                    activeGlobalStylePreset = null,
+                    activeSectionPresets = emptyMap()
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Open Settings -> Appearance -> Themes
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        scrollSettingsToTag("universal_backgrounds_section_header")
+        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("global_theme_presets_row")
+
+        // 1. Select Wallpaper Matte dynamic theme -> adapts to Alpine Dawn (light) wallpaper
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_wallpaper_matte"))
+        composeTestRule.onNodeWithTag("global_preset_wallpaper_matte").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.WALLPAPER_MATTE.name &&
+                p.dynamicColorEnabled &&
+                p.dockBackgroundColorHex != null &&
+                p.clockBackgroundColorHex != null &&
+                p.drawerBackgroundColorHex != null
+        }
+        val lightPrefs = runBlocking { repo.preferencesFlow.first() }
+        val lightSurfaceHex = lightPrefs.dockBackgroundColorHex
+        val lightDrawerHex = lightPrefs.drawerBackgroundColorHex
+        val lightTextHex = lightPrefs.themeTextColorHex
+
+        // 2. Switch wallpaper to Obsidian Silk (COSMIC_SILK - dark) -> dynamic theme automatically re-adapts!
+        scrollSettingsToTag("settings_wallpaper_section_header")
+        composeTestRule.onNodeWithTag("settings_wallpaper_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("wallpaper_presets")
+        composeTestRule.onNodeWithTag("wallpaper_presets")
+            .performScrollToNode(hasTestTag("wallpaper_presets_obsidian_silk"))
+        composeTestRule.onNodeWithTag("wallpaper_presets_obsidian_silk").performClick()
+
+        composeTestRule.waitUntil(timeoutMillis = 4_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.wallpaperStyle == com.example.model.WallpaperStyle.COSMIC_SILK &&
+                p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.WALLPAPER_MATTE.name &&
+                p.themeMode == com.example.model.ThemeMode.DARK &&
+                p.dockBackgroundColorHex != lightSurfaceHex &&
+                p.drawerBackgroundColorHex != lightDrawerHex &&
+                p.themeTextColorHex != lightTextHex
+        }
+
+        // 3. Tap Wallpaper Matte again -> disables the theme cleanly
+        scrollSettingsToTag("global_theme_presets_row")
+        composeTestRule.onNodeWithTag("global_theme_presets_row")
+            .performScrollToNode(hasTestTag("global_preset_wallpaper_matte"))
+        composeTestRule.onNodeWithTag("global_preset_wallpaper_matte").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == null }
+        }
+    }
+
+    @Test
+    fun drawerAndWidgetPicker_swipeDownFromTopExits_andSwipeUpStaysOpen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.MINIMAL_LIST,
+                    drawerSearchAtBottom = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. Open App Drawer -> swiping UP on top handle stays open; swiping DOWN on top search bar closes
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_top_pull_handle").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("drawer_top_pull_handle").performTouchInput {
+            swipeUp(startY = bottom - 2f, endY = top - 240f)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+
+        // Swiping DOWN from the top search bar container closes the App Drawer smoothly
+        composeTestRule.onNodeWithTag("drawer_search_input").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 520f)
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithTag("app_drawer_root").fetchSemanticsNodes().isEmpty()
+        }
+
+        // 2. Open Widgets Menu -> swiping UP on top handle stays open; swiping DOWN on top handle closes
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput {
+            longClick(position = Offset(centerX, height * 0.52f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_picker_top_handle").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("widget_picker_top_handle").performTouchInput {
+            swipeUp(startY = bottom - 2f, endY = top - 220f)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("widget_picker_sheet").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("widget_picker_top_handle").performTouchInput {
+            swipeDown(startY = centerY, endY = centerY + 460f)
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithTag("widget_picker_sheet").fetchSemanticsNodes().isEmpty()
+        }
+    }
 }
+
