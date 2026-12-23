@@ -581,7 +581,26 @@ data class ConfigProfile(
     val name: String,
     val savedAtMs: Long,
     val snapshotJson: String
-)
+) {
+    fun getThemeSummary(): String {
+        val root = runCatching { org.json.JSONObject(snapshotJson) }.getOrNull() ?: return "Theme"
+        val globalPresetName = root.optJSONObject("active_global_style_preset")?.optString("v")
+        if (!globalPresetName.isNullOrBlank() && globalPresetName != "NONE") {
+            val preset = runCatching { GlobalStylePreset.valueOf(globalPresetName) }.getOrNull()
+            if (preset != null) {
+                return preset.displayName
+            }
+        }
+        val wallpaperName = root.optJSONObject("wallpaper_style")?.optString("v")
+        if (!wallpaperName.isNullOrBlank()) {
+            val wallpaper = runCatching { WallpaperStyle.valueOf(wallpaperName) }.getOrNull()
+            if (wallpaper != null) {
+                return wallpaper.displayName
+            }
+        }
+        return "Custom Theme"
+    }
+}
 
 data class FormFactorLayoutSnapshot(
     val gridColumns: Int = 4,

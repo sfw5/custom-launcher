@@ -122,6 +122,19 @@ class ExampleRobolectricTest {
         }
     }
 
+    private fun waitForAndExpandCustomThemeSection(headerTag: String) {
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_list")
+                    .performScrollToNode(hasTestTag(headerTag))
+                true
+            }.getOrDefault(false)
+        }
+        scrollSettingsToTag(headerTag)
+        composeTestRule.onNodeWithTag(headerTag).performClick()
+        composeTestRule.waitForIdle()
+    }
+
     @Test
     fun appName_isStill() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -772,16 +785,28 @@ class ExampleRobolectricTest {
                 endY = bottom * 0.75f
             )
         }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithTag("app_drawer_root").fetchSemanticsNodes().isEmpty()
+        }
+        composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
 
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_top_pull_handle").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
         composeTestRule.onNodeWithTag("drawer_top_pull_handle").performTouchInput {
             swipeDown(
                 startY = centerY,
                 endY = centerY + 520f
             )
         }
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithTag("app_drawer_root").fetchSemanticsNodes().isEmpty()
+        }
         composeTestRule.onNodeWithTag("app_drawer_root").assertDoesNotExist()
     }
 
@@ -1743,7 +1768,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("universal_backgrounds_toggle")
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
-        composeTestRule.waitForIdle()
+        waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         scrollSettingsToTag("universal_bg_preset_row")
         composeTestRule.onNodeWithTag("universal_bg_preset_row").assertIsDisplayed()
     }
@@ -1909,9 +1934,9 @@ class ExampleRobolectricTest {
                 prefs.drawerBackgroundOpacity >= 0.99f &&
                 prefs.drawerBackgroundBlurDp <= 0.5f
         }
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_bg_color_row"))
+        scrollSettingsToTag("drawer_bg_color_row")
         composeTestRule.onNodeWithTag("drawer_bg_color_row").assertIsDisplayed()
+        scrollSettingsToTag("drawer_bg_opacity_slider")
         composeTestRule.onNodeWithTag("drawer_bg_opacity_slider").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_bg_blur_slider").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_bg_preset_outline").assertDoesNotExist()
@@ -3258,6 +3283,7 @@ class ExampleRobolectricTest {
 
         scrollSettingsToTag("universal_backgrounds_toggle")
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_bg_preset_row").assertExists()
@@ -3277,8 +3303,11 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
 
-        // 3. Icons section only has icon_size_slider (second dock_icon_size_slider_icons_tab removed)
+        // 3. Icons section only has icon_size_slider when Universal Theme is disabled
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("settings_icons_section_disable_universal_theme")
+        composeTestRule.onNodeWithTag("settings_icons_section_disable_universal_theme").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("icon_size_slider"))
@@ -3360,6 +3389,7 @@ class ExampleRobolectricTest {
 
         scrollSettingsToTag("universal_backgrounds_toggle")
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_bg_preset_row").assertExists()
@@ -3732,6 +3762,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("universal_backgrounds_toggle")
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed().performClick()
+        waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_bg_preset_row").assertExists()
@@ -3742,8 +3773,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("universal_bg_preset_row").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
 
-        // 4. Compact Icon Pack UI is displayed in Home -> Icons
+        // 4. Compact Icon Pack UI is displayed in Home -> Icons once Universal Theme is disabled
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("settings_icons_section_disable_universal_theme")
+        composeTestRule.onNodeWithTag("settings_icons_section_disable_universal_theme").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("detected_icon_packs_list")
         composeTestRule.onNodeWithTag("detected_icon_packs_list").assertIsDisplayed()
@@ -3854,6 +3888,7 @@ class ExampleRobolectricTest {
         // 2. Universal Backgrounds toggle in Appearance shows unified Clear/Frosted controls for Dock, Search Bars, Widgets & Categories
         scrollSettingsToTag("universal_backgrounds_toggle")
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_bg_preset_row").assertExists()
@@ -3881,6 +3916,12 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("appearance_preview_page_dots").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_preview_search_bar").assertIsDisplayed()
+        scrollSettingsToTag("settings_theme_section_disable_universal_theme")
+        composeTestRule.onNodeWithTag("settings_theme_section_disable_universal_theme").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == null }
+        }
+        composeTestRule.waitForIdle()
         scrollSettingsToTag("appearance_nav_dots_section")
         composeTestRule.onNodeWithText("Page Dots", ignoreCase = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Navigation & Page Dots", ignoreCase = true).assertDoesNotExist()
@@ -4051,9 +4092,7 @@ class ExampleRobolectricTest {
 
         scrollSettingsToTag("universal_backgrounds_toggle")
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
-        composeTestRule.waitForIdle()
-        scrollSettingsToTag("universal_backgrounds_section")
-        composeTestRule.onNodeWithTag("universal_backgrounds_section").assertIsDisplayed()
+        waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_bg_preset_row").assertExists()
@@ -4063,7 +4102,7 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("universal_bg_preset_row")
         composeTestRule.onNodeWithTag("universal_bg_preset_row").assertIsDisplayed()
 
-        // 2. Design cards (Dock, Persistent Search Bar, Widgets) live in Home tab
+        // 2. Design cards (Dock, Persistent Search Bar, Widgets) live in Home tab; override notice shows while Universal Theme active
         composeTestRule.onNodeWithTag("appearance_dock_bg_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_search_bar_bg_card").assertDoesNotExist()
         composeTestRule.onNodeWithTag("appearance_widget_bg_card").assertDoesNotExist()
@@ -4077,6 +4116,19 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("home_widget_bg_card_header")
         composeTestRule.onNodeWithTag("home_widget_bg_card_header").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_widget_bg_card_universal_theme_notice").assertIsDisplayed()
+        scrollSettingsToTag("home_widget_bg_card_disable_universal_theme")
+        composeTestRule.onNodeWithTag("home_widget_bg_card_disable_universal_theme").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == null }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_list")
+                    .performScrollToNode(hasTestTag("home_widget_bg_preset_row"))
+                true
+            }.getOrDefault(false)
+        }
         scrollSettingsToTag("home_widget_bg_preset_row")
         composeTestRule.onNodeWithTag("home_widget_bg_preset_row").assertIsDisplayed()
     }
@@ -4383,6 +4435,7 @@ class ExampleRobolectricTest {
         // Turning on Universal Backgrounds and choosing Clear updates Dock, Search Bar, and Widgets together
         scrollSettingsToTag("universal_backgrounds_toggle")
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_bg_preset_clear").assertExists()
@@ -4574,6 +4627,7 @@ class ExampleRobolectricTest {
 
         scrollSettingsToTag("universal_backgrounds_toggle")
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_bg_preset_clear").assertExists()
@@ -4587,11 +4641,15 @@ class ExampleRobolectricTest {
             !p.dockBackgroundEnabled && !p.searchBarBackgroundEnabled && p.widgets.all { !it.backgroundEnabled }
         }
 
-        // 3. App Drawer tab has grouped Labels & Text with NO Sync preset
+        // 3. App Drawer tab shows Universal Theme override notice until disabled, then exposes grouped Labels & Text
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("drawer_text_card")
         composeTestRule.onNodeWithTag("drawer_text_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_text_card_universal_theme_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_text_card_disable_universal_theme").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("show_drawer_labels_toggle")
         composeTestRule.onNodeWithTag("show_drawer_labels_toggle").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_text_font_sync").assertDoesNotExist()
 
@@ -4983,8 +5041,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("universal_backgrounds_section").assertIsDisplayed()
 
         // Apply Frosted Clear (low-opacity frosted glass)
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_frosted_clear"))
+        scrollSettingsToTag("global_preset_frosted_clear")
         composeTestRule.onNodeWithTag("global_preset_frosted_clear").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -4997,8 +5054,7 @@ class ExampleRobolectricTest {
         }
 
         // Apply Rounded Pill (generous 34dp pill corners)
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_rounded"))
+        scrollSettingsToTag("global_preset_rounded")
         composeTestRule.onNodeWithTag("global_preset_rounded").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -5011,8 +5067,7 @@ class ExampleRobolectricTest {
         }
 
         // Apply Matte Solid (zero-blur opaque cards)
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_matte_solid"))
+        scrollSettingsToTag("global_preset_matte_solid")
         composeTestRule.onNodeWithTag("global_preset_matte_solid").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -5023,8 +5078,7 @@ class ExampleRobolectricTest {
         }
 
         // Apply Still Default back
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_default"))
+        scrollSettingsToTag("global_preset_default")
         composeTestRule.onNodeWithTag("global_preset_default").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -5033,8 +5087,11 @@ class ExampleRobolectricTest {
                 p.accentPalette == com.example.model.AccentPalette.SAGE
         }
 
-        // 3. "Search Behavior & Style" is removed from Persistent Search Bar group
+        // 3. "Search Behavior & Style" is removed from Persistent Search Bar group (after disabling Universal Theme)
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("settings_search_bar_section_disable_universal_theme")
+        composeTestRule.onNodeWithTag("settings_search_bar_section_disable_universal_theme").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("search_bar_mode_row")
         composeTestRule.onNodeWithText("Search Behavior & Style", ignoreCase = true).assertDoesNotExist()
@@ -5175,7 +5232,7 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // 1. In Settings -> Home -> Persistent Search Bar: controls remain directly editable without Overwrite Preset toggle
+        // 1. In Settings -> Home -> Persistent Search Bar: Universal Theme hides controls until disabled
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
@@ -5183,6 +5240,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("search_bar_bg_overwrite_toggle").assertDoesNotExist()
+        scrollSettingsToTag("settings_search_bar_section_universal_theme_notice")
+        composeTestRule.onNodeWithTag("settings_search_bar_section_universal_theme_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_search_bar_section_disable_universal_theme").performClick()
+        composeTestRule.waitForIdle()
         scrollSettingsToTag("search_bar_google_mono_toggle")
         composeTestRule.onNodeWithTag("search_bar_google_mono_toggle").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
@@ -5626,8 +5687,7 @@ class ExampleRobolectricTest {
                 true
             }.getOrDefault(false)
         }
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_matte_solid"))
+        scrollSettingsToTag("global_preset_matte_solid")
         composeTestRule.onNodeWithTag("global_preset_matte_solid").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -5635,19 +5695,14 @@ class ExampleRobolectricTest {
                 p.dockBackgroundEnabled &&
                 p.clockBackgroundEnabled
         }
+        scrollSettingsToTag("universal_theme_preset_notice")
         composeTestRule.onNodeWithTag("universal_theme_preset_notice").assertIsDisplayed()
         composeTestRule.onNodeWithText("Disable Preset to customize manually").assertIsDisplayed()
 
-        // 2. Overwrite Presets is removed; section design controls & top presets work directly even with a Theme active
+        // 2. While Universal Theme is active, element sections hide customization controls and show Disable notice
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("search_bar_bg_overwrite_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_bg_overwrite_toggle").assertDoesNotExist()
-
-        scrollSettingsToTag("home_layout_presets")
-        composeTestRule.onNodeWithTag("home_layout_presets")
-            .performScrollToNode(hasTestTag("home_layout_presets_dense"))
+        scrollSettingsToTag("home_layout_presets_dense")
         composeTestRule.onNodeWithTag("home_layout_presets_dense").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -5658,39 +5713,48 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("settings_dock_section_header")
         composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
         composeTestRule.waitForIdle()
-        scrollSettingsToTag("dock_presets")
-        composeTestRule.onNodeWithTag("dock_presets")
-            .performScrollToNode(hasTestTag("dock_presets_floating"))
+        composeTestRule.onNodeWithTag("settings_dock_section_universal_theme_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_presets").assertDoesNotExist()
+
+        scrollSettingsToTag("home_widget_bg_card_header")
+        composeTestRule.onNodeWithTag("home_widget_bg_card_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_widget_bg_card_universal_theme_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("widget_presets").assertDoesNotExist()
+
+        // Disable Universal Theme via override notice -> element presets return
+        scrollSettingsToTag("home_widget_bg_card_disable_universal_theme")
+        composeTestRule.onNodeWithTag("home_widget_bg_card_disable_universal_theme").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == null }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_list")
+                    .performScrollToNode(hasTestTag("widget_presets_clear"))
+                true
+            }.getOrDefault(false)
+        }
+        scrollSettingsToTag("widget_presets_clear")
+        composeTestRule.onNodeWithTag("widget_presets_clear").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            !p.clockBackgroundEnabled && !p.widgetShowBorder
+        }
+        scrollSettingsToTag("dock_presets_floating")
         composeTestRule.onNodeWithTag("dock_presets_floating").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.dockStyle == com.example.model.DockStyle.NONE && !p.dockBackgroundEnabled
         }
 
-        scrollSettingsToTag("home_widget_bg_card_header")
-        composeTestRule.onNodeWithTag("home_widget_bg_card_header").performClick()
-        composeTestRule.waitForIdle()
-        scrollSettingsToTag("widget_presets")
-        composeTestRule.onNodeWithTag("widget_bg_overwrite_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("widget_presets")
-            .performScrollToNode(hasTestTag("widget_presets_clear"))
-        composeTestRule.onNodeWithTag("widget_presets_clear").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            !p.clockBackgroundEnabled && !p.widgetShowBorder
-        }
-
-        // 3. Appearance tab shows Universal Theme at top & Colors/Text/Wallpaper top presets
+        // 3. Appearance tab shows Universal Theme at top; Colors & Wallpaper presets are removed
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        scrollSettingsToTag("colors_presets")
-        composeTestRule.onNodeWithTag("colors_presets")
-            .performScrollToNode(hasTestTag("colors_presets_midnight_ink"))
-        composeTestRule.onNodeWithTag("colors_presets_midnight_ink").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.themeMode == com.example.model.ThemeMode.DARK && !p.dynamicColorEnabled
-        }
+        scrollSettingsToTag("settings_theme_section")
+        composeTestRule.onNodeWithTag("colors_presets").assertDoesNotExist()
+        scrollSettingsToTag("settings_wallpaper_section")
+        composeTestRule.onNodeWithTag("wallpaper_presets").assertDoesNotExist()
         scrollSettingsToTag("universal_backgrounds_section")
         composeTestRule.onNodeWithText("Universal Theme").assertIsDisplayed()
         val themeTop = composeTestRule.onNodeWithTag("universal_backgrounds_section")
@@ -5700,30 +5764,15 @@ class ExampleRobolectricTest {
             .fetchSemanticsNode().boundsInRoot.top
         assertTrue("Universal Theme should appear above Colors", themeTop < colorsTop)
 
-        // 4. App Drawer tab has no Overwrite Preset toggles and style presets configure folders/background/categories without touching columns
+        // 4. App Drawer tab removes drawer_layout_presets and Clear drawer background resets colorHex too
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("drawer_bg_overwrite_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("drawer_folder_bg_overwrite_toggle").assertDoesNotExist()
-        val colsBeforePreset = runBlocking { repo.preferencesFlow.first().drawerGridColumns }
-        scrollSettingsToTag("drawer_layout_presets")
-        composeTestRule.onNodeWithTag("drawer_layout_presets")
-            .performScrollToNode(hasTestTag("drawer_layout_presets_frosted_folders"))
-        composeTestRule.onNodeWithTag("drawer_layout_presets_frosted_folders").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.drawerLayoutMode == com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS &&
-                p.drawerBackgroundEnabled &&
-                p.drawerFolderBackgroundEnabled &&
-                p.drawerCategoryBgEnabled &&
-                p.drawerGridColumns == colsBeforePreset
-        }
-        scrollSettingsToTag("drawer_bg_presets")
-        composeTestRule.onNodeWithTag("drawer_bg_presets")
-            .performScrollToNode(hasTestTag("drawer_bg_presets_clear"))
+        composeTestRule.onNodeWithTag("drawer_layout_presets").assertDoesNotExist()
+        scrollSettingsToTag("drawer_bg_presets_clear")
         composeTestRule.onNodeWithTag("drawer_bg_presets_clear").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            !runBlocking { repo.preferencesFlow.first().drawerBackgroundEnabled }
+            val p = runBlocking { repo.preferencesFlow.first() }
+            !p.drawerBackgroundEnabled && p.drawerBackgroundColorHex == null
         }
     }
 
@@ -5895,12 +5944,6 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("drawer_vertical_list").performTouchInput {
-            swipeDown()
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("app_drawer_root").assertIsDisplayed()
-
         // Swiping down from the top pull handle closes the drawer even with bottom search bar
         composeTestRule.onNodeWithTag("drawer_top_pull_handle").performTouchInput {
             swipeDown(startY = centerY, endY = centerY + 520f)
@@ -5999,8 +6042,7 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("global_theme_presets_row")
 
         // 1. Selecting Neon Cyber applies Focus Mono, 11sp, bold, shadow, neon cyan text color across launcher & widgets
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_neon_cyber"))
+        scrollSettingsToTag("global_preset_neon_cyber")
         composeTestRule.onNodeWithTag("global_preset_text_style_neon_cyber", useUnmergedTree = true)
             .assertIsDisplayed()
         composeTestRule.onNodeWithTag("global_preset_neon_cyber").performClick()
@@ -6023,8 +6065,7 @@ class ExampleRobolectricTest {
         }
 
         // 2. Selecting Vintage Sepia applies Editorial Serif, 13sp, regular weight, no shadow, high contrast, sepia ink
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_vintage_sepia"))
+        scrollSettingsToTag("global_preset_vintage_sepia")
         composeTestRule.onNodeWithTag("global_preset_text_style_vintage_sepia", useUnmergedTree = true)
             .assertIsDisplayed()
         composeTestRule.onNodeWithTag("global_preset_vintage_sepia").performClick()
@@ -6040,8 +6081,7 @@ class ExampleRobolectricTest {
         }
 
         // 3. Selecting Obsidian Gold applies Editorial Serif, 13sp, bold, shadow, luxury gold color
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_obsidian_gold"))
+        scrollSettingsToTag("global_preset_obsidian_gold")
         composeTestRule.onNodeWithTag("global_preset_obsidian_gold").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -6053,10 +6093,12 @@ class ExampleRobolectricTest {
                 p.themeTextColorHex == 0xFFFFD700L
         }
 
-        // 4. Selecting Custom Theme exposes Theme Text Style controls inside Themes and updates text preferences
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_custom"))
+        // 4. Selecting Custom Theme exposes collapsible hub; expanding Text Style updates text preferences
+        scrollSettingsToTag("global_preset_custom")
         composeTestRule.onNodeWithTag("global_preset_custom").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("custom_theme_text_card_header")
+        composeTestRule.onNodeWithTag("custom_theme_text_card_header").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_text_font_row").assertExists()
@@ -6100,9 +6142,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("grid_size_4x5").assertIsDisplayed()
 
         // 2. Selecting Dense preset minimizes Home Layout controls with Disable Preset message, while keeping Grid Size independent
-        scrollSettingsToTag("home_layout_presets")
-        composeTestRule.onNodeWithTag("home_layout_presets")
-            .performScrollToNode(hasTestTag("home_layout_presets_dense"))
+        scrollSettingsToTag("home_layout_presets_dense")
         composeTestRule.onNodeWithTag("home_layout_presets_dense").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -6129,30 +6169,29 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("show_home_labels_toggle")
         composeTestRule.onNodeWithTag("show_home_labels_toggle").assertIsDisplayed()
 
-        // 4. Verify the same minimize & tap-again-to-disable behavior on Appearance -> Colors
+        // 4. Verify the same minimize & tap-again-to-disable behavior on Appearance -> Labels & Text (Colors presets removed)
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        scrollSettingsToTag("colors_presets")
-        composeTestRule.onNodeWithTag("colors_presets")
-            .performScrollToNode(hasTestTag("colors_presets_midnight_ink"))
-        composeTestRule.onNodeWithTag("colors_presets_midnight_ink").performClick()
+        composeTestRule.onNodeWithTag("colors_presets").assertDoesNotExist()
+        scrollSettingsToTag("text_presets_editorial")
+        composeTestRule.onNodeWithTag("text_presets_editorial").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
-            p.themeMode == com.example.model.ThemeMode.DARK &&
-                p.activeSectionPresets["colors_presets"] == "midnight_ink"
+            p.typographyPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
+                p.activeSectionPresets["text_presets"] == "editorial"
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("colors_presets_minimized_notice").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_theme_mode_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("text_presets_minimized_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("icon_text_font_row").assertDoesNotExist()
 
-        composeTestRule.onNodeWithTag("colors_presets_midnight_ink").performClick()
+        composeTestRule.onNodeWithTag("text_presets_editorial").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().activeSectionPresets["colors_presets"] == null }
+            runBlocking { repo.preferencesFlow.first().activeSectionPresets["text_presets"] == null }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("colors_presets_minimized_notice").assertDoesNotExist()
-        scrollSettingsToTag("settings_theme_mode_row")
-        composeTestRule.onNodeWithTag("settings_theme_mode_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("text_presets_minimized_notice").assertDoesNotExist()
+        scrollSettingsToTag("icon_text_font_row")
+        composeTestRule.onNodeWithTag("icon_text_font_row").assertIsDisplayed()
     }
 
     @Test
@@ -6189,8 +6228,7 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("global_theme_presets_row")
 
         // 1. Select Wallpaper Matte dynamic theme -> adapts to Alpine Dawn (light) wallpaper
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_wallpaper_matte"))
+        scrollSettingsToTag("global_preset_wallpaper_matte")
         composeTestRule.onNodeWithTag("global_preset_wallpaper_matte").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -6205,14 +6243,14 @@ class ExampleRobolectricTest {
         val lightDrawerHex = lightPrefs.drawerBackgroundColorHex
         val lightTextHex = lightPrefs.themeTextColorHex
 
-        // 2. Switch wallpaper to Obsidian Silk (COSMIC_SILK - dark) -> dynamic theme automatically re-adapts!
+        // 2. Switch wallpaper to Obsidian Silk (COSMIC_SILK - dark) via Wallpaper gallery -> dynamic theme automatically re-adapts!
         scrollSettingsToTag("settings_wallpaper_section_header")
         composeTestRule.onNodeWithTag("settings_wallpaper_section_header").performClick()
         composeTestRule.waitForIdle()
-        scrollSettingsToTag("wallpaper_presets")
-        composeTestRule.onNodeWithTag("wallpaper_presets")
-            .performScrollToNode(hasTestTag("wallpaper_presets_obsidian_silk"))
-        composeTestRule.onNodeWithTag("wallpaper_presets_obsidian_silk").performClick()
+        scrollSettingsToTag("wallpaper_gallery_row")
+        composeTestRule.onNodeWithTag("wallpaper_gallery_row")
+            .performScrollToNode(hasTestTag("settings_wallpaper_cosmic_silk"))
+        composeTestRule.onNodeWithTag("settings_wallpaper_cosmic_silk").performClick()
 
         composeTestRule.waitUntil(timeoutMillis = 4_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -6225,9 +6263,7 @@ class ExampleRobolectricTest {
         }
 
         // 3. Tap Wallpaper Matte again -> disables the theme cleanly
-        scrollSettingsToTag("global_theme_presets_row")
-        composeTestRule.onNodeWithTag("global_theme_presets_row")
-            .performScrollToNode(hasTestTag("global_preset_wallpaper_matte"))
+        scrollSettingsToTag("global_preset_wallpaper_matte")
         composeTestRule.onNodeWithTag("global_preset_wallpaper_matte").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == null }
@@ -6332,9 +6368,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("home_layout_presets_list_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithText("Preset list").assertDoesNotExist()
 
-        scrollSettingsToTag("home_layout_presets")
-        composeTestRule.onNodeWithTag("home_layout_presets")
-            .performScrollToNode(hasTestTag("home_layout_presets_dense"))
+        scrollSettingsToTag("home_layout_presets_dense")
         composeTestRule.onNodeWithTag("home_layout_presets_dense").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().activeSectionPresets["home_layout_presets"] == "dense" }
@@ -6488,6 +6522,152 @@ class ExampleRobolectricTest {
             composeTestRule.onAllNodesWithTag("drawer_folder_close_button").fetchSemanticsNodes().isEmpty()
         }
     }
+
+    @Test
+    fun homeCustomizeDropdown_defaultsDisabled_customThemeCollapsed_andClearDrawerBg_workCleanly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+
+        // 1. Presets are disabled by default
+        val defaults = com.example.model.LauncherPreferences()
+        assertEquals(null, defaults.activeGlobalStylePreset)
+        assertTrue(defaults.activeSectionPresets.isEmpty())
+
+        // 2. Open Page Manager -> Customize dropdown toggles Home Labels & Lock Home Layout
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput { longClick() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("page_manager_customize_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("page_manager_customize_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_customize_dropdown_menu").assertIsDisplayed()
+        val initialLabels = runBlocking { repo.preferencesFlow.first().showAppLabelsHome }
+        composeTestRule.onNodeWithTag("home_customize_toggle_labels").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().showAppLabelsHome != initialLabels }
+        }
+        composeTestRule.onNodeWithTag("page_manager_customize_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_customize_open_themes").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 3. Enabling Custom Theme shows collapsible sub-cards (all collapsed by default)
+        scrollSettingsToTag("universal_backgrounds_toggle")
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("custom_theme_editor_hub")
+        composeTestRule.onNodeWithTag("custom_theme_surfaces_card_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("custom_theme_text_card_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("custom_theme_colors_card_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("custom_theme_wallpaper_card_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("custom_theme_icons_card_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("custom_theme_drawer_card_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_bg_preset_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("universal_text_font_row").assertDoesNotExist()
+    }
+
+    @Test
+    fun clearFolderBackground_hidesHomeAppsBehindFullscreenAndWindowPopup_showingOnlyWallpaper() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val appKey1 = AppKey.STILL_SETTINGS.serialized()
+        val folderId = "clear_bg_test_folder"
+
+        runBlocking {
+            repo.update { pref ->
+                val pages = pref.effectiveHomePages.map { it.toMutableList() }.toMutableList()
+                while (pages[0].size < 16) pages[0].add("")
+                pages[0][8] = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+                pref.copy(
+                    homePages = pages,
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Clear Folder",
+                            appKeys = listOf(appKey1),
+                            openStyle = com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN
+                        )
+                    ),
+                    fullscreenFolderBackgroundEnabled = false,
+                    fullscreenFolderUseWallpaper = false,
+                    fullscreenFolderBackgroundOpacity = 0f,
+                    drawerFolderBackgroundEnabled = false,
+                    drawerFolderBackgroundOpacity = 0f
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_$folderId").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("open_drawer_pill").assertIsDisplayed()
+
+        // 1. Fullscreen Home folder with Clear background hides Home background chrome (dock/drawer pill/apps)
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_immersive_view").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("open_drawer_pill").assertDoesNotExist()
+
+        // Closing the folder immediately restores Home screen controls
+        composeTestRule.onNodeWithTag("home_folder_close_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("open_drawer_pill").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // 2. Window Popup Home folder with Clear background also hides Home background chrome
+        runBlocking {
+            repo.update { pref ->
+                val updated = pref.homeFolders[folderId]!!.copy(
+                    openStyle = com.example.model.HomeFolderOpenStyle.WINDOW_POPUP
+                )
+                pref.copy(homeFolders = pref.homeFolders + (folderId to updated))
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_folder_window_popup").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("open_drawer_pill").assertDoesNotExist()
+
+        // Switching Window Popup to a Frosted background restores Home behind the popup scrim
+        runBlocking {
+            repo.update { pref ->
+                pref.copy(
+                    drawerFolderBackgroundEnabled = true,
+                    drawerFolderBackgroundOpacity = 0.34f,
+                    drawerFolderBackgroundBlurDp = 10f
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("open_drawer_pill").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+    }
 }
+
 
 

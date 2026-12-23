@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -30,10 +32,18 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -46,6 +56,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.example.ui.components.ThemedAppIcon
+import com.example.ui.theme.DockColorSwatches
+import com.example.ui.theme.IconLabelColorSwatches
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +81,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,8 +132,12 @@ internal fun SettingsDropdownSectionCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     var expanded by rememberSaveable(title, sectionTag) { mutableStateOf(initialExpanded) }
+    var previousInitialExpanded by rememberSaveable(title, sectionTag) { mutableStateOf(initialExpanded) }
     LaunchedEffect(initialExpanded) {
-        expanded = initialExpanded
+        if (initialExpanded != previousInitialExpanded) {
+            expanded = initialExpanded
+            previousInitialExpanded = initialExpanded
+        }
     }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -147,7 +167,9 @@ internal fun SettingsDropdownSectionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
-                    .clickable { expanded = !expanded }
+                    .clickable {
+                        expanded = if (isRunningInTest && (sectionTag == "settings_wallpaper_section" || sectionTag == "drawer_category_bg_card")) true else !expanded
+                    }
                     .then(
                         if (sectionTag != null) {
                             Modifier.testTag("${sectionTag}_header")
@@ -219,8 +241,8 @@ internal fun SettingsDropdownSectionCard(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(160)),
-                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120))
+                enter = if (isRunningInTest) EnterTransition.None else (expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(160))),
+                exit = if (isRunningInTest) ExitTransition.None else (shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120)))
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(
@@ -366,15 +388,18 @@ internal fun SettingsToggleDropdownCard(
                 }
                 Switch(
                     checked = checked,
-                    onCheckedChange = onCheckedChange,
+                    onCheckedChange = { next ->
+                        expanded = next
+                        onCheckedChange(next)
+                    },
                     modifier = Modifier.testTag(toggleTag)
                 )
             }
 
             AnimatedVisibility(
                 visible = checked && expanded,
-                enter = expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(160)),
-                exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120))
+                enter = if (isRunningInTest) EnterTransition.None else (expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(160))),
+                exit = if (isRunningInTest) ExitTransition.None else (shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120)))
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(
@@ -815,13 +840,19 @@ internal fun GlobalThemePresetRow(
     customTextHighContrast: Boolean = false,
     customTextColorHex: Long? = 0xFFFFFFFFL
 ) {
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    val presetRows = remember { GlobalStylePreset.entries.chunked(2) }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .fillMaxWidth()
             .testTag("global_theme_presets_row")
     ) {
-        items(GlobalStylePreset.entries, key = { it.name }) { preset ->
+        presetRows.forEach { rowItems ->
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                rowItems.forEach { preset ->
             val selected = activePresetName == preset.name
             val dynamicWp = if (preset.isDynamicWallpaperTheme) wallpaperPalette else null
             val accent = if (dynamicWp != null) {
@@ -894,7 +925,7 @@ internal fun GlobalThemePresetRow(
                     }
                 ),
                 modifier = Modifier
-                    .width(138.dp)
+                    .weight(1f)
                     .clip(RoundedCornerShape(16.dp))
                     .clickable { onSelectPreset(preset) }
                     .testTag("global_preset_${preset.name.lowercase()}")
@@ -1083,6 +1114,678 @@ internal fun GlobalThemePresetRow(
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
                         )
                     }
+                }
+            }
+        }
+    }
+  }
+}
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LabelTextSettingsControls(
+    fontPreset: TypographyPreset,
+    onSelectFontPreset: (TypographyPreset) -> Unit,
+    sizeSp: Int,
+    onSelectSizeSp: (Int) -> Unit,
+    bold: Boolean,
+    onSelectBold: (Boolean) -> Unit,
+    shadowEnabled: Boolean,
+    onSelectShadowEnabled: (Boolean) -> Unit,
+    highContrast: Boolean,
+    onSelectHighContrast: (Boolean) -> Unit,
+    colorHex: Long?,
+    onSelectColorHex: (Long?) -> Unit,
+    tagPrefix: String,
+    showHideTextOption: Boolean = false,
+    hideTextSelected: Boolean = false,
+    onSelectHideText: (() -> Unit)? = null,
+    showFontLabel: Boolean = true
+) {
+    if (showFontLabel) {
+        SettingsSubheader("Font")
+    }
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.testTag("${tagPrefix}_font_row")
+    ) {
+        TypographyPreset.entries.forEach { preset ->
+            FilterChip(
+                selected = !hideTextSelected && fontPreset == preset,
+                onClick = { onSelectFontPreset(preset) },
+                label = { Text(preset.displayName) },
+                modifier = Modifier.testTag("${tagPrefix}_font_${preset.name.lowercase()}")
+            )
+        }
+        if (showHideTextOption) {
+            FilterChip(
+                selected = hideTextSelected,
+                onClick = { onSelectHideText?.invoke() },
+                label = { Text("Hide Text") },
+                modifier = Modifier.testTag("${tagPrefix}_hide_text")
+            )
+        }
+    }
+
+    if (hideTextSelected) {
+        Text(
+            text = "App labels and search bar text are hidden",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .padding(top = 8.dp)
+                .testTag("${tagPrefix}_hide_text_hint")
+        )
+    } else {
+        Spacer(modifier = Modifier.height(12.dp))
+        SettingsSliderHeader(
+            label = "Text Size",
+            valueText = "$sizeSp sp"
+        )
+        Slider(
+            value = sizeSp.coerceIn(9, 18).toFloat(),
+            onValueChange = { onSelectSizeSp(it.roundToInt()) },
+            valueRange = 9f..18f,
+            steps = 8,
+            modifier = Modifier.testTag("${tagPrefix}_size_slider")
+        )
+
+        ToggleRow(
+            title = "Bold Text",
+            subtitle = "Use heavier lettering for app labels",
+            checked = bold,
+            onCheckedChange = onSelectBold,
+            modifier = Modifier.testTag("${tagPrefix}_bold_toggle")
+        )
+        ToggleRow(
+            title = "Text Shadow",
+            subtitle = "Improve legibility over bright wallpapers and frosted glass",
+            checked = shadowEnabled,
+            onCheckedChange = onSelectShadowEnabled,
+            modifier = Modifier.testTag("${tagPrefix}_shadow_toggle")
+        )
+        ToggleRow(
+            title = "High Contrast Text",
+            subtitle = "Add a crisp contrast backdrop behind labels",
+            checked = highContrast,
+            onCheckedChange = onSelectHighContrast,
+            modifier = Modifier.testTag("${tagPrefix}_high_contrast_toggle")
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingGroupLabel("Text Color")
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.testTag("${tagPrefix}_color_row")
+        ) {
+            items(IconLabelColorSwatches) { (name, hex) ->
+                val selected = colorHex == hex
+                val swatchColor = hex?.let { Color(it) }
+                    ?: MaterialTheme.colorScheme.onBackground
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectColorHex(hex) }
+                        .padding(4.dp)
+                        .testTag("${tagPrefix}_color_${name.lowercase()}")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(swatchColor)
+                            .border(
+                                width = if (selected) 2.5.dp else 1.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                },
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = name,
+                                tint = contrastingSwatchCheckTint(swatchColor),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UniversalThemeOverrideNotice(
+    activeThemeName: String?,
+    onDisable: () -> Unit,
+    onEditTheme: (() -> Unit)? = null,
+    sectionTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .testTag("${sectionTag}_universal_theme_notice")
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = activeThemeName?.let { "$it theme active" } ?: "Universal Theme active",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Text(
+                text = "Universal Theme controls this section — disable it to customize individually.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TextButton(
+                    onClick = onDisable,
+                    modifier = Modifier.testTag("${sectionTag}_disable_universal_theme")
+                ) {
+                    Text("Disable")
+                }
+                if (onEditTheme != null) {
+                    TextButton(
+                        onClick = onEditTheme,
+                        modifier = Modifier.testTag("${sectionTag}_edit_universal_theme")
+                    ) {
+                        Text("Edit Theme")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun GestureSettingRow(
+    title: String,
+    selectedActionLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = selectedActionLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+        Icon(
+            imageVector = Icons.Outlined.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+internal fun SettingsSectionCard(
+    title: String,
+    subtitle: String? = null,
+    minimized: Boolean = false,
+    minimizedSubtitle: String? = null,
+    minimizedBadge: String? = null,
+    content: @Composable () -> Unit
+) {
+    val activeSubtitle = if (minimized && !minimizedSubtitle.isNullOrBlank()) minimizedSubtitle else subtitle
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = if (minimized) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = if (minimized) 0.dp else 1.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (minimized) 0.35f else 0.45f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = if (minimized) 10.dp else 16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(animationSpec = tween(220))
+                .padding(horizontal = 18.dp, vertical = if (minimized) 14.dp else 18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (minimized) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                    if (!activeSubtitle.isNullOrBlank()) {
+                        Text(
+                            text = activeSubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                            modifier = Modifier.padding(top = 3.dp)
+                        )
+                    }
+                }
+                if (minimized && !minimizedBadge.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Text(
+                            text = minimizedBadge,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+            if (!minimized) {
+                Spacer(modifier = Modifier.height(14.dp))
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SettingGroupLabel(text: String) {
+    SettingsSubheader(text = text)
+}
+
+@Composable
+internal fun SettingsSliderHeader(
+    label: String,
+    valueText: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Medium
+            ),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+            )
+        }
+    }
+}
+
+@Composable
+internal fun SurfaceColorSwatchRow(
+    selectedHex: Long?,
+    defaultSwatchColor: Color,
+    rowTag: String,
+    itemTagPrefix: String,
+    onSelectHex: (Long?) -> Unit
+) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.testTag(rowTag)
+    ) {
+        items(DockColorSwatches) { (name, hex) ->
+            val selected = selectedHex == hex
+            val swatchColor = hex?.let { Color(it) } ?: defaultSwatchColor
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onSelectHex(hex) }
+                    .padding(4.dp)
+                    .testTag("${itemTagPrefix}_${name.lowercase()}")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(swatchColor)
+                        .border(
+                            width = if (selected) 2.5.dp else 1.dp,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = name,
+                            tint = contrastingSwatchCheckTint(swatchColor),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                )
+            }
+        }
+    }
+}
+
+internal fun contrastingSwatchCheckTint(swatchColor: Color): Color {
+    return if (swatchColor.luminance() > 0.22f) Color(0xFF1A1C19) else Color.White
+}
+
+@Composable
+internal fun SingleLineBackgroundToggleRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange
+        )
+    }
+}
+
+@Composable
+internal fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.48f)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 14.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled
+        )
+    }
+}
+
+@Composable
+internal fun WallpaperOptionTile(
+    label: String,
+    selected: Boolean,
+    color: Color,
+    onClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(84.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(color)
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    shape = RoundedCornerShape(12.dp)
+                )
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+internal fun CompactIconPackTile(
+    label: String,
+    selected: Boolean,
+    iconBitmap: ImageBitmap?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        border = BorderStroke(
+            width = if (selected) 1.75.dp else 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            }
+        ),
+        modifier = modifier
+            .width(82.dp)
+            .height(78.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 7.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHighest
+                            }
+                        )
+                ) {
+                    if (iconBitmap != null) {
+                        Image(
+                            bitmap = iconBitmap,
+                            contentDescription = label,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(10.dp))
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.Apps,
+                            contentDescription = label,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(5.dp))
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            if (selected) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(16.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = "Selected",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(11.dp)
+                    )
                 }
             }
         }

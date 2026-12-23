@@ -1593,7 +1593,7 @@ fun CategoryFolderModalOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(if (isCategoryClear) Color.Transparent else Color.Black.copy(alpha = 0.45f))
                     .clickable(
                         enabled = latestIsInteractive,
                         interactionSource = remember { MutableInteractionSource() },

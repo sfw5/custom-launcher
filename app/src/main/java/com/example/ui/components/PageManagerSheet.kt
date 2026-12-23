@@ -41,13 +41,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -107,8 +115,13 @@ fun PageManagerSheet(
     onOpenIconPackSettings: () -> Unit = {},
     onOpenWallpapers: () -> Unit = {},
     onOpenWidgets: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onToggleHomeLabels: () -> Unit = {},
+    onToggleLockLayout: () -> Unit = {},
+    onOpenThemes: () -> Unit = {}
 ) {
+    var customizeMenuExpanded by remember { mutableStateOf(false) }
+
     BackHandler {
         onDismiss()
     }
@@ -327,6 +340,69 @@ fun PageManagerSheet(
                                 .weight(1f)
                                 .testTag("page_manager_widgets_button")
                         )
+
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PageManagerBottomActionItem(
+                                icon = Icons.Outlined.Tune,
+                                label = "Customize",
+                                onClick = { customizeMenuExpanded = !customizeMenuExpanded },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("page_manager_customize_button")
+                            )
+                            DropdownMenu(
+                                expanded = customizeMenuExpanded,
+                                onDismissRequest = { customizeMenuExpanded = false },
+                                modifier = Modifier.testTag("home_customize_dropdown_menu")
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(if (preferences.showAppLabelsHome) "Hide App Labels" else "Show App Labels") },
+                                    onClick = {
+                                        onToggleHomeLabels()
+                                        customizeMenuExpanded = false
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (preferences.showAppLabelsHome) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("home_customize_toggle_labels")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (preferences.homeLayoutLocked) "Unlock Layout" else "Lock Layout") },
+                                    onClick = {
+                                        onToggleLockLayout()
+                                        customizeMenuExpanded = false
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = if (preferences.homeLayoutLocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("home_customize_toggle_lock")
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Themes") },
+                                    onClick = {
+                                        customizeMenuExpanded = false
+                                        onDismiss()
+                                        onOpenThemes()
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Outlined.AutoAwesome,
+                                            contentDescription = null
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("home_customize_open_themes")
+                                )
+                            }
+                        }
 
                         PageManagerBottomActionItem(
                             icon = Icons.Outlined.Settings,

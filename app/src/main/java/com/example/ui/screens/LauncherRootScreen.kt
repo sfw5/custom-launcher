@@ -1622,12 +1622,15 @@ private fun LauncherPagerHome(
                 extraDimAlpha = 0f
             )
 
+            val isDrawerClearFolderOpen = drawerActiveFolderId != null &&
+                !preferences.drawerCategoryBgUseWallpaper &&
+                (!preferences.drawerCategoryBgEnabled || preferences.drawerCategoryBgOpacity <= 0.01f)
             // Draw-only wallpaper dim scrim driven by drawer progress (zero recomposition per animation frame)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind {
-                        val dim = (currentDrawerProgress() * 0.25f).coerceIn(0f, 0.5f)
+                        val dim = if (isDrawerClearFolderOpen) 0f else (currentDrawerProgress() * 0.25f).coerceIn(0f, 0.5f)
                         if (dim > 0.001f) {
                             drawRect(Color.Black.copy(alpha = dim))
                         }
@@ -1651,17 +1654,26 @@ private fun LauncherPagerHome(
             }
 
             val openHomeFolder = activeHomeFolderId?.let { preferences.homeFolders[it] }
-            val isFullscreenWallpaperFolderOpen = openHomeFolder != null &&
-                (openHomeFolder.openStyle ?: preferences.homeFolderOpenStyle) == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN &&
-                preferences.fullscreenFolderUseWallpaper &&
+            val openHomeFolderStyle = openHomeFolder?.let { it.openStyle ?: preferences.homeFolderOpenStyle }
+            val isFullscreenFolderClear = openHomeFolderStyle == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN &&
+                !preferences.fullscreenFolderUseWallpaper &&
+                (!preferences.fullscreenFolderBackgroundEnabled || preferences.fullscreenFolderBackgroundOpacity <= 0.01f)
+            val isWindowFolderClear = openHomeFolderStyle == HomeFolderOpenStyle.WINDOW_POPUP &&
+                (!preferences.drawerFolderBackgroundEnabled || preferences.drawerFolderBackgroundOpacity <= 0.01f)
+            val hideHomeBehindFolder = openHomeFolder != null &&
                 !isDraggingAny &&
-                draggingFromHomeFolderId == null
+                draggingFromHomeFolderId == null &&
+                (
+                    (openHomeFolderStyle == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN &&
+                        (preferences.fullscreenFolderUseWallpaper || isFullscreenFolderClear)) ||
+                    isWindowFolderClear
+                )
             val isDrawerClosedForHome by remember {
                 derivedStateOf { currentDrawerProgress() < 0.05f }
             }
-            val isHomeBottomBarMounted by remember(isFullscreenWallpaperFolderOpen, isDraggingAny) {
+            val isHomeBottomBarMounted by remember(hideHomeBehindFolder, isDraggingAny) {
                 derivedStateOf {
-                    !isFullscreenWallpaperFolderOpen &&
+                    !hideHomeBehindFolder &&
                         (isDraggingAny || isDrawerDragInProgress || currentDrawerProgress() < 0.68f)
                 }
             }
@@ -1950,7 +1962,7 @@ private fun LauncherPagerHome(
                         val scale = 1f - (p * 0.04f)
                         scaleX = scale
                         scaleY = scale
-                        alpha = if (isFullscreenWallpaperFolderOpen) {
+                        alpha = if (hideHomeBehindFolder) {
                             0f
                         } else {
                             (1f - (p * 1.45f)).coerceIn(0f, 1f)
@@ -2434,7 +2446,7 @@ private fun LauncherPagerHome(
                             val scale = 1f - (p * 0.04f)
                             scaleX = scale
                             scaleY = scale
-                            alpha = if (isFullscreenWallpaperFolderOpen) {
+                            alpha = if (hideHomeBehindFolder) {
                                 0f
                             } else {
                                 (1f - (p * 1.45f)).coerceIn(0f, 1f)
@@ -2474,9 +2486,7 @@ private fun LauncherPagerHome(
                 val keyboardController = LocalSoftwareKeyboardController.current
                 val latestEffectiveTopExitBottomPx by rememberUpdatedState(effectiveTopExitBottomPx)
                 val latestIsDrawerScrollAtTop by rememberUpdatedState(isDrawerScrollAtTop)
-                val allowBodySwipeDown = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID &&
-                    preferences.drawerScrollDirection == DrawerScrollDirection.HORIZONTAL &&
-                    isDrawerScrollAtTop
+                val allowBodySwipeDown = isDrawerScrollAtTop
                 val latestAllowBodySwipeDown by rememberUpdatedState(allowBodySwipeDown)
                 val latestDrawerDragDistancePx by rememberUpdatedState(drawerDragDistancePx)
                 val latestDrawerCloseDistancePx by rememberUpdatedState(drawerCloseDistancePx)
@@ -3135,7 +3145,10 @@ private fun LauncherPagerHome(
                         viewModel.refreshSystemWidgets()
                         showWidgetPicker = true
                     },
-                    onOpenSettings = { onOpenSettings(SettingsTab.HOME) }
+                    onOpenSettings = { onOpenSettings(SettingsTab.HOME) },
+                    onToggleHomeLabels = { viewModel.setShowAppLabelsHome(!preferences.showAppLabelsHome) },
+                    onToggleLockLayout = { viewModel.setHomeLayoutLocked(!preferences.homeLayoutLocked) },
+                    onOpenThemes = { onOpenSettings(SettingsTab.APPEARANCE) }
                 )
             }
 

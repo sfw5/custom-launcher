@@ -460,11 +460,14 @@ fun HomeFolderOverlay(
             effectiveFolderColorHex != null -> Color(effectiveFolderColorHex).copy(alpha = 0.55f)
             else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
         }
+        val isPopupClear = !preferences.drawerFolderBackgroundEnabled ||
+            preferences.drawerFolderBackgroundOpacity <= 0.01f
+        val popupScrimAlpha = if (isPopupClear) 0f else 0.52f
         val popupContentColor = resolveFolderPopupContentColor(
             backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
             backgroundColorHex = effectiveFolderColorHex,
             backgroundOpacity = preferences.drawerFolderBackgroundOpacity,
-            scrimAlpha = 0.52f
+            scrimAlpha = popupScrimAlpha
         )
 
         BoxWithConstraints(
@@ -480,7 +483,7 @@ fun HomeFolderOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.52f))
+                    .background(if (popupScrimAlpha > 0f) Color.Black.copy(alpha = popupScrimAlpha) else Color.Transparent)
                     .clickable(
                         enabled = latestIsInteractive,
                         interactionSource = remember { MutableInteractionSource() },
@@ -726,6 +729,7 @@ fun HomeFolderOverlay(
     val fullscreenWidthFrac = preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f
     val fullscreenHeightFrac = preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f
     val isResizedFullscreen = preferences.fullscreenFolderWidthPercent < 100 || preferences.fullscreenFolderHeightPercent < 100
+    val isFullscreenClear = !useWallpaper && (!bgEnabled || effectiveFullscreenOpacity <= 0.01f)
 
     Box(
         modifier = Modifier
@@ -736,7 +740,7 @@ fun HomeFolderOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (isResizedFullscreen) Color.Black.copy(alpha = 0.45f) else Color.Transparent)
+                .background(if (isResizedFullscreen && !isFullscreenClear) Color.Black.copy(alpha = 0.45f) else Color.Transparent)
                 .clickable(
                     enabled = latestIsInteractive,
                     interactionSource = remember { MutableInteractionSource() },

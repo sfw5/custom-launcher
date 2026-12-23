@@ -5014,18 +5014,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 clockBackgroundBlurDp = clampedBlur,
                 widgetCornerRadiusDp = nextRadius,
                 widgetShowBorder = showBorder,
-                widgetBorderColorHex = nextBorderHex,
-                widgets = prefs.widgets.map {
-                    it.copy(
-                        backgroundEnabled = backgroundEnabled,
-                        backgroundColorHex = nextColorHex,
-                        backgroundOpacity = clampedOpacity,
-                        backgroundBlurDp = clampedBlur,
-                        cornerRadiusDp = nextRadius,
-                        showBorder = showBorder,
-                        borderColorHex = nextBorderHex
-                    )
-                }
+                widgetBorderColorHex = nextBorderHex
             )
         }
     }

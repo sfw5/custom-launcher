@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,162 +98,173 @@ internal fun SectionPresetStrip(
             }
         }
 
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        val presetPairs = remember(presets) { presets.chunked(2) }
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag(rowTag)
         ) {
-            items(presets, key = { it.id }) { preset ->
-                val accent = Color(preset.accentHex)
-                val previewCorner = preset.cornerDp.coerceIn(4, 16).dp
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = if (preset.selected) {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                    border = BorderStroke(
-                        width = if (preset.selected) 2.dp else 1.dp,
-                        color = if (preset.selected) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                        }
-                    ),
-                    modifier = Modifier
-                        .width(114.dp)
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable { preset.onClick() }
-                        .testTag("${rowTag}_${preset.id}")
+            for (pair in presetPairs) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier.padding(if (showPreviewBar) 9.dp else 11.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (showPreviewBar) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                accent.copy(alpha = 0.36f),
-                                                accent.copy(alpha = 0.14f)
-                                            )
-                                        )
-                                    )
-                                    .padding(5.dp)
-                            ) {
-                                val chipFill = when {
-                                    preset.isClearPreview -> Color.Transparent
-                                    preset.isOutlinePreview -> Color.Transparent
-                                    preset.isSolidPreview -> MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-                                    else -> Color.White.copy(alpha = 0.42f)
+                    for (preset in pair) {
+                        val accent = Color(preset.accentHex)
+                        val previewCorner = preset.cornerDp.coerceIn(4, 16).dp
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (preset.selected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = if (preset.selected) 2.dp else 1.dp,
+                                color = if (preset.selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                                 }
-                                val chipBorder = when {
-                                    preset.isClearPreview -> Color.White.copy(alpha = 0.25f)
-                                    preset.isOutlinePreview -> Color.White.copy(alpha = 0.9f)
-                                    preset.isSolidPreview -> accent.copy(alpha = 0.45f)
-                                    else -> Color.White.copy(alpha = 0.65f)
-                                }
-
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .fillMaxWidth(0.74f)
-                                        .height(18.dp)
-                                        .clip(RoundedCornerShape(previewCorner))
-                                        .background(chipFill)
-                                        .border(
-                                            width = if (preset.isOutlinePreview) 1.4.dp else 0.8.dp,
-                                            color = chipBorder,
-                                            shape = RoundedCornerShape(previewCorner)
-                                        )
-                                ) {
-                                    if (preset.icon != null) {
-                                        Icon(
-                                            imageVector = preset.icon,
-                                            contentDescription = null,
-                                            tint = if (preset.isSolidPreview) {
-                                                MaterialTheme.colorScheme.onSurface
-                                            } else {
-                                                Color.White
-                                            },
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                    }
-                                }
-
-                                if (preset.selected) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.Check,
-                                            contentDescription = "Selected preset ${preset.title}",
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(11.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = preset.title,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (!showPreviewBar && preset.selected) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .padding(start = 4.dp)
-                                        .size(16.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Check,
-                                        contentDescription = "Selected preset ${preset.title}",
-                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                }
-                            }
-                        }
-                        Text(
-                            text = preset.subtitle,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 10.5.sp,
-                                lineHeight = 13.sp
                             ),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { preset.onClick() }
+                                .testTag("${rowTag}_${preset.id}")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(if (showPreviewBar) 9.dp else 11.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                if (showPreviewBar) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(
+                                                Brush.linearGradient(
+                                                    colors = listOf(
+                                                        accent.copy(alpha = 0.36f),
+                                                        accent.copy(alpha = 0.14f)
+                                                    )
+                                                )
+                                            )
+                                            .padding(5.dp)
+                                    ) {
+                                        val chipFill = when {
+                                            preset.isClearPreview -> Color.Transparent
+                                            preset.isOutlinePreview -> Color.Transparent
+                                            preset.isSolidPreview -> MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
+                                            else -> Color.White.copy(alpha = 0.42f)
+                                        }
+                                        val chipBorder = when {
+                                            preset.isClearPreview -> Color.White.copy(alpha = 0.25f)
+                                            preset.isOutlinePreview -> Color.White.copy(alpha = 0.9f)
+                                            preset.isSolidPreview -> accent.copy(alpha = 0.45f)
+                                            else -> Color.White.copy(alpha = 0.65f)
+                                        }
+
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .align(Alignment.CenterStart)
+                                                .fillMaxWidth(0.74f)
+                                                .height(18.dp)
+                                                .clip(RoundedCornerShape(previewCorner))
+                                                .background(chipFill)
+                                                .border(
+                                                    width = if (preset.isOutlinePreview) 1.4.dp else 0.8.dp,
+                                                    color = chipBorder,
+                                                    shape = RoundedCornerShape(previewCorner)
+                                                )
+                                        ) {
+                                            if (preset.icon != null) {
+                                                Icon(
+                                                    imageVector = preset.icon,
+                                                    contentDescription = null,
+                                                    tint = if (preset.isSolidPreview) {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    } else {
+                                                        Color.White
+                                                    },
+                                                    modifier = Modifier.size(12.dp)
+                                                )
+                                            }
+                                        }
+
+                                        if (preset.selected) {
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(16.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.Check,
+                                                    contentDescription = "Selected preset ${preset.title}",
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                    modifier = Modifier.size(11.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = preset.title,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (!showPreviewBar && preset.selected) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .padding(start = 4.dp)
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = "Selected preset ${preset.title}",
+                                                tint = MaterialTheme.colorScheme.onPrimary,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = preset.subtitle,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 10.5.sp,
+                                        lineHeight = 13.sp
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
