@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.unit.Dp
+import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -308,7 +311,7 @@ internal fun AppearanceLivePreviewCard(
         tonalElevation = 2.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(previewHeight)
+            .heightIn(min = previewHeight)
             .clip(RoundedCornerShape(22.dp))
             .border(
                 width = 1.dp,
@@ -317,18 +320,25 @@ internal fun AppearanceLivePreviewCard(
             )
             .testTag("appearance_live_preview_card")
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            WallpaperBackground(
-                style = preferences.wallpaperStyle,
-                customWallpaperUri = preferences.customWallpaperUri,
-                isPreview = true
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = previewHeight)
+        ) {
+            Box(modifier = Modifier.matchParentSize()) {
+                WallpaperBackground(
+                    style = preferences.wallpaperStyle,
+                    customWallpaperUri = preferences.customWallpaperUri,
+                    isPreview = true
+                )
+            }
 
             Column(
-                verticalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .fillMaxSize()
+                    .fillMaxWidth()
+                    .heightIn(min = previewHeight)
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 // Top: Theme summary bar + optional TOP Persistent Search Bar
@@ -506,86 +516,105 @@ internal fun AppearanceLivePreviewCard(
 
                     if (preferences.showDock) {
                         val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
-                        val basePreviewIconDp = 20f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 14f
-                        val dockPreviewIconSize = when {
-                            previewDockCols >= 11 -> basePreviewIconDp.coerceAtMost(18f).dp
-                            previewDockCols >= 9 -> basePreviewIconDp.coerceAtMost(21f).dp
-                            previewDockCols >= 8 -> basePreviewIconDp.coerceAtMost(24f).dp
-                            else -> basePreviewIconDp.dp
-                        }
                         val visibleDockApps = dockApps.take(previewDockCols)
+                        val widthFraction = if (preferences.dockWidthPercent > 0) {
+                            (preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f)
+                        } else {
+                            1f
+                        }
                         val previewDockWidthMod = if (preferences.dockWidthPercent > 0) {
-                            Modifier.fillMaxWidth((preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f))
+                            Modifier.fillMaxWidth(widthFraction)
                         } else {
                             Modifier.wrapContentWidth()
                         }
                         val previewDockHeightMod = if (preferences.dockHeightDp > 0) {
-                            Modifier.height((preferences.dockHeightDp * 0.45f).coerceIn(28f, 72f).dp)
+                            Modifier.heightIn(min = (preferences.dockHeightDp * 0.48f).coerceIn(30f, 90f).dp)
                         } else {
                             Modifier
                         }
                         val previewShelfLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 8.dp else 0.dp
-                        FrostedDockContainer(
-                            preferences = preferences,
-                            shape = effectiveDockShape(preferences),
-                            isPreview = true,
-                            modifier = previewDockWidthMod
-                                .then(previewDockHeightMod)
-                                .testTag("appearance_preview_dock")
+                        BoxWithConstraints(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                                    .padding(
-                                        start = if (previewDockCols >= 8) 5.dp else 10.dp,
-                                        end = if (previewDockCols >= 8) 5.dp else 10.dp,
-                                        top = 5.dp,
-                                        bottom = 5.dp + previewShelfLift
-                                    ),
-                                horizontalArrangement = Arrangement.spacedBy(if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 7) 4.dp else 8.dp, Alignment.CenterHorizontally),
-                                verticalAlignment = Alignment.CenterVertically
+                            val hPad = if (previewDockCols >= 8) 5.dp else 10.dp
+                            val spacing = if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 7) 4.dp else 8.dp
+                            val availDockWidth = (maxWidth * widthFraction - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
+                                .coerceAtLeast(14.dp * previewDockCols)
+                            val slotMaxWidth = (availDockWidth / previewDockCols).coerceAtLeast(14.dp)
+                            val desiredDockIconDp = 18f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 24f
+                            val dockPreviewIconSize = desiredDockIconDp.dp.coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(14.dp))
+                            FrostedDockContainer(
+                                preferences = preferences,
+                                shape = effectiveDockShape(preferences),
+                                isPreview = true,
+                                modifier = previewDockWidthMod
+                                    .then(previewDockHeightMod)
+                                    .testTag("appearance_preview_dock")
                             ) {
-                                if (visibleDockApps.isNotEmpty()) {
-                                    val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
-                                    val dockLabelStyle = iconLabelTextStyle(
-                                        preferences = preferences,
-                                        scaleFactor = 0.68f,
-                                        defaultColorOverride = dockContentColor(preferences)
-                                    )
-                                    visibleDockApps.forEach { app ->
-                                        val ext = externalIconMap.resolveExternalIcon(app)
-                                        val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.width(dockPreviewIconSize + 10.dp)
-                                        ) {
-                                            ThemedAppIcon(
-                                                app = app,
-                                                iconPackStyle = preferences.iconPackStyle,
-                                                size = dockPreviewIconSize,
-                                                override = preferences.appOverrides[app.key.serialized()],
-                                                externalDrawable = ext
-                                            )
-                                            if (showPreviewDockLabels) {
-                                                Spacer(modifier = Modifier.height(2.dp))
-                                                AppLabelText(
-                                                    text = displayLabel,
-                                                    style = dockLabelStyle,
-                                                    highContrast = preferences.effectiveHomeLabelHighContrast
+                                Row(
+                                    modifier = Modifier
+                                        .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                                        .padding(
+                                            start = hPad,
+                                            end = hPad,
+                                            top = 5.dp,
+                                            bottom = 5.dp + previewShelfLift
+                                        ),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (visibleDockApps.isNotEmpty()) {
+                                        val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                                        val dockLabelStyle = iconLabelTextStyle(
+                                            preferences = preferences,
+                                            scaleFactor = 0.68f,
+                                            defaultColorOverride = dockContentColor(preferences)
+                                        )
+                                        visibleDockApps.forEachIndexed { idx, app ->
+                                            val ext = externalIconMap.resolveExternalIcon(app)
+                                            val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                modifier = if (preferences.dockWidthPercent > 0) {
+                                                    Modifier.weight(1f)
+                                                } else {
+                                                    Modifier.widthIn(
+                                                        min = dockPreviewIconSize + if (previewDockCols >= 9) 2.dp else 6.dp,
+                                                        max = slotMaxWidth
+                                                    )
+                                                }
+                                            ) {
+                                                ThemedAppIcon(
+                                                    app = app,
+                                                    iconPackStyle = preferences.iconPackStyle,
+                                                    size = dockPreviewIconSize,
+                                                    override = preferences.appOverrides[app.key.serialized()],
+                                                    externalDrawable = ext,
+                                                    modifier = Modifier.testTag("appearance_preview_dock_icon_$idx")
                                                 )
+                                                if (showPreviewDockLabels) {
+                                                    Spacer(modifier = Modifier.height(2.dp))
+                                                    AppLabelText(
+                                                        text = displayLabel,
+                                                        style = dockLabelStyle,
+                                                        highContrast = preferences.effectiveHomeLabelHighContrast
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                                } else {
-                                    repeat(previewDockCols.coerceAtMost(4)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(dockPreviewIconSize)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                                                )
-                                        )
+                                    } else {
+                                        repeat(previewDockCols.coerceAtMost(4)) { idx ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(dockPreviewIconSize)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                                    )
+                                                    .testTag("appearance_preview_dock_icon_$idx")
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -774,7 +803,7 @@ internal fun LiveStylePreviewCard(
         preferences.persistentSearchBarEnabled -> 212.dp
         else -> 210.dp
     }
-    val previewIconSize = (24f + ((preferences.iconSizeDp.coerceIn(40, 84) - 40f) / 44f) * 16f).dp
+    val desiredHomeIconDp = 20f + ((preferences.iconSizeDp.coerceIn(40, 84) - 40f) / 44f) * 20f
     val labelStyle = iconLabelTextStyle(preferences, scaleFactor = 0.78f)
 
     val previewSearchBar: @Composable (String) -> Unit = { positionTag ->
@@ -964,7 +993,7 @@ internal fun LiveStylePreviewCard(
         tonalElevation = 3.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .height(previewHeight)
+            .heightIn(min = previewHeight)
             .clip(RoundedCornerShape(24.dp))
             .border(
                 width = 1.dp,
@@ -972,17 +1001,24 @@ internal fun LiveStylePreviewCard(
                 shape = RoundedCornerShape(24.dp)
             )
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            WallpaperBackground(
-                style = preferences.wallpaperStyle,
-                customWallpaperUri = preferences.customWallpaperUri,
-                isPreview = true
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = previewHeight)
+        ) {
+            Box(modifier = Modifier.matchParentSize()) {
+                WallpaperBackground(
+                    style = preferences.wallpaperStyle,
+                    customWallpaperUri = preferences.customWallpaperUri,
+                    isPreview = true
+                )
+            }
             Column(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.SpaceBetween,
+                    .fillMaxWidth()
+                    .heightIn(min = previewHeight)
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Column(
@@ -998,6 +1034,10 @@ internal fun LiveStylePreviewCard(
 
                     if (hasClockWidget && clockWidget != null) {
                         val clockTypo = com.example.ui.components.resolveWidgetTypography(clockWidget, preferences)
+                        val previewWidgetRadius = (clockWidget.cornerRadiusDp.coerceIn(0, 36) * 0.72f)
+                            .roundToInt()
+                            .coerceIn(0, 26)
+                            .dp
                         FrostedWidgetContainer(
                             preferences = preferences,
                             backgroundEnabled = clockWidget.backgroundEnabled,
@@ -1007,7 +1047,7 @@ internal fun LiveStylePreviewCard(
                             showBorder = clockWidget.showBorder,
                             borderColorHex = clockWidget.borderColorHex,
                             borderWidthDp = clockWidget.borderWidthDp,
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(previewWidgetRadius),
                             isPreview = true,
                             modifier = Modifier
                                 .fillMaxWidth(0.76f)
@@ -1037,39 +1077,50 @@ internal fun LiveStylePreviewCard(
                     }
                 }
 
-                Row(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 4.dp)
-                        .testTag("preview_home_icons_row"),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.Top
+                        .testTag("preview_home_icons_row")
                 ) {
-                    homeApps.forEachIndexed { idx, app ->
-                        val ext = externalIconMap.resolveExternalIcon(app)
-                        val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            ThemedAppIcon(
-                                app = app,
-                                iconPackStyle = preferences.iconPackStyle,
-                                size = previewIconSize,
-                                override = preferences.appOverrides[app.key.serialized()],
-                                externalDrawable = ext,
-                                showNotificationDot = preferences.notificationDotsEnabled && idx == 0,
-                                notificationCount = if (preferences.notificationDotsEnabled && idx == 0) 3 else 0,
-                                badgeStyle = preferences.notificationBadgeStyle,
-                                badgeColorHex = preferences.notificationBadgeColorHex
-                            )
-                            if (preferences.showAppLabelsHome && !preferences.themeHideText) {
-                                Spacer(modifier = Modifier.height(3.dp))
-                                AppLabelText(
-                                    text = displayLabel,
-                                    style = labelStyle,
-                                    highContrast = preferences.effectiveHomeLabelHighContrast
+                    val cols = homeApps.size.coerceAtLeast(1)
+                    val slotSpacing = if (cols >= 7) 2.dp else if (cols >= 5) 4.dp else 6.dp
+                    val slotMaxWidth = ((maxWidth - slotSpacing * (cols - 1).coerceAtLeast(0)) / cols)
+                        .coerceAtLeast(16.dp)
+                    val homePreviewIconSize = desiredHomeIconDp.dp
+                        .coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(slotSpacing, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        homeApps.forEachIndexed { idx, app ->
+                            val ext = externalIconMap.resolveExternalIcon(app)
+                            val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                ThemedAppIcon(
+                                    app = app,
+                                    iconPackStyle = preferences.iconPackStyle,
+                                    size = homePreviewIconSize,
+                                    override = preferences.appOverrides[app.key.serialized()],
+                                    externalDrawable = ext,
+                                    showNotificationDot = preferences.notificationDotsEnabled && idx == 0,
+                                    notificationCount = if (preferences.notificationDotsEnabled && idx == 0) 3 else 0,
+                                    badgeStyle = preferences.notificationBadgeStyle,
+                                    badgeColorHex = preferences.notificationBadgeColorHex,
+                                    modifier = Modifier.testTag("preview_home_icon_$idx")
                                 )
+                                if (preferences.showAppLabelsHome && !preferences.themeHideText) {
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    AppLabelText(
+                                        text = displayLabel,
+                                        style = labelStyle,
+                                        highContrast = preferences.effectiveHomeLabelHighContrast
+                                    )
+                                }
                             }
                         }
                     }
@@ -1125,74 +1176,92 @@ internal fun LiveStylePreviewCard(
 
                     if (preferences.showDock) {
                         val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
-                        val baseHomePreviewIconDp = 22f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 16f
-                        val dockPreviewIconSize = when {
-                            previewDockCols >= 11 -> baseHomePreviewIconDp.coerceAtMost(18f).dp
-                            previewDockCols >= 9 -> baseHomePreviewIconDp.coerceAtMost(21f).dp
-                            previewDockCols >= 8 -> baseHomePreviewIconDp.coerceAtMost(25f).dp
-                            else -> baseHomePreviewIconDp.dp
+                        val widthFraction = if (preferences.dockWidthPercent > 0) {
+                            (preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f)
+                        } else {
+                            1f
                         }
                         val previewDockWidthMod = if (preferences.dockWidthPercent > 0) {
-                            Modifier.fillMaxWidth((preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f))
+                            Modifier.fillMaxWidth(widthFraction)
                         } else {
                             Modifier.wrapContentWidth()
                         }
                         val previewDockHeightMod = if (preferences.dockHeightDp > 0) {
-                            Modifier.height((preferences.dockHeightDp * 0.48f).coerceIn(30f, 78f).dp)
+                            Modifier.heightIn(min = (preferences.dockHeightDp * 0.48f).coerceIn(30f, 90f).dp)
                         } else {
                             Modifier
                         }
                         val previewShelfLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 8.dp else 0.dp
-                        FrostedDockContainer(
-                            preferences = preferences,
-                            shape = effectiveDockShape(preferences),
-                            isPreview = true,
-                            modifier = previewDockWidthMod.then(previewDockHeightMod)
+                        BoxWithConstraints(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                                    .padding(
-                                        start = if (previewDockCols >= 8) 4.dp else if (previewDockCols >= 6) 6.dp else 10.dp,
-                                        end = if (previewDockCols >= 8) 4.dp else if (previewDockCols >= 6) 6.dp else 10.dp,
-                                        top = 6.dp,
-                                        bottom = 6.dp + previewShelfLift
-                                    )
-                                    .testTag("preview_dock_row"),
-                                horizontalArrangement = Arrangement.spacedBy(if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 6) 4.dp else 8.dp, Alignment.CenterHorizontally),
-                                verticalAlignment = Alignment.CenterVertically
+                            val hPad = if (previewDockCols >= 8) 4.dp else if (previewDockCols >= 6) 6.dp else 10.dp
+                            val spacing = if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 6) 4.dp else 8.dp
+                            val availDockWidth = (maxWidth * widthFraction - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
+                                .coerceAtLeast(14.dp * previewDockCols)
+                            val slotMaxWidth = (availDockWidth / previewDockCols).coerceAtLeast(14.dp)
+                            val desiredDockIconDp = 18f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 24f
+                            val dockPreviewIconSize = desiredDockIconDp.dp.coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(14.dp))
+                            FrostedDockContainer(
+                                preferences = preferences,
+                                shape = effectiveDockShape(preferences),
+                                isPreview = true,
+                                modifier = previewDockWidthMod.then(previewDockHeightMod)
                             ) {
-                                val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
-                                val previewDockLabelStyle = iconLabelTextStyle(
-                                    preferences = preferences,
-                                    scaleFactor = 0.78f,
-                                    defaultColorOverride = dockContentColor(preferences)
-                                )
-                                dockApps.take(previewDockCols).forEachIndexed { idx, app ->
-                                    val ext = externalIconMap.resolveExternalIcon(app)
-                                    val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier.width(dockPreviewIconSize + if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 7) 5.dp else 10.dp)
-                                    ) {
-                                        ThemedAppIcon(
-                                            app = app,
-                                            iconPackStyle = preferences.iconPackStyle,
-                                            size = dockPreviewIconSize,
-                                            override = preferences.appOverrides[app.key.serialized()],
-                                            externalDrawable = ext,
-                                            showNotificationDot = preferences.notificationDotsEnabled && idx == 1,
-                                            notificationCount = if (preferences.notificationDotsEnabled && idx == 1) 2 else 0,
-                                            badgeStyle = preferences.notificationBadgeStyle,
-                                            badgeColorHex = preferences.notificationBadgeColorHex
+                                Row(
+                                    modifier = Modifier
+                                        .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                                        .padding(
+                                            start = hPad,
+                                            end = hPad,
+                                            top = 5.dp,
+                                            bottom = 5.dp + previewShelfLift
                                         )
-                                        if (showPreviewDockLabels) {
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            AppLabelText(
-                                                text = displayLabel,
-                                                style = previewDockLabelStyle,
-                                                highContrast = preferences.effectiveHomeLabelHighContrast
+                                        .testTag("preview_dock_row"),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                                    val previewDockLabelStyle = iconLabelTextStyle(
+                                        preferences = preferences,
+                                        scaleFactor = 0.78f,
+                                        defaultColorOverride = dockContentColor(preferences)
+                                    )
+                                    dockApps.take(previewDockCols).forEachIndexed { idx, app ->
+                                        val ext = externalIconMap.resolveExternalIcon(app)
+                                        val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            modifier = if (preferences.dockWidthPercent > 0) {
+                                                Modifier.weight(1f)
+                                            } else {
+                                                Modifier.widthIn(
+                                                    min = dockPreviewIconSize + if (previewDockCols >= 9) 2.dp else 6.dp,
+                                                    max = slotMaxWidth
+                                                )
+                                            }
+                                        ) {
+                                            ThemedAppIcon(
+                                                app = app,
+                                                iconPackStyle = preferences.iconPackStyle,
+                                                size = dockPreviewIconSize,
+                                                override = preferences.appOverrides[app.key.serialized()],
+                                                externalDrawable = ext,
+                                                showNotificationDot = preferences.notificationDotsEnabled && idx == 1,
+                                                notificationCount = if (preferences.notificationDotsEnabled && idx == 1) 2 else 0,
+                                                badgeStyle = preferences.notificationBadgeStyle,
+                                                badgeColorHex = preferences.notificationBadgeColorHex,
+                                                modifier = Modifier.testTag("preview_dock_icon_$idx")
                                             )
+                                            if (showPreviewDockLabels) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                AppLabelText(
+                                                    text = displayLabel,
+                                                    style = previewDockLabelStyle,
+                                                    highContrast = preferences.effectiveHomeLabelHighContrast
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1677,32 +1746,50 @@ internal fun AppDrawerPreviewCard(
                     }
 
                     if (preferences.showDock && preferences.showDockInDrawer) {
-                        val previewDockCols = preferences.dockColumns.coerceIn(3, 8)
+                        val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
                         val miniDockApps = drawerApps.take(previewDockCols)
-                        FrostedDockContainer(
-                            preferences = preferences,
-                            shape = effectiveDockShape(preferences),
-                            isPreview = true,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(38.dp)
-                                .testTag("preview_drawer_dock")
+                        val widthFraction = if (preferences.dockWidthPercent > 0) {
+                            (preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f)
+                        } else {
+                            1f
+                        }
+                        BoxWithConstraints(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Row(
+                            val hPad = if (previewDockCols >= 8) 4.dp else 6.dp
+                            val spacing = if (previewDockCols >= 9) 2.dp else 4.dp
+                            val availDockWidth = (maxWidth * widthFraction - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
+                                .coerceAtLeast(12.dp * previewDockCols)
+                            val slotMaxWidth = (availDockWidth / previewDockCols).coerceAtLeast(12.dp)
+                            val desiredMiniDockIconDp = 15f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 15f
+                            val miniDockIconSize = desiredMiniDockIconDp.dp.coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(12.dp))
+                            FrostedDockContainer(
+                                preferences = preferences,
+                                shape = effectiveDockShape(preferences),
+                                isPreview = true,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
+                                    .fillMaxWidth(widthFraction)
+                                    .heightIn(min = (miniDockIconSize + 10.dp).coerceAtLeast(34.dp))
+                                    .testTag("preview_drawer_dock")
                             ) {
-                                miniDockApps.forEach { app ->
-                                    val ext = externalIconMap.resolveExternalIcon(app)
-                                    ThemedAppIcon(
-                                        app = app,
-                                        iconPackStyle = preferences.iconPackStyle,
-                                        size = 20.dp,
-                                        externalDrawable = ext
-                                    )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = hPad, vertical = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    miniDockApps.forEachIndexed { idx, app ->
+                                        val ext = externalIconMap.resolveExternalIcon(app)
+                                        ThemedAppIcon(
+                                            app = app,
+                                            iconPackStyle = preferences.iconPackStyle,
+                                            size = miniDockIconSize,
+                                            externalDrawable = ext,
+                                            modifier = Modifier.testTag("preview_drawer_dock_icon_$idx")
+                                        )
+                                    }
                                 }
                             }
                         }

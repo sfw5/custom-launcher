@@ -317,7 +317,7 @@ enum class DockStyle(val displayName: String) {
     ROUNDED("Rounded"),
     RECTANGLE("Rectangle"),
     SHELF_3D("3D Shelf"),
-    NONE("No Background")
+    NONE("No Backdrop")
 }
 
 enum class FeedConnectionMode(val displayName: String) {

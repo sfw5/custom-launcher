@@ -480,8 +480,9 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("settings_folder_border_toggle")
         composeTestRule.onNodeWithTag("settings_folder_border_toggle").assertIsDisplayed()
         scrollSettingsToTag("drawer_background_card")
-        composeTestRule.onNodeWithText("Drawer Background").assertIsDisplayed()
-        composeTestRule.onNodeWithText("App Drawer Background").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Drawer Backdrop").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Drawer Background").assertDoesNotExist()
+        composeTestRule.onNodeWithText("App Drawer Backdrop").assertDoesNotExist()
         scrollSettingsToTag("drawer_bg_preset_frosted")
         composeTestRule.onNodeWithTag("drawer_bg_preset_frosted").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_bg_preset_solid").assertIsDisplayed()
@@ -3854,11 +3855,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("appearance_nav_dots_auto_invert_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("nav_dots_color_theme").assertIsDisplayed()
 
-        // 4. App Drawer tab: category card is titled "Drawer Category Background" with no Sync button
+        // 4. App Drawer tab: category card is titled "Drawer Category Backdrop" with no Sync button
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("drawer_folder_style_card")
-        composeTestRule.onNodeWithText("Drawer Category Background").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Drawer Category Backdrop").assertIsDisplayed()
         composeTestRule.onNodeWithText("Category & Popup Style").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_category_search_sync_button").assertDoesNotExist()
     }
@@ -6180,7 +6181,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("colors_presets").assertDoesNotExist()
         composeTestRule.onNodeWithTag("text_presets").assertDoesNotExist()
         scrollSettingsToTag("universal_backgrounds_section")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_theme_apply_button")
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
         scrollSettingsToTag("icon_text_font_row")
         composeTestRule.onNodeWithTag("icon_text_font_row").assertIsDisplayed()
 
@@ -6743,8 +6748,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        // 1. Universal toggle is in the card header; expanding while toggled off lets you browse the 6 core presets and preview them live before applying
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertIsDisplayed()
+        // 1. No toggle switch exists in Universal Theme header; expanding lets you browse the 6 core presets and preview them live before applying
+        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
@@ -6763,9 +6768,9 @@ class ExampleRobolectricTest {
         assertEquals(20, beforeApply.dockCornerRadiusDp)
         assertEquals(null, beforeApply.activeGlobalStylePreset)
 
-        // 2. Toggling Universal Theme ON applies Midnight AMOLED directly (no dialog when no custom styles were modified)
-        scrollSettingsToTag("universal_backgrounds_toggle")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        // 2. Tapping Apply applies Midnight AMOLED directly (no dialog when no custom styles were modified)
+        scrollSettingsToTag("universal_theme_apply_button")
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.onNodeWithTag("universal_theme_reapply_dialog").assertDoesNotExist()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -6777,14 +6782,14 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("appearance_live_preview_preset_badge").assertDoesNotExist()
 
-        // 3. Individual Dock setting freely overwrites Dock while Universal Theme's saved settings stay intact and marks custom styles dirty
+        // 3. Individual Dock setting remains enabled, freely overwrites Dock, and marks Universal Theme overwritten cleanly
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("settings_dock_section_header")
         composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("dock_bg_preset_clear")
-        composeTestRule.onNodeWithTag("dock_bg_preset_clear").performClick()
+        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertIsEnabled().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             !p.dockBackgroundEnabled &&
@@ -6794,18 +6799,16 @@ class ExampleRobolectricTest {
                 p.universalThemeCustomStylesDirty
         }
 
-        // 4. Editing Custom Universal Theme's Surfaces keeps Dock unchanged until Universal Theme is reapplied
+        // 4. Editing Custom Universal Theme's Surfaces keeps Dock unchanged until Universal Theme is applied
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("universal_backgrounds_section_header")
-        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runCatching {
-                composeTestRule.onNodeWithTag("global_preset_custom").assertIsDisplayed()
-                true
-            }.getOrDefault(false)
+        if (runCatching { composeTestRule.onNodeWithTag("global_preset_custom").assertExists() }.isFailure) {
+            composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
+            composeTestRule.waitForIdle()
         }
-        composeTestRule.onNodeWithTag("global_preset_custom").performClick()
+        scrollSettingsToTag("global_preset_custom")
+        composeTestRule.onNodeWithTag("global_preset_custom").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         waitForAndExpandCustomThemeSection("custom_theme_surfaces_card_header")
         scrollSettingsToTag("universal_bg_preset_frosted")
@@ -6814,11 +6817,11 @@ class ExampleRobolectricTest {
 
         val beforeCustomApply = runBlocking { repo.preferencesFlow.first() }
         assertTrue(beforeCustomApply.universalBackgroundEnabled)
-        assertFalse("Dock should remain overwritten until Universal Theme is reapplied", beforeCustomApply.dockBackgroundEnabled)
+        assertFalse("Dock should remain overwritten until Universal Theme is applied", beforeCustomApply.dockBackgroundEnabled)
 
-        // 5. Toggling Universal Theme back ON after custom edits prompts "Reapply? Your custom styles will be lost."
-        scrollSettingsToTag("universal_backgrounds_toggle")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        // 5. Tapping Apply after custom edits prompts "Reapply? Your custom styles will be lost."
+        scrollSettingsToTag("universal_theme_apply_button")
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("universal_theme_reapply_dialog").assertIsDisplayed()
         composeTestRule.onNodeWithText("Reapply?").assertIsDisplayed()
@@ -6833,8 +6836,8 @@ class ExampleRobolectricTest {
         assertTrue(afterCancel.universalThemeCustomStylesDirty)
 
         // 7. Confirming Reapply applies Universal Theme and clears the custom styles dirty flag
-        scrollSettingsToTag("universal_backgrounds_toggle")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        scrollSettingsToTag("universal_theme_apply_button")
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("universal_theme_reapply_confirm_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
@@ -6845,9 +6848,9 @@ class ExampleRobolectricTest {
                 p.searchBarBackgroundEnabled
         }
 
-        // 8. Toggling Universal Theme OFF clears activeGlobalStylePreset
-        scrollSettingsToTag("universal_backgrounds_toggle")
-        composeTestRule.onNodeWithTag("universal_backgrounds_toggle").performClick()
+        // 8. Clear button clears activeGlobalStylePreset
+        scrollSettingsToTag("universal_theme_clear_button")
+        composeTestRule.onNodeWithTag("universal_theme_clear_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == null }
         }
@@ -6915,7 +6918,150 @@ class ExampleRobolectricTest {
             w065 < w085 && w085 < w100 && w100 < w110
         )
     }
+
+    @Test
+    fun livePreviewAndDynamicBackgroundLayout_reflectDockIconSizeGridColumnsAndAutoLayoutSwitching() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    dockKeys = listOf(AppKey.STILL_SETTINGS.serialized()),
+                    dockColumns = 5,
+                    dockIconSizeDp = 36,
+                    gridColumns = 3,
+                    iconSizeDp = 44,
+                    showDockInDrawer = true,
+                    activeGlobalStylePreset = com.example.model.GlobalStylePreset.FROSTED_CLEAR.name,
+                    universalThemeCustomStylesDirty = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. Open Settings -> Home tab and verify Live Preview dock icon size & grid column count update accurately
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("separate_tablet_layout_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("preview_dock_icon_0", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_home_icon_2", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_home_icon_3", useUnmergedTree = true).assertDoesNotExist()
+
+        fun measureBoundsWidth(tag: String): Float {
+            return composeTestRule.onNodeWithTag(tag, useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot.width
+        }
+
+        val homeDockSmall = measureBoundsWidth("preview_dock_icon_0")
+
+        runBlocking {
+            repo.update {
+                it.copy(
+                    dockIconSizeDp = 84,
+                    gridColumns = 7,
+                    iconSizeDp = 76
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_home_icon_6", useUnmergedTree = true).assertIsDisplayed()
+                measureBoundsWidth("preview_dock_icon_0") > homeDockSmall + 8f
+            }.getOrDefault(false)
+        }
+        val homeDockLarge = measureBoundsWidth("preview_dock_icon_0")
+        assertTrue(
+            "Home live preview dock icon should scale visibly when dockIconSizeDp increases (36=$homeDockSmall, 84=$homeDockLarge)",
+            homeDockLarge > homeDockSmall + 8f
+        )
+
+        // 2. Switch to Appearance tab and verify Appearance Live Preview reflects dockIconSizeDp changes too
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_preview_dock_icon_0", useUnmergedTree = true).assertIsDisplayed()
+        val appearanceDockLarge = measureBoundsWidth("appearance_preview_dock_icon_0")
+
+        runBlocking { repo.update { it.copy(dockIconSizeDp = 36) } }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching { measureBoundsWidth("appearance_preview_dock_icon_0") < appearanceDockLarge - 8f }.getOrDefault(false)
+        }
+        val appearanceDockSmall = measureBoundsWidth("appearance_preview_dock_icon_0")
+        assertTrue(
+            "Appearance live preview dock icon should scale with dockIconSizeDp (36=$appearanceDockSmall, 84=$appearanceDockLarge)",
+            appearanceDockLarge > appearanceDockSmall + 8f
+        )
+
+        // 3. Switch to App Drawer tab and verify App Drawer dock preview reflects dockIconSizeDp changes
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("preview_drawer_dock_icon_0", useUnmergedTree = true).assertIsDisplayed()
+        val drawerDockSmall = measureBoundsWidth("preview_drawer_dock_icon_0")
+
+        runBlocking { repo.update { it.copy(dockIconSizeDp = 84) } }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching { measureBoundsWidth("preview_drawer_dock_icon_0") > drawerDockSmall + 6f }.getOrDefault(false)
+        }
+        val drawerDockLarge = measureBoundsWidth("preview_drawer_dock_icon_0")
+        assertTrue(
+            "App Drawer dock preview icon should scale with dockIconSizeDp (36=$drawerDockSmall, 84=$drawerDockLarge)",
+            drawerDockLarge > drawerDockSmall + 6f
+        )
+
+        // 4. Verify dynamic Phone/Tablet layout profile switching runs automatically in background
+        //    and propagates widget preset changes cleanly without falsely marking custom themes dirty
+        val vm = com.example.viewmodel.LauncherViewModel(context)
+        vm.onDetectedLayoutProfile(com.example.model.DeviceLayoutProfile.PHONE)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeLayoutProfile == com.example.model.DeviceLayoutProfile.PHONE }
+        }
+        vm.setGridColumns(4)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().gridColumns == 4 }
+        }
+
+        vm.onDetectedLayoutProfile(com.example.model.DeviceLayoutProfile.TABLET)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeLayoutProfile == com.example.model.DeviceLayoutProfile.TABLET && p.separateTabletLayoutEnabled
+        }
+        vm.setGridColumns(6)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().gridColumns == 6 }
+        }
+
+        vm.onDetectedLayoutProfile(com.example.model.DeviceLayoutProfile.PHONE)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeLayoutProfile == com.example.model.DeviceLayoutProfile.PHONE && p.gridColumns == 4
+        }
+
+        val afterProfileSwitch = runBlocking { repo.preferencesFlow.first() }
+        assertTrue(afterProfileSwitch.separateTabletLayoutEnabled)
+        assertFalse(
+            "Background profile switching should not falsely mark universalThemeCustomStylesDirty",
+            afterProfileSwitch.universalThemeCustomStylesDirty
+        )
+
+        // Widget preset propagates to placed widgets too and marks custom theme overwritten
+        vm.applyWidgetDesignPreset(
+            backgroundEnabled = false,
+            opacity = 0f,
+            blurDp = 0f,
+            cornerRadiusDp = 12,
+            showBorder = true
+        )
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            !p.clockBackgroundEnabled &&
+                p.widgetCornerRadiusDp == 12 &&
+                p.widgetShowBorder &&
+                p.widgets.all { !it.backgroundEnabled && it.cornerRadiusDp == 12 && it.showBorder } &&
+                p.universalThemeCustomStylesDirty
+        }
+    }
 }
-
-
-

@@ -622,7 +622,7 @@ internal fun SurfaceBackgroundControls(
             .alpha(if (enabled) 1f else 0.45f)
     ) {
         Text(
-            text = "Background Style",
+            text = "Backdrop Style",
             style = MaterialTheme.typography.titleSmall.copy(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold
@@ -669,7 +669,7 @@ internal fun SurfaceBackgroundControls(
             if (!isOutline) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Background Color",
+                    text = "Backdrop Color",
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -730,7 +730,7 @@ internal fun SurfaceBackgroundControls(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 SurfaceSliderLabel(
-                    label = "Background Opacity",
+                    label = "Backdrop Opacity",
                     valueText = "${(opacity.coerceIn(0f, 1f) * 100).roundToInt()}%"
                 )
                 Slider(
@@ -1363,75 +1363,6 @@ internal fun LabelTextSettingsControls(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun UniversalThemeOverrideNotice(
-    activeThemeName: String?,
-    onDisable: () -> Unit,
-    onEditTheme: (() -> Unit)? = null,
-    sectionTag: String
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-        border = BorderStroke(
-            1.dp,
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            .testTag("${sectionTag}_universal_theme_notice")
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.AutoAwesome,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = activeThemeName?.let { "$it theme active" } ?: "Universal Theme active",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Text(
-                text = "Universal Theme controls this section — disable it to customize individually.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                TextButton(
-                    onClick = onDisable,
-                    modifier = Modifier.testTag("${sectionTag}_disable_universal_theme")
-                ) {
-                    Text("Disable")
-                }
-                if (onEditTheme != null) {
-                    TextButton(
-                        onClick = onEditTheme,
-                        modifier = Modifier.testTag("${sectionTag}_edit_universal_theme")
-                    ) {
-                        Text("Edit Theme")
-                    }
                 }
             }
         }

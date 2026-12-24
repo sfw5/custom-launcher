@@ -758,7 +758,7 @@ class PreferencesRepository(private val context: Context) {
             universalThemeCustomStylesDirty = prefs[Keys.UNIVERSAL_THEME_CUSTOM_STYLES_DIRTY] ?: false,
             activeSectionPresets = parseActiveSectionPresets(prefs[Keys.ACTIVE_SECTION_PRESETS]),
             presetListSections = prefs[Keys.PRESET_LIST_SECTIONS] ?: emptySet(),
-            separateTabletLayoutEnabled = prefs[Keys.SEPARATE_TABLET_LAYOUT_ENABLED] ?: true,
+            separateTabletLayoutEnabled = true,
             activeLayoutProfile = enumOrDefault(prefs[Keys.ACTIVE_LAYOUT_PROFILE], DeviceLayoutProfile.PHONE),
             phoneLayoutSnapshot = parseLayoutSnapshot(prefs[Keys.PHONE_LAYOUT_SNAPSHOT_JSON]),
             tabletLayoutSnapshot = parseLayoutSnapshot(prefs[Keys.TABLET_LAYOUT_SNAPSHOT_JSON]),

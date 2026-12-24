@@ -1161,7 +1161,7 @@ fun DrawerFolderStylePopup(
                     if (preferences.drawerFolderBackgroundEnabled) {
                         Column {
                             Text(
-                                text = "Background Opacity (${(preferences.drawerFolderBackgroundOpacity * 100).roundToInt()}%)",
+                                text = "Backdrop Opacity (${(preferences.drawerFolderBackgroundOpacity * 100).roundToInt()}%)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )

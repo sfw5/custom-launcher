@@ -219,12 +219,18 @@ fun SettingsScreen(
             GlobalStylePreset.entries.firstOrNull { it.name == name }
         }
     }
-    val isUniversalThemeActive = appliedThemePreset != null && !preferences.universalThemeCustomStylesDirty
-    var stagedThemePresetName by rememberSaveable(preferences.activeGlobalStylePreset) {
+    var stagedThemePresetName by rememberSaveable(
+        preferences.activeGlobalStylePreset,
+        preferences.universalThemeCustomStylesDirty
+    ) {
         mutableStateOf(
-            appliedThemePreset?.takeIf { it in GlobalStylePreset.corePresets }?.name
-                ?: appliedThemePreset?.name
-                ?: GlobalStylePreset.CUSTOM.name
+            if (preferences.universalThemeCustomStylesDirty) {
+                GlobalStylePreset.CUSTOM.name
+            } else {
+                appliedThemePreset?.takeIf { it in GlobalStylePreset.corePresets }?.name
+                    ?: appliedThemePreset?.name
+                    ?: GlobalStylePreset.CUSTOM.name
+            }
         )
     }
     val stagedPreset = remember(stagedThemePresetName) {
@@ -432,14 +438,17 @@ fun SettingsScreen(
         externalIconMap,
         hasExternalPack
     ) {
-        val targetCount = preferences.gridColumns.coerceIn(4, 5)
+        val targetCount = preferences.gridColumns.coerceIn(3, 8)
         val dockKeysSet = previewDockApps.map { it.key.serialized() }.toSet()
         val fallbackHome = listOf(
             LauncherAppInfo(AppKey("com.android.calendar", "Calendar"), "Calendar"),
             LauncherAppInfo(AppKey("com.android.gallery", "Gallery"), "Photos"),
             LauncherAppInfo(AppKey("com.android.notes", "Notes"), "Notes"),
             LauncherAppInfo(AppKey("com.android.music", "Music"), "Music"),
-            LauncherAppInfo(AppKey("com.android.weather", "Weather"), "Weather")
+            LauncherAppInfo(AppKey("com.android.weather", "Weather"), "Weather"),
+            LauncherAppInfo(AppKey("com.android.deskclock", "Clock"), "Clock"),
+            LauncherAppInfo(AppKey("com.android.chrome", "Browser"), "Chrome"),
+            LauncherAppInfo(AppKey("com.android.camera", "Camera"), "Camera")
         )
         val pinned = preferences.pinnedHomeKeys
             .mapNotNull { appsByKey[it] }
@@ -842,7 +851,7 @@ fun SettingsScreen(
                                         contentDescription = if (showCategoryFolderBgInDrawerPreview) {
                                             "Switch to Drawer preview"
                                         } else {
-                                            "Switch to Folder Background preview"
+                                            "Switch to Folder Backdrop preview"
                                         },
                                         modifier = Modifier.size(14.dp)
                                     )
@@ -1153,9 +1162,9 @@ fun SettingsScreen(
                                         )
                                     }
                                 }
-                                SettingsSubheader("Dock Background", showTopDivider = true)
+                                SettingsSubheader("Dock Backdrop", showTopDivider = true)
                                 SettingsSliderHeader(
-                                    label = "Dock Background Width",
+                                    label = "Dock Backdrop Width",
                                     valueText = if (preferences.dockWidthPercent == 0) "Auto" else "${preferences.dockWidthPercent}%"
                                 )
                                 Slider(
@@ -1168,7 +1177,7 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("dock_bg_width_slider")
                                 )
                                 SettingsSliderHeader(
-                                    label = "Dock Background Height",
+                                    label = "Dock Backdrop Height",
                                     valueText = if (preferences.dockHeightDp == 0) "Auto" else "${preferences.dockHeightDp} dp"
                                 )
                                 Slider(
@@ -1183,7 +1192,7 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 if (preferences.dockStyle == DockStyle.NONE) {
                                     Text(
-                                        text = "No background is applied. Choose Rounded, Rectangle, or 3D Shelf above to customize color, opacity, or border.",
+                                        text = "No backdrop is applied. Choose Rounded, Rectangle, or 3D Shelf above to customize color, opacity, or border.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier
@@ -1298,7 +1307,7 @@ fun SettingsScreen(
                                 )
 
 
-                                SettingsSubheader("Search Bar Background", showTopDivider = true)
+                                SettingsSubheader("Search Bar Backdrop", showTopDivider = true)
                                 if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
                                     ToggleRow(
                                         title = "Monochrome Google Icon",
@@ -1367,7 +1376,7 @@ fun SettingsScreen(
                         item(key = "home_widget_bg_section") {
                             SettingsDropdownSectionCard(
                                 title = "Widgets",
-                                subtitle = "Background, tint, blur, corners, and border for Home widgets",
+                                subtitle = "Backdrop, tint, blur, corners, and border for Home widgets",
                                 icon = Icons.Outlined.Widgets,
                                 sectionTag = "home_widget_bg_card",
                                 initialExpanded = false
@@ -1804,24 +1813,12 @@ fun SettingsScreen(
                                 )
                             }
 
-                            SettingsToggleDropdownCard(
+                            SettingsDropdownSectionCard(
                                 title = "Universal Theme",
-                                subtitle = "Toggle on to unify Dock, Search Bar, Widgets, Drawer, and Text",
+                                subtitle = "Apply a backdrop preset across Dock, Search Bar, Widgets, Drawer, and Text",
                                 icon = Icons.Outlined.AutoAwesome,
-                                checked = isUniversalThemeActive,
-                                onCheckedChange = { enabled ->
-                                    if (enabled) {
-                                        requestApplyUniversalTheme()
-                                    } else {
-                                        viewModel.clearGlobalStylePreset()
-                                        justAppliedPresetName = null
-                                        previewingUniversalPreset = false
-                                    }
-                                },
                                 sectionTag = "universal_backgrounds_section",
-                                toggleTag = "universal_backgrounds_toggle",
-                                initialExpanded = false,
-                                allowExpandWhenUnchecked = true
+                                initialExpanded = false
                             ) {
                                 GlobalThemePresetRow(
                                     activePresetName = stagedPreset.name,
@@ -1861,7 +1858,7 @@ fun SettingsScreen(
                                                 showBorder = preferences.universalBackgroundShowBorder,
                                                 borderColorHex = preferences.universalBackgroundBorderColorHex,
                                                 borderWidthDp = preferences.universalBackgroundBorderWidthDp,
-                                                borderSubtitle = "Draw a crisp outline around universal background surfaces",
+                                                borderSubtitle = "Draw a crisp outline around universal backdrop surfaces",
                                                 tagPrefix = "universal_bg",
                                                 enabled = true,
                                                 disabledNotice = null,
@@ -2316,7 +2313,7 @@ fun SettingsScreen(
                                                     )
                                                 }
                                             }
-                                            SettingsSubheader("Drawer Background", showTopDivider = true)
+                                            SettingsSubheader("Drawer Backdrop", showTopDivider = true)
                                             FlowRow(
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -2368,7 +2365,7 @@ fun SettingsScreen(
                                             if (preferences.drawerBackgroundEnabled) {
                                                 Spacer(modifier = Modifier.height(6.dp))
                                                 SettingsSliderHeader(
-                                                    label = "Background Opacity",
+                                                    label = "Backdrop Opacity",
                                                     valueText = "${(preferences.drawerBackgroundOpacity * 100).roundToInt()}%"
                                                 )
                                                 Slider(
@@ -2449,8 +2446,8 @@ fun SettingsScreen(
                                                 )
                                                 Text(
                                                     text = when {
-                                                        preferences.universalThemeCustomStylesDirty -> "Custom styles active — toggle on or tap Apply to reapply"
-                                                        previewingUniversalPreset -> "Previewing ${stagedPreset.displayName} above — toggle on or tap Apply"
+                                                        preferences.universalThemeCustomStylesDirty -> "Custom styles active — tap Apply to reapply ${stagedPreset.displayName}"
+                                                        previewingUniversalPreset -> "Previewing ${stagedPreset.displayName} above — tap Apply"
                                                         justAppliedPresetName == stagedPreset.name -> "Applied across launcher"
                                                         appliedThemePreset != null -> "Active: ${appliedThemePreset.displayName}"
                                                         else -> "Ready to apply across launcher"
@@ -2464,15 +2461,27 @@ fun SettingsScreen(
                                                     modifier = Modifier.testTag("universal_theme_apply_status")
                                                 )
                                             }
-                                            if (appliedThemePreset != null && appliedThemePreset.isDynamicWallpaperTheme) {
-                                                TextButton(
-                                                    onClick = {
-                                                        viewModel.clearGlobalStylePreset()
-                                                        justAppliedPresetName = null
-                                                    },
-                                                    modifier = Modifier.testTag("universal_theme_stop_dynamic_button")
-                                                ) {
-                                                    Text("Stop Auto")
+                                            if (appliedThemePreset != null && !preferences.universalThemeCustomStylesDirty) {
+                                                if (appliedThemePreset.isDynamicWallpaperTheme) {
+                                                    TextButton(
+                                                        onClick = {
+                                                            viewModel.clearGlobalStylePreset()
+                                                            justAppliedPresetName = null
+                                                        },
+                                                        modifier = Modifier.testTag("universal_theme_stop_dynamic_button")
+                                                    ) {
+                                                        Text("Stop Auto")
+                                                    }
+                                                } else {
+                                                    TextButton(
+                                                        onClick = {
+                                                            viewModel.clearGlobalStylePreset()
+                                                            justAppliedPresetName = null
+                                                        },
+                                                        modifier = Modifier.testTag("universal_theme_clear_button")
+                                                    ) {
+                                                        Text("Clear")
+                                                    }
                                                 }
                                             }
                                         }
@@ -2494,7 +2503,7 @@ fun SettingsScreen(
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Toggle Universal Theme on or tap Apply to style Dock, Search Bar, Widgets, Drawer, and Text together. Selecting a preset previews it live above, and individual sections can overwrite it afterward.",
+                                    text = "Select a preset to preview it live above, then tap Apply to style Dock, Search Bar, Widgets, Drawer, and Text together. Changing any element afterward overwrites the preset cleanly.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
@@ -2912,7 +2921,7 @@ fun SettingsScreen(
                         item(key = "drawer_layout_section") {
                             SettingsDropdownSectionCard(
                                 title = "Drawer Layout",
-                                subtitle = "Style folders, background, and categories — grid columns stay separate",
+                                subtitle = "Style folders, backdrop, and categories — grid columns stay separate",
                                 icon = Icons.Outlined.Apps,
                                 sectionTag = "drawer_layout_section"
                             ) {
@@ -3161,12 +3170,12 @@ fun SettingsScreen(
                             val showDrawerControls = drawerFrosted || drawerSolid
 
                             SettingsDropdownSectionCard(
-                                title = "Drawer Background",
+                                title = "Drawer Backdrop",
                                 subtitle = "Tint, transparency, and blur behind your app list",
                                 icon = Icons.Outlined.Layers,
                                 sectionTag = "drawer_background_card"
                             ) {
-                                SettingsSubheader("Background Style")
+                                SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -3218,7 +3227,7 @@ fun SettingsScreen(
                                 }
 
                                 if (showDrawerControls) {
-                                    SettingsSubheader("Background Color", showTopDivider = true)
+                                    SettingsSubheader("Backdrop Color", showTopDivider = true)
                                     LazyRow(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         modifier = Modifier.testTag("drawer_bg_color_row")
@@ -3279,7 +3288,7 @@ fun SettingsScreen(
 
                                     Spacer(modifier = Modifier.height(12.dp))
                                     SettingsSliderHeader(
-                                        label = "Background Opacity",
+                                        label = "Backdrop Opacity",
                                         valueText = "${(preferences.drawerBackgroundOpacity * 100).roundToInt()}%"
                                     )
                                     Slider(
@@ -3317,12 +3326,12 @@ fun SettingsScreen(
                                 preferences.drawerFolderBackgroundBlurDp > 0.5f
 
                             SettingsDropdownSectionCard(
-                                title = "Drawer Category Background",
+                                title = "Drawer Category Backdrop",
                                 subtitle = "Category tiles & search bar tint, size, roundness, and border",
                                 icon = Icons.Outlined.FolderOpen,
                                 sectionTag = "drawer_folder_style_card"
                             ) {
-                                SettingsSubheader("Background Style")
+                                SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -3450,7 +3459,7 @@ fun SettingsScreen(
                                 if (folderFrosted || folderSolid) {
                                     SettingsSubheader("Opacity & Blur", showTopDivider = true)
                                     SettingsSliderHeader(
-                                        label = "Background Opacity",
+                                        label = "Backdrop Opacity",
                                         valueText = "${(preferences.drawerFolderBackgroundOpacity * 100).roundToInt()}%"
                                     )
                                     Slider(
@@ -3598,12 +3607,12 @@ fun SettingsScreen(
                             val showBlurSlider = !catClear && (catBlur > 0.5f || catUseWallpaper)
 
                             SettingsDropdownSectionCard(
-                                title = "Drawer Folder Background",
+                                title = "Drawer Folder Backdrop",
                                 subtitle = "Backdrop behind apps when a drawer folder is opened",
                                 icon = Icons.Outlined.Wallpaper,
                                 sectionTag = "drawer_category_bg_card"
                             ) {
-                                SettingsSubheader("Background Style")
+                                SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -3715,7 +3724,7 @@ fun SettingsScreen(
 
                                 if (preferences.drawerCategoryBgEnabled || preferences.drawerCategoryBgUseWallpaper) {
                                     SettingsSubheader(
-                                        text = if (preferences.drawerCategoryBgUseWallpaper) "Tint Overlay" else "Background Color",
+                                        text = if (preferences.drawerCategoryBgUseWallpaper) "Tint Overlay" else "Backdrop Color",
                                         showTopDivider = true
                                     )
                                     SurfaceColorSwatchRow(
@@ -3730,7 +3739,7 @@ fun SettingsScreen(
                                 if (!catClear) {
                                     Spacer(modifier = Modifier.height(10.dp))
                                     SettingsSliderHeader(
-                                        label = if (catUseWallpaper) "Tint Opacity" else "Background Opacity",
+                                        label = if (catUseWallpaper) "Tint Opacity" else "Backdrop Opacity",
                                         valueText = "${(catOpacity.coerceIn(0f, 1f) * 100).roundToInt()}%"
                                     )
                                     Slider(
@@ -3745,9 +3754,9 @@ fun SettingsScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     SettingsSliderHeader(
                                         label = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            "Background Blur"
+                                            "Backdrop Blur"
                                         } else {
-                                            "Background Blur (Soft frost on Android 12+)"
+                                            "Backdrop Blur (Soft frost on Android 12+)"
                                         },
                                         valueText = "${catBlur.roundToInt()} dp"
                                     )

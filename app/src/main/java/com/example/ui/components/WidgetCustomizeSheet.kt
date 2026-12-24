@@ -853,8 +853,8 @@ fun WidgetCustomizeSheet(
                             val isWidget = target is CustomizeTarget.Widget
                             Box(modifier = Modifier.testTag("widget_remove_background_toggle")) {
                                 CustomizeToggleRow(
-                                    title = if (isWidget) "Background" else "Show Background",
-                                    subtitle = if (isWidget) "Turn off to remove background" else "Turn off for a transparent surface over wallpaper",
+                                    title = if (isWidget) "Backdrop" else "Show Backdrop",
+                                    subtitle = if (isWidget) "Turn off to remove backdrop" else "Turn off for a transparent surface over wallpaper",
                                     checked = snapshot.backgroundEnabled,
                                     onCheckedChange = ::applyBackgroundEnabled,
                                     modifier = Modifier.testTag("customize_bg_enabled_toggle")
@@ -926,7 +926,7 @@ fun WidgetCustomizeSheet(
                                 text = when {
                                     isWallpaper -> "Tint Overlay"
                                     isPopupFolderTarget -> "Color"
-                                    else -> "Background Color"
+                                    else -> "Backdrop Color"
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -943,7 +943,7 @@ fun WidgetCustomizeSheet(
                         if (showOpacityControls) {
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "${if (isWallpaper) "Tint Opacity" else "Background Opacity"} (${(opacityDraft * 100).roundToInt()}%)",
+                                text = "${if (isWallpaper) "Tint Opacity" else "Backdrop Opacity"} (${(opacityDraft * 100).roundToInt()}%)",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -966,9 +966,9 @@ fun WidgetCustomizeSheet(
                         if (showBlurControls) {
                             Text(
                                 text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    "Background Blur (${blurDraft.roundToInt()} dp)"
+                                    "Backdrop Blur (${blurDraft.roundToInt()} dp)"
                                 } else {
-                                    "Background Blur (${blurDraft.roundToInt()} dp · Soft frost on Android 12+)"
+                                    "Backdrop Blur (${blurDraft.roundToInt()} dp · Soft frost on Android 12+)"
                                 },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -1071,7 +1071,7 @@ fun WidgetCustomizeSheet(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Dock Background Width (${if (preferences.dockWidthPercent == 0) "Auto" else "${preferences.dockWidthPercent}%"})",
+                                text = "Dock Backdrop Width (${if (preferences.dockWidthPercent == 0) "Auto" else "${preferences.dockWidthPercent}%"})",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -1085,7 +1085,7 @@ fun WidgetCustomizeSheet(
                                 modifier = Modifier.testTag("customize_dock_width_slider")
                             )
                             Text(
-                                text = "Dock Background Height (${if (preferences.dockHeightDp == 0) "Auto" else "${preferences.dockHeightDp} dp"})",
+                                text = "Dock Backdrop Height (${if (preferences.dockHeightDp == 0) "Auto" else "${preferences.dockHeightDp} dp"})",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
