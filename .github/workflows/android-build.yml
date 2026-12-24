@@ -30,6 +30,18 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 -d > ~/.android/debug.keystore
           cp ~/.android/debug.keystore ./debug.keystore
 
+      - name: Restore fixed debug.keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p ~/.android
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+          printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
+          elif [ -f debug.keystore.base64 ]; then
+          tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+        fi
+          [ -f debug.keystore ] && cp -f debug.keystore ~/.android/debug.keystore
+      
       - name: Build Debug APK
         run: ./gradlew assembleDebug
 
