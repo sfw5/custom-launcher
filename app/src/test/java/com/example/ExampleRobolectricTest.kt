@@ -6174,8 +6174,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        scrollSettingsToTag("universal_backgrounds_section_header")
-        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
+        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("global_theme_presets_row").assertExists()
