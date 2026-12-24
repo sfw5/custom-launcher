@@ -980,12 +980,23 @@ fun AppDrawerScreen(
                 )
             }
 
+            val editableFoldersQueue = remember(resolvedFolders) {
+                resolvedFolders.filter { it.id != RECENTLY_UPDATED_FOLDER_ID }
+            }
             if (creatingDrawerFolder) {
+                val usedKeysInOtherFolders = remember(editableFoldersQueue) {
+                    editableFoldersQueue
+                        .asSequence()
+                        .flatMap { it.apps.asSequence() }
+                        .map { it.key.serialized() }
+                        .toSet()
+                }
                 CustomizeDrawerFolderDialog(
                     existingFolder = null,
                     allApps = visibleApps,
                     preferences = preferences,
                     externalIconMap = externalIconMap,
+                    excludedAppKeys = usedKeysInOtherFolders,
                     editorSessionKey = creatingFolderSessionKey,
                     onDismiss = { creatingDrawerFolder = false },
                     onSave = { name, appKeys, colorHex ->
@@ -998,15 +1009,21 @@ fun AppDrawerScreen(
                 )
             }
 
-            val editableFoldersQueue = remember(resolvedFolders) {
-                resolvedFolders.filter { it.id != RECENTLY_UPDATED_FOLDER_ID }
-            }
             editingDrawerFolder?.let { targetFolder ->
+                val usedKeysInOtherFolders = remember(editableFoldersQueue, targetFolder.id) {
+                    editableFoldersQueue
+                        .asSequence()
+                        .filter { it.id != targetFolder.id }
+                        .flatMap { it.apps.asSequence() }
+                        .map { it.key.serialized() }
+                        .toSet()
+                }
                 CustomizeDrawerFolderDialog(
                     existingFolder = targetFolder,
                     allApps = visibleApps,
                     preferences = preferences,
                     externalIconMap = externalIconMap,
+                    excludedAppKeys = usedKeysInOtherFolders,
                     folderQueue = editableFoldersQueue,
                     onSelectQueueFolder = { nextFolder ->
                         editingDrawerFolder = nextFolder

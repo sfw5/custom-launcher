@@ -529,11 +529,6 @@ fun AppDrawerCategoryFoldersGrid(
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
         }
         val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
-        val folderWidthFraction = if (adaptive.isTablet) {
-            (folderScale * 1.12f).coerceIn(0.65f, 1.0f)
-        } else {
-            (folderScale * 1.06f).coerceIn(0.65f, 1.0f)
-        }
         val targetCols = adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
         val minGridSpacing = adaptive.adaptiveDrawerGridGap(targetCols, preferences.drawerPaddingDp)
             .coerceAtLeast(if (targetCols >= 6) 6.dp else 8.dp)
@@ -550,11 +545,11 @@ fun AppDrawerCategoryFoldersGrid(
         }
         val baseTopPad = (preferences.drawerPaddingDp.coerceIn(0, 32) / 2f + 4f).dp
         val baseBottomPad = (preferences.drawerPaddingDp.coerceIn(0, 32) / 2f + 8f).dp
-        val heightBasedSide = if (maxHeight.value.isFinite()) {
+        val rawHeightBasedSide = if (maxHeight.value.isFinite()) {
             val usableH = (maxHeight - baseTopPad - baseBottomPad - (minGridSpacing * (desiredVisibleRows - 1)))
                 .coerceAtLeast(140.dp)
-            (((usableH / desiredVisibleRows) - labelReserve) / folderWidthFraction)
-                .coerceAtLeast(48.dp)
+            ((usableH / desiredVisibleRows) - labelReserve)
+                .coerceAtLeast(44.dp)
         } else {
             adaptive.drawerCategoryCardMaxSide
         }
@@ -563,10 +558,16 @@ fun AppDrawerCategoryFoldersGrid(
         } else {
             adaptive.drawerCategoryCardMaxSide
         }
-        val computedCardSide = minOf(widthBasedSide, heightBasedSide, adaptiveMaxSide)
-            .coerceIn(44.dp, widthBasedSide)
-        val cardVisualSide = computedCardSide * folderWidthFraction
-        val cardFitRatio = (cardVisualSide.value / 128f).coerceIn(0.50f, 1.55f)
+        val baseCardSide = minOf(
+            widthBasedSide / 1.10f,
+            rawHeightBasedSide,
+            adaptiveMaxSide / 1.10f
+        ).coerceAtLeast(40.dp)
+        val cardVisualSide = (baseCardSide * folderScale)
+            .coerceIn(40.dp, widthBasedSide)
+        val computedCardSide = maxOf(baseCardSide, cardVisualSide)
+            .coerceIn(minOf(48.dp, widthBasedSide), widthBasedSide)
+        val cardFitRatio = (baseCardSide.value / 128f).coerceIn(0.50f, 1.55f)
 
         // Uniform column width and parallel row spacing
         val expandedRowSpacing = if (targetCols > 1) {
@@ -582,7 +583,7 @@ fun AppDrawerCategoryFoldersGrid(
         }
 
         // Parallel uniform row block height: every card + fixed label slot matches across the grid
-        val rowBlockHeight = cardVisualSide + labelReserve
+        val rowBlockHeight = maxOf(cardVisualSide + labelReserve, 48.dp)
         val minAllRowsHeight = (rowBlockHeight * rowCount) + (minGridSpacing * (rowCount - 1).coerceAtLeast(0))
         val verticalSpaceAvailable = if (maxHeight.value.isFinite()) {
             (maxHeight - baseTopPad - baseBottomPad).coerceAtLeast(rowBlockHeight)
@@ -894,6 +895,7 @@ fun AppDrawerCategoryFoldersGrid(
                             Box(
                                 modifier = Modifier
                                     .size(cardVisualSide)
+                                    .testTag("drawer_folder_card_${folder.name.lowercase().replace(" ", "_")}")
                             ) {
                                 FrostedFolderContainer(
                                     preferences = preferences,
@@ -1936,6 +1938,7 @@ fun CustomizeDrawerFolderDialog(
     onDismiss: () -> Unit,
     onSave: (name: String, selectedAppKeys: List<String>, colorHex: Long?) -> Unit,
     onDelete: (() -> Unit)? = null,
+    excludedAppKeys: Set<String> = emptySet(),
     editorSessionKey: Int = 0,
     folderQueue: List<DrawerCategoryFolder> = emptyList(),
     onSelectQueueFolder: ((DrawerCategoryFolder) -> Unit)? = null,
@@ -1956,10 +1959,21 @@ fun CustomizeDrawerFolderDialog(
     }
     val nextQueueFolder = if (queueIndex >= 0) folderQueue.getOrNull(queueIndex + 1) else null
 
-    val filteredApps = remember(allApps, search, showOnlySelected, selectedKeys, initialSelectedKeys, preferences.appOverrides) {
+    val filteredApps = remember(
+        allApps,
+        excludedAppKeys,
+        search,
+        showOnlySelected,
+        selectedKeys,
+        initialSelectedKeys,
+        preferences.appOverrides
+    ) {
         val q = search.trim().lowercase()
         allApps.filter { app ->
             val key = app.key.serialized()
+            if (key in excludedAppKeys && key !in initialSelectedKeys && key !in selectedKeys) {
+                return@filter false
+            }
             if (showOnlySelected && key !in selectedKeys) return@filter false
             val label = (preferences.appOverrides[key]?.customLabel ?: app.label).lowercase()
             q.isEmpty() || label.contains(q)
@@ -2291,10 +2305,17 @@ fun CustomizeDrawerFolderDialog(
                                             .fillMaxWidth()
                                             .padding(vertical = 28.dp)
                                     ) {
+                                        val emptyText = when {
+                                            showOnlySelected -> "No apps selected yet"
+                                            search.isNotBlank() -> "No matching apps"
+                                            excludedAppKeys.isNotEmpty() -> "All apps are already in other folders"
+                                            else -> "No matching apps"
+                                        }
                                         Text(
-                                            text = if (showOnlySelected) "No apps selected yet" else "No matching apps",
+                                            text = emptyText,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }

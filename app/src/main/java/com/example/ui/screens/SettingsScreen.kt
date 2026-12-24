@@ -4660,11 +4660,19 @@ fun SettingsScreen(
     }
 
     if (creatingSettingsDrawerFolder) {
+        val usedKeysInOtherFolders = remember(editableDrawerFolders) {
+            editableDrawerFolders
+                .asSequence()
+                .flatMap { it.apps.asSequence() }
+                .map { it.key.serialized() }
+                .toSet()
+        }
         CustomizeDrawerFolderDialog(
             existingFolder = null,
             allApps = settingsVisibleApps,
             preferences = preferences,
             externalIconMap = externalIconMap,
+            excludedAppKeys = usedKeysInOtherFolders,
             editorSessionKey = settingsFolderSessionKey,
             onDismiss = { creatingSettingsDrawerFolder = false },
             onSave = { name, appKeys, colorHex ->
@@ -4678,11 +4686,20 @@ fun SettingsScreen(
     }
 
     editingSettingsDrawerFolder?.let { targetFolder ->
+        val usedKeysInOtherFolders = remember(editableDrawerFolders, targetFolder.id) {
+            editableDrawerFolders
+                .asSequence()
+                .filter { it.id != targetFolder.id }
+                .flatMap { it.apps.asSequence() }
+                .map { it.key.serialized() }
+                .toSet()
+        }
         CustomizeDrawerFolderDialog(
             existingFolder = targetFolder,
             allApps = settingsVisibleApps,
             preferences = preferences,
             externalIconMap = externalIconMap,
+            excludedAppKeys = usedKeysInOtherFolders,
             editorSessionKey = settingsFolderSessionKey,
             folderQueue = editableDrawerFolders,
             onSelectQueueFolder = { nextFolder ->

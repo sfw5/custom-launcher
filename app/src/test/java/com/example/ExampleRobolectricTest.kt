@@ -5272,6 +5272,41 @@ class ExampleRobolectricTest {
             }.getOrDefault(false)
         }
 
+        // Register a second launcher app so Games and Work can each claim a distinct app
+        val shadowPm = shadowOf(context.packageManager)
+        val secondPkg = "com.example.workdocs"
+        val secondPkgInfo = android.content.pm.PackageInfo().apply {
+            packageName = secondPkg
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = secondPkg
+                flags = 0
+                nonLocalizedLabel = "WorkDocs"
+            }
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.installPackage(secondPkgInfo)
+        val secondResolve = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = secondPkg
+                name = "$secondPkg.MainActivity"
+                exported = true
+                applicationInfo = secondPkgInfo.applicationInfo
+            }
+            nonLocalizedLabel = "WorkDocs"
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.addResolveInfoForIntent(
+            android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_LAUNCHER),
+            secondResolve
+        )
+        context.sendBroadcast(
+            android.content.Intent(android.content.Intent.ACTION_PACKAGE_ADDED).apply {
+                data = android.net.Uri.parse("package:$secondPkg")
+            }
+        )
+        composeTestRule.waitForIdle()
+
         val samplePkg = AppKey.STILL_SETTINGS.packageName
         composeTestRule.onNodeWithTag("drawer_empty_new_folder_button").performClick()
         composeTestRule.waitForIdle()
@@ -5287,8 +5322,10 @@ class ExampleRobolectricTest {
             runBlocking { repo.preferencesFlow.first().drawerFolders.any { it.name == "Games" } }
         }
 
+        // Apps already assigned to Games are excluded from Work's folder configuration picker
+        composeTestRule.onNodeWithTag("drawer_folder_app_row_$samplePkg").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_folder_name_input").performTextInput("Work")
-        composeTestRule.onNodeWithTag("drawer_folder_app_row_$samplePkg").performClick()
+        composeTestRule.onNodeWithTag("drawer_folder_app_row_$secondPkg").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_folder_save_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
@@ -5297,10 +5334,13 @@ class ExampleRobolectricTest {
         }
 
         // Long-press "Games" folder opens app picker grid with 1/2 step indicator & Save & Next button
+        // Games keeps its own app visible, while Work's app is excluded
         composeTestRule.onNodeWithTag("drawer_folder_games").performTouchInput { longClick() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_folder_edit_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_folder_app_row_$samplePkg").assertIsSelected()
+        composeTestRule.onNodeWithTag("drawer_folder_app_row_$secondPkg").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_folder_step_indicator", useUnmergedTree = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_folder_save_next_button").performClick()
         composeTestRule.waitForIdle()
@@ -5310,6 +5350,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNode(
             hasTestTag("drawer_folder_name_input") and hasText("Work")
         ).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_folder_app_row_$secondPkg").assertIsSelected()
+        composeTestRule.onNodeWithTag("drawer_folder_app_row_$samplePkg").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_folder_save_button").performClick()
         composeTestRule.waitForIdle()
     }
@@ -6809,6 +6851,69 @@ class ExampleRobolectricTest {
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == null }
         }
+    }
+
+    @Test
+    fun appDrawer_categoryFolderSizeScale_scalesRenderedCategoryCardsAcrossFullRange() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val folders = (1..8).map { idx ->
+            com.example.model.DrawerFolderItem(
+                id = "cat_$idx",
+                name = "Category $idx",
+                appKeys = if (idx == 1) listOf(AppKey.STILL_SETTINGS.serialized()) else emptyList()
+            )
+        }
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS,
+                    drawerGridColumns = 2,
+                    drawerFolders = folders,
+                    drawerFoldersCustomized = true,
+                    drawerRecentCategoryHidden = true,
+                    drawerFolderSizeScale = 0.65f
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_card_category_1", useUnmergedTree = true).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        fun measureCategoryCardWidth(): Float {
+            return composeTestRule.onNodeWithTag("drawer_folder_card_category_1", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot.width
+        }
+
+        val w065 = measureCategoryCardWidth()
+
+        runBlocking { repo.update { it.copy(drawerFolderSizeScale = 0.85f) } }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching { measureCategoryCardWidth() > w065 + 15f }.getOrDefault(false)
+        }
+        val w085 = measureCategoryCardWidth()
+
+        runBlocking { repo.update { it.copy(drawerFolderSizeScale = 1.00f) } }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching { measureCategoryCardWidth() > w085 + 15f }.getOrDefault(false)
+        }
+        val w100 = measureCategoryCardWidth()
+
+        runBlocking { repo.update { it.copy(drawerFolderSizeScale = 1.10f) } }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching { measureCategoryCardWidth() > w100 + 10f }.getOrDefault(false)
+        }
+        val w110 = measureCategoryCardWidth()
+
+        assertTrue(
+            "Expected category cards to scale monotonically across 65%..110% (0.65=$w065, 0.85=$w085, 1.00=$w100, 1.10=$w110)",
+            w065 < w085 && w085 < w100 && w100 < w110
+        )
     }
 }
 
