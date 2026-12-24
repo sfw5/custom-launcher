@@ -3707,6 +3707,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun previewPreferencesForGlobalPreset(
+        preset: GlobalStylePreset,
+        prefs: LauncherPreferences,
+        wallpaperPaletteOverride: WallpaperPalette? = null
+    ): LauncherPreferences {
+        val interim = prefs.copy(
+            activeGlobalStylePreset = preset.name,
+            universalThemeCustomStylesDirty = false,
+            activeSectionPresets = emptyMap()
+        )
+        val s = globalPresetSurfaceStyle(preset, interim, wallpaperPaletteOverride = wallpaperPaletteOverride)
+        return applySurfaceStyleToPrefs(interim, s)
+    }
+
     fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref(markCustomStyleIfChanged = false) { prefs ->
         val interim = prefs.copy(
             activeGlobalStylePreset = preset.name,

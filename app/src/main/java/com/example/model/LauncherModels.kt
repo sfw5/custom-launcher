@@ -247,7 +247,11 @@ enum class GlobalStylePreset(
         textHighContrast = false,
         textColorHex = 0xFFFFFFFFL,
         textStyleSummary = "Custom text"
-    )
+    );
+
+    companion object {
+        val corePresets = listOf(DEFAULT, FROSTED_CLEAR, MATTE_SOLID, MIDNIGHT_AMOLED, WALLPAPER_MATTE, CUSTOM)
+    }
 }
 
 enum class WallpaperStyle(val displayName: String) {

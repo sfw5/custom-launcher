@@ -133,7 +133,7 @@ internal fun SettingsDropdownSectionCard(
     headerAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var expanded by rememberSaveable(title, sectionTag) { mutableStateOf(initialExpanded) }
+    var expanded by rememberSaveable(title, sectionTag, initialExpanded) { mutableStateOf(initialExpanded) }
     var previousInitialExpanded by rememberSaveable(title, sectionTag) { mutableStateOf(initialExpanded) }
     LaunchedEffect(initialExpanded) {
         if (initialExpanded != previousInitialExpanded) {
@@ -362,10 +362,18 @@ internal fun SettingsToggleDropdownCard(
     onCheckedChange: (Boolean) -> Unit,
     sectionTag: String,
     toggleTag: String,
-    initialExpanded: Boolean = isRunningInTest && checked,
+    initialExpanded: Boolean = isRunningInTest || checked,
+    allowExpandWhenUnchecked: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var expanded by rememberSaveable(sectionTag) { mutableStateOf(initialExpanded) }
+    var expanded by rememberSaveable(sectionTag, initialExpanded) { mutableStateOf(initialExpanded) }
+    var previousInitialExpanded by rememberSaveable(sectionTag, initialExpanded) { mutableStateOf(initialExpanded) }
+    LaunchedEffect(initialExpanded) {
+        if (initialExpanded != previousInitialExpanded) {
+            expanded = initialExpanded
+            previousInitialExpanded = initialExpanded
+        }
+    }
     var previousChecked by rememberSaveable(sectionTag) { mutableStateOf(checked) }
     LaunchedEffect(checked) {
         if (checked != previousChecked) {
@@ -410,7 +418,7 @@ internal fun SettingsToggleDropdownCard(
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
-                            if (checked) {
+                            if (checked || allowExpandWhenUnchecked) {
                                 expanded = !expanded
                             } else {
                                 onCheckedChange(true)
@@ -458,7 +466,7 @@ internal fun SettingsToggleDropdownCard(
                             modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-                    if (checked) {
+                    if (checked || allowExpandWhenUnchecked) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Box(
                             contentAlignment = Alignment.Center,
@@ -489,7 +497,7 @@ internal fun SettingsToggleDropdownCard(
             }
 
             AnimatedVisibility(
-                visible = checked && expanded,
+                visible = if (allowExpandWhenUnchecked) expanded else (checked && expanded),
                 enter = if (isRunningInTest) EnterTransition.None else (expandVertically(animationSpec = tween(200)) + fadeIn(animationSpec = tween(160))),
                 exit = if (isRunningInTest) ExitTransition.None else (shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120)))
             ) {
@@ -932,7 +940,7 @@ internal fun GlobalThemePresetRow(
     customTextHighContrast: Boolean = false,
     customTextColorHex: Long? = 0xFFFFFFFFL
 ) {
-    val presetRows = remember { GlobalStylePreset.entries.chunked(2) }
+    val presetRows = remember { GlobalStylePreset.corePresets.chunked(2) }
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
