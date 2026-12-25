@@ -3673,12 +3673,7 @@ private fun LauncherPagerHome(
                         editAppAnchor = contextMenuAnchor
                         editAppTarget = target
                     },
-                    onToggleHidden = { viewModel.toggleHideApp(target.key) },
-                    notificationBadgesEnabled = preferences.notificationDotsEnabled,
-                    badgeCount = if (target.isInternalSettings) 0 else preferences.badgeCountForPackage(target.key.packageName),
-                    onIncrementBadge = { viewModel.incrementAppBadge(target.key.packageName) },
-                    onDecrementBadge = { viewModel.decrementAppBadge(target.key.packageName) },
-                    onClearBadge = { viewModel.clearAppBadge(target.key.packageName) }
+                    onToggleHidden = { viewModel.toggleHideApp(target.key) }
                 )
             }
 

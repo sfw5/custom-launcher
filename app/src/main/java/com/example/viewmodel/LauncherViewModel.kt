@@ -69,12 +69,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val appsRepository = InstalledAppsRepository(application)
     val widgetController = AppWidgetController(application)
 
-    val preferences: StateFlow<LauncherPreferences> = preferencesRepository.preferencesFlow
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = LauncherPreferences()
-        )
+    val preferences: StateFlow<LauncherPreferences> = combine(
+        preferencesRepository.preferencesFlow,
+        StillNotificationListenerService.liveNotificationCounts
+    ) { prefs, liveCounts ->
+        prefs.copy(appBadgeCounts = liveCounts)
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = LauncherPreferences()
+    )
 
     val savedProfiles: StateFlow<List<ConfigProfile>> = preferencesRepository.savedProfilesFlow
         .stateIn(
@@ -289,24 +293,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             runCatching { preferencesRepository.syncSavedProfilesMirror() }
         }
 
-        // Collect live system notifications from StillNotificationListenerService
-        viewModelScope.launch {
-            StillNotificationListenerService.liveNotificationCounts.collect { liveCounts ->
-                if (liveCounts.isNotEmpty()) {
-                    updatePref { prefs ->
-                        val merged = prefs.appBadgeCounts.toMutableMap()
-                        liveCounts.forEach { (pkg, count) ->
-                            if (count > 0) {
-                                merged[pkg] = count
-                            } else {
-                                merged.remove(pkg)
-                            }
-                        }
-                        prefs.copy(appBadgeCounts = merged)
-                    }
-                }
-            }
-        }
+        // Ensure live notification listener state matches system access on startup
+        StillNotificationListenerService.syncAccessState(application)
 
         // Keep dynamic wallpaper palette synchronized with wallpaper selection and system wallpaper changes
         viewModelScope.launch {
@@ -566,10 +554,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (app.isInternalSettings || app.key == AppKey.STILL_SETTINGS) {
             onOpenSettings()
         } else {
-            val prefs = preferences.value
-            if (prefs.notificationBadgeAutoClear && (prefs.appBadgeCounts[app.key.packageName] ?: 0) > 0) {
-                clearAppBadge(app.key.packageName)
-            }
             recordRecentAppLaunch(app.key.serialized())
             appsRepository.launchApp(app.key, sourceView, sourceBounds)
         }
@@ -2224,8 +2208,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshNotificationBadges() {
+        StillNotificationListenerService.syncAccessState(getApplication())
+    }
+
     fun onHostStart() {
         isHostStarted = true
+        refreshNotificationBadges()
         if (wasHostStopped) {
             wasHostStopped = false
             appsRepository.refreshInstalledApps()
@@ -4928,81 +4917,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setNotificationDotsEnabled(enabled: Boolean) = updatePref { it.copy(notificationDotsEnabled = enabled) }
     fun setNotificationBadgeStyle(style: NotificationBadgeStyle) = updatePref { it.copy(notificationBadgeStyle = style) }
     fun setNotificationBadgeColorHex(hex: Long?) = updatePref { it.copy(notificationBadgeColorHex = hex) }
-    fun setNotificationBadgeAutoClear(autoClear: Boolean) = updatePref { it.copy(notificationBadgeAutoClear = autoClear) }
     fun applyNotificationBadgeThemePreset(style: NotificationBadgeStyle, colorHex: Long?) = updatePref {
         it.copy(
             notificationDotsEnabled = true,
             notificationBadgeStyle = style,
             notificationBadgeColorHex = colorHex
         )
-    }
-    fun incrementAppBadge(packageName: String) {
-        val pkg = packageName.trim()
-        if (pkg.isEmpty()) return
-        updatePref { prefs ->
-            val current = (prefs.appBadgeCounts[pkg] ?: 0).coerceAtLeast(0)
-            val next = (current + 1).coerceAtMost(999)
-            prefs.copy(
-                notificationDotsEnabled = true,
-                appBadgeCounts = prefs.appBadgeCounts + (pkg to next)
-            )
-        }
-    }
-    fun decrementAppBadge(packageName: String) {
-        val pkg = packageName.trim()
-        if (pkg.isEmpty()) return
-        updatePref { prefs ->
-            val current = (prefs.appBadgeCounts[pkg] ?: 0).coerceAtLeast(0)
-            if (current <= 1) {
-                prefs.copy(appBadgeCounts = prefs.appBadgeCounts - pkg)
-            } else {
-                prefs.copy(appBadgeCounts = prefs.appBadgeCounts + (pkg to (current - 1)))
-            }
-        }
-    }
-    fun setAppBadgeCount(packageName: String, count: Int) {
-        val pkg = packageName.trim()
-        if (pkg.isEmpty()) return
-        val safeCount = count.coerceIn(0, 999)
-        updatePref { prefs ->
-            if (safeCount <= 0) {
-                prefs.copy(appBadgeCounts = prefs.appBadgeCounts - pkg)
-            } else {
-                prefs.copy(
-                    notificationDotsEnabled = true,
-                    appBadgeCounts = prefs.appBadgeCounts + (pkg to safeCount)
-                )
-            }
-        }
-    }
-    fun clearAppBadge(packageName: String) {
-        val pkg = packageName.trim()
-        if (pkg.isEmpty()) return
-        updatePref { prefs ->
-            if (pkg !in prefs.appBadgeCounts) prefs
-            else prefs.copy(appBadgeCounts = prefs.appBadgeCounts - pkg)
-        }
-    }
-    fun clearAllAppBadges() = updatePref { prefs ->
-        if (prefs.appBadgeCounts.isEmpty()) prefs else prefs.copy(appBadgeCounts = emptyMap())
-    }
-    fun seedDemoNotificationBadges() {
-        val samplePkgs = installedApps.value.map { it.key.packageName }.filter { it.isNotBlank() }
-        val effectivePkgs = if (samplePkgs.isNotEmpty()) samplePkgs else listOf(
-            "com.google.android.gm",
-            "com.google.android.apps.messaging",
-            "com.whatsapp",
-            "com.google.android.dialer",
-            "com.google.android.youtube",
-            "com.android.chrome"
-        )
-        StillNotificationListenerService.seedDemoNotificationBadges(effectivePkgs)
-        val sampleCounts = listOf(1, 3, 2, 5, 1, 4)
-        val map = mutableMapOf<String, Int>()
-        effectivePkgs.take(6).forEachIndexed { idx, pkg ->
-            map[pkg] = sampleCounts.getOrElse(idx) { 1 }
-        }
-        updatePref { it.copy(notificationDotsEnabled = true, appBadgeCounts = it.appBadgeCounts + map) }
     }
     fun setPersistentSearchBarEnabled(enabled: Boolean) = updatePref { it.copy(persistentSearchBarEnabled = enabled) }
     fun setSearchBarMode(mode: SearchBarMode) = updatePref { it.copy(searchBarMode = mode) }

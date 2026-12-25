@@ -887,9 +887,10 @@ fun AppDrawerCategoryFoldersGrid(
                                 .testTag("drawer_folder_${folder.name.lowercase().replace(" ", "_")}")
                         ) {
                             val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
-                                folder.apps.sumOf { app ->
-                                    if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
-                                }
+                                folder.apps.asSequence()
+                                    .filterNot { it.isInternalSettings }
+                                    .distinctBy { it.key.packageName }
+                                    .sumOf { app -> preferences.badgeCountForPackage(app.key.packageName) }
                             } else {
                                 0
                             }

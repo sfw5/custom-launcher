@@ -107,6 +107,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -330,7 +333,6 @@ fun SettingsScreen(
         )
     }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
-    var showManageBadgesDialog by remember { mutableStateOf(false) }
     var showSaveCustomThemeDialog by remember { mutableStateOf(false) }
     var pendingDeleteCustomTheme by remember { mutableStateOf<SavedCustomTheme?>(null) }
     var customThemeStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -1671,8 +1673,7 @@ fun SettingsScreen(
                                 preferences = preferences,
                                 externalIconPacks = externalIconPacks,
                                 viewModel = viewModel,
-                                context = context,
-                                onShowManageBadgesDialog = { showManageBadgesDialog = true }
+                                context = context
                             )
                         }
 
@@ -3749,222 +3750,6 @@ fun SettingsScreen(
         )
     }
 
-    if (showManageBadgesDialog) {
-        var badgeSearch by remember { mutableStateOf("") }
-        var badgeSearchActive by remember { mutableStateOf(false) }
-        val manageableApps = remember(installedApps, preferences.appBadgeCounts, badgeSearch) {
-            val q = badgeSearch.trim().lowercase()
-            installedApps
-                .asSequence()
-                .filterNot { it.isInternalSettings }
-                .filter { app ->
-                    if (q.isEmpty()) true
-                    else {
-                        val label = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
-                        label.lowercase().contains(q) || app.key.packageName.lowercase().contains(q)
-                    }
-                }
-                .distinctBy { it.key.packageName }
-                .sortedWith(
-                    compareByDescending<LauncherAppInfo> {
-                        (preferences.appBadgeCounts[it.key.packageName] ?: 0) > 0
-                    }.thenBy {
-                        (preferences.appOverrides[it.key.serialized()]?.customLabel ?: it.label).lowercase()
-                    }
-                )
-                .toList()
-        }
-        val totalBadges = preferences.appBadgeCounts.values.sum()
-
-        AlertDialog(
-            onDismissRequest = { showManageBadgesDialog = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            titleContentColor = MaterialTheme.colorScheme.onSurface,
-            textContentColor = MaterialTheme.colorScheme.onSurface,
-            title = { Text("Manage App Badges") },
-            text = {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(380.dp)
-                        .testTag("manage_app_badges_dialog")
-                ) {
-                    Text(
-                        text = if (totalBadges > 0) {
-                            "$totalBadges total active across ${preferences.appBadgeCounts.count { it.value > 0 }} apps"
-                        } else {
-                            "Set or test notification badge counts for installed apps"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(enabled = !badgeSearchActive) { badgeSearchActive = true }
-                            .testTag("manage_badges_search_bar")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (!badgeSearchActive) {
-                                    Text(
-                                        text = badgeSearch.ifBlank { "Search apps…" },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (badgeSearch.isBlank()) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        }
-                                    )
-                                } else {
-                                    if (badgeSearch.isEmpty()) {
-                                        Text(
-                                            text = "Search apps…",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    BasicTextField(
-                                        value = badgeSearch,
-                                        onValueChange = { badgeSearch = it },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        ),
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("manage_badges_search_input")
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    LazyColumn(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    ) {
-                        items(manageableApps, key = { it.key.packageName }) { app ->
-                            val pkg = app.key.packageName
-                            val count = preferences.appBadgeCounts[pkg] ?: 0
-                            val override = preferences.appOverrides[app.key.serialized()]
-                            val label = override?.customLabel ?: app.label
-                            val ext = externalIconMap.resolveExternalIcon(app)
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .padding(vertical = 4.dp, horizontal = 2.dp)
-                            ) {
-                                ThemedAppIcon(
-                                    app = app,
-                                    iconPackStyle = preferences.iconPackStyle,
-                                    size = 34.dp,
-                                    override = override,
-                                    externalDrawable = ext,
-                                    showNotificationDot = count > 0,
-                                    notificationCount = count,
-                                    badgeStyle = preferences.notificationBadgeStyle,
-                                    badgeColorHex = preferences.notificationBadgeColorHex
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = { viewModel.decrementAppBadge(pkg) },
-                                    enabled = count > 0,
-                                    modifier = Modifier.testTag("manage_badge_dec_$pkg")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Remove,
-                                        contentDescription = "Decrease badge for $label",
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Text(
-                                    text = count.toString(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (count > 0) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (count > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .width(28.dp)
-                                        .testTag("manage_badge_count_$pkg"),
-                                    textAlign = TextAlign.Center
-                                )
-                                IconButton(
-                                    onClick = { viewModel.incrementAppBadge(pkg) },
-                                    modifier = Modifier.testTag("manage_badge_inc_$pkg")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Add,
-                                        contentDescription = "Increase badge for $label",
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                if (count > 0) {
-                                    IconButton(
-                                        onClick = { viewModel.clearAppBadge(pkg) },
-                                        modifier = Modifier.testTag("manage_badge_clear_$pkg")
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
-                                            contentDescription = "Clear badge for $label",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            dismissButton = {
-                if (totalBadges > 0) {
-                    TextButton(
-                        onClick = viewModel::clearAllAppBadges,
-                        modifier = Modifier.testTag("manage_badges_clear_all")
-                    ) {
-                        Text("Clear All")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { showManageBadgesDialog = false },
-                    modifier = Modifier.testTag("manage_badges_done_button")
-                ) {
-                    Text("Done")
-                }
-            }
-        )
-    }
-
     if (creatingSettingsDrawerFolder) {
         val usedKeysInOtherFolders = remember(editableDrawerFolders) {
             editableDrawerFolders
@@ -4034,8 +3819,7 @@ private fun IconsAndBadgesSectionCard(
     preferences: LauncherPreferences,
     externalIconPacks: List<ExternalIconPackInfo>,
     viewModel: LauncherViewModel,
-    context: Context,
-    onShowManageBadgesDialog: () -> Unit
+    context: Context
 ) {
     SettingsDropdownSectionCard(
         title = "Icons & Badges",
@@ -4319,64 +4103,105 @@ private fun IconsAndBadgesSectionCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                ToggleRow(
-                    title = "Clear Badge on Open",
-                    subtitle = "Automatically clear an app's badge when you launch it",
-                    checked = preferences.notificationBadgeAutoClear,
-                    onCheckedChange = viewModel::setNotificationBadgeAutoClear,
-                    modifier = Modifier.testTag("badge_auto_clear_toggle")
-                )
-
+                Spacer(modifier = Modifier.height(10.dp))
+                val lifecycleOwner = LocalLifecycleOwner.current
+                var hasNotificationAccess by remember {
+                    mutableStateOf(StillNotificationListenerService.isNotificationAccessGranted(context))
+                }
+                val isListenerConnected by StillNotificationListenerService.isListenerConnectedFlow
+                    .collectAsStateWithLifecycle()
+                DisposableEffect(lifecycleOwner, context) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            hasNotificationAccess = StillNotificationListenerService.isNotificationAccessGranted(context)
+                            viewModel.refreshNotificationBadges()
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+                }
                 val totalActiveBadges = preferences.appBadgeCounts.values.sum()
                 val badgedAppCount = preferences.appBadgeCounts.count { it.value > 0 }
-                Text(
-                    text = "Long-press any app icon on Home or in the App Drawer to mark, increment, step down, or clear its badge. Folders display combined totals.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
-                )
-
-                Button(
-                    onClick = onShowManageBadgesDialog,
+                val syncStatusText = when {
+                    !hasNotificationAccess -> "Grant Notification Listener access so badges stay synced with your active notifications."
+                    !isListenerConnected -> "Connecting to notification listener…"
+                    totalActiveBadges > 0 -> "Synced live · $totalActiveBadges active across $badgedAppCount ${if (badgedAppCount == 1) "app" else "apps"}. Folders show combined totals."
+                    else -> "Synced live · No active notifications. Badges update automatically as notifications arrive or clear."
+                }
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (hasNotificationAccess) {
+                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f)
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("manage_app_badges_button")
+                        .testTag("notification_sync_status_card")
                 ) {
-                    Icon(
-                        Icons.Outlined.NotificationsNone,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (badgedAppCount > 0) {
-                            "Manage App Badges ($badgedAppCount active)"
-                        } else {
-                            "Manage App Badges"
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (hasNotificationAccess) Icons.Outlined.Check else Icons.Outlined.NotificationsNone,
+                            contentDescription = null,
+                            tint = if (hasNotificationAccess) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = syncStatusText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (hasNotificationAccess) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedButton(
-                        onClick = viewModel::clearAllAppBadges,
-                        enabled = totalActiveBadges > 0,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("clear_all_badges_button")
-                    ) {
-                        Text(
-                            text = if (totalActiveBadges > 0) "Clear All ($totalActiveBadges)" else "No Active Badges",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    if (hasNotificationAccess) {
+                        OutlinedButton(
+                            onClick = {
+                                StillNotificationListenerService.openNotificationAccessSettings(context)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("notification_access_button")
+                        ) {
+                            Text(
+                                text = "Listener Access",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    } else {
+                        Button(
+                            onClick = {
+                                StillNotificationListenerService.openNotificationAccessSettings(context)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("notification_access_button")
+                        ) {
+                            Text(
+                                text = "Grant Access",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     OutlinedButton(
                         onClick = {
@@ -4407,45 +4232,6 @@ private fun IconsAndBadgesSectionCard(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "System Alerts",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedButton(
-                        onClick = viewModel::seedDemoNotificationBadges,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("seed_demo_badges_button")
-                    ) {
-                        Icon(
-                            Icons.Outlined.NotificationsNone,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Test Badges",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            StillNotificationListenerService.openNotificationAccessSettings(context)
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("notification_access_button")
-                    ) {
-                        Text(
-                            text = "Listener Access",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

@@ -419,7 +419,7 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.NOTIFICATION_BADGE_COLOR_HEX)
             }
             prefs[Keys.NOTIFICATION_BADGE_AUTO_CLEAR] = next.notificationBadgeAutoClear
-            prefs[Keys.APP_BADGE_COUNTS_JSON] = encodeAppBadgeCounts(next.appBadgeCounts)
+            prefs.remove(Keys.APP_BADGE_COUNTS_JSON)
             prefs[Keys.PERSISTENT_SEARCH_BAR] = next.persistentSearchBarEnabled
             prefs[Keys.SEARCH_BAR_MODE] = next.searchBarMode.name
             prefs[Keys.SEARCH_BAR_STYLE] = next.searchBarStyle.name
@@ -943,7 +943,7 @@ class PreferencesRepository(private val context: Context) {
             notificationBadgeStyle = enumOrDefault(prefs[Keys.NOTIFICATION_BADGE_STYLE], NotificationBadgeStyle.DOT),
             notificationBadgeColorHex = prefs[Keys.NOTIFICATION_BADGE_COLOR_HEX]?.toLongOrNull(),
             notificationBadgeAutoClear = prefs[Keys.NOTIFICATION_BADGE_AUTO_CLEAR] ?: true,
-            appBadgeCounts = parseAppBadgeCounts(prefs[Keys.APP_BADGE_COUNTS_JSON]),
+            appBadgeCounts = emptyMap(),
             persistentSearchBarEnabled = prefs[Keys.PERSISTENT_SEARCH_BAR] ?: true,
             searchBarMode = enumOrDefault(prefs[Keys.SEARCH_BAR_MODE], SearchBarMode.GOOGLE_SEARCH),
             searchBarStyle = enumOrDefault(prefs[Keys.SEARCH_BAR_STYLE], SearchBarStyle.COMPACT_BAR),

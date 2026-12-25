@@ -295,9 +295,10 @@ fun HomeFolderGridTile(
             .dp
 
         val folderBadgeTotal = if (preferences.notificationDotsEnabled) {
-            apps.sumOf { app ->
-                if (app.isInternalSettings) 0 else preferences.badgeCountForPackage(app.key.packageName)
-            }
+            apps.asSequence()
+                .filterNot { it.isInternalSettings }
+                .distinctBy { it.key.packageName }
+                .sumOf { app -> preferences.badgeCountForPackage(app.key.packageName) }
         } else {
             0
         }

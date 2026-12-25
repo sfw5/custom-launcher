@@ -116,6 +116,8 @@ class ExampleRobolectricTest {
             lastLaunchedApp = vm.getApplication()
             vm.clearRememberedUiPositions()
         }
+        com.example.data.StillNotificationListenerService.setLiveNotificationCountsForTest(emptyMap())
+        com.example.data.StillNotificationListenerService.setListenerConnectedForTest(false)
     }
 
     private fun scrollSettingsToTag(tag: String) {
@@ -1687,29 +1689,21 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun notificationBadges_settingsAndBadgeCount_renderAndClearCleanly() {
+    fun notificationBadges_settingsAndBadgeCount_renderAndSyncCleanly() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val repo = PreferencesRepository(context)
         val samplePkg = "com.example.badge.demo"
-        val sampleKey = AppKey(samplePkg, "MainActivity").serialized()
+        val listenerComponent = "${context.packageName}/${com.example.data.StillNotificationListenerService::class.java.name}"
 
-        // Enable Number badge style and set a badge count for an app placed on Home
-        runBlocking {
-            repo.update { pref ->
-                val pages = pref.effectiveHomePages.map { it.toMutableList() }.toMutableList()
-                while (pages[0].size < 12) pages[0].add("")
-                pages[0][8] = sampleKey
-                pref.copy(
-                    homePages = pages,
-                    notificationDotsEnabled = true,
-                    notificationBadgeStyle = com.example.model.NotificationBadgeStyle.NUMBER,
-                    notificationBadgeColorHex = 0xFFD94B3DL,
-                    appBadgeCounts = mapOf(samplePkg to 5)
-                )
-            }
-        }
+        // Grant listener access and feed live notification counts from the listener service
+        android.provider.Settings.Secure.putString(
+            context.contentResolver,
+            "enabled_notification_listeners",
+            listenerComponent
+        )
+        com.example.data.StillNotificationListenerService.setListenerConnectedForTest(true)
+        com.example.data.StillNotificationListenerService.setLiveNotificationCountsForTest(mapOf(samplePkg to 5))
 
-        // Open Settings -> Appearance and verify Notification Badges customization controls & Clear All
+        // Open Settings -> Appearance and verify style controls, live sync status, and no manual controls
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
@@ -1718,19 +1712,54 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         scrollSettingsToTag("notification_dots_toggle")
-        composeTestRule.onNodeWithTag("notification_dots_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("notification_dots_toggle").performClick()
+        composeTestRule.waitForIdle()
         scrollSettingsToTag("badge_style_dot")
         composeTestRule.onNodeWithTag("badge_style_dot").assertIsDisplayed()
         composeTestRule.onNodeWithTag("badge_style_number").assertIsDisplayed()
-        scrollSettingsToTag("clear_all_badges_button")
-        composeTestRule.onNodeWithTag("clear_all_badges_button").assertIsDisplayed()
+        scrollSettingsToTag("notification_sync_status_card")
+        composeTestRule.onNodeWithTag("notification_sync_status_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("manage_app_badges_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("clear_all_badges_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("seed_demo_badges_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("badge_auto_clear_toggle").assertDoesNotExist()
 
-        // Tap Clear All and verify persisted badge counts are cleared
-        composeTestRule.onNodeWithTag("clear_all_badges_button").performClick()
+        // Verify live count matches and clearing the live notification shade immediately clears badge counts
+        val vm = androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[
+            com.example.viewmodel.LauncherViewModel::class.java
+        ]
+        composeTestRule.waitForIdle()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().appBadgeCounts.isEmpty() }
+            vm.preferences.value.appBadgeCounts[samplePkg] == 5
         }
-        assertTrue(runBlocking { repo.preferencesFlow.first().appBadgeCounts.isEmpty() })
+        com.example.data.StillNotificationListenerService.setLiveNotificationCountsForTest(emptyMap())
+        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            vm.preferences.value.appBadgeCounts.isEmpty()
+        }
+        assertTrue(vm.preferences.value.appBadgeCounts.isEmpty())
+
+        // Verify revoking Notification Listener access immediately clears stale counts on refresh
+        com.example.data.StillNotificationListenerService.setLiveNotificationCountsForTest(mapOf(samplePkg to 3))
+        composeTestRule.waitForIdle()
+        assertEquals(
+            "Expected liveNotificationCounts to contain 3 for $samplePkg (pref=${vm.preferences.value.appBadgeCounts}, access=${com.example.data.StillNotificationListenerService.isNotificationAccessGranted(context)})",
+            3,
+            com.example.data.StillNotificationListenerService.liveNotificationCounts.value[samplePkg]
+        )
+        assertEquals(
+            "Expected vm.preferences.appBadgeCounts to sync 3 for $samplePkg",
+            3,
+            vm.preferences.value.appBadgeCounts[samplePkg]
+        )
+        android.provider.Settings.Secure.putString(
+            context.contentResolver,
+            "enabled_notification_listeners",
+            ""
+        )
+        vm.refreshNotificationBadges()
+        composeTestRule.waitForIdle()
+        assertTrue(vm.preferences.value.appBadgeCounts.isEmpty())
     }
 
     @Test
@@ -2701,16 +2730,14 @@ class ExampleRobolectricTest {
 
 
 
-        // Notification Badges section sits at bottom of Icons section with Manage Badges dialog
+        // Notification Badges section shows live sync status without manual badge controls
         scrollSettingsToTag("notification_dots_toggle")
         composeTestRule.onNodeWithTag("notification_dots_toggle").performClick()
         composeTestRule.waitForIdle()
-        scrollSettingsToTag("manage_app_badges_button")
-        composeTestRule.onNodeWithTag("manage_app_badges_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("manage_app_badges_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("manage_badges_done_button").performClick()
-        composeTestRule.waitForIdle()
+        scrollSettingsToTag("notification_sync_status_card")
+        composeTestRule.onNodeWithTag("notification_sync_status_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("manage_app_badges_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("seed_demo_badges_button").assertDoesNotExist()
 
         // 5. Selecting Settings from Page Manager always opens directly to the Home tab
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
@@ -7545,6 +7572,57 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("drawer_category_bg_disabled_notice")
         composeTestRule.onNodeWithTag("drawer_category_bg_disabled_notice").assertIsDisplayed()
+    }
+
+    @Test
+    fun notificationListener_computeBadgeCounts_filtersOngoingSummariesAndHonorsNumbers() {
+        val user = android.os.Process.myUserHandle()
+        fun makeSbn(
+            pkg: String,
+            id: Int,
+            flags: Int = 0,
+            number: Int = 0,
+            group: String? = null
+        ): android.service.notification.StatusBarNotification {
+            val builder = android.app.Notification.Builder(ApplicationProvider.getApplicationContext<Context>(), "test")
+            if (group != null) builder.setGroup(group)
+            val built = builder.build().apply {
+                this.flags = flags
+                this.number = number
+            }
+            return android.service.notification.StatusBarNotification(
+                pkg, pkg, id, null, 0, 0, 0, built, user, System.currentTimeMillis()
+            )
+        }
+
+        val active = arrayOf(
+            // Launcher's own notification -> ignored
+            makeSbn(ApplicationProvider.getApplicationContext<Context>().packageName, 1),
+            // Ongoing / foreground service alerts -> ignored
+            makeSbn("com.example.music", 10, flags = android.app.Notification.FLAG_ONGOING_EVENT),
+            makeSbn("com.example.sync", 11, flags = android.app.Notification.FLAG_FOREGROUND_SERVICE),
+            // Grouped messages: 1 summary + 2 children -> summary ignored, children counted (1 + 3 = 4)
+            makeSbn("com.example.chat", 20, flags = android.app.Notification.FLAG_GROUP_SUMMARY, group = "threads"),
+            makeSbn("com.example.chat", 21, number = 1, group = "threads"),
+            makeSbn("com.example.chat", 22, number = 3, group = "threads"),
+            // Standalone summary with no children -> counted using notification.number (2)
+            makeSbn("com.example.mail", 30, flags = android.app.Notification.FLAG_GROUP_SUMMARY, number = 2, group = "inbox")
+        )
+
+        val counts = com.example.data.StillNotificationListenerService.computeBadgeCounts(
+            active = active,
+            rankingMap = null,
+            ownPackageName = ApplicationProvider.getApplicationContext<Context>().packageName
+        )
+
+        assertEquals(mapOf("com.example.chat" to 4, "com.example.mail" to 2), counts)
+        assertTrue(
+            com.example.data.StillNotificationListenerService.computeBadgeCounts(
+                active = emptyArray(),
+                rankingMap = null,
+                ownPackageName = ApplicationProvider.getApplicationContext<Context>().packageName
+            ).isEmpty()
+        )
     }
 }
 

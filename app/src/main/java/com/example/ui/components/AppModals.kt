@@ -189,11 +189,6 @@ fun AppIconPopupMenu(
     iconPackStyle: IconPackStyle,
     override: AppOverride?,
     externalDrawable: android.graphics.drawable.Drawable? = null,
-    notificationBadgesEnabled: Boolean = false,
-    badgeCount: Int = 0,
-    onIncrementBadge: () -> Unit = {},
-    onDecrementBadge: () -> Unit = {},
-    onClearBadge: () -> Unit = {},
     onRemoveFromFolder: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onTogglePinHome: () -> Unit,
@@ -222,19 +217,13 @@ fun AppIconPopupMenu(
         val statusTopPx = WindowInsets.statusBars.getTop(density).toFloat()
         val navBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
         val menuW = with(density) { 224.dp.toPx() }
-        val badgeRows = if (notificationBadgesEnabled && !app.isInternalSettings) {
-            if (badgeCount > 0) 3 else 1
-        } else {
-            0
-        }
-        val rowCount = 4 + badgeRows + (if (onRemoveFromFolder != null) 1 else 0) + (if (!app.isInternalSettings) 2 else 0)
+        val rowCount = 4 + (if (onRemoveFromFolder != null) 1 else 0) + (if (!app.isInternalSettings) 2 else 0)
         val menuEstH = with(density) { (60 + rowCount * 44).dp.toPx() }
         var measuredMenuHeightPx by remember(
             app.key,
             isPinnedHome,
             isPinnedDock,
             isHidden,
-            badgeCount,
             onRemoveFromFolder != null
         ) {
             mutableFloatStateOf(0f)
@@ -439,38 +428,6 @@ fun AppIconPopupMenu(
                     },
                     modifier = Modifier.testTag("context_menu_customize_icon")
                 )
-
-                if (notificationBadgesEnabled && !app.isInternalSettings) {
-                    PopupMenuActionRow(
-                        icon = Icons.Outlined.NotificationsActive,
-                        label = if (badgeCount > 0) "Add Badge (+1)" else "Mark Badge",
-                        onClick = {
-                            onIncrementBadge()
-                            onDismiss()
-                        },
-                        modifier = Modifier.testTag("context_menu_add_badge")
-                    )
-                    if (badgeCount > 0) {
-                        PopupMenuActionRow(
-                            icon = Icons.Outlined.RemoveCircleOutline,
-                            label = "Remove 1 Badge (-1)",
-                            onClick = {
-                                onDecrementBadge()
-                                onDismiss()
-                            },
-                            modifier = Modifier.testTag("context_menu_dec_badge")
-                        )
-                        PopupMenuActionRow(
-                            icon = Icons.Outlined.NotificationsOff,
-                            label = "Clear Badge ($badgeCount)",
-                            onClick = {
-                                onClearBadge()
-                                onDismiss()
-                            },
-                            modifier = Modifier.testTag("context_menu_clear_badge")
-                        )
-                    }
-                }
 
                 if (!app.isInternalSettings) {
                     PopupMenuActionRow(
