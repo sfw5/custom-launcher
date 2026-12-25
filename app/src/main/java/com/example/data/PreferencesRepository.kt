@@ -151,6 +151,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAWER_SEARCH_BAR_BORDER_COLOR_HEX = stringPreferencesKey("drawer_search_bar_border_color_hex")
         val DRAWER_SEARCH_BAR_BORDER_WIDTH_DP = floatPreferencesKey("drawer_search_bar_border_width_dp")
         val DRAWER_REMEMBER_POSITION = booleanPreferencesKey("drawer_remember_position")
+        val DRAWER_AS_LAST_PAGE = booleanPreferencesKey("drawer_as_last_page")
         val DRAWER_BG_ENABLED = booleanPreferencesKey("drawer_bg_enabled")
         val DRAWER_CUSTOM_BG = booleanPreferencesKey("drawer_custom_bg")
         val DRAWER_BG_COLOR_HEX = stringPreferencesKey("drawer_bg_color_hex")
@@ -200,7 +201,6 @@ class PreferencesRepository(private val context: Context) {
         val FULLSCREEN_FOLDER_HEIGHT_PERCENT = intPreferencesKey("fullscreen_folder_height_percent")
         val NAV_AND_PAGE_DOTS_AUTO_INVERT = booleanPreferencesKey("nav_and_page_dots_auto_invert")
         val MATCH_UNTHEMED_ICON_SHAPE = booleanPreferencesKey("match_unthemed_icon_shape")
-        val ICON_AUTOGEN_VERSION = intPreferencesKey("icon_autogen_version")
         val NAV_AND_PAGE_DOTS_COLOR_HEX = stringPreferencesKey("nav_and_page_dots_color_hex")
         val GOOGLE_SEARCH_HISTORY = stringPreferencesKey("google_search_history")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
@@ -230,6 +230,7 @@ class PreferencesRepository(private val context: Context) {
         val CLOCK_WIDGET_SEEDED = booleanPreferencesKey("clock_widget_seeded")
         val ACTIVE_GLOBAL_STYLE_PRESET = stringPreferencesKey("active_global_style_preset")
         val UNIVERSAL_THEME_CUSTOM_STYLES_DIRTY = booleanPreferencesKey("universal_theme_custom_styles_dirty")
+        val UNIVERSAL_BACKDROP_SAVED_CUSTOM_SNAPSHOT = stringPreferencesKey("universal_backdrop_saved_custom_snapshot")
         val ACTIVE_SECTION_PRESETS = stringPreferencesKey("active_section_presets")
         val PRESET_LIST_SECTIONS = stringSetPreferencesKey("preset_list_sections")
         val SEPARATE_TABLET_LAYOUT_ENABLED = booleanPreferencesKey("separate_tablet_layout_enabled")
@@ -305,6 +306,11 @@ class PreferencesRepository(private val context: Context) {
                 prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET] = "NONE"
             }
             prefs[Keys.UNIVERSAL_THEME_CUSTOM_STYLES_DIRTY] = next.universalThemeCustomStylesDirty
+            if (!next.universalBackdropSavedCustomSnapshot.isNullOrBlank()) {
+                prefs[Keys.UNIVERSAL_BACKDROP_SAVED_CUSTOM_SNAPSHOT] = next.universalBackdropSavedCustomSnapshot
+            } else {
+                prefs.remove(Keys.UNIVERSAL_BACKDROP_SAVED_CUSTOM_SNAPSHOT)
+            }
             if (next.activeSectionPresets.isNotEmpty()) {
                 val sectionObj = JSONObject()
                 next.activeSectionPresets.forEach { (sectionKey, presetId) ->
@@ -509,6 +515,7 @@ class PreferencesRepository(private val context: Context) {
             }
             prefs[Keys.DRAWER_SEARCH_BAR_BORDER_WIDTH_DP] = next.drawerSearchBarBorderWidthDp.coerceIn(0.5f, 5f)
             prefs[Keys.DRAWER_REMEMBER_POSITION] = next.drawerRememberPosition
+            prefs[Keys.DRAWER_AS_LAST_PAGE] = next.drawerAsLastPage
             prefs[Keys.DRAWER_BG_ENABLED] = next.drawerBackgroundEnabled
             prefs[Keys.DRAWER_CUSTOM_BG] = next.drawerCustomBackground
             if (next.drawerBackgroundColorHex != null) {
@@ -590,7 +597,6 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.FULLSCREEN_FOLDER_HEIGHT_PERCENT] = next.fullscreenFolderHeightPercent.coerceIn(50, 100)
             prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT] = next.navAndPageDotsAutoInvert
             prefs[Keys.MATCH_UNTHEMED_ICON_SHAPE] = next.matchUnthemedIconShape
-            prefs[Keys.ICON_AUTOGEN_VERSION] = next.iconAutogenVersion
             if (next.navAndPageDotsColorHex != null) {
                 prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] = next.navAndPageDotsColorHex.toString()
             } else {
@@ -882,6 +888,7 @@ class PreferencesRepository(private val context: Context) {
             activeGlobalStylePreset = prefs[Keys.ACTIVE_GLOBAL_STYLE_PRESET]
                 ?.takeIf { it.isNotBlank() && it != "NONE" },
             universalThemeCustomStylesDirty = prefs[Keys.UNIVERSAL_THEME_CUSTOM_STYLES_DIRTY] ?: false,
+            universalBackdropSavedCustomSnapshot = prefs[Keys.UNIVERSAL_BACKDROP_SAVED_CUSTOM_SNAPSHOT]?.takeIf { it.isNotBlank() },
             activeSectionPresets = parseActiveSectionPresets(prefs[Keys.ACTIVE_SECTION_PRESETS]),
             presetListSections = prefs[Keys.PRESET_LIST_SECTIONS] ?: emptySet(),
             separateTabletLayoutEnabled = true,
@@ -996,6 +1003,7 @@ class PreferencesRepository(private val context: Context) {
             drawerSearchBarBorderColorHex = prefs[Keys.DRAWER_SEARCH_BAR_BORDER_COLOR_HEX]?.toLongOrNull(),
             drawerSearchBarBorderWidthDp = (prefs[Keys.DRAWER_SEARCH_BAR_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             drawerRememberPosition = prefs[Keys.DRAWER_REMEMBER_POSITION] ?: false,
+            drawerAsLastPage = prefs[Keys.DRAWER_AS_LAST_PAGE] ?: true,
             drawerBackgroundEnabled = prefs[Keys.DRAWER_BG_ENABLED] ?: true,
             drawerCustomBackground = prefs[Keys.DRAWER_CUSTOM_BG] ?: false,
             drawerBackgroundColorHex = prefs[Keys.DRAWER_BG_COLOR_HEX]?.toLongOrNull(),
@@ -1050,7 +1058,6 @@ class PreferencesRepository(private val context: Context) {
             navAndPageDotsAutoInvert = prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT]
                 ?: (prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] == null),
             matchUnthemedIconShape = prefs[Keys.MATCH_UNTHEMED_ICON_SHAPE] ?: true,
-            iconAutogenVersion = prefs[Keys.ICON_AUTOGEN_VERSION] ?: 0,
             navAndPageDotsColorHex = prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX]?.toLongOrNull(),
             googleSearchHistory = parseStringList(prefs[Keys.GOOGLE_SEARCH_HISTORY]),
             swipeUpAction = GestureBinding.parse(prefs[Keys.SWIPE_UP_ACTION], GestureBinding(GestureAction.OPEN_DRAWER)),

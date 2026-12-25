@@ -1106,6 +1106,13 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("show_drawer_arrow_toggle")
                                 )
                                 ToggleRow(
+                                    title = "Drawer as Last Page",
+                                    subtitle = "Add the App Drawer as a page after your last Home screen",
+                                    checked = preferences.drawerAsLastPage,
+                                    onCheckedChange = viewModel::setDrawerAsLastPage,
+                                    modifier = Modifier.testTag("drawer_as_last_page_toggle")
+                                )
+                                ToggleRow(
                                     title = "Show Labels on Home",
                                     subtitle = "Hide for a pure icon canvas",
                                     checked = preferences.showAppLabelsHome,
@@ -1838,7 +1845,7 @@ fun SettingsScreen(
                                 AlertDialog(
                                     onDismissRequest = { showReapplyUniversalThemeDialog = false },
                                     title = { Text("Reapply?") },
-                                    text = { Text("Your custom styles will be lost.") },
+                                    text = { Text("Your custom controls will be overwritten now and restored if you clear Universal Backdrop.") },
                                     confirmButton = {
                                         Button(
                                             onClick = {
@@ -2511,7 +2518,7 @@ fun SettingsScreen(
                                                     modifier = Modifier.testTag("universal_theme_apply_status")
                                                 )
                                             }
-                                            if (appliedThemePreset != null && !preferences.universalThemeCustomStylesDirty) {
+                                            if (appliedThemePreset != null) {
                                                 if (appliedThemePreset.isDynamicWallpaperTheme) {
                                                     TextButton(
                                                         onClick = {
@@ -2567,7 +2574,7 @@ fun SettingsScreen(
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Select a preset to preview it live above, then tap Apply to style Dock, Search Bar, Widgets, Drawer, and Text together. Changing any element afterward overwrites the preset cleanly.",
+                                    text = "Select a preset to preview it live above, then tap Apply to overwrite Dock, Search Bar, Widgets, Drawer, and Text together. Your previous custom controls are saved and restored if you clear Universal Backdrop.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier

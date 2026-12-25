@@ -715,6 +715,7 @@ fun normalizeDrawerColumns(value: Int): Int = if (value <= 0) 0 else value.coerc
 data class LauncherPreferences(
     val activeGlobalStylePreset: String? = null,
     val universalThemeCustomStylesDirty: Boolean = false,
+    val universalBackdropSavedCustomSnapshot: String? = null,
     val activeSectionPresets: Map<String, String> = emptyMap(),
     val presetListSections: Set<String> = emptySet(),
     val separateTabletLayoutEnabled: Boolean = true,
@@ -833,6 +834,7 @@ data class LauncherPreferences(
     val drawerSearchBarBorderColorHex: Long? = null,
     val drawerSearchBarBorderWidthDp: Float = 1.5f,
     val drawerRememberPosition: Boolean = false,
+    val drawerAsLastPage: Boolean = true,
     val drawerBackgroundEnabled: Boolean = true,
     val drawerCustomBackground: Boolean = false,
     val drawerBackgroundColorHex: Long? = null,
@@ -864,7 +866,6 @@ data class LauncherPreferences(
     val drawerCategoryBgUseWallpaper: Boolean = false,
     val drawerCategoryBgCustomWallpaperUri: String? = null,
     val matchUnthemedIconShape: Boolean = true,
-    val iconAutogenVersion: Int = 0,
     val drawerCategoryBgColorHex: Long? = null,
     val drawerCategoryBgOpacity: Float = 0f,
     val drawerCategoryBgBlurDp: Float = 0f,

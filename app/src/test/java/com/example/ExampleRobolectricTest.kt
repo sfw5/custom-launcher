@@ -5774,7 +5774,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("universal_backgrounds_section")
-        composeTestRule.onNodeWithText("Universal Theme").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Universal Backdrop").assertIsDisplayed()
         composeTestRule.onNodeWithText("Universal Background").assertDoesNotExist()
         scrollSettingsToTag("universal_backgrounds_section_header")
         composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
@@ -5832,7 +5832,7 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("settings_wallpaper_section")
         composeTestRule.onNodeWithTag("wallpaper_presets").assertDoesNotExist()
         scrollSettingsToTag("universal_backgrounds_section")
-        composeTestRule.onNodeWithText("Universal Theme").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Universal Backdrop").assertIsDisplayed()
         val themeTop = composeTestRule.onNodeWithTag("universal_backgrounds_section")
             .fetchSemanticsNode().boundsInRoot.top
         scrollSettingsToTag("settings_theme_section")
@@ -6859,13 +6859,13 @@ class ExampleRobolectricTest {
         assertTrue(beforeCustomApply.universalBackgroundEnabled)
         assertFalse("Dock should remain overwritten until Universal Theme is applied", beforeCustomApply.dockBackgroundEnabled)
 
-        // 5. Tapping Apply after custom edits prompts "Reapply? Your custom styles will be lost."
+        // 5. Tapping Apply after custom edits prompts "Reapply?" explaining backup/restore
         scrollSettingsToTag("universal_theme_apply_button")
         composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("universal_theme_reapply_dialog").assertIsDisplayed()
         composeTestRule.onNodeWithText("Reapply?").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Your custom styles will be lost.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Your custom controls will be overwritten now and restored if you clear Universal Backdrop.").assertIsDisplayed()
 
         // 6. Canceling keeps custom Dock style intact
         composeTestRule.onNodeWithTag("universal_theme_reapply_cancel_button").performClick()
@@ -7297,6 +7297,101 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("universal_theme_apply_button")
         composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
+    }
+
+    @Test
+    fun universalBackdrop_overwritesCustomControlsOnApply_andRestoresThemOnClear() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val repo = PreferencesRepository(context)
+        val vm = androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[
+            com.example.viewmodel.LauncherViewModel::class.java
+        ]
+        composeTestRule.waitForIdle()
+
+        // Configure distinct custom controls for Dock, Search Bar, Drawer, and Theme
+        vm.setDockBackgroundEnabled(true)
+        vm.setDockCornerRadiusDp(9)
+        vm.setDockBackgroundOpacity(0.42f)
+        vm.setSearchBarCornerRadiusDp(11)
+        vm.setDrawerBackgroundOpacity(0.61f)
+        vm.setShowAppLabelsHome(false)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.dockCornerRadiusDp == 9 &&
+                p.searchBarCornerRadiusDp == 11 &&
+                !p.showAppLabelsHome
+        }
+
+        // Apply Midnight AMOLED -> overwrites live custom controls while backing them up
+        vm.applyGlobalStylePreset(com.example.model.GlobalStylePreset.MIDNIGHT_AMOLED)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.MIDNIGHT_AMOLED.name &&
+                p.dockCornerRadiusDp == 18 &&
+                p.searchBarCornerRadiusDp == 18 &&
+                !p.universalBackdropSavedCustomSnapshot.isNullOrBlank()
+        }
+
+        // Switch to a second preset without customizing -> keeps the ORIGINAL custom backup intact
+        vm.applyGlobalStylePreset(com.example.model.GlobalStylePreset.FROSTED_CLEAR)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.FROSTED_CLEAR.name &&
+                !p.universalBackdropSavedCustomSnapshot.isNullOrBlank()
+        }
+
+        // Clear Universal Backdrop -> restores original custom controls intact
+        vm.clearGlobalStylePreset()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.activeGlobalStylePreset == null &&
+                p.universalBackdropSavedCustomSnapshot == null &&
+                !p.universalThemeCustomStylesDirty &&
+                p.dockCornerRadiusDp == 9 &&
+                kotlin.math.abs(p.dockBackgroundOpacity - 0.42f) < 0.01f &&
+                p.searchBarCornerRadiusDp == 11 &&
+                kotlin.math.abs(p.drawerBackgroundOpacity - 0.61f) < 0.01f &&
+                !p.showAppLabelsHome
+        }
+    }
+
+    @Test
+    fun drawerAsLastPage_enabledByDefault_navigatesToDrawerWithoutSavingAsHomePage_andCanBeToggledOff() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val repo = PreferencesRepository(context)
+        val vm = androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[
+            com.example.viewmodel.LauncherViewModel::class.java
+        ]
+        composeTestRule.waitForIdle()
+
+        assertTrue(runBlocking { repo.preferencesFlow.first() }.drawerAsLastPage)
+        composeTestRule.onNodeWithTag("page_dot_drawer").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_last_page").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        // Remembered home page index must stay on Home (0), not the Drawer page
+        assertEquals(0, vm.getRememberedHomePageIndex())
+
+        // Go back to Home via Back button (Home bottom bar fades out on the Drawer page)
+        composeTestRule.runOnUiThread {
+            composeTestRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_last_page").assertDoesNotExist()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Toggle Drawer as Last Page off -> page dot disappears
+        vm.setDrawerAsLastPage(false)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first() }.drawerAsLastPage
+        }
+        composeTestRule.onNodeWithTag("page_dot_drawer").assertDoesNotExist()
     }
 }
 

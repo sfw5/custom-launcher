@@ -1120,6 +1120,8 @@ fun StationaryHomeBottomBar(
     onDockContainerBoundsChanged: (Rect?) -> Unit = {},
     initialDockPageIndex: Int = 0,
     onDockPageChanged: (Int) -> Unit = {},
+    showDrawerPageDot: Boolean = false,
+    isDrawerPageActive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isDraggingApp = draggingApp != null
@@ -1178,7 +1180,7 @@ fun StationaryHomeBottomBar(
                 }
             }
 
-            if (preferences.feedPluginEnabled || homePageCount > 1) {
+            if (preferences.feedPluginEnabled || homePageCount > 1 || showDrawerPageDot) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(if (adaptive.isTablet) 6.dp else 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1213,7 +1215,7 @@ fun StationaryHomeBottomBar(
                         }
                     }
                     for (idx in 0 until homePageCount) {
-                        val isActive = idx == activeHomePageIndex
+                        val isActive = !isDrawerPageActive && idx == activeHomePageIndex
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -1235,6 +1237,28 @@ fun StationaryHomeBottomBar(
                                             navIndicatorColor.copy(alpha = 0.42f)
                                         }
                                     )
+                            )
+                        }
+                    }
+                    if (showDrawerPageDot) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable { onSelectHomePage(homePageCount) }
+                                .padding(horizontal = 4.dp, vertical = 8.dp)
+                                .testTag("page_dot_drawer")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Apps,
+                                contentDescription = stringResource(R.string.home_swipe_up_hint),
+                                tint = if (isDrawerPageActive) {
+                                    navIndicatorColor.copy(alpha = 0.95f)
+                                } else {
+                                    navIndicatorColor.copy(alpha = 0.50f)
+                                },
+                                modifier = Modifier.size(12.dp)
                             )
                         }
                     }

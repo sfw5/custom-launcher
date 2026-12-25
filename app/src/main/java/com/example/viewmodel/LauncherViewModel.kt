@@ -3857,10 +3857,251 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         return applySurfaceStyleToPrefs(interim, s)
     }
 
+    private fun encodeUniversalBackdropCustomSnapshot(prefs: LauncherPreferences): String {
+        val obj = org.json.JSONObject()
+        fun putNullableLong(key: String, value: Long?) {
+            if (value != null) obj.put(key, value.toString()) else obj.put(key, org.json.JSONObject.NULL)
+        }
+        obj.put("themeMode", prefs.themeMode.name)
+        obj.put("accentPalette", prefs.accentPalette.name)
+        obj.put("dynamicColorEnabled", prefs.dynamicColorEnabled)
+        obj.put("typographyPreset", prefs.typographyPreset.name)
+        obj.put("wallpaperStyle", prefs.wallpaperStyle.name)
+        obj.put("showAppLabelsHome", prefs.showAppLabelsHome)
+        obj.put("showDockLabels", prefs.showDockLabels)
+        obj.put("showSearchBarLabels", prefs.showSearchBarLabels)
+        obj.put("showAppLabelsDrawer", prefs.showAppLabelsDrawer)
+        obj.put("themeHideText", prefs.themeHideText)
+        obj.put("themeTextSizeSp", prefs.themeTextSizeSp)
+        obj.put("themeTextBold", prefs.themeTextBold)
+        obj.put("themeTextShadowEnabled", prefs.themeTextShadowEnabled)
+        obj.put("themeTextHighContrast", prefs.themeTextHighContrast)
+        putNullableLong("themeTextColorHex", prefs.themeTextColorHex)
+        obj.put("iconLabelUseTheme", prefs.iconLabelUseTheme)
+        obj.put("iconLabelFontPreset", prefs.iconLabelFontPreset.name)
+        obj.put("iconLabelSizeSp", prefs.iconLabelSizeSp)
+        obj.put("iconLabelBold", prefs.iconLabelBold)
+        obj.put("iconLabelShadowEnabled", prefs.iconLabelShadowEnabled)
+        obj.put("iconLabelHighContrast", prefs.iconLabelHighContrast)
+        putNullableLong("iconLabelColorHex", prefs.iconLabelColorHex)
+        obj.put("drawerLabelUseTheme", prefs.drawerLabelUseTheme)
+        obj.put("drawerLabelFontPreset", prefs.drawerLabelFontPreset.name)
+        obj.put("drawerLabelSizeSp", prefs.drawerLabelSizeSp)
+        obj.put("drawerLabelBold", prefs.drawerLabelBold)
+        obj.put("drawerLabelShadowEnabled", prefs.drawerLabelShadowEnabled)
+        obj.put("drawerLabelHighContrast", prefs.drawerLabelHighContrast)
+        putNullableLong("drawerLabelColorHex", prefs.drawerLabelColorHex)
+        obj.put("dockBackgroundEnabled", prefs.dockBackgroundEnabled)
+        putNullableLong("dockBackgroundColorHex", prefs.dockBackgroundColorHex)
+        obj.put("dockBackgroundOpacity", prefs.dockBackgroundOpacity.toDouble())
+        obj.put("dockBackgroundBlurDp", prefs.dockBackgroundBlurDp.toDouble())
+        obj.put("dockCornerRadiusDp", prefs.dockCornerRadiusDp)
+        obj.put("dockShowBorder", prefs.dockShowBorder)
+        putNullableLong("dockBorderColorHex", prefs.dockBorderColorHex)
+        obj.put("dockBorderWidthDp", prefs.dockBorderWidthDp.toDouble())
+        obj.put("searchBarMatchDock", prefs.searchBarMatchDock)
+        obj.put("searchBarBackgroundEnabled", prefs.searchBarBackgroundEnabled)
+        putNullableLong("searchBarColorHex", prefs.searchBarColorHex)
+        obj.put("searchBarOpacity", prefs.searchBarOpacity.toDouble())
+        obj.put("searchBarBlurDp", prefs.searchBarBlurDp.toDouble())
+        obj.put("searchBarCornerRadiusDp", prefs.searchBarCornerRadiusDp)
+        obj.put("searchBarShowBorder", prefs.searchBarShowBorder)
+        putNullableLong("searchBarBorderColorHex", prefs.searchBarBorderColorHex)
+        obj.put("searchBarBorderWidthDp", prefs.searchBarBorderWidthDp.toDouble())
+        obj.put("drawerSearchBarBackgroundEnabled", prefs.drawerSearchBarBackgroundEnabled)
+        putNullableLong("drawerSearchBarColorHex", prefs.drawerSearchBarColorHex)
+        obj.put("drawerSearchBarOpacity", prefs.drawerSearchBarOpacity.toDouble())
+        obj.put("drawerSearchBarBlurDp", prefs.drawerSearchBarBlurDp.toDouble())
+        obj.put("drawerSearchBarCornerRadiusDp", prefs.drawerSearchBarCornerRadiusDp)
+        obj.put("drawerSearchBarShowBorder", prefs.drawerSearchBarShowBorder)
+        putNullableLong("drawerSearchBarBorderColorHex", prefs.drawerSearchBarBorderColorHex)
+        obj.put("drawerSearchBarBorderWidthDp", prefs.drawerSearchBarBorderWidthDp.toDouble())
+        obj.put("clockBackgroundEnabled", prefs.clockBackgroundEnabled)
+        putNullableLong("clockBackgroundColorHex", prefs.clockBackgroundColorHex)
+        obj.put("clockBackgroundOpacity", prefs.clockBackgroundOpacity.toDouble())
+        obj.put("clockBackgroundBlurDp", prefs.clockBackgroundBlurDp.toDouble())
+        obj.put("widgetCornerRadiusDp", prefs.widgetCornerRadiusDp)
+        obj.put("widgetShowBorder", prefs.widgetShowBorder)
+        putNullableLong("widgetBorderColorHex", prefs.widgetBorderColorHex)
+        obj.put("widgetBorderWidthDp", prefs.widgetBorderWidthDp.toDouble())
+        obj.put("drawerFolderBackgroundEnabled", prefs.drawerFolderBackgroundEnabled)
+        putNullableLong("drawerFolderColorHex", prefs.drawerFolderColorHex)
+        obj.put("drawerFolderBackgroundOpacity", prefs.drawerFolderBackgroundOpacity.toDouble())
+        obj.put("drawerFolderBackgroundBlurDp", prefs.drawerFolderBackgroundBlurDp.toDouble())
+        obj.put("drawerFolderCornerRadiusDp", prefs.drawerFolderCornerRadiusDp)
+        obj.put("drawerFolderShowBorder", prefs.drawerFolderShowBorder)
+        putNullableLong("drawerFolderBorderColorHex", prefs.drawerFolderBorderColorHex)
+        obj.put("drawerFolderBorderWidthDp", prefs.drawerFolderBorderWidthDp.toDouble())
+        obj.put("drawerBackgroundEnabled", prefs.drawerBackgroundEnabled)
+        putNullableLong("drawerBackgroundColorHex", prefs.drawerBackgroundColorHex)
+        obj.put("drawerBackgroundOpacity", prefs.drawerBackgroundOpacity.toDouble())
+        obj.put("drawerBackgroundBlurDp", prefs.drawerBackgroundBlurDp.toDouble())
+        val widgetsArr = org.json.JSONArray()
+        prefs.widgets.forEach { w ->
+            val wObj = org.json.JSONObject()
+            wObj.put("id", w.id)
+            wObj.put("backgroundEnabled", w.backgroundEnabled)
+            if (w.backgroundColorHex != null) wObj.put("backgroundColorHex", w.backgroundColorHex.toString()) else wObj.put("backgroundColorHex", org.json.JSONObject.NULL)
+            wObj.put("backgroundOpacity", w.backgroundOpacity.toDouble())
+            wObj.put("backgroundBlurDp", w.backgroundBlurDp.toDouble())
+            wObj.put("cornerRadiusDp", w.cornerRadiusDp)
+            wObj.put("showBorder", w.showBorder)
+            if (w.borderColorHex != null) wObj.put("borderColorHex", w.borderColorHex.toString()) else wObj.put("borderColorHex", org.json.JSONObject.NULL)
+            wObj.put("borderWidthDp", w.borderWidthDp.toDouble())
+            if (w.fontPreset != null) wObj.put("fontPreset", w.fontPreset.name) else wObj.put("fontPreset", org.json.JSONObject.NULL)
+            if (w.textColorHex != null) wObj.put("textColorHex", w.textColorHex.toString()) else wObj.put("textColorHex", org.json.JSONObject.NULL)
+            widgetsArr.put(wObj)
+        }
+        obj.put("widgets", widgetsArr)
+        return obj.toString()
+    }
+
+    private fun restoreUniversalBackdropCustomSnapshot(
+        prefs: LauncherPreferences,
+        rawJson: String
+    ): LauncherPreferences = runCatching {
+        val obj = org.json.JSONObject(rawJson)
+        fun optNullableLong(key: String, fallback: Long?): Long? {
+            if (!obj.has(key)) return fallback
+            if (obj.isNull(key)) return null
+            return obj.optString(key).toLongOrNull()
+        }
+        fun <T : Enum<T>> optEnum(key: String, fallback: T, parser: (String) -> T): T {
+            val raw = obj.optString(key, "")
+            return if (raw.isBlank()) fallback else runCatching { parser(raw) }.getOrDefault(fallback)
+        }
+        val widgetOverrides = mutableMapOf<String, org.json.JSONObject>()
+        val widgetsArr = obj.optJSONArray("widgets")
+        if (widgetsArr != null) {
+            for (i in 0 until widgetsArr.length()) {
+                val wObj = widgetsArr.optJSONObject(i) ?: continue
+                val id = wObj.optString("id", "")
+                if (id.isNotBlank()) widgetOverrides[id] = wObj
+            }
+        }
+        val restoredWidgets = prefs.widgets.map { w ->
+            val wObj = widgetOverrides[w.id] ?: return@map w
+            fun wOptNullableLong(k: String, fb: Long?): Long? {
+                if (!wObj.has(k)) return fb
+                if (wObj.isNull(k)) return null
+                return wObj.optString(k).toLongOrNull()
+            }
+            val fontPreset = if (!wObj.has("fontPreset")) {
+                w.fontPreset
+            } else if (wObj.isNull("fontPreset")) {
+                null
+            } else {
+                runCatching { TypographyPreset.valueOf(wObj.optString("fontPreset")) }.getOrNull()
+            }
+            w.copy(
+                backgroundEnabled = wObj.optBoolean("backgroundEnabled", w.backgroundEnabled),
+                backgroundColorHex = wOptNullableLong("backgroundColorHex", w.backgroundColorHex),
+                backgroundOpacity = wObj.optDouble("backgroundOpacity", w.backgroundOpacity.toDouble()).toFloat(),
+                backgroundBlurDp = wObj.optDouble("backgroundBlurDp", w.backgroundBlurDp.toDouble()).toFloat(),
+                cornerRadiusDp = wObj.optInt("cornerRadiusDp", w.cornerRadiusDp),
+                showBorder = wObj.optBoolean("showBorder", w.showBorder),
+                borderColorHex = wOptNullableLong("borderColorHex", w.borderColorHex),
+                borderWidthDp = wObj.optDouble("borderWidthDp", w.borderWidthDp.toDouble()).toFloat(),
+                fontPreset = fontPreset,
+                textColorHex = wOptNullableLong("textColorHex", w.textColorHex)
+            )
+        }
+        prefs.copy(
+            themeMode = optEnum("themeMode", prefs.themeMode, ThemeMode::valueOf),
+            accentPalette = optEnum("accentPalette", prefs.accentPalette, AccentPalette::valueOf),
+            dynamicColorEnabled = obj.optBoolean("dynamicColorEnabled", prefs.dynamicColorEnabled),
+            typographyPreset = optEnum("typographyPreset", prefs.typographyPreset, TypographyPreset::valueOf),
+            wallpaperStyle = optEnum("wallpaperStyle", prefs.wallpaperStyle, WallpaperStyle::valueOf),
+            showAppLabelsHome = obj.optBoolean("showAppLabelsHome", prefs.showAppLabelsHome),
+            showDockLabels = obj.optBoolean("showDockLabels", prefs.showDockLabels),
+            showSearchBarLabels = obj.optBoolean("showSearchBarLabels", prefs.showSearchBarLabels),
+            showAppLabelsDrawer = obj.optBoolean("showAppLabelsDrawer", prefs.showAppLabelsDrawer),
+            themeHideText = obj.optBoolean("themeHideText", prefs.themeHideText),
+            themeTextSizeSp = obj.optInt("themeTextSizeSp", prefs.themeTextSizeSp),
+            themeTextBold = obj.optBoolean("themeTextBold", prefs.themeTextBold),
+            themeTextShadowEnabled = obj.optBoolean("themeTextShadowEnabled", prefs.themeTextShadowEnabled),
+            themeTextHighContrast = obj.optBoolean("themeTextHighContrast", prefs.themeTextHighContrast),
+            themeTextColorHex = optNullableLong("themeTextColorHex", prefs.themeTextColorHex),
+            iconLabelUseTheme = obj.optBoolean("iconLabelUseTheme", prefs.iconLabelUseTheme),
+            iconLabelFontPreset = optEnum("iconLabelFontPreset", prefs.iconLabelFontPreset, TypographyPreset::valueOf),
+            iconLabelSizeSp = obj.optInt("iconLabelSizeSp", prefs.iconLabelSizeSp),
+            iconLabelBold = obj.optBoolean("iconLabelBold", prefs.iconLabelBold),
+            iconLabelShadowEnabled = obj.optBoolean("iconLabelShadowEnabled", prefs.iconLabelShadowEnabled),
+            iconLabelHighContrast = obj.optBoolean("iconLabelHighContrast", prefs.iconLabelHighContrast),
+            iconLabelColorHex = optNullableLong("iconLabelColorHex", prefs.iconLabelColorHex),
+            drawerLabelUseTheme = obj.optBoolean("drawerLabelUseTheme", prefs.drawerLabelUseTheme),
+            drawerLabelFontPreset = optEnum("drawerLabelFontPreset", prefs.drawerLabelFontPreset, TypographyPreset::valueOf),
+            drawerLabelSizeSp = obj.optInt("drawerLabelSizeSp", prefs.drawerLabelSizeSp),
+            drawerLabelBold = obj.optBoolean("drawerLabelBold", prefs.drawerLabelBold),
+            drawerLabelShadowEnabled = obj.optBoolean("drawerLabelShadowEnabled", prefs.drawerLabelShadowEnabled),
+            drawerLabelHighContrast = obj.optBoolean("drawerLabelHighContrast", prefs.drawerLabelHighContrast),
+            drawerLabelColorHex = optNullableLong("drawerLabelColorHex", prefs.drawerLabelColorHex),
+            dockBackgroundEnabled = obj.optBoolean("dockBackgroundEnabled", prefs.dockBackgroundEnabled),
+            dockBackgroundColorHex = optNullableLong("dockBackgroundColorHex", prefs.dockBackgroundColorHex),
+            dockBackgroundOpacity = obj.optDouble("dockBackgroundOpacity", prefs.dockBackgroundOpacity.toDouble()).toFloat(),
+            dockBackgroundBlurDp = obj.optDouble("dockBackgroundBlurDp", prefs.dockBackgroundBlurDp.toDouble()).toFloat(),
+            dockCornerRadiusDp = obj.optInt("dockCornerRadiusDp", prefs.dockCornerRadiusDp),
+            dockShowBorder = obj.optBoolean("dockShowBorder", prefs.dockShowBorder),
+            dockBorderColorHex = optNullableLong("dockBorderColorHex", prefs.dockBorderColorHex),
+            dockBorderWidthDp = obj.optDouble("dockBorderWidthDp", prefs.dockBorderWidthDp.toDouble()).toFloat(),
+            searchBarMatchDock = obj.optBoolean("searchBarMatchDock", prefs.searchBarMatchDock),
+            searchBarBackgroundEnabled = obj.optBoolean("searchBarBackgroundEnabled", prefs.searchBarBackgroundEnabled),
+            searchBarColorHex = optNullableLong("searchBarColorHex", prefs.searchBarColorHex),
+            searchBarOpacity = obj.optDouble("searchBarOpacity", prefs.searchBarOpacity.toDouble()).toFloat(),
+            searchBarBlurDp = obj.optDouble("searchBarBlurDp", prefs.searchBarBlurDp.toDouble()).toFloat(),
+            searchBarCornerRadiusDp = obj.optInt("searchBarCornerRadiusDp", prefs.searchBarCornerRadiusDp),
+            searchBarShowBorder = obj.optBoolean("searchBarShowBorder", prefs.searchBarShowBorder),
+            searchBarBorderColorHex = optNullableLong("searchBarBorderColorHex", prefs.searchBarBorderColorHex),
+            searchBarBorderWidthDp = obj.optDouble("searchBarBorderWidthDp", prefs.searchBarBorderWidthDp.toDouble()).toFloat(),
+            drawerSearchBarBackgroundEnabled = obj.optBoolean("drawerSearchBarBackgroundEnabled", prefs.drawerSearchBarBackgroundEnabled),
+            drawerSearchBarColorHex = optNullableLong("drawerSearchBarColorHex", prefs.drawerSearchBarColorHex),
+            drawerSearchBarOpacity = obj.optDouble("drawerSearchBarOpacity", prefs.drawerSearchBarOpacity.toDouble()).toFloat(),
+            drawerSearchBarBlurDp = obj.optDouble("drawerSearchBarBlurDp", prefs.drawerSearchBarBlurDp.toDouble()).toFloat(),
+            drawerSearchBarCornerRadiusDp = obj.optInt("drawerSearchBarCornerRadiusDp", prefs.drawerSearchBarCornerRadiusDp),
+            drawerSearchBarShowBorder = obj.optBoolean("drawerSearchBarShowBorder", prefs.drawerSearchBarShowBorder),
+            drawerSearchBarBorderColorHex = optNullableLong("drawerSearchBarBorderColorHex", prefs.drawerSearchBarBorderColorHex),
+            drawerSearchBarBorderWidthDp = obj.optDouble("drawerSearchBarBorderWidthDp", prefs.drawerSearchBarBorderWidthDp.toDouble()).toFloat(),
+            clockBackgroundEnabled = obj.optBoolean("clockBackgroundEnabled", prefs.clockBackgroundEnabled),
+            clockBackgroundColorHex = optNullableLong("clockBackgroundColorHex", prefs.clockBackgroundColorHex),
+            clockBackgroundOpacity = obj.optDouble("clockBackgroundOpacity", prefs.clockBackgroundOpacity.toDouble()).toFloat(),
+            clockBackgroundBlurDp = obj.optDouble("clockBackgroundBlurDp", prefs.clockBackgroundBlurDp.toDouble()).toFloat(),
+            widgetCornerRadiusDp = obj.optInt("widgetCornerRadiusDp", prefs.widgetCornerRadiusDp),
+            widgetShowBorder = obj.optBoolean("widgetShowBorder", prefs.widgetShowBorder),
+            widgetBorderColorHex = optNullableLong("widgetBorderColorHex", prefs.widgetBorderColorHex),
+            widgetBorderWidthDp = obj.optDouble("widgetBorderWidthDp", prefs.widgetBorderWidthDp.toDouble()).toFloat(),
+            drawerFolderBackgroundEnabled = obj.optBoolean("drawerFolderBackgroundEnabled", prefs.drawerFolderBackgroundEnabled),
+            drawerFolderColorHex = optNullableLong("drawerFolderColorHex", prefs.drawerFolderColorHex),
+            drawerFolderBackgroundOpacity = obj.optDouble("drawerFolderBackgroundOpacity", prefs.drawerFolderBackgroundOpacity.toDouble()).toFloat(),
+            drawerFolderBackgroundBlurDp = obj.optDouble("drawerFolderBackgroundBlurDp", prefs.drawerFolderBackgroundBlurDp.toDouble()).toFloat(),
+            drawerFolderCornerRadiusDp = obj.optInt("drawerFolderCornerRadiusDp", prefs.drawerFolderCornerRadiusDp),
+            drawerFolderShowBorder = obj.optBoolean("drawerFolderShowBorder", prefs.drawerFolderShowBorder),
+            drawerFolderBorderColorHex = optNullableLong("drawerFolderBorderColorHex", prefs.drawerFolderBorderColorHex),
+            drawerFolderBorderWidthDp = obj.optDouble("drawerFolderBorderWidthDp", prefs.drawerFolderBorderWidthDp.toDouble()).toFloat(),
+            drawerBackgroundEnabled = obj.optBoolean("drawerBackgroundEnabled", prefs.drawerBackgroundEnabled),
+            drawerBackgroundColorHex = optNullableLong("drawerBackgroundColorHex", prefs.drawerBackgroundColorHex),
+            drawerBackgroundOpacity = obj.optDouble("drawerBackgroundOpacity", prefs.drawerBackgroundOpacity.toDouble()).toFloat(),
+            drawerBackgroundBlurDp = obj.optDouble("drawerBackgroundBlurDp", prefs.drawerBackgroundBlurDp.toDouble()).toFloat(),
+            widgets = restoredWidgets
+        )
+    }.getOrDefault(prefs)
+
+    private fun nextUniversalBackdropSnapshot(prefs: LauncherPreferences): String {
+        val shouldCapture = prefs.activeGlobalStylePreset.isNullOrBlank() ||
+            prefs.universalThemeCustomStylesDirty ||
+            prefs.universalBackdropSavedCustomSnapshot.isNullOrBlank()
+        return if (shouldCapture) {
+            encodeUniversalBackdropCustomSnapshot(prefs)
+        } else {
+            prefs.universalBackdropSavedCustomSnapshot!!
+        }
+    }
+
     fun applyGlobalStylePreset(preset: GlobalStylePreset) = updatePref(markCustomStyleIfChanged = false) { prefs ->
+        val savedSnapshot = nextUniversalBackdropSnapshot(prefs)
         val interim = prefs.copy(
             activeGlobalStylePreset = preset.name,
             universalThemeCustomStylesDirty = false,
+            universalBackdropSavedCustomSnapshot = savedSnapshot,
             activeSectionPresets = emptyMap()
         )
         val s = globalPresetSurfaceStyle(preset, interim)
@@ -3869,11 +4110,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun toggleGlobalStylePreset(preset: GlobalStylePreset) = updatePref(markCustomStyleIfChanged = false) { prefs ->
         if (prefs.activeGlobalStylePreset == preset.name) {
-            prefs.copy(activeGlobalStylePreset = null)
+            val savedSnapshot = prefs.universalBackdropSavedCustomSnapshot
+            val restored = if (!savedSnapshot.isNullOrBlank()) {
+                restoreUniversalBackdropCustomSnapshot(prefs, savedSnapshot)
+            } else {
+                prefs
+            }
+            restored.copy(
+                activeGlobalStylePreset = null,
+                universalThemeCustomStylesDirty = false,
+                universalBackdropSavedCustomSnapshot = null
+            )
         } else {
+            val savedSnapshot = nextUniversalBackdropSnapshot(prefs)
             val interim = prefs.copy(
                 activeGlobalStylePreset = preset.name,
                 universalThemeCustomStylesDirty = false,
+                universalBackdropSavedCustomSnapshot = savedSnapshot,
                 activeSectionPresets = emptyMap()
             )
             val s = globalPresetSurfaceStyle(preset, interim)
@@ -3940,8 +4193,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
     }
 
-    fun clearGlobalStylePreset() = updatePref { prefs ->
-        prefs.copy(activeGlobalStylePreset = null)
+    fun clearGlobalStylePreset() = updatePref(markCustomStyleIfChanged = false) { prefs ->
+        val savedSnapshot = prefs.universalBackdropSavedCustomSnapshot
+        val restored = if (!savedSnapshot.isNullOrBlank()) {
+            restoreUniversalBackdropCustomSnapshot(prefs, savedSnapshot)
+        } else {
+            prefs
+        }
+        restored.copy(
+            activeGlobalStylePreset = null,
+            universalThemeCustomStylesDirty = false,
+            universalBackdropSavedCustomSnapshot = null
+        )
     }
 
     fun applyHomeLayoutPreset(
@@ -4522,7 +4785,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         it.copy(externalIconPackPackage = packageName)
     }
     fun setMatchUnthemedIconShape(enabled: Boolean) = updatePref { it.copy(matchUnthemedIconShape = enabled) }
-    fun autogenIconShapes() = updatePref { it.copy(iconAutogenVersion = it.iconAutogenVersion + 1) }
 
     fun setIconSizeDp(size: Int) = updatePref { it.copy(iconSizeDp = size.coerceIn(40, 84)) }
     fun setDockIconSizeDp(size: Int) = updatePref { it.copy(dockIconSizeDp = size.coerceIn(36, 84)) }
@@ -4790,6 +5052,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
     fun setShowDrawerArrow(show: Boolean) = updatePref { it.copy(showDrawerArrow = show) }
+    fun setDrawerAsLastPage(enabled: Boolean) = updatePref { it.copy(drawerAsLastPage = enabled) }
     fun setShowDock(show: Boolean) = updatePref { it.copy(showDock = show) }
     fun setDockColumns(cols: Int) = updatePref { prefs ->
         val maxCols = if (prefs.activeLayoutProfile == DeviceLayoutProfile.TABLET) 12 else 8
