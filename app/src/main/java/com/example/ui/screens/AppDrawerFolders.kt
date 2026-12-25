@@ -121,6 +121,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.luminance
 import com.example.model.DrawerFolderItem
+import com.example.model.HomeFolderOpenStyle
 import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
 import com.example.ui.components.AppLabelText
@@ -1568,10 +1569,19 @@ fun CategoryFolderModalOverlay(
     }
     val overlaySecondaryColor = overlayContentColor.copy(alpha = 0.78f)
     val overlayDividerColor = overlayContentColor.copy(alpha = 0.22f)
-    val fullscreenWidthFrac = preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f
-    val fullscreenHeightFrac = preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f
-    val isResizedFullscreen = preferences.fullscreenFolderWidthPercent < 100 || preferences.fullscreenFolderHeightPercent < 100
-    val modalShape = if (isResizedFullscreen) RoundedCornerShape(24.dp) else RoundedCornerShape(0.dp)
+    val isWindowPopup = preferences.homeFolderOpenStyle == HomeFolderOpenStyle.WINDOW_POPUP
+    val fullscreenWidthFrac = if (isWindowPopup) {
+        (preferences.windowFolderWidthPercent.coerceIn(50, 100) / 100f).coerceAtMost(0.82f)
+    } else {
+        (preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f).coerceAtMost(0.88f)
+    }
+    val fullscreenHeightFrac = if (isWindowPopup) {
+        (preferences.windowFolderHeightPercent.coerceIn(30, 95) / 100f).coerceAtMost(0.70f)
+    } else {
+        (preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f).coerceAtMost(0.78f)
+    }
+    val isResizedFullscreen = true
+    val modalShape = RoundedCornerShape(32.dp)
 
     // Unscaled full-screen pointer barrier prevents touches from leaking while interactive,
     // without swallowing events once closing animation starts.
@@ -1907,13 +1917,15 @@ fun CategoryFolderModalOverlay(
                             columns = GridCells.Fixed(cols),
                             verticalArrangement = Arrangement.spacedBy(vSpacing),
                             horizontalArrangement = Arrangement.spacedBy(hSpacing),
-                            contentPadding = PaddingValues(bottom = 28.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(folder.apps, key = { it.key.serialized() }) { app ->
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 4.dp, vertical = 6.dp)
                                 ) {
                                     DrawerGridAppTile(
                                         app = app,

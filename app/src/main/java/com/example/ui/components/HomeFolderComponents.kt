@@ -452,8 +452,8 @@ fun HomeFolderOverlay(
 
     if (openStyle == HomeFolderOpenStyle.WINDOW_POPUP) {
         val effectiveFolderColorHex = folder.colorHex ?: preferences.drawerFolderColorHex
-        val popupCornerDp = (((preferences.drawerFolderCornerRadiusDp - 6).coerceAtLeast(0) / 44f) * 26f + 12f)
-            .roundToInt().coerceIn(12, 34).dp
+        val popupCornerDp = (((preferences.drawerFolderCornerRadiusDp - 6).coerceAtLeast(0) / 44f) * 16f + 28f)
+            .roundToInt().coerceIn(24, 40).dp
         val isPopupOutlineStyle = !preferences.drawerFolderBackgroundEnabled ||
             (preferences.drawerFolderShowBorder &&
                 preferences.drawerFolderBackgroundOpacity <= 0.01f &&
@@ -500,10 +500,10 @@ fun HomeFolderOverlay(
                     )
                     .testTag("home_folder_background_dismiss")
             )
-            val widthFrac = preferences.windowFolderWidthPercent.coerceIn(60, 100) / 100f
-            val heightFrac = preferences.windowFolderHeightPercent.coerceIn(35, 95) / 100f
-            val popupMaxWidth = (maxWidth * widthFrac).coerceAtLeast(220.dp)
-            val maxPopupHeight = (maxHeight * heightFrac).coerceIn(220.dp, (maxHeight - 24.dp).coerceAtLeast(220.dp))
+            val widthFrac = (preferences.windowFolderWidthPercent.coerceIn(50, 100) / 100f).coerceAtMost(0.82f)
+            val heightFrac = (preferences.windowFolderHeightPercent.coerceIn(30, 95) / 100f).coerceAtMost(0.70f)
+            val popupMaxWidth = (maxWidth * widthFrac).coerceIn(200.dp, 380.dp)
+            val maxPopupHeight = (maxHeight * heightFrac).coerceIn(200.dp, 560.dp)
             val popupHorizPad = when {
                 preferences.windowFolderWidthPercent >= 98 -> 6.dp
                 adaptive.isTablet -> 24.dp

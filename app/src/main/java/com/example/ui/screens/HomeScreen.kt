@@ -1196,21 +1196,16 @@ fun StationaryHomeBottomBar(
                                 .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
                                 .clickable { onSelectHomePage(-1) }
-                                .padding(horizontal = 4.dp, vertical = 8.dp)
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
                                 .testTag("page_dot_feed_plugin")
                         ) {
-                            Box(
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_google_g_logo),
+                                contentDescription = "Google Feed",
+                                colorFilter = if (isFeedActive) null else ColorFilter.tint(navIndicatorColor.copy(alpha = 0.50f)),
                                 modifier = Modifier
-                                    .width(if (isFeedActive) 18.dp else 6.dp)
-                                    .height(6.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isFeedActive) {
-                                            navIndicatorColor.copy(alpha = 0.95f)
-                                        } else {
-                                            navIndicatorColor.copy(alpha = 0.42f)
-                                        }
-                                    )
+                                    .size(if (isFeedActive) 15.dp else 12.dp)
+                                    .testTag("page_dot_feed_google_icon")
                             )
                         }
                     }

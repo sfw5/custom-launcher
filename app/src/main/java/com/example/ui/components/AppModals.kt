@@ -985,7 +985,9 @@ fun WidgetPickerSheet(
     var isSearchFocused by remember { mutableStateOf(false) }
     var dialogImeVisible by remember { mutableStateOf(false) }
     val clearSearchFocusRef = remember { mutableStateOf<() -> Unit>({}) }
-    val dismissKeyboardOnly = dialogImeVisible || isSearchFocused
+    var searchQuery by remember { mutableStateOf("") }
+    val isSearching = searchQuery.isNotBlank()
+    val dismissKeyboardOnly = dialogImeVisible || isSearchFocused || isSearching
     val currentDismissKeyboardOnly by rememberUpdatedState(dismissKeyboardOnly)
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
@@ -998,7 +1000,6 @@ fun WidgetPickerSheet(
             }
         }
     )
-    var searchQuery by remember { mutableStateOf("") }
     val filteredBuiltIns = remember(searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) BuiltInWidgetType.entries
@@ -1022,7 +1023,6 @@ fun WidgetPickerSheet(
             .sortedBy { (_, list) -> list.first().appLabel.lowercase() }
     }
     var expandedAppGroups by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val isSearching = searchQuery.isNotBlank()
 
     val blockSheetVerticalDrag = remember {
         object : NestedScrollConnection {
@@ -1048,7 +1048,7 @@ fun WidgetPickerSheet(
             }
         },
         properties = ModalBottomSheetProperties(
-            shouldDismissOnBackPress = true
+            shouldDismissOnBackPress = !dismissKeyboardOnly
         ),
         sheetState = sheetState,
         dragHandle = null,
@@ -1070,9 +1070,13 @@ fun WidgetPickerSheet(
             }
         }
         BackHandler(enabled = dismissKeyboardOnly) {
-            keyboardController?.hide()
-            focusManager.clearFocus(force = true)
-            runCatching { headerFocusRequester.requestFocus() }
+            if (dialogImeVisible || isSearchFocused) {
+                keyboardController?.hide()
+                focusManager.clearFocus(force = true)
+                runCatching { headerFocusRequester.requestFocus() }
+            } else if (searchQuery.isNotEmpty()) {
+                searchQuery = ""
+            }
         }
         val coroutineScope = rememberCoroutineScope()
         val sheetDragOffsetY = remember { Animatable(0f) }

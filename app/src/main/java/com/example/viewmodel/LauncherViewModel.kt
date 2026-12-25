@@ -1119,20 +1119,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     )
                     targetSlots[destIdx] = HomeFolderItem.folderSlotToken(newFolderId)
                 } else {
-                    // Empty slot or non-merge placement
+                    // Empty slot or non-merge placement: shift icons out of the way
                     detachFromSourceFolder()
                     if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
-                        pages[fromPageIdx][fromSlotIdx] = occupant
-                        targetSlots[destIdx] = raw
-                    } else {
-                        if (occupant.isNotBlank()) {
-                            val freeIdx = findFirstFreeAppSlot(safePageIdx, targetSlots, cols, rows, prefs.widgets)
-                            if (freeIdx != destIdx && targetSlots[freeIdx].isBlank()) {
-                                targetSlots[freeIdx] = occupant
-                            }
-                        }
-                        targetSlots[destIdx] = raw
+                        pages[fromPageIdx][fromSlotIdx] = ""
                     }
+                    placeItemWithShift(
+                        targetSlots = targetSlots,
+                        item = raw,
+                        destIdx = destIdx,
+                        pageIdx = safePageIdx,
+                        cols = cols,
+                        rows = rows,
+                        widgets = prefs.widgets
+                    )
                 }
 
                 val updatedDock = if (removeFromDock) {
@@ -1192,9 +1192,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 }
 
                 if (fromPageIdx == safePageIdx && fromSlotIdx == destIdx) return@update prefs
-                val occupant = pages[safePageIdx][destIdx]
-                pages[fromPageIdx][fromSlotIdx] = occupant
-                pages[safePageIdx][destIdx] = token
+                if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                    pages[fromPageIdx][fromSlotIdx] = ""
+                }
+                placeItemWithShift(
+                    targetSlots = pages[safePageIdx],
+                    item = token,
+                    destIdx = destIdx,
+                    pageIdx = safePageIdx,
+                    cols = cols,
+                    rows = rows,
+                    widgets = prefs.widgets
+                )
 
                 val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
                 prefs.copy(
@@ -1202,6 +1211,57 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     pinnedHomeKeys = trimmedPages.first()
                 )
             }
+        }
+    }
+
+    private fun placeItemWithShift(
+        targetSlots: MutableList<String>,
+        item: String,
+        destIdx: Int,
+        pageIdx: Int,
+        cols: Int,
+        rows: Int,
+        widgets: List<HomeWidgetItem>
+    ) {
+        val occupant = targetSlots.getOrNull(destIdx).orEmpty()
+        if (occupant.isBlank() || occupant == item) {
+            if (destIdx in targetSlots.indices) {
+                targetSlots[destIdx] = item
+            }
+            return
+        }
+        val capacity = cols * rows
+        var freeIdx = -1
+        // Search forward from destIdx + 1
+        for (i in (destIdx + 1) until capacity) {
+            if (targetSlots.getOrNull(i).isNullOrBlank() && !isCellBlockedByWidget(pageIdx, i, cols, rows, widgets)) {
+                freeIdx = i
+                break
+            }
+        }
+        // If not found forward, search backward from destIdx - 1
+        if (freeIdx == -1) {
+            for (i in (destIdx - 1) downTo 0) {
+                if (targetSlots.getOrNull(i).isNullOrBlank() && !isCellBlockedByWidget(pageIdx, i, cols, rows, widgets)) {
+                    freeIdx = i
+                    break
+                }
+            }
+        }
+
+        if (freeIdx != -1) {
+            if (freeIdx > destIdx) {
+                for (k in freeIdx downTo (destIdx + 1)) {
+                    targetSlots[k] = targetSlots[k - 1]
+                }
+            } else {
+                for (k in freeIdx until destIdx) {
+                    targetSlots[k] = targetSlots[k + 1]
+                }
+            }
+            targetSlots[destIdx] = item
+        } else {
+            targetSlots[destIdx] = item
         }
     }
 
@@ -4869,6 +4929,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setNotificationBadgeStyle(style: NotificationBadgeStyle) = updatePref { it.copy(notificationBadgeStyle = style) }
     fun setNotificationBadgeColorHex(hex: Long?) = updatePref { it.copy(notificationBadgeColorHex = hex) }
     fun setNotificationBadgeAutoClear(autoClear: Boolean) = updatePref { it.copy(notificationBadgeAutoClear = autoClear) }
+    fun applyNotificationBadgeThemePreset(style: NotificationBadgeStyle, colorHex: Long?) = updatePref {
+        it.copy(
+            notificationDotsEnabled = true,
+            notificationBadgeStyle = style,
+            notificationBadgeColorHex = colorHex
+        )
+    }
     fun incrementAppBadge(packageName: String) {
         val pkg = packageName.trim()
         if (pkg.isEmpty()) return

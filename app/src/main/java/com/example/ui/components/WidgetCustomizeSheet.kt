@@ -799,8 +799,7 @@ fun WidgetCustomizeSheet(
                             !isOutline &&
                             snapshot.backgroundEnabled &&
                             snapshot.backgroundBlurDp > 0.5f
-                        val isClear = isFullscreenFolder &&
-                            !isWallpaper &&
+                        val isClear = !isWallpaper &&
                             !snapshot.backgroundEnabled &&
                             !snapshot.showBorder
 
@@ -856,7 +855,7 @@ fun WidgetCustomizeSheet(
                                 label = { Text("Outline") },
                                 modifier = Modifier.testTag("customize_widget_preset_outline")
                             )
-                            if (isFullscreenFolder) {
+                            if (target is CustomizeTarget.Widget || isFullscreenFolder) {
                                 FilterChip(
                                     selected = isClear,
                                     onClick = {
@@ -864,7 +863,7 @@ fun WidgetCustomizeSheet(
                                             backgroundEnabled = false,
                                             opacity = 0f,
                                             blurDp = 0f,
-                                            cornerRadiusDp = 0,
+                                            cornerRadiusDp = if (isFullscreenFolder) 0 else snapshot.cornerRadiusDp,
                                             showBorder = false,
                                             useWallpaper = false
                                         )

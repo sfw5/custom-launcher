@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.net.Uri
@@ -144,7 +145,6 @@ import com.example.data.StillFeedBridgeClient
 import com.example.data.StillNotificationListenerService
 import com.example.model.AccentPalette
 import com.example.model.AppKey
-import com.example.model.ConfigProfile
 import com.example.model.DockStyle
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
@@ -250,6 +250,8 @@ fun SettingsScreen(
     var lastObservedPreferences by remember { mutableStateOf(preferences) }
     var justAppliedPresetName by remember { mutableStateOf<String?>(null) }
     var showReapplyUniversalThemeDialog by remember { mutableStateOf(false) }
+    val isUniversalBackdropActive = !preferences.activeGlobalStylePreset.isNullOrBlank() &&
+        !preferences.universalThemeCustomStylesDirty
 
     LaunchedEffect(selectedTab) {
         if (selectedTab != SettingsTab.APPEARANCE) {
@@ -329,9 +331,6 @@ fun SettingsScreen(
     }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showManageBadgesDialog by remember { mutableStateOf(false) }
-    var showSaveProfileDialog by remember { mutableStateOf(false) }
-    var pendingDeleteProfile by remember { mutableStateOf<ConfigProfile?>(null) }
-    var miscProfileStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var showSaveCustomThemeDialog by remember { mutableStateOf(false) }
     var pendingDeleteCustomTheme by remember { mutableStateOf<SavedCustomTheme?>(null) }
     var customThemeStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
@@ -1153,13 +1152,6 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("show_drawer_arrow_toggle")
                                 )
                                 ToggleRow(
-                                    title = "Drawer as Last Page",
-                                    subtitle = "Add the App Drawer as a page after your last Home screen",
-                                    checked = preferences.drawerAsLastPage,
-                                    onCheckedChange = viewModel::setDrawerAsLastPage,
-                                    modifier = Modifier.testTag("drawer_as_last_page_toggle")
-                                )
-                                ToggleRow(
                                     title = "Show Labels on Home",
                                     subtitle = "Hide for a pure icon canvas",
                                     checked = preferences.showAppLabelsHome,
@@ -1310,8 +1302,8 @@ fun SettingsScreen(
                                         borderWidthDp = preferences.dockBorderWidthDp,
                                         borderSubtitle = "Draw a crisp outline around the Dock",
                                         tagPrefix = "dock_bg",
-                                        enabled = true,
-                                        disabledNotice = null,
+                                        enabled = !isUniversalBackdropActive,
+                                        disabledNotice = if (isUniversalBackdropActive) "Managed by Universal Backdrop. Modifying presets in Appearance applies universally." else null,
                                         onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                             viewModel.applyDockDesignPreset(
                                                 backgroundEnabled = enabled,
@@ -1437,8 +1429,8 @@ fun SettingsScreen(
                                     borderWidthDp = preferences.searchBarBorderWidthDp,
                                     borderSubtitle = "Draw a crisp outline around the Search Bar",
                                     tagPrefix = "search_bar_bg",
-                                    enabled = true,
-                                    disabledNotice = null,
+                                    enabled = !isUniversalBackdropActive,
+                                    disabledNotice = if (isUniversalBackdropActive) "Managed by Universal Backdrop. Modifying presets in Appearance applies universally." else null,
                                     onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                         viewModel.applySearchBarDesignPreset(
                                             backgroundEnabled = enabled,
@@ -1491,8 +1483,8 @@ fun SettingsScreen(
                                     borderWidthDp = preferences.widgetBorderWidthDp,
                                     borderSubtitle = "Draw a crisp outline around Home widgets",
                                     tagPrefix = "home_widget_bg",
-                                    enabled = true,
-                                    disabledNotice = null,
+                                    enabled = !isUniversalBackdropActive,
+                                    disabledNotice = if (isUniversalBackdropActive) "Managed by Universal Backdrop. Modifying presets in Appearance applies universally." else null,
                                     onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                         viewModel.applyWidgetDesignPreset(
                                             backgroundEnabled = enabled,
@@ -1513,363 +1505,6 @@ fun SettingsScreen(
                                     onChangeBorderWidthDp = viewModel::setWidgetBorderWidthDp,
                                     onResetStyle = viewModel::resetWidgetStyle
                                 )
-                            }
-                        }
-
-                        item(key = "home_icons_section") {
-                            SettingsDropdownSectionCard(
-                                title = "Icons & Badges",
-                                subtitle = "Icon pack styling, sizing, and notification badges",
-                                icon = Icons.Outlined.Apps,
-                                sectionTag = "settings_icons_section"
-                            ) {
-                                val activePackName = remember(
-                                    preferences.externalIconPackPackage,
-                                    preferences.iconPackStyle,
-                                    externalIconPacks
-                                ) {
-                                    val pkg = preferences.externalIconPackPackage
-                                    if (pkg == null) {
-                                        preferences.iconPackStyle.displayName
-                                    } else {
-                                        externalIconPacks.firstOrNull { it.packageName == pkg }?.label ?: "Custom Pack"
-                                    }
-                                }
-                                val totalPackCount = IconPackStyle.entries.size + externalIconPacks.size
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    SettingsSubheader("Icon Pack", modifier = Modifier.weight(1f))
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
-                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ) {
-                                        Text(
-                                            text = "$activePackName · $totalPackCount",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier
-                                                .widthIn(max = 180.dp)
-                                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                    ),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 8.dp)
-                                    ) {
-                                        LazyRow(
-                                            contentPadding = PaddingValues(horizontal = 8.dp),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("detected_icon_packs_list")
-                                        ) {
-                                            items(
-                                                items = IconPackStyle.entries,
-                                                key = { "icon_pack_builtin_${it.name}" }
-                                            ) { style ->
-                                                val builtInSelected = preferences.externalIconPackPackage == null &&
-                                                    preferences.iconPackStyle == style
-                                                val tag = if (style == IconPackStyle.SYSTEM) {
-                                                    "icon_pack_chip_system"
-                                                } else {
-                                                    "icon_pack_chip_${style.name.lowercase()}"
-                                                }
-                                                CompactIconPackTile(
-                                                    label = style.displayName,
-                                                    selected = builtInSelected,
-                                                    iconBitmap = null,
-                                                    builtInStyle = style,
-                                                    onClick = { viewModel.setIconPackStyle(style) },
-                                                    modifier = Modifier.testTag(tag)
-                                                )
-                                            }
-                                            items(
-                                                items = externalIconPacks,
-                                                key = { it.packageName }
-                                            ) { ext ->
-                                                val packSelected = preferences.externalIconPackPackage == ext.packageName
-                                                val packBitmap = remember(ext.icon) {
-                                                    runCatching {
-                                                        ext.icon?.toBitmap(width = 72, height = 72)?.asImageBitmap()
-                                                    }.getOrNull()
-                                                }
-                                                CompactIconPackTile(
-                                                    label = ext.label,
-                                                    selected = packSelected,
-                                                    iconBitmap = packBitmap,
-                                                    onClick = { viewModel.setExternalIconPack(ext.packageName) },
-                                                    modifier = Modifier.testTag("icon_pack_chip_${ext.packageName}")
-                                                )
-                                            }
-                                        }
-                                        if (externalIconPacks.isEmpty()) {
-                                            Text(
-                                                text = "Choose a built-in pack above, or install third-party icon packs from the Play Store.",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.height(14.dp))
-                                SettingsSliderHeader(
-                                    label = "Icon Size",
-                                    valueText = "${preferences.iconSizeDp} dp"
-                                )
-                                Slider(
-                                    value = preferences.iconSizeDp.coerceIn(40, 84).toFloat(),
-                                    onValueChange = { viewModel.setIconSizeDp(it.roundToInt()) },
-                                    valueRange = 40f..84f,
-                                    modifier = Modifier.testTag("icon_size_slider")
-                                )
-
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("settings_notification_badges_section")
-                                ) {
-                                    SettingsSubheader("Notification Badges", showTopDivider = true)
-                                    ToggleRow(
-                                        title = "Notification Badges",
-                                        subtitle = "Show dot or numeric badges on Home, Dock, and App Drawer icons",
-                                        checked = preferences.notificationDotsEnabled,
-                                        onCheckedChange = viewModel::setNotificationDotsEnabled,
-                                        modifier = Modifier.testTag("notification_dots_toggle")
-                                    )
-                                    if (preferences.notificationDotsEnabled) {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        SettingGroupLabel("Badge Style")
-                                        FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                                            modifier = Modifier.testTag("badge_style_row")
-                                        ) {
-                                            NotificationBadgeStyle.entries.forEach { style ->
-                                                FilterChip(
-                                                    selected = preferences.notificationBadgeStyle == style,
-                                                    onClick = { viewModel.setNotificationBadgeStyle(style) },
-                                                    label = { Text(style.displayName) },
-                                                    modifier = Modifier.testTag("badge_style_${style.name.lowercase()}")
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        SettingGroupLabel("Badge Color")
-                                        val badgeSwatches = listOf(
-                                            "Accent" to null,
-                                            "Crimson" to 0xFFD94B3DL,
-                                            "Terracotta" to 0xFFB55D45L,
-                                            "Sage" to 0xFF548264L,
-                                            "Slate" to 0xFF4A6F94L,
-                                            "Amber" to 0xFFD97706L,
-                                            "Violet" to 0xFF7C3AEDL,
-                                            "Ink" to 0xFF1F2220L
-                                        )
-                                        LazyRow(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.testTag("badge_color_row")
-                                        ) {
-                                            items(badgeSwatches) { (name, hex) ->
-                                                val selected = preferences.notificationBadgeColorHex == hex
-                                                val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.error
-                                                Column(
-                                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                                    modifier = Modifier
-                                                        .clip(RoundedCornerShape(12.dp))
-                                                        .clickable { viewModel.setNotificationBadgeColorHex(hex) }
-                                                        .padding(4.dp)
-                                                        .testTag("badge_color_${name.lowercase()}")
-                                                ) {
-                                                    Box(
-                                                        contentAlignment = Alignment.Center,
-                                                        modifier = Modifier
-                                                            .size(32.dp)
-                                                            .clip(CircleShape)
-                                                            .background(swatchColor)
-                                                            .border(
-                                                                width = if (selected) 2.5.dp else 1.dp,
-                                                                color = if (selected) {
-                                                                    MaterialTheme.colorScheme.primary
-                                                                } else {
-                                                                    MaterialTheme.colorScheme.outlineVariant
-                                                                },
-                                                                shape = CircleShape
-                                                            )
-                                                    ) {
-                                                        if (selected) {
-                                                            Icon(
-                                                                imageVector = Icons.Outlined.Check,
-                                                                contentDescription = name,
-                                                                tint = contrastingSwatchCheckTint(swatchColor),
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        }
-                                                    }
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Text(
-                                                        text = name,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        ToggleRow(
-                                            title = "Clear Badge on Open",
-                                            subtitle = "Automatically clear an app's badge when you launch it",
-                                            checked = preferences.notificationBadgeAutoClear,
-                                            onCheckedChange = viewModel::setNotificationBadgeAutoClear,
-                                            modifier = Modifier.testTag("badge_auto_clear_toggle")
-                                        )
-
-                                        val totalActiveBadges = preferences.appBadgeCounts.values.sum()
-                                        val badgedAppCount = preferences.appBadgeCounts.count { it.value > 0 }
-                                        Text(
-                                            text = "Long-press any app icon on Home or in the App Drawer to mark, increment, step down, or clear its badge. Folders display combined totals.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
-                                        )
-
-                                        Button(
-                                            onClick = { showManageBadgesDialog = true },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("manage_app_badges_button")
-                                        ) {
-                                            Icon(
-                                                Icons.Outlined.NotificationsNone,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(
-                                                text = if (badgedAppCount > 0) {
-                                                    "Manage App Badges ($badgedAppCount active)"
-                                                } else {
-                                                    "Manage App Badges"
-                                                },
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            OutlinedButton(
-                                                onClick = viewModel::clearAllAppBadges,
-                                                enabled = totalActiveBadges > 0,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("clear_all_badges_button")
-                                            ) {
-                                                Text(
-                                                    text = if (totalActiveBadges > 0) "Clear All ($totalActiveBadges)" else "No Active Badges",
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    runCatching {
-                                                        val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                                            Settings.ACTION_APP_NOTIFICATION_SETTINGS
-                                                        } else {
-                                                            Settings.ACTION_SETTINGS
-                                                        }
-                                                        val intent = Intent(action).apply {
-                                                            if (action == Settings.ACTION_APP_NOTIFICATION_SETTINGS) {
-                                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                                            }
-                                                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                        }
-                                                        context.startActivity(intent)
-                                                    }
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("system_notification_settings_button")
-                                            ) {
-                                                Icon(
-                                                    Icons.Outlined.NotificationsNone,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "System Alerts",
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            OutlinedButton(
-                                                onClick = viewModel::seedDemoNotificationBadges,
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("seed_demo_badges_button")
-                                            ) {
-                                                Icon(
-                                                    Icons.Outlined.NotificationsNone,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = "Test Badges",
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    StillNotificationListenerService.openNotificationAccessSettings(context)
-                                                },
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .testTag("notification_access_button")
-                                            ) {
-                                                Text(
-                                                    text = "Listener Access",
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
                             }
                         }
                     }
@@ -1939,583 +1574,6 @@ fun SettingsScreen(
                                     wallpaperPalette = wallpaperPalette
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
-                                if (stagedPreset == GlobalStylePreset.CUSTOM) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("custom_theme_editor_hub")
-                                    ) {
-                                        SettingsDropdownSectionCard(
-                                            title = "Surfaces & Borders",
-                                            subtitle = "Universal tint, opacity, blur, radius, and outline",
-                                            icon = Icons.Outlined.Layers,
-                                            sectionTag = "custom_theme_surfaces_card",
-                                            initialExpanded = false
-                                        ) {
-                                            SurfaceBackgroundControls(
-                                                backgroundEnabled = preferences.universalBackgroundEnabled,
-                                                colorHex = preferences.universalBackgroundColorHex,
-                                                opacity = preferences.universalBackgroundOpacity,
-                                                blurDp = preferences.universalBackgroundBlurDp,
-                                                cornerRadiusDp = preferences.universalBackgroundCornerRadiusDp,
-                                                showBorder = preferences.universalBackgroundShowBorder,
-                                                borderColorHex = preferences.universalBackgroundBorderColorHex,
-                                                borderWidthDp = preferences.universalBackgroundBorderWidthDp,
-                                                borderSubtitle = "Draw a crisp outline around universal backdrop surfaces",
-                                                tagPrefix = "universal_bg",
-                                                enabled = true,
-                                                disabledNotice = null,
-                                                onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
-                                                    viewModel.applyUniversalBackgroundDesignPreset(
-                                                        backgroundEnabled = enabled,
-                                                        opacity = opacity,
-                                                        blurDp = blur,
-                                                        cornerRadiusDp = radius,
-                                                        showBorder = showBorder,
-                                                        colorHex = color,
-                                                        updateColor = updateColor
-                                                    )
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                },
-                                                onSelectColorHex = {
-                                                    viewModel.setUniversalBackgroundColorHex(it)
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                },
-                                                onChangeOpacity = {
-                                                    viewModel.setUniversalBackgroundOpacity(it)
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                },
-                                                onChangeBlurDp = {
-                                                    viewModel.setUniversalBackgroundBlurDp(it)
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                },
-                                                onChangeCornerRadiusDp = {
-                                                    viewModel.setUniversalBackgroundCornerRadiusDp(it)
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                },
-                                                onToggleBorder = {
-                                                    viewModel.setUniversalBackgroundShowBorder(it)
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                },
-                                                onSelectBorderColorHex = {
-                                                    viewModel.setUniversalBackgroundBorderColorHex(it)
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                },
-                                                onChangeBorderWidthDp = {
-                                                    viewModel.setUniversalBackgroundBorderWidthDp(it)
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                },
-                                                onResetStyle = {
-                                                    viewModel.resetUniversalBackgroundStyle()
-                                                    previewingUniversalPreset = true
-                                                    justAppliedPresetName = null
-                                                }
-                                            )
-                                        }
-
-                                        SettingsDropdownSectionCard(
-                                            title = "Text Style",
-                                            subtitle = "Font family, size, bold, shadow, contrast, and color",
-                                            icon = Icons.Outlined.TextFields,
-                                            sectionTag = "custom_theme_text_card",
-                                            initialExpanded = false
-                                        ) {
-                                            LabelTextSettingsControls(
-                                                fontPreset = preferences.typographyPreset,
-                                                onSelectFontPreset = { viewModel.setTypographyPreset(it, markCustomStyle = false) },
-                                                sizeSp = preferences.themeTextSizeSp,
-                                                onSelectSizeSp = { viewModel.setThemeTextSizeSp(it, markCustomStyle = false) },
-                                                bold = preferences.themeTextBold,
-                                                onSelectBold = { viewModel.setThemeTextBold(it, markCustomStyle = false) },
-                                                shadowEnabled = preferences.themeTextShadowEnabled,
-                                                onSelectShadowEnabled = { viewModel.setThemeTextShadowEnabled(it, markCustomStyle = false) },
-                                                highContrast = preferences.themeTextHighContrast,
-                                                onSelectHighContrast = { viewModel.setThemeTextHighContrast(it, markCustomStyle = false) },
-                                                colorHex = preferences.themeTextColorHex,
-                                                onSelectColorHex = { viewModel.setThemeTextColorHex(it, markCustomStyle = false) },
-                                                tagPrefix = "universal_text"
-                                            )
-                                        }
-
-                                        SettingsDropdownSectionCard(
-                                            title = "Colors & Theme Mode",
-                                            subtitle = "Light/dark mode, dynamic color, accent palette, and page dots",
-                                            icon = Icons.Outlined.Palette,
-                                            sectionTag = "custom_theme_colors_card",
-                                            initialExpanded = false
-                                        ) {
-                                            SettingsSubheader("Theme Mode")
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                listOf(
-                                                    Triple(ThemeMode.LIGHT, "Light", Icons.Outlined.LightMode),
-                                                    Triple(ThemeMode.DARK, "Dark", Icons.Outlined.DarkMode),
-                                                    Triple(ThemeMode.SYSTEM, "System", Icons.Outlined.SettingsBrightness)
-                                                ).forEach { (mode, label, icon) ->
-                                                    FilterChip(
-                                                        selected = preferences.themeMode == mode,
-                                                        onClick = { viewModel.setThemeMode(mode, markCustomStyle = false) },
-                                                        leadingIcon = {
-                                                            Icon(
-                                                                imageVector = icon,
-                                                                contentDescription = null,
-                                                                modifier = Modifier.size(16.dp)
-                                                            )
-                                                        },
-                                                        label = { Text(label) },
-                                                        modifier = Modifier.testTag("custom_theme_mode_${mode.name.lowercase()}")
-                                                    )
-                                                }
-                                            }
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            ToggleRow(
-                                                title = "Dynamic Color",
-                                                subtitle = "Adapt colors from your device wallpaper",
-                                                checked = preferences.dynamicColorEnabled,
-                                                onCheckedChange = { viewModel.setDynamicColorEnabled(it, markCustomStyle = false) },
-                                                modifier = Modifier.testTag("custom_theme_dynamic_color_toggle")
-                                            )
-                                            SettingsSubheader("Accent Palette", showTopDivider = true)
-                                            LazyRow(
-                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                modifier = Modifier.alpha(if (preferences.dynamicColorEnabled) 0.55f else 1f)
-                                            ) {
-                                                items(AccentPalette.entries) { palette ->
-                                                    val selected = !preferences.dynamicColorEnabled && preferences.accentPalette == palette
-                                                    val swatchColor = Color(palette.swatchHex)
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .clickable { viewModel.setAccentPalette(palette, markCustomStyle = false) }
-                                                            .padding(4.dp)
-                                                            .testTag("custom_theme_accent_${palette.name.lowercase()}")
-                                                    ) {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier
-                                                                .size(34.dp)
-                                                                .clip(CircleShape)
-                                                                .background(swatchColor)
-                                                                .border(
-                                                                    width = if (selected) 2.5.dp else 1.dp,
-                                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                                                    shape = CircleShape
-                                                                )
-                                                        ) {
-                                                            if (selected) {
-                                                                Icon(
-                                                                    imageVector = Icons.Outlined.Check,
-                                                                    contentDescription = palette.displayName,
-                                                                    tint = contrastingSwatchCheckTint(swatchColor),
-                                                                    modifier = Modifier.size(16.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                        Spacer(modifier = Modifier.height(4.dp))
-                                                        Text(
-                                                            text = palette.displayName,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            SettingsSubheader("Page Dots", showTopDivider = true)
-                                            val customDotThemeSelected = preferences.navAndPageDotsAutoInvert ||
-                                                preferences.navAndPageDotsColorHex == null
-                                            val customDotSwatches = IconLabelColorSwatches.filter { it.second != null }
-                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                item {
-                                                    val swatchColor = if (preferences.dynamicColorEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .clickable { viewModel.setNavAndPageDotsColorHex(null) }
-                                                            .padding(4.dp)
-                                                    ) {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier
-                                                                .size(32.dp)
-                                                                .clip(CircleShape)
-                                                                .background(swatchColor)
-                                                                .border(
-                                                                    width = if (customDotThemeSelected) 2.5.dp else 1.dp,
-                                                                    color = if (customDotThemeSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                                                    shape = CircleShape
-                                                                )
-                                                        ) {
-                                                            if (customDotThemeSelected) {
-                                                                Icon(
-                                                                    imageVector = Icons.Outlined.Check,
-                                                                    contentDescription = "Theme",
-                                                                    tint = contrastingSwatchCheckTint(swatchColor),
-                                                                    modifier = Modifier.size(16.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                        Spacer(modifier = Modifier.height(4.dp))
-                                                        Text(
-                                                            text = if (preferences.dynamicColorEnabled) "Dynamic" else "Theme",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                    }
-                                                }
-                                                items(customDotSwatches) { (name, hex) ->
-                                                    val swatchColor = Color(hex ?: 0xFFFFFFFFL)
-                                                    val selected = !customDotThemeSelected && preferences.navAndPageDotsColorHex == hex
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .clickable { viewModel.setNavAndPageDotsColorHex(hex) }
-                                                            .padding(4.dp)
-                                                    ) {
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier
-                                                                .size(32.dp)
-                                                                .clip(CircleShape)
-                                                                .background(swatchColor)
-                                                                .border(
-                                                                    width = if (selected) 2.5.dp else 1.dp,
-                                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                                                    shape = CircleShape
-                                                                )
-                                                        ) {
-                                                            if (selected) {
-                                                                Icon(
-                                                                    imageVector = Icons.Outlined.Check,
-                                                                    contentDescription = name,
-                                                                    tint = contrastingSwatchCheckTint(swatchColor),
-                                                                    modifier = Modifier.size(16.dp)
-                                                                )
-                                                            }
-                                                        }
-                                                        Spacer(modifier = Modifier.height(4.dp))
-                                                        Text(
-                                                            text = name,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurface
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-
-                                        SettingsDropdownSectionCard(
-                                            title = "Wallpaper",
-                                            subtitle = "Backdrop gallery, custom photo, or live system wallpaper",
-                                            icon = Icons.Outlined.Wallpaper,
-                                            sectionTag = "custom_theme_wallpaper_card",
-                                            initialExpanded = false
-                                        ) {
-                                            LazyRow(
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.testTag("wallpaper_gallery_row")
-                                ) {
-                                                item {
-                                                    val systemSelected = preferences.wallpaperStyle == WallpaperStyle.SYSTEM_LIVE
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        modifier = Modifier
-                                                            .width(78.dp)
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .clickable { viewModel.setWallpaperStyle(WallpaperStyle.SYSTEM_LIVE) }
-                                                            .padding(4.dp)
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .height(92.dp)
-                                                                .clip(RoundedCornerShape(10.dp))
-                                                                .background(MaterialTheme.colorScheme.secondaryContainer)
-                                                                .border(
-                                                                    width = if (systemSelected) 2.5.dp else 1.dp,
-                                                                    color = if (systemSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                                                    shape = RoundedCornerShape(10.dp)
-                                                                ),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = Icons.Outlined.Wallpaper,
-                                                                contentDescription = WallpaperStyle.SYSTEM_LIVE.displayName,
-                                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                                modifier = Modifier.size(24.dp)
-                                                            )
-                                                        }
-                                                        Spacer(modifier = Modifier.height(4.dp))
-                                                        Text(
-                                                            text = "System",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                                items(
-                                                    listOf(
-                                                        WallpaperStyle.ALPINE_DAWN to R.drawable.img_wallpaper_alpine_dawn,
-                                                        WallpaperStyle.ZEN_DUNES to R.drawable.img_wallpaper_zen_dunes,
-                                                        WallpaperStyle.BOTANICAL_GLASS to R.drawable.img_wallpaper_botanical_glass,
-                                                        WallpaperStyle.COSMIC_SILK to R.drawable.img_wallpaper_cosmic_silk,
-                                                        WallpaperStyle.MIST to R.drawable.img_wallpaper_mist,
-                                                        WallpaperStyle.DUSK to R.drawable.img_wallpaper_dusk,
-                                                        WallpaperStyle.SAGE to R.drawable.img_wallpaper_sage
-                                                    )
-                                                ) { (style, resId) ->
-                                                    val selected = preferences.wallpaperStyle == style
-                                                    Column(
-                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                        modifier = Modifier
-                                                            .width(78.dp)
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .clickable { viewModel.setWallpaperStyle(style) }
-                                                            .padding(4.dp)
-                                                    ) {
-                                                        Image(
-                                                            painter = painterResource(id = resId),
-                                                            contentDescription = style.displayName,
-                                                            contentScale = ContentScale.Crop,
-                                                            modifier = Modifier
-                                                                .fillMaxWidth()
-                                                                .height(92.dp)
-                                                                .clip(RoundedCornerShape(10.dp))
-                                                                .border(
-                                                                    width = if (selected) 2.5.dp else 0.dp,
-                                                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                                                    shape = RoundedCornerShape(10.dp)
-                                                                )
-                                                        )
-                                                        Spacer(modifier = Modifier.height(4.dp))
-                                                        Text(
-                                                            text = style.displayName,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            OutlinedButton(
-                                                onClick = {
-                                                    photoPickerLauncher.launch(
-                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                    )
-                                                },
-                                                modifier = Modifier.fillMaxWidth()
-                                            ) {
-                                                Icon(Icons.Outlined.PhotoLibrary, contentDescription = null)
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Text("Choose Custom Photo")
-                                            }
-                                        }
-
-                                        SettingsDropdownSectionCard(
-                                            title = "Icons, Dock & Search",
-                                            subtitle = "Home icon sizing, dock shape & count, and search bar layout",
-                                            icon = Icons.Outlined.ViewCarousel,
-                                            sectionTag = "custom_theme_icons_card",
-                                            initialExpanded = false
-                                        ) {
-                                            SettingsSliderHeader(
-                                                label = "Home Icon Size",
-                                                valueText = "${preferences.iconSizeDp} dp"
-                                            )
-                                            Slider(
-                                                value = preferences.iconSizeDp.coerceIn(36, 84).toFloat(),
-                                                onValueChange = { viewModel.setIconSizeDp(it.roundToInt()) },
-                                                valueRange = 36f..84f,
-                                                modifier = Modifier.testTag("custom_theme_icon_size_slider")
-                                            )
-                                            SettingsSubheader("Dock Style", showTopDivider = true)
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                DockStyle.entries.forEach { style ->
-                                                    FilterChip(
-                                                        selected = preferences.dockStyle == style,
-                                                        onClick = { viewModel.setDockStyle(style) },
-                                                        label = { Text(style.displayName) }
-                                                    )
-                                                }
-                                            }
-                                            SettingsSubheader("Dock Icons", showTopDivider = true)
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                (3..6).forEach { cols ->
-                                                    FilterChip(
-                                                        selected = preferences.dockColumns == cols,
-                                                        onClick = { viewModel.setDockColumns(cols) },
-                                                        label = { Text("$cols") }
-                                                    )
-                                                }
-                                            }
-                                            SettingsSubheader("Search Bar Style", showTopDivider = true)
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                SearchBarStyle.entries.forEach { style ->
-                                                    FilterChip(
-                                                        selected = preferences.searchBarStyle == style,
-                                                        onClick = { viewModel.setSearchBarStyle(style) },
-                                                        label = { Text(style.displayName) }
-                                                    )
-                                                }
-                                            }
-                                            SettingsSubheader("Search Bar Position", showTopDivider = true)
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                SearchBarPosition.entries.forEach { pos ->
-                                                    FilterChip(
-                                                        selected = preferences.searchBarPosition == pos,
-                                                        onClick = { viewModel.setSearchBarPosition(pos) },
-                                                        label = { Text(pos.displayName) }
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        SettingsDropdownSectionCard(
-                                            title = "App Drawer",
-                                            subtitle = "Layout mode, backdrop opacity & blur, and folder outlines",
-                                            icon = Icons.Outlined.Apps,
-                                            sectionTag = "custom_theme_drawer_card",
-                                            initialExpanded = false
-                                        ) {
-                                            SettingsSubheader("Layout Mode")
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                DrawerLayoutMode.entries.forEach { mode ->
-                                                    FilterChip(
-                                                        selected = preferences.drawerLayoutMode == mode,
-                                                        onClick = { viewModel.setDrawerLayoutMode(mode) },
-                                                        label = { Text(mode.displayName) }
-                                                    )
-                                                }
-                                            }
-                                            SettingsSubheader("Drawer Backdrop", showTopDivider = true)
-                                            FlowRow(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                FilterChip(
-                                                    selected = preferences.drawerBackgroundEnabled && preferences.drawerBackgroundBlurDp > 0.5f,
-                                                    onClick = {
-                                                        viewModel.applyDrawerBackgroundPreset(
-                                                            backgroundEnabled = true,
-                                                            opacity = 0.25f,
-                                                            blurDp = 10f,
-                                                            showBorder = false,
-                                                            markCustomStyle = false
-                                                        )
-                                                    },
-                                                    label = { Text("Frosted") }
-                                                )
-                                                FilterChip(
-                                                    selected = preferences.drawerBackgroundEnabled && preferences.drawerBackgroundBlurDp <= 0.5f,
-                                                    onClick = {
-                                                        viewModel.applyDrawerBackgroundPreset(
-                                                            backgroundEnabled = true,
-                                                            opacity = 1.0f,
-                                                            blurDp = 0f,
-                                                            showBorder = false,
-                                                            colorHex = 0xFFF4F1EAL,
-                                                            updateColor = true,
-                                                            markCustomStyle = false
-                                                        )
-                                                    },
-                                                    label = { Text("Solid") }
-                                                )
-                                                FilterChip(
-                                                    selected = !preferences.drawerBackgroundEnabled,
-                                                    onClick = {
-                                                        viewModel.applyDrawerBackgroundPreset(
-                                                            backgroundEnabled = false,
-                                                            opacity = 0f,
-                                                            blurDp = 0f,
-                                                            showBorder = false,
-                                                            colorHex = null,
-                                                            updateColor = true,
-                                                            markCustomStyle = false
-                                                        )
-                                                    },
-                                                    label = { Text("Clear") }
-                                                )
-                                            }
-                                            if (preferences.drawerBackgroundEnabled) {
-                                                Spacer(modifier = Modifier.height(6.dp))
-                                                SettingsSliderHeader(
-                                                    label = "Backdrop Opacity",
-                                                    valueText = "${(preferences.drawerBackgroundOpacity * 100).roundToInt()}%"
-                                                )
-                                                Slider(
-                                                    value = preferences.drawerBackgroundOpacity,
-                                                    onValueChange = {
-                                                        viewModel.setDrawerBackgroundOpacity(
-                                                            it,
-                                                            activateCustom = false,
-                                                            markCustomStyle = false
-                                                        )
-                                                    },
-                                                    valueRange = 0f..1f
-                                                )
-                                            }
-                                            SettingsSubheader("Category Folders", showTopDivider = true)
-                                            SettingsSliderHeader(
-                                                label = "Folder Corner Radius",
-                                                valueText = "${preferences.drawerFolderCornerRadiusDp} dp"
-                                            )
-                                            Slider(
-                                                value = preferences.drawerFolderCornerRadiusDp.coerceIn(0, 36).toFloat(),
-                                                onValueChange = {
-                                                    viewModel.setDrawerFolderCornerRadiusDp(
-                                                        it.roundToInt(),
-                                                        syncDrawerSearchBar = true,
-                                                        markCustomStyle = false
-                                                    )
-                                                },
-                                                valueRange = 0f..36f
-                                            )
-                                            ToggleRow(
-                                                title = "Folder Outline Border",
-                                                subtitle = "Show border around drawer folders",
-                                                checked = preferences.drawerFolderShowBorder,
-                                                onCheckedChange = {
-                                                    viewModel.setDrawerFolderShowBorder(
-                                                        it,
-                                                        syncDrawerSearchBar = true,
-                                                        markCustomStyle = false
-                                                    )
-                                                }
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                }
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
@@ -2603,32 +1661,19 @@ fun SettingsScreen(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text("Apply ${stagedPreset.displayName}")
                                         }
-                                        FilledTonalButton(
-                                            onClick = { showSaveCustomThemeDialog = true },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("universal_theme_save_custom_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Save,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Save as Custom Theme")
-                                        }
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Select a preset to preview it live above, then tap Apply to overwrite Dock, Search Bar, Widgets, Drawer, and Text together. Your previous custom controls are saved and restored if you clear Universal Backdrop.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                        .testTag("global_preset_universal_text_notice")
-                                )
                             }
+                        }
+
+                        item(key = "appearance_icons_section") {
+                            IconsAndBadgesSectionCard(
+                                preferences = preferences,
+                                externalIconPacks = externalIconPacks,
+                                viewModel = viewModel,
+                                context = context,
+                                onShowManageBadgesDialog = { showManageBadgesDialog = true }
+                            )
                         }
 
                         item(key = "appearance_theme_top") {
@@ -2840,39 +1885,6 @@ fun SettingsScreen(
                             }
                         }
 
-                        item(key = "appearance_saved_custom_themes_section") {
-                            SavedCustomThemesSectionCard(
-                                viewModel = viewModel,
-                                previewingThemeId = previewingSavedTheme?.id,
-                                statusMessage = customThemeStatus,
-                                onPreviewTheme = { theme ->
-                                    previewingUniversalPreset = false
-                                    previewingSavedTheme = if (previewingSavedTheme?.id == theme.id) null else theme
-                                },
-                                onApplyTheme = { theme ->
-                                    previewingSavedTheme = null
-                                    previewingUniversalPreset = false
-                                    viewModel.applyCustomTheme(theme.id) { result ->
-                                        customThemeStatus = result.fold(
-                                            onSuccess = { name -> false to "Applied theme \"$name\"." },
-                                            onFailure = { err -> true to (err.message ?: "Could not apply custom theme.") }
-                                        )
-                                    }
-                                },
-                                onUpdateTheme = { theme ->
-                                    viewModel.overwriteCustomTheme(theme.id) { updated ->
-                                        customThemeStatus = if (updated) {
-                                            false to "Updated theme \"${theme.name}\"."
-                                        } else {
-                                            true to "Could not update custom theme."
-                                        }
-                                    }
-                                },
-                                onRequestSaveTheme = { showSaveCustomThemeDialog = true },
-                                onRequestDeleteTheme = { theme -> pendingDeleteCustomTheme = theme }
-                            )
-                        }
-
                         item(key = "appearance_text_settings_section") {
                             SettingsDropdownSectionCard(
                                 title = "Labels & Text",
@@ -3066,6 +2078,39 @@ fun SettingsScreen(
                                     Text("System Wallpaper Picker")
                                 }
                             }
+                        }
+
+                        item(key = "appearance_saved_custom_themes_section") {
+                            SavedCustomThemesSectionCard(
+                                viewModel = viewModel,
+                                previewingThemeId = previewingSavedTheme?.id,
+                                statusMessage = customThemeStatus,
+                                onPreviewTheme = { theme ->
+                                    previewingUniversalPreset = false
+                                    previewingSavedTheme = if (previewingSavedTheme?.id == theme.id) null else theme
+                                },
+                                onApplyTheme = { theme ->
+                                    previewingSavedTheme = null
+                                    previewingUniversalPreset = false
+                                    viewModel.applyCustomTheme(theme.id) { result ->
+                                        customThemeStatus = result.fold(
+                                            onSuccess = { name -> false to "Applied theme \"$name\"." },
+                                            onFailure = { err -> true to (err.message ?: "Could not apply custom theme.") }
+                                        )
+                                    }
+                                },
+                                onUpdateTheme = { theme ->
+                                    viewModel.overwriteCustomTheme(theme.id) { updated ->
+                                        customThemeStatus = if (updated) {
+                                            false to "Updated theme \"${theme.name}\"."
+                                        } else {
+                                            true to "Could not update custom theme."
+                                        }
+                                    }
+                                },
+                                onRequestSaveTheme = { showSaveCustomThemeDialog = true },
+                                onRequestDeleteTheme = { theme -> pendingDeleteCustomTheme = theme }
+                            )
                         }
                     }
                     if (selectedTab == SettingsTab.APP_DRAWER) {
@@ -3269,6 +2314,48 @@ fun SettingsScreen(
                                         }
                                     }
                                 }
+
+                                SettingsSubheader("Columns", showTopDivider = true)
+                                val resolvedCategoryCols = adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
+                                Text(
+                                    text = if (preferences.drawerGridColumns <= 0) {
+                                        "Auto adjusts columns to screen bounds ($resolvedCategoryCols on this screen)"
+                                    } else {
+                                        "Showing $resolvedCategoryCols columns"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 6.dp)
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("drawer_category_columns_row")
+                                ) {
+                                    DRAWER_COLUMN_OPTIONS.forEach { cols ->
+                                        val isAuto = cols == 0
+                                        FilterChip(
+                                            selected = preferences.drawerGridColumns == cols,
+                                            onClick = { viewModel.setDrawerGridColumns(cols) },
+                                            label = { Text(if (isAuto) "Auto" else "$cols Columns") },
+                                            modifier = Modifier.testTag(
+                                                if (isAuto) "drawer_category_cols_auto" else "drawer_category_cols_$cols"
+                                            )
+                                        )
+                                    }
+                                }
+
+                                SettingsSubheader("Visibility", showTopDivider = true)
+                                OutlinedButton(
+                                    onClick = { showHiddenAppsDialog = true },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("drawer_hidden_apps_button")
+                                ) {
+                                    Icon(Icons.Outlined.Visibility, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Hidden Apps (${preferences.hiddenKeys.size})")
+                                }
                             }
                         }
 
@@ -3318,6 +2405,18 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Layers,
                                 sectionTag = "drawer_background_card"
                             ) {
+                                val drawerBgEnabled = !isUniversalBackdropActive
+                                if (!drawerBgEnabled) {
+                                    UniversalBackdropNoticeBanner(
+                                        notice = "Managed by Universal Backdrop. Modifying presets in Appearance applies universally.",
+                                        tagPrefix = "drawer_bg"
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .alpha(if (drawerBgEnabled) 1f else 0.45f)
+                                ) {
                                 SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3326,6 +2425,7 @@ fun SettingsScreen(
                                 ) {
                                     FilterChip(
                                         selected = drawerFrosted,
+                                        enabled = drawerBgEnabled,
                                         onClick = {
                                             viewModel.applyDrawerBackgroundPreset(
                                                 backgroundEnabled = true,
@@ -3339,6 +2439,7 @@ fun SettingsScreen(
                                     )
                                     FilterChip(
                                         selected = drawerSolid,
+                                        enabled = drawerBgEnabled,
                                         onClick = {
                                             viewModel.applyDrawerBackgroundPreset(
                                                 backgroundEnabled = true,
@@ -3354,6 +2455,7 @@ fun SettingsScreen(
                                     )
                                     FilterChip(
                                         selected = drawerClear,
+                                        enabled = drawerBgEnabled,
                                         onClick = {
                                             viewModel.applyDrawerBackgroundPreset(
                                                 backgroundEnabled = false,
@@ -3385,7 +2487,7 @@ fun SettingsScreen(
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
                                                     .clip(RoundedCornerShape(12.dp))
-                                                    .clickable {
+                                                    .clickable(enabled = drawerBgEnabled) {
                                                         viewModel.setDrawerBackgroundColorHex(
                                                             hex = hex,
                                                             enableCustom = false
@@ -3436,6 +2538,7 @@ fun SettingsScreen(
                                     )
                                     Slider(
                                         value = preferences.drawerBackgroundOpacity,
+                                        enabled = drawerBgEnabled,
                                         onValueChange = { viewModel.setDrawerBackgroundOpacity(it, activateCustom = false) },
                                         valueRange = 0f..1f,
                                         modifier = Modifier.testTag("drawer_bg_opacity_slider")
@@ -3450,10 +2553,12 @@ fun SettingsScreen(
                                     )
                                     Slider(
                                         value = preferences.drawerBackgroundBlurDp.coerceIn(1f, 24f),
+                                        enabled = drawerBgEnabled,
                                         onValueChange = { viewModel.setDrawerBackgroundBlurDp(it.coerceIn(1f, 24f), activateCustom = false) },
                                         valueRange = 1f..24f,
                                         modifier = Modifier.testTag("drawer_bg_blur_slider")
                                     )
+                                }
                                 }
                             }
                         }
@@ -3481,6 +2586,18 @@ fun SettingsScreen(
                                     }
                                 }
                             ) {
+                                val folderBackdropEnabled = !isUniversalBackdropActive
+                                if (!folderBackdropEnabled) {
+                                    UniversalBackdropNoticeBanner(
+                                        notice = "Managed by Universal Backdrop. Modifying presets in Appearance applies universally.",
+                                        tagPrefix = "settings_folder"
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .alpha(if (folderBackdropEnabled) 1f else 0.45f)
+                                ) {
                                 SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3489,6 +2606,7 @@ fun SettingsScreen(
                                 ) {
                                     FilterChip(
                                         selected = folderFrosted,
+                                        enabled = folderBackdropEnabled,
                                         onClick = {
                                             viewModel.applyDrawerFolderStylePreset(
                                                 backgroundEnabled = true,
@@ -3502,6 +2620,7 @@ fun SettingsScreen(
                                     )
                                     FilterChip(
                                         selected = folderSolid,
+                                        enabled = folderBackdropEnabled,
                                         onClick = {
                                             viewModel.applyDrawerFolderStylePreset(
                                                 backgroundEnabled = true,
@@ -3517,6 +2636,7 @@ fun SettingsScreen(
                                     )
                                     FilterChip(
                                         selected = folderOutline,
+                                        enabled = folderBackdropEnabled,
                                         onClick = {
                                             viewModel.applyDrawerFolderStylePreset(
                                                 backgroundEnabled = false,
@@ -3530,6 +2650,7 @@ fun SettingsScreen(
                                     )
                                     FilterChip(
                                         selected = folderClear,
+                                        enabled = folderBackdropEnabled,
                                         onClick = {
                                             viewModel.applyDrawerFolderStylePreset(
                                                 backgroundEnabled = false,
@@ -3551,6 +2672,7 @@ fun SettingsScreen(
                                     )
                                     Slider(
                                         value = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f),
+                                        enabled = folderBackdropEnabled,
                                         onValueChange = { viewModel.setDrawerFolderBorderWidthDp(it, syncDrawerSearchBar = true) },
                                         valueRange = 0.5f..5f,
                                         modifier = Modifier.testTag("settings_folder_border_width_slider")
@@ -3584,7 +2706,7 @@ fun SettingsScreen(
                                                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                                     shape = CircleShape
                                                 )
-                                                .clickable {
+                                                .clickable(enabled = folderBackdropEnabled) {
                                                     if (folderOutline) {
                                                         viewModel.setDrawerFolderBorderColorHex(hex, syncDrawerSearchBar = true)
                                                         viewModel.setDrawerFolderColorHex(hex, syncDrawerSearchBar = true)
@@ -3614,6 +2736,7 @@ fun SettingsScreen(
                                     )
                                     Slider(
                                         value = preferences.drawerFolderBackgroundOpacity,
+                                        enabled = folderBackdropEnabled,
                                         onValueChange = { viewModel.setDrawerFolderBackgroundOpacity(it, activateCustom = false, syncDrawerSearchBar = true) },
                                         valueRange = 0f..1f,
                                         modifier = Modifier.testTag("settings_folder_bg_opacity_slider")
@@ -3628,10 +2751,12 @@ fun SettingsScreen(
                                     )
                                     Slider(
                                         value = preferences.drawerFolderBackgroundBlurDp.coerceIn(1f, 24f),
+                                        enabled = folderBackdropEnabled,
                                         onValueChange = { viewModel.setDrawerFolderBackgroundBlurDp(it.coerceIn(1f, 24f), activateCustom = false, syncDrawerSearchBar = true) },
                                         valueRange = 1f..24f,
                                         modifier = Modifier.testTag("settings_folder_bg_blur_slider")
                                     )
+                                }
                                 }
 
                                 SettingsSubheader("Shape & Border", showTopDivider = true)
@@ -3667,12 +2792,18 @@ fun SettingsScreen(
                                     modifier = Modifier.testTag("settings_folder_roundness_slider")
                                 )
 
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .alpha(if (folderBackdropEnabled) 1f else 0.45f)
+                                ) {
                                 if (!folderOutline) {
                                     Spacer(modifier = Modifier.height(8.dp))
                                     ToggleRow(
                                         title = "Border",
                                         subtitle = "Draw a crisp outline around tiles",
                                         checked = preferences.drawerFolderShowBorder,
+                                        enabled = folderBackdropEnabled,
                                         onCheckedChange = { viewModel.setDrawerFolderShowBorder(it, syncDrawerSearchBar = true) },
                                         modifier = Modifier.testTag("settings_folder_border_toggle")
                                     )
@@ -3713,7 +2844,7 @@ fun SettingsScreen(
                                                             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                                             shape = CircleShape
                                                         )
-                                                        .clickable(enabled = !isSameAsFill) {
+                                                        .clickable(enabled = folderBackdropEnabled && !isSameAsFill) {
                                                             viewModel.setDrawerFolderBorderColorHex(hex, syncDrawerSearchBar = true)
                                                         }
                                                         .testTag("settings_folder_border_color_${name.lowercase()}")
@@ -3736,6 +2867,7 @@ fun SettingsScreen(
                                         )
                                         Slider(
                                             value = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f),
+                                            enabled = folderBackdropEnabled,
                                             onValueChange = { viewModel.setDrawerFolderBorderWidthDp(it, syncDrawerSearchBar = true) },
                                             valueRange = 0.5f..5f,
                                             modifier = Modifier.testTag("settings_folder_border_width_slider")
@@ -3746,9 +2878,11 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 TextButton(
                                     onClick = { viewModel.resetDrawerFolderStyle(syncDrawerSearchBar = true) },
+                                    enabled = folderBackdropEnabled,
                                     modifier = Modifier.testTag("settings_folder_style_reset_button")
                                 ) {
                                     Text("Reset Style")
+                                }
                                 }
                             }
                         }
@@ -3774,6 +2908,18 @@ fun SettingsScreen(
                                     drawerFolderBackdropSectionExpanded = expanded
                                 }
                             ) {
+                                val categoryBackdropEnabled = !isUniversalBackdropActive
+                                if (!categoryBackdropEnabled) {
+                                    UniversalBackdropNoticeBanner(
+                                        notice = "Managed by Universal Backdrop. Modifying presets in Appearance applies universally.",
+                                        tagPrefix = "drawer_category_bg"
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .alpha(if (categoryBackdropEnabled) 1f else 0.45f)
+                                ) {
                                 SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3782,6 +2928,7 @@ fun SettingsScreen(
                                 ) {
                                     FilterChip(
                                         selected = catFrosted,
+                                        enabled = categoryBackdropEnabled,
                                         onClick = {
                                             viewModel.applyDrawerCategoryBgPreset(
                                                 backgroundEnabled = true,
@@ -3795,6 +2942,7 @@ fun SettingsScreen(
                                     )
                                     FilterChip(
                                         selected = catSolid,
+                                        enabled = categoryBackdropEnabled,
                                         onClick = {
                                             viewModel.applyDrawerCategoryBgPreset(
                                                 backgroundEnabled = true,
@@ -3808,6 +2956,7 @@ fun SettingsScreen(
                                     )
                                     FilterChip(
                                         selected = catClear,
+                                        enabled = categoryBackdropEnabled,
                                         onClick = {
                                             viewModel.applyDrawerCategoryBgPreset(
                                                 backgroundEnabled = false,
@@ -3821,6 +2970,7 @@ fun SettingsScreen(
                                     )
                                     FilterChip(
                                         selected = catUseWallpaper,
+                                        enabled = categoryBackdropEnabled,
                                         onClick = {
                                             viewModel.applyDrawerCategoryBgPreset(
                                                 backgroundEnabled = true,
@@ -3852,6 +3002,7 @@ fun SettingsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         OutlinedButton(
+                                            enabled = categoryBackdropEnabled,
                                             onClick = {
                                                 categoryBgPhotoPickerLauncher.launch(
                                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -3875,6 +3026,7 @@ fun SettingsScreen(
                                         }
                                         if (hasCustomCatPhoto) {
                                             TextButton(
+                                                enabled = categoryBackdropEnabled,
                                                 onClick = { viewModel.setDrawerCategoryBgCustomWallpaperUri(null) },
                                                 modifier = Modifier.testTag("drawer_category_bg_clear_wallpaper_button")
                                             ) {
@@ -3894,6 +3046,7 @@ fun SettingsScreen(
                                         defaultSwatchColor = MaterialTheme.colorScheme.surface,
                                         rowTag = "drawer_category_bg_color_row",
                                         itemTagPrefix = "drawer_category_bg_color",
+                                        enabled = categoryBackdropEnabled,
                                         onSelectHex = viewModel::setDrawerCategoryBgColorHex
                                     )
                                 }
@@ -3906,6 +3059,7 @@ fun SettingsScreen(
                                     )
                                     Slider(
                                         value = catOpacity.coerceIn(0f, 1f),
+                                        enabled = categoryBackdropEnabled,
                                         onValueChange = viewModel::setDrawerCategoryBgOpacity,
                                         valueRange = 0f..1f,
                                         modifier = Modifier.testTag("drawer_category_bg_opacity_slider")
@@ -3924,10 +3078,12 @@ fun SettingsScreen(
                                     )
                                     Slider(
                                         value = catBlur.coerceIn(0f, 24f),
+                                        enabled = categoryBackdropEnabled,
                                         onValueChange = { viewModel.setDrawerCategoryBgBlurDp(it.coerceIn(0f, 24f)) },
                                         valueRange = if (catUseWallpaper) 0f..24f else 1f..24f,
                                         modifier = Modifier.testTag("drawer_category_bg_blur_slider")
                                     )
+                                }
                                 }
 
                                 SettingsSubheader("Shape & Window Size", showTopDivider = true)
@@ -4017,27 +3173,12 @@ fun SettingsScreen(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 TextButton(
                                     onClick = viewModel::resetDrawerCategoryBgStyle,
-                                    modifier = Modifier.testTag("drawer_category_bg_reset_button")
+                                    enabled = categoryBackdropEnabled,
+                                    modifier = Modifier
+                                        .alpha(if (categoryBackdropEnabled) 1f else 0.45f)
+                                        .testTag("drawer_category_bg_reset_button")
                                 ) {
                                     Text("Reset Style")
-                                }
-                            }
-                        }
-
-                        item(key = "drawer_visibility_section") {
-                            SettingsDropdownSectionCard(
-                                title = "Visibility",
-                                subtitle = "Manage apps hidden from the App Drawer",
-                                icon = Icons.Outlined.Visibility,
-                                sectionTag = "drawer_visibility_section"
-                            ) {
-                                OutlinedButton(
-                                    onClick = { showHiddenAppsDialog = true },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.Outlined.Visibility, contentDescription = null)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Hidden Apps (${preferences.hiddenKeys.size})")
                                 }
                             }
                         }
@@ -4098,16 +3239,6 @@ fun SettingsScreen(
                                     Text("Reset Launcher Defaults")
                                 }
                             }
-                        }
-
-                        item(key = "misc_saved_profiles_section") {
-                            SavedConfigProfilesSectionCard(
-                                viewModel = viewModel,
-                                statusMessage = miscProfileStatus,
-                                onStatusMessage = { miscProfileStatus = it },
-                                onRequestSaveProfile = { showSaveProfileDialog = true },
-                                onRequestDeleteProfile = { pendingDeleteProfile = it }
-                            )
                         }
 
                         item(key = "misc_backup_import_section") {
@@ -4277,35 +3408,6 @@ fun SettingsScreen(
             onToggleFeedPlugin = viewModel::setFeedPluginEnabled,
             onSetSwipeRightAction = viewModel::setSwipeRightAction,
             onNavigateBack = { showGoogleFeedSetupPage = false }
-        )
-    }
-
-    if (showSaveProfileDialog) {
-        SaveConfigProfileDialog(
-            onDismiss = { showSaveProfileDialog = false },
-            onSave = { name ->
-                showSaveProfileDialog = false
-                viewModel.saveConfigProfile(name) { saved ->
-                    miscProfileStatus = if (saved != null) {
-                        false to "Saved profile \"${saved.name}\"."
-                    } else {
-                        true to "Could not save profile."
-                    }
-                }
-            }
-        )
-    }
-
-    pendingDeleteProfile?.let { target ->
-        DeleteConfigProfileDialog(
-            profile = target,
-            onDismiss = { pendingDeleteProfile = null },
-            onConfirmDelete = {
-                pendingDeleteProfile = null
-                viewModel.deleteConfigProfile(target.id) {
-                    miscProfileStatus = false to "Deleted profile \"${target.name}\"."
-                }
-            }
         )
     }
 
@@ -4924,5 +4026,433 @@ fun SettingsScreen(
     }
 }
 }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IconsAndBadgesSectionCard(
+    preferences: LauncherPreferences,
+    externalIconPacks: List<ExternalIconPackInfo>,
+    viewModel: LauncherViewModel,
+    context: Context,
+    onShowManageBadgesDialog: () -> Unit
+) {
+    SettingsDropdownSectionCard(
+        title = "Icons & Badges",
+        subtitle = "Icon pack styling, sizing, and notification badges",
+        icon = Icons.Outlined.Apps,
+        sectionTag = "settings_icons_section"
+    ) {
+        val activePackName = remember(
+            preferences.externalIconPackPackage,
+            preferences.iconPackStyle,
+            externalIconPacks
+        ) {
+            val pkg = preferences.externalIconPackPackage
+            if (pkg == null) {
+                preferences.iconPackStyle.displayName
+            } else {
+                externalIconPacks.firstOrNull { it.packageName == pkg }?.label ?: "Custom Pack"
+            }
+        }
+        val totalPackCount = IconPackStyle.entries.size + externalIconPacks.size
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            SettingsSubheader("Icon Pack", modifier = Modifier.weight(1f))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+            ) {
+                Text(
+                    text = "$activePackName · $totalPackCount",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .widthIn(max = 180.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp)
+            ) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detected_icon_packs_list")
+                ) {
+                    items(
+                        items = IconPackStyle.entries,
+                        key = { "icon_pack_builtin_${it.name}" }
+                    ) { style ->
+                        val builtInSelected = preferences.externalIconPackPackage == null &&
+                            preferences.iconPackStyle == style
+                        val tag = if (style == IconPackStyle.SYSTEM) {
+                            "icon_pack_chip_system"
+                        } else {
+                            "icon_pack_chip_${style.name.lowercase()}"
+                        }
+                        CompactIconPackTile(
+                            label = style.displayName,
+                            selected = builtInSelected,
+                            iconBitmap = null,
+                            builtInStyle = style,
+                            onClick = { viewModel.setIconPackStyle(style) },
+                            modifier = Modifier.testTag(tag)
+                        )
+                    }
+                    items(
+                        items = externalIconPacks,
+                        key = { it.packageName }
+                    ) { ext ->
+                        val packSelected = preferences.externalIconPackPackage == ext.packageName
+                        val packBitmap = remember(ext.icon) {
+                            runCatching {
+                                ext.icon?.toBitmap(width = 72, height = 72)?.asImageBitmap()
+                            }.getOrNull()
+                        }
+                        CompactIconPackTile(
+                            label = ext.label,
+                            selected = packSelected,
+                            iconBitmap = packBitmap,
+                            onClick = { viewModel.setExternalIconPack(ext.packageName) },
+                            modifier = Modifier.testTag("icon_pack_chip_${ext.packageName}")
+                        )
+                    }
+                }
+                if (externalIconPacks.isEmpty()) {
+                    Text(
+                        text = "Choose a built-in pack above, or install third-party icon packs from the Play Store.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        SettingsSliderHeader(
+            label = "Icon Size",
+            valueText = "${preferences.iconSizeDp} dp"
+        )
+        Slider(
+            value = preferences.iconSizeDp.coerceIn(40, 84).toFloat(),
+            onValueChange = { viewModel.setIconSizeDp(it.roundToInt()) },
+            valueRange = 40f..84f,
+            modifier = Modifier.testTag("icon_size_slider")
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("settings_notification_badges_section")
+        ) {
+            SettingsSubheader("Notification Badges", showTopDivider = true)
+            ToggleRow(
+                title = "Notification Badges",
+                subtitle = "Show dot or numeric badges on Home, Dock, and App Drawer icons",
+                checked = preferences.notificationDotsEnabled,
+                onCheckedChange = viewModel::setNotificationDotsEnabled,
+                modifier = Modifier.testTag("notification_dots_toggle")
+            )
+            if (preferences.notificationDotsEnabled) {
+                Spacer(modifier = Modifier.height(8.dp))
+                SettingGroupLabel("Badge Theme Presets")
+                val badgeThemePresets = remember {
+                    listOf(
+                        Triple("Classic Dot", NotificationBadgeStyle.DOT, 0xFFD94B3DL),
+                        Triple("Accent Dot", NotificationBadgeStyle.DOT, null),
+                        Triple("Sage Dot", NotificationBadgeStyle.DOT, 0xFF548264L),
+                        Triple("Ink Dot", NotificationBadgeStyle.DOT, 0xFF1F2220L),
+                        Triple("Crimson #", NotificationBadgeStyle.NUMBER, 0xFFD94B3DL),
+                        Triple("Slate #", NotificationBadgeStyle.NUMBER, 0xFF4A6F94L),
+                        Triple("Amber #", NotificationBadgeStyle.NUMBER, 0xFFD97706L),
+                        Triple("Violet #", NotificationBadgeStyle.NUMBER, 0xFF7C3AEDL)
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("badge_preset_themes_row")
+                ) {
+                    badgeThemePresets.forEach { (label, style, hex) ->
+                        val selected = preferences.notificationBadgeStyle == style &&
+                            preferences.notificationBadgeColorHex == hex
+                        val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.error
+                        val presetTagKey = label.lowercase()
+                            .replace("#", "number")
+                            .replace(" ", "_")
+                        FilterChip(
+                            selected = selected,
+                            onClick = { viewModel.applyNotificationBadgeThemePreset(style, hex) },
+                            leadingIcon = {
+                                if (style == NotificationBadgeStyle.DOT) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(10.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor)
+                                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                    )
+                                } else {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor)
+                                    ) {
+                                        Text(
+                                            text = "3",
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = contrastingSwatchCheckTint(swatchColor)
+                                        )
+                                    }
+                                }
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("badge_preset_$presetTagKey")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                SettingGroupLabel("Badge Style")
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.testTag("badge_style_row")
+                ) {
+                    NotificationBadgeStyle.entries.forEach { style ->
+                        FilterChip(
+                            selected = preferences.notificationBadgeStyle == style,
+                            onClick = { viewModel.setNotificationBadgeStyle(style) },
+                            label = { Text(style.displayName) },
+                            modifier = Modifier.testTag("badge_style_${style.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                SettingGroupLabel("Badge Color")
+                val badgeSwatches = listOf(
+                    "Accent" to null,
+                    "Crimson" to 0xFFD94B3DL,
+                    "Terracotta" to 0xFFB55D45L,
+                    "Sage" to 0xFF548264L,
+                    "Slate" to 0xFF4A6F94L,
+                    "Amber" to 0xFFD97706L,
+                    "Violet" to 0xFF7C3AEDL,
+                    "Ink" to 0xFF1F2220L
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.testTag("badge_color_row")
+                ) {
+                    items(badgeSwatches) { (name, hex) ->
+                        val selected = preferences.notificationBadgeColorHex == hex
+                        val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.error
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { viewModel.setNotificationBadgeColorHex(hex) }
+                                .padding(4.dp)
+                                .testTag("badge_color_${name.lowercase()}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(swatchColor)
+                                    .border(
+                                        width = if (selected) 2.5.dp else 1.dp,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant
+                                        },
+                                        shape = CircleShape
+                                    )
+                            ) {
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = name,
+                                        tint = contrastingSwatchCheckTint(swatchColor),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                ToggleRow(
+                    title = "Clear Badge on Open",
+                    subtitle = "Automatically clear an app's badge when you launch it",
+                    checked = preferences.notificationBadgeAutoClear,
+                    onCheckedChange = viewModel::setNotificationBadgeAutoClear,
+                    modifier = Modifier.testTag("badge_auto_clear_toggle")
+                )
+
+                val totalActiveBadges = preferences.appBadgeCounts.values.sum()
+                val badgedAppCount = preferences.appBadgeCounts.count { it.value > 0 }
+                Text(
+                    text = "Long-press any app icon on Home or in the App Drawer to mark, increment, step down, or clear its badge. Folders display combined totals.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+                )
+
+                Button(
+                    onClick = onShowManageBadgesDialog,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("manage_app_badges_button")
+                ) {
+                    Icon(
+                        Icons.Outlined.NotificationsNone,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (badgedAppCount > 0) {
+                            "Manage App Badges ($badgedAppCount active)"
+                        } else {
+                            "Manage App Badges"
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = viewModel::clearAllAppBadges,
+                        enabled = totalActiveBadges > 0,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("clear_all_badges_button")
+                    ) {
+                        Text(
+                            text = if (totalActiveBadges > 0) "Clear All ($totalActiveBadges)" else "No Active Badges",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                val action = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                                } else {
+                                    Settings.ACTION_SETTINGS
+                                }
+                                val intent = Intent(action).apply {
+                                    if (action == Settings.ACTION_APP_NOTIFICATION_SETTINGS) {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    }
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                context.startActivity(intent)
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("system_notification_settings_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.NotificationsNone,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "System Alerts",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedButton(
+                        onClick = viewModel::seedDemoNotificationBadges,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("seed_demo_badges_button")
+                    ) {
+                        Icon(
+                            Icons.Outlined.NotificationsNone,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Test Badges",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            StillNotificationListenerService.openNotificationAccessSettings(context)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("notification_access_button")
+                    ) {
+                        Text(
+                            text = "Listener Access",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 

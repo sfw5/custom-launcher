@@ -29,6 +29,7 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -48,6 +49,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +58,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -63,6 +67,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -101,6 +106,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -667,9 +674,12 @@ private fun LauncherPagerHome(
     var hoveredWidgetDropCell by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     val widgetGridMetricsMap = remember { mutableStateMapOf<Int, HomeWidgetGridMetrics>() }
     var draggingFromDrawer by remember { mutableStateOf(false) }
+    var draggingFromDock by remember { mutableStateOf(false) }
+    var draggingSourceHomePageIndex by remember { mutableStateOf<Int?>(null) }
     var draggingFromHomeFolderId by remember { mutableStateOf<String?>(null) }
     var dragPositionInRoot by remember { mutableStateOf(Offset.Zero) }
     var hoveredDropTarget by remember { mutableStateOf<HomeDropTarget?>(null) }
+    var trashZoneBounds by remember { mutableStateOf<Rect?>(null) }
     var dockContainerBounds by remember { mutableStateOf<Rect?>(null) }
     val dockSlotBoundsMap = remember { mutableStateMapOf<HomeDropTarget.DockSlot, Rect>() }
     var bottomBarHeightPx by remember { mutableIntStateOf(0) }
@@ -926,8 +936,11 @@ private fun LauncherPagerHome(
                 draggingWidget = null
                 hoveredWidgetDropCell = null
                 draggingFromDrawer = false
+                draggingFromDock = false
+                draggingSourceHomePageIndex = null
                 draggingFromHomeFolderId = null
                 hoveredDropTarget = null
+                trashZoneBounds = null
                 snapDrawerClosedImmediately()
             }
         }
@@ -1370,8 +1383,11 @@ private fun LauncherPagerHome(
                     draggingWidget = null
                     hoveredWidgetDropCell = null
                     draggingFromDrawer = false
+                    draggingFromDock = false
+                    draggingSourceHomePageIndex = null
                     draggingFromHomeFolderId = null
                     hoveredDropTarget = null
+                    trashZoneBounds = null
                     snapDrawerClosedImmediately()
                 }
                 contextMenuApp != null -> clearContextMenu()
@@ -1387,6 +1403,15 @@ private fun LauncherPagerHome(
             }
         }
 
+        val trashHitSlopPx = with(density) { 16.dp.toPx() }
+        fun isPositionInTrashZone(pos: Offset): Boolean {
+            val rect = trashZoneBounds ?: return false
+            return pos.x >= (rect.left - trashHitSlopPx) &&
+                pos.x <= (rect.right + trashHitSlopPx) &&
+                pos.y >= (rect.top - trashHitSlopPx) &&
+                pos.y <= (rect.bottom + trashHitSlopPx)
+        }
+
         fun finishActiveDrag(cancelled: Boolean) {
             val droppedApp = draggingApp
             val droppedFolder = draggingFolder
@@ -1394,11 +1419,14 @@ private fun LauncherPagerHome(
             val droppedWidget = draggingWidget
             val widgetDropCell = hoveredWidgetDropCell
             val fromDrawer = draggingFromDrawer
+            val fromDock = draggingFromDock
+            val sourceHomePageIndex = draggingSourceHomePageIndex
             val fromHomeFolderId = draggingFromHomeFolderId
             if (droppedApp == null && droppedFolder == null && droppedDrawerCategory == null && droppedWidget == null) return
 
             val dropPage = if (activeHomePageIndex < 0) 0 else activeHomePageIndex
-            val dockHitOnRelease = if (droppedApp != null && preferences.showDock) {
+            val droppedOnTrash = !cancelled && isPositionInTrashZone(dragPositionInRoot)
+            val dockHitOnRelease = if (!droppedOnTrash && droppedApp != null && preferences.showDock) {
                 resolveDockDropTarget(
                     position = dragPositionInRoot,
                     dockContainerBounds = dockContainerBounds,
@@ -1409,18 +1437,53 @@ private fun LauncherPagerHome(
             } else {
                 null
             }
-            val target = dockHitOnRelease ?: hoveredDropTarget
+            val target = if (droppedOnTrash) null else (dockHitOnRelease ?: hoveredDropTarget)
             draggingApp = null
             draggingFolder = null
             draggingDrawerCategory = null
             draggingWidget = null
             hoveredWidgetDropCell = null
             draggingFromDrawer = false
+            draggingFromDock = false
+            draggingSourceHomePageIndex = null
             draggingFromHomeFolderId = null
             hoveredDropTarget = null
+            trashZoneBounds = null
 
             if (!cancelled) {
-                if (droppedApp != null && fromHomeFolderId != null) {
+                if (droppedOnTrash) {
+                    when {
+                        (droppedApp != null && fromDrawer) || droppedDrawerCategory != null -> Unit
+                        droppedApp != null && fromHomeFolderId != null -> {
+                            activeHomeFolderId = null
+                            viewModel.removeAppFromHomeFolder(
+                                folderId = fromHomeFolderId,
+                                appKey = droppedApp.key,
+                                placeOnHomePageIndex = null
+                            )
+                        }
+                        droppedApp != null && fromDock -> {
+                            if (droppedApp.key.serialized() in preferences.dockKeys) {
+                                viewModel.togglePinToDock(droppedApp.key)
+                            }
+                        }
+                        droppedApp != null -> {
+                            viewModel.removeAppFromHomePage(
+                                appKey = droppedApp.key,
+                                pageIndex = sourceHomePageIndex ?: dropPage
+                            )
+                        }
+                        droppedFolder != null -> {
+                            if (activeHomeFolderId == droppedFolder.id) {
+                                activeHomeFolderId = null
+                            }
+                            viewModel.deleteHomeFolder(droppedFolder.id)
+                        }
+                        droppedWidget != null -> {
+                            viewModel.removeWidget(droppedWidget)
+                        }
+                    }
+                } else if (droppedApp != null && fromHomeFolderId != null) {
                     activeHomeFolderId = null
                     when (target) {
                         is HomeDropTarget.DockSlot -> {
@@ -1608,8 +1671,9 @@ private fun LauncherPagerHome(
                 }
             }
 
-            val isAtLeftEdge = isDraggingAny && dragPositionInRoot.x <= edgeZonePx
-            val isAtRightEdge = isDraggingAny && dragPositionInRoot.x >= (containerWidthPx - edgeZonePx)
+            val isHoveringTrash = isDraggingAny && isPositionInTrashZone(dragPositionInRoot)
+            val isAtLeftEdge = isDraggingAny && !isHoveringTrash && dragPositionInRoot.x <= edgeZonePx
+            val isAtRightEdge = isDraggingAny && !isHoveringTrash && dragPositionInRoot.x >= (containerWidthPx - edgeZonePx)
             val latestHomePagesCount by rememberUpdatedState(homePages.size)
             val latestIsDraggingAny by rememberUpdatedState(isDraggingAny)
             val latestIsAtLeftEdge by rememberUpdatedState(isAtLeftEdge)
@@ -1703,6 +1767,7 @@ private fun LauncherPagerHome(
             LaunchedEffect(isDraggingAny) {
                 if (!isDraggingAny) {
                     edgeScrollRequest = null
+                    trashZoneBounds = null
                 }
             }
 
@@ -2153,6 +2218,8 @@ private fun LauncherPagerHome(
                         onStartAppDrag = { app, globalPos ->
                             if (!preferences.homeLayoutLocked) {
                                 draggingFromDrawer = true
+                                draggingFromDock = false
+                                draggingSourceHomePageIndex = null
                                 draggingApp = app
                                 dragPositionInRoot = globalPos
                                 hoveredDropTarget = null
@@ -2172,6 +2239,8 @@ private fun LauncherPagerHome(
                         onStartCategoryDrag = { category, globalPos ->
                             if (!preferences.homeLayoutLocked) {
                                 draggingFromDrawer = true
+                                draggingFromDock = false
+                                draggingSourceHomePageIndex = null
                                 draggingDrawerCategory = category
                                 dragPositionInRoot = globalPos
                                 hoveredDropTarget = null
@@ -2493,12 +2562,14 @@ private fun LauncherPagerHome(
                             draggingFolder = activeDraggedFolderPreview,
                             draggingWidget = draggingWidget,
                             isDraggingFromDrawer = draggingFromDrawer,
-                            dragPositionInRoot = if (isDraggingAny) dragPositionInRoot else null,
+                            dragPositionInRoot = if (isDraggingAny && !isHoveringTrash) dragPositionInRoot else null,
                             dockContainerBounds = dockContainerBounds,
                             dockSlotBounds = dockSlotBoundsMap.toMap(),
                             onStartAppDrag = { app, globalPos ->
                                 if (!preferences.homeLayoutLocked) {
                                     draggingFromDrawer = false
+                                    draggingFromDock = false
+                                    draggingSourceHomePageIndex = homePageIdx
                                     draggingApp = app
                                     dragPositionInRoot = globalPos
                                 }
@@ -2573,7 +2644,7 @@ private fun LauncherPagerHome(
                     appsByKey = appsByKey,
                     externalIconMap = externalIconMap,
                     draggingApp = draggingApp,
-                    hoveredDropTarget = hoveredDropTarget,
+                    hoveredDropTarget = if (isHoveringTrash) null else hoveredDropTarget,
                     initialDockPageIndex = viewModel.getRememberedDockPageIndex(),
                     onDockPageChanged = { dockPage -> viewModel.saveDockPageIndex(dockPage) },
                     showDrawerPageDot = drawerAsLastPage,
@@ -2681,6 +2752,8 @@ private fun LauncherPagerHome(
                     onStartAppDrag = { app, globalPos ->
                         if (!preferences.homeLayoutLocked) {
                             draggingFromDrawer = false
+                            draggingFromDock = true
+                            draggingSourceHomePageIndex = null
                             draggingApp = app
                             dragPositionInRoot = globalPos
                         }
@@ -2978,6 +3051,8 @@ private fun LauncherPagerHome(
                         onStartAppDrag = { app, globalPos ->
                             if (!preferences.homeLayoutLocked) {
                                 draggingFromDrawer = true
+                                draggingFromDock = false
+                                draggingSourceHomePageIndex = null
                                 draggingApp = app
                                 dragPositionInRoot = globalPos
                                 hoveredDropTarget = null
@@ -2995,6 +3070,8 @@ private fun LauncherPagerHome(
                         onStartCategoryDrag = { category, globalPos ->
                             if (!preferences.homeLayoutLocked) {
                                 draggingFromDrawer = true
+                                draggingFromDock = false
+                                draggingSourceHomePageIndex = null
                                 draggingDrawerCategory = category
                                 dragPositionInRoot = globalPos
                                 hoveredDropTarget = null
@@ -3097,6 +3174,83 @@ private fun LauncherPagerHome(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                     )
+                }
+            }
+
+            // Floating top trash pill so accidental drags can be discarded or Home items removed cleanly
+            AnimatedVisibility(
+                visible = isDraggingAny,
+                enter = fadeIn(animationSpec = tween(150)) + scaleIn(
+                    initialScale = 0.88f,
+                    animationSpec = tween(160)
+                ),
+                exit = fadeOut(animationSpec = tween(130)) + scaleOut(
+                    targetScale = 0.88f,
+                    animationSpec = tween(130)
+                ),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(top = 12.dp)
+            ) {
+                val trashScale by animateFloatAsState(
+                    targetValue = if (isHoveringTrash) 1.08f else 1f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "trash_pill_scale"
+                )
+                val trashLabel = when {
+                    draggingFromDrawer -> if (isHoveringTrash) "Drop to cancel" else "Cancel drag"
+                    else -> if (isHoveringTrash) "Drop to remove" else "Remove"
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isHoveringTrash) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f)
+                    },
+                    contentColor = if (isHoveringTrash) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    border = BorderStroke(
+                        width = if (isHoveringTrash) 1.5.dp else 1.dp,
+                        color = if (isHoveringTrash) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                        }
+                    ),
+                    shadowElevation = if (isHoveringTrash) 12.dp else 6.dp,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            scaleX = trashScale
+                            scaleY = trashScale
+                        }
+                        .onGloballyPositioned { coords ->
+                            trashZoneBounds = coords.boundsInRoot()
+                        }
+                        .testTag("drag_trash_target")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteOutline,
+                            contentDescription = trashLabel,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = trashLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -3315,6 +3469,8 @@ private fun LauncherPagerHome(
                             if (!preferences.homeLayoutLocked) {
                                 draggingFromHomeFolderId = folderId
                                 draggingFromDrawer = false
+                                draggingFromDock = false
+                                draggingSourceHomePageIndex = null
                                 draggingApp = app
                                 dragPositionInRoot = globalPos
                                 hoveredDropTarget = null
