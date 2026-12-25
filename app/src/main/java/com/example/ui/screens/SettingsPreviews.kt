@@ -1312,7 +1312,8 @@ internal fun AppDrawerPreviewCard(
     preferences: LauncherPreferences,
     drawerApps: List<LauncherAppInfo>,
     externalIconMap: Map<String, Drawable>,
-    showCategoryFolderBgPreview: Boolean = false
+    showCategoryFolderBgPreview: Boolean = false,
+    previewCategoryFoldersOverride: Boolean = false
 ) {
     // True-to-scale viewport showing the exact sizes, columns, folders, and typography of AppDrawerScreen
     val previewHeight = 284.dp
@@ -1441,7 +1442,12 @@ internal fun AppDrawerPreviewCard(
                             .fillMaxWidth()
                             .weight(1f)
                     ) {
-                        when (preferences.drawerLayoutMode) {
+                        val effectivePreviewMode = if (previewCategoryFoldersOverride) {
+                            DrawerLayoutMode.CATEGORY_FOLDERS
+                        } else {
+                            preferences.drawerLayoutMode
+                        }
+                        when (effectivePreviewMode) {
                             DrawerLayoutMode.MINIMAL_LIST -> {
                                 val actualListIconDp = preferences.drawerIconSizeDp.coerceIn(36, 84).dp
                                 val rowVertPad = if (actualListIconDp > 60.dp) 4.dp else 7.dp

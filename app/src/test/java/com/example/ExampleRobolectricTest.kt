@@ -7393,5 +7393,52 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("page_dot_drawer").assertDoesNotExist()
     }
+
+    @Test
+    fun drawerCategoryBackdrop_previewsAndResizesCategoriesEvenInCleanGridMode() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID,
+                    drawerFolderSizeScale = 0.65f
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+
+        // Scroll to Drawer Category Backdrop while still in CLEAN_GRID mode (expand if collapsed)
+        scrollSettingsToTag("drawer_folder_style_card_header")
+        val alreadyExpanded = runCatching {
+            composeTestRule.onNodeWithTag("settings_folder_size_slider").assertExists()
+            true
+        }.getOrDefault(false)
+        if (!alreadyExpanded) {
+            composeTestRule.onNodeWithTag("drawer_folder_style_card_header").performClick()
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_drawer_folder_bg_0", useUnmergedTree = true).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val compactW = composeTestRule.onNodeWithTag("preview_drawer_folder_bg_0", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.width
+
+        // Increasing Category Size visibly grows the previewed category card
+        runBlocking { repo.update { it.copy(drawerFolderSizeScale = 1.05f) } }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_drawer_folder_bg_0", useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot.width > compactW + 10f
+            }.getOrDefault(false)
+        }
+    }
 }
 

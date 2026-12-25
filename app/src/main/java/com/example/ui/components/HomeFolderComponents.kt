@@ -274,19 +274,24 @@ fun HomeFolderGridTile(
             }
             .testTag("home_folder_${folder.id}")
     ) {
-        val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.60f, 1.10f)
+        val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
         val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
         val maxFitDp = (maxFolderSizeDp ?: 76).coerceIn(36, 84)
         val effectiveIconDp = preferences.iconSizeDp.coerceIn(32, maxFitDp)
-        // Keep app icons inside the folder proportional to the cell/icon bounds; scale background & padding by folderScale
-        val miniSize = ((effectiveIconDp - 16) / 2).coerceIn(12, 26).dp
-        val normalizedSize = ((folderScale - 0.60f) / (1.10f - 0.60f)).coerceIn(0f, 1f)
+        val normalizedSize = ((folderScale - 0.65f) / (1.10f - 0.65f)).coerceIn(0f, 1f)
         val extraRoundPad = if (roundnessPercent >= 40) 2.dp else 0.dp
         val tilePadding = (1.5f + 4.5f * normalizedSize).dp + extraRoundPad
         val miniGap = (1.5f + 2.5f * normalizedSize).dp
+        // Keep mini icons proportional to iconSizeDp, yielding only when compact folderScale needs room to shrink
+        val baseMiniDp = ((effectiveIconDp - 16) / 2f).coerceIn(12f, 26f)
+        val targetFolderTileDp = (effectiveIconDp * folderScale)
+            .coerceIn(36f, maxOf(36f, maxFitDp.toFloat()))
+        val maxMiniForTile = ((targetFolderTileDp - (tilePadding.value * 2f) - miniGap.value) / 2f)
+            .coerceAtLeast(10f)
+        val miniSize = minOf(baseMiniDp, maxMiniForTile).dp
         val minBgForIcons = (miniSize.value * 2f) + (tilePadding.value * 2f) + miniGap.value
-        val folderTileDp = (effectiveIconDp * folderScale)
-            .coerceIn(minBgForIcons, maxOf(minBgForIcons, maxFitDp.toFloat()))
+        val folderTileDp = maxOf(targetFolderTileDp, minBgForIcons)
+            .coerceAtMost(maxOf(minBgForIcons, maxFitDp.toFloat()))
             .dp
 
         val folderBadgeTotal = if (preferences.notificationDotsEnabled) {

@@ -703,6 +703,8 @@ fun SettingsScreen(
         }
 
         var drawerFolderBackdropSectionExpanded by remember(selectedTab) { mutableStateOf(false) }
+        var drawerFolderStyleSectionExpanded by remember(selectedTab) { mutableStateOf(false) }
+        var interactedFolderStyle by remember(selectedTab) { mutableStateOf(false) }
 
         LaunchedEffect(visibleDrawerSectionOverlap, drawerFolderBackdropSectionExpanded) {
             if (!drawerFolderBackdropSectionExpanded ||
@@ -711,10 +713,20 @@ fun SettingsScreen(
                 interactedCategoryBg = false
             }
         }
+        LaunchedEffect(visibleDrawerSectionOverlap, drawerFolderStyleSectionExpanded) {
+            if (!drawerFolderStyleSectionExpanded ||
+                (interactedFolderStyle && "folder_style" !in visibleDrawerSectionOverlap.keys)
+            ) {
+                interactedFolderStyle = false
+            }
+        }
 
         val isCategoryBgVisible = "category_bg" in visibleDrawerSectionOverlap.keys
         val isCategoryBgFocused = drawerFolderBackdropSectionExpanded &&
             (interactedCategoryBg || isCategoryBgVisible)
+        val isFolderStyleVisible = "folder_style" in visibleDrawerSectionOverlap.keys
+        val isFolderStyleFocused = drawerFolderStyleSectionExpanded &&
+            (interactedFolderStyle || isFolderStyleVisible)
 
         var drawerPreviewFolderBgOverride by remember(selectedTab) { mutableStateOf<Boolean?>(null) }
         LaunchedEffect(isCategoryBgFocused, drawerFolderBackdropSectionExpanded) {
@@ -740,6 +752,40 @@ fun SettingsScreen(
                 prevDrawerBgSnap = drawerBgSnapshot
                 if (selectedTab == SettingsTab.APP_DRAWER) {
                     interactedCategoryBg = false
+                    drawerPreviewFolderBgOverride = false
+                }
+            }
+        }
+        val drawerFolderStyleSnapshot = remember(
+            preferences.drawerFolderSizeScale,
+            preferences.drawerFolderCornerRadiusDp,
+            preferences.drawerFolderBackgroundEnabled,
+            preferences.drawerFolderColorHex,
+            preferences.drawerFolderBackgroundOpacity,
+            preferences.drawerFolderBackgroundBlurDp,
+            preferences.drawerFolderShowBorder,
+            preferences.drawerFolderBorderColorHex,
+            preferences.drawerFolderBorderWidthDp
+        ) {
+            listOf(
+                preferences.drawerFolderSizeScale,
+                preferences.drawerFolderCornerRadiusDp,
+                preferences.drawerFolderBackgroundEnabled,
+                preferences.drawerFolderColorHex,
+                preferences.drawerFolderBackgroundOpacity,
+                preferences.drawerFolderBackgroundBlurDp,
+                preferences.drawerFolderShowBorder,
+                preferences.drawerFolderBorderColorHex,
+                preferences.drawerFolderBorderWidthDp
+            )
+        }
+        var prevDrawerFolderStyleSnap by remember(selectedTab) { mutableStateOf(drawerFolderStyleSnapshot) }
+        LaunchedEffect(selectedTab, drawerFolderStyleSnapshot) {
+            if (drawerFolderStyleSnapshot != prevDrawerFolderStyleSnap) {
+                prevDrawerFolderStyleSnap = drawerFolderStyleSnapshot
+                if (selectedTab == SettingsTab.APP_DRAWER) {
+                    interactedCategoryBg = false
+                    interactedFolderStyle = true
                     drawerPreviewFolderBgOverride = false
                 }
             }
@@ -860,7 +906,8 @@ fun SettingsScreen(
                                 preferences = preferences,
                                 drawerApps = previewDrawerApps,
                                 externalIconMap = externalIconMap,
-                                showCategoryFolderBgPreview = showCategoryFolderBgInDrawerPreview
+                                showCategoryFolderBgPreview = showCategoryFolderBgInDrawerPreview,
+                                previewCategoryFoldersOverride = isFolderStyleFocused && !showCategoryFolderBgInDrawerPreview
                             )
                             Surface(
                                 onClick = {
@@ -3425,7 +3472,14 @@ fun SettingsScreen(
                                 title = "Drawer Category Backdrop",
                                 subtitle = "Category tiles & search bar tint, size, roundness, and border",
                                 icon = Icons.Outlined.FolderOpen,
-                                sectionTag = "drawer_folder_style_card"
+                                sectionTag = "drawer_folder_style_card",
+                                onExpandedChange = { expanded ->
+                                    drawerFolderStyleSectionExpanded = expanded
+                                    if (expanded) {
+                                        interactedCategoryBg = false
+                                        drawerPreviewFolderBgOverride = false
+                                    }
+                                }
                             ) {
                                 SettingsSubheader("Backdrop Style")
                                 FlowRow(
@@ -3582,7 +3636,7 @@ fun SettingsScreen(
 
                                 SettingsSubheader("Shape & Border", showTopDivider = true)
                                 SettingsSliderHeader(
-                                    label = "Size",
+                                    label = "Category Size",
                                     valueText = "${(preferences.drawerFolderSizeScale * 100).roundToInt()}%"
                                 )
                                 Slider(
@@ -3591,6 +3645,14 @@ fun SettingsScreen(
                                     valueRange = 0.65f..1.10f,
                                     modifier = Modifier.testTag("settings_folder_size_slider")
                                 )
+                                if (preferences.drawerLayoutMode != DrawerLayoutMode.CATEGORY_FOLDERS) {
+                                    Text(
+                                        text = "Applies to Category Folders in the App Drawer and Home folders.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
 
                                 Spacer(modifier = Modifier.height(6.dp))
                                 val folderRoundness = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
