@@ -31,6 +31,7 @@ import com.example.model.HomeWidgetItem
 import com.example.model.IconPackStyle
 import com.example.model.LauncherPreferences
 import com.example.model.NotificationBadgeStyle
+import com.example.model.SavedCustomTheme
 import com.example.model.SearchBarMode
 import com.example.model.SearchBarPosition
 import com.example.model.SearchBarStyle
@@ -54,6 +55,7 @@ class PreferencesRepository(private val context: Context) {
         val APPEARANCE_HOME_SYNC_ENABLED = booleanPreferencesKey("appearance_home_sync_enabled")
         val LEGACY_BACKGROUND_PROFILES_JSON = stringPreferencesKey("background_profiles_json")
         val SAVED_PROFILES_JSON = stringPreferencesKey("saved_config_profiles_json")
+        val SAVED_CUSTOM_THEMES_JSON = stringPreferencesKey("saved_custom_themes_json")
         val DRAWER_CATEGORY_SEARCH_SYNC_ENABLED = booleanPreferencesKey("drawer_category_search_sync_enabled")
         val INSTALL_NEW_APPS_TO_HOME_SCREEN = booleanPreferencesKey("install_new_apps_to_home_screen")
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -252,6 +254,10 @@ class PreferencesRepository(private val context: Context) {
         resolveEffectiveProfiles(prefs)
     }
 
+    val savedCustomThemesFlow: Flow<List<SavedCustomTheme>> = context.launcherDataStore.data.map { prefs ->
+        resolveEffectiveCustomThemes(prefs)
+    }
+
     suspend fun syncSavedProfilesMirror() = withContext(Dispatchers.IO) {
         context.launcherDataStore.edit { prefs ->
             val raw = prefs[Keys.SAVED_PROFILES_JSON]
@@ -266,6 +272,21 @@ class PreferencesRepository(private val context: Context) {
                 }
                 fromDataStore != null && fromDataStore.isEmpty() && !fromDisk.isNullOrEmpty() && raw.isNullOrBlank() -> {
                     prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(fromDisk)
+                }
+            }
+
+            val rawThemes = prefs[Keys.SAVED_CUSTOM_THEMES_JSON]
+            val themesFromDataStore = parseSavedCustomThemesOrNull(rawThemes)
+            val themesFromDisk = readCustomThemesFromDisk()
+            when {
+                themesFromDataStore == null && !themesFromDisk.isNullOrEmpty() -> {
+                    prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = encodeSavedCustomThemes(themesFromDisk)
+                }
+                themesFromDataStore != null && themesFromDisk == null -> {
+                    writeCustomThemesToDisk(themesFromDataStore)
+                }
+                themesFromDataStore != null && themesFromDataStore.isEmpty() && !themesFromDisk.isNullOrEmpty() && rawThemes.isNullOrBlank() -> {
+                    prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = encodeSavedCustomThemes(themesFromDisk)
                 }
             }
         }
@@ -613,10 +634,20 @@ class PreferencesRepository(private val context: Context) {
             } else {
                 null
             }
+            val preservedThemes = resolveEffectiveCustomThemes(prefs)
+            val preservedThemesRaw = if (prefs[Keys.SAVED_CUSTOM_THEMES_JSON] != null || preservedThemes.isNotEmpty()) {
+                encodeSavedCustomThemes(preservedThemes)
+            } else {
+                null
+            }
             prefs.clear()
             if (preservedRaw != null) {
                 prefs[Keys.SAVED_PROFILES_JSON] = preservedRaw
                 writeProfilesToDisk(preservedProfiles)
+            }
+            if (preservedThemesRaw != null) {
+                prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = preservedThemesRaw
+                writeCustomThemesToDisk(preservedThemes)
             }
         }
         Unit
@@ -670,10 +701,16 @@ class PreferencesRepository(private val context: Context) {
                     ?: error("Profile not found")
                 val entriesObj = JSONObject(target.snapshotJson)
                 val encodedProfiles = encodeConfigProfiles(existing)
+                val existingThemes = resolveEffectiveCustomThemes(prefs)
+                val hasThemes = prefs[Keys.SAVED_CUSTOM_THEMES_JSON] != null || existingThemes.isNotEmpty()
                 prefs.clear()
                 restoreRawPreferencesMap(prefs, entriesObj)
                 prefs[Keys.SAVED_PROFILES_JSON] = encodedProfiles
                 writeProfilesToDisk(existing)
+                if (hasThemes) {
+                    prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = encodeSavedCustomThemes(existingThemes)
+                    writeCustomThemesToDisk(existingThemes)
+                }
                 appliedName = target.name
             }
             appliedName ?: error("Profile not found")
@@ -690,16 +727,89 @@ class PreferencesRepository(private val context: Context) {
         Unit
     }
 
+    suspend fun saveCustomTheme(name: String): SavedCustomTheme = withContext(Dispatchers.IO) {
+        val cleanName = name.trim().ifBlank { "Custom Theme" }
+        val now = System.currentTimeMillis()
+        var created = SavedCustomTheme(
+            id = "theme_$now",
+            name = cleanName,
+            savedAtMs = now,
+            themeSnapshotJson = "{}"
+        )
+        context.launcherDataStore.edit { prefs ->
+            val current = buildPreferences(prefs)
+            created = buildSavedCustomThemeFromPreferences(
+                id = "theme_$now",
+                name = cleanName,
+                savedAtMs = now,
+                prefs = current
+            )
+            val existing = resolveEffectiveCustomThemes(prefs).toMutableList()
+            existing.add(0, created)
+            prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = encodeSavedCustomThemes(existing)
+            writeCustomThemesToDisk(existing)
+        }
+        created
+    }
+
+    suspend fun overwriteCustomTheme(themeId: String): Boolean = withContext(Dispatchers.IO) {
+        var updated = false
+        context.launcherDataStore.edit { prefs ->
+            val existing = resolveEffectiveCustomThemes(prefs)
+            val idx = existing.indexOfFirst { it.id == themeId }
+            if (idx >= 0) {
+                val current = buildPreferences(prefs)
+                val next = existing.toMutableList()
+                next[idx] = buildSavedCustomThemeFromPreferences(
+                    id = next[idx].id,
+                    name = next[idx].name,
+                    savedAtMs = System.currentTimeMillis(),
+                    prefs = current
+                )
+                prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = encodeSavedCustomThemes(next)
+                writeCustomThemesToDisk(next)
+                updated = true
+            }
+        }
+        updated
+    }
+
+    suspend fun applyCustomTheme(themeId: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            var targetTheme: SavedCustomTheme? = null
+            context.launcherDataStore.edit { prefs ->
+                targetTheme = resolveEffectiveCustomThemes(prefs).firstOrNull { it.id == themeId }
+            }
+            val resolved = targetTheme ?: error("Custom theme not found")
+            update { current ->
+                applyThemeSnapshotToPreferences(current, resolved.themeSnapshotJson)
+            }
+            resolved.name
+        }
+    }
+
+    suspend fun deleteCustomTheme(themeId: String) = withContext(Dispatchers.IO) {
+        context.launcherDataStore.edit { prefs ->
+            val next = resolveEffectiveCustomThemes(prefs)
+                .filterNot { it.id == themeId }
+            prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = encodeSavedCustomThemes(next)
+            writeCustomThemesToDisk(next)
+        }
+        Unit
+    }
+
     suspend fun exportFullBackupJson(): String = withContext(Dispatchers.IO) {
         var jsonOut = "{}"
         context.launcherDataStore.edit { prefs ->
             val savedProfiles = resolveEffectiveProfiles(prefs)
+            val savedCustomThemes = resolveEffectiveCustomThemes(prefs)
             val root = JSONObject().apply {
                 put("format", BACKUP_FORMAT_ID)
                 put("schemaVersion", BACKUP_SCHEMA_VERSION)
                 put("exportedAtMs", System.currentTimeMillis())
                 put("entries", encodeRawPreferencesMap(prefs))
                 put("savedProfiles", JSONArray(encodeConfigProfiles(savedProfiles)))
+                put("savedCustomThemes", JSONArray(encodeSavedCustomThemes(savedCustomThemes)))
             }
             jsonOut = root.toString(2)
         }
@@ -719,14 +829,22 @@ class PreferencesRepository(private val context: Context) {
                 ?: error("Backup is missing configuration data.")
             var restoredCount = 0
             var importedProfilesCount = 0
+            var importedThemesCount = 0
             val importedProfiles = if (root.has("savedProfiles") && !root.isNull("savedProfiles")) {
                 parseConfigProfilesOrNull(root.optJSONArray("savedProfiles")?.toString()) ?: emptyList()
+            } else {
+                null
+            }
+            val importedThemes = if (root.has("savedCustomThemes") && !root.isNull("savedCustomThemes")) {
+                parseSavedCustomThemesOrNull(root.optJSONArray("savedCustomThemes")?.toString()) ?: emptyList()
             } else {
                 null
             }
             context.launcherDataStore.edit { prefs ->
                 val previousSavedProfiles = resolveEffectiveProfiles(prefs)
                 val hadPreviousProfiles = prefs[Keys.SAVED_PROFILES_JSON] != null || previousSavedProfiles.isNotEmpty()
+                val previousSavedThemes = resolveEffectiveCustomThemes(prefs)
+                val hadPreviousThemes = prefs[Keys.SAVED_CUSTOM_THEMES_JSON] != null || previousSavedThemes.isNotEmpty()
                 prefs.clear()
                 restoredCount = restoreRawPreferencesMap(prefs, entriesObj)
                 if (importedProfiles != null) {
@@ -737,8 +855,16 @@ class PreferencesRepository(private val context: Context) {
                     prefs[Keys.SAVED_PROFILES_JSON] = encodeConfigProfiles(previousSavedProfiles)
                     writeProfilesToDisk(previousSavedProfiles)
                 }
+                if (importedThemes != null) {
+                    prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = encodeSavedCustomThemes(importedThemes)
+                    writeCustomThemesToDisk(importedThemes)
+                    importedThemesCount = importedThemes.size
+                } else if (hadPreviousThemes) {
+                    prefs[Keys.SAVED_CUSTOM_THEMES_JSON] = encodeSavedCustomThemes(previousSavedThemes)
+                    writeCustomThemesToDisk(previousSavedThemes)
+                }
             }
-            require(restoredCount > 0 || importedProfilesCount > 0) {
+            require(restoredCount > 0 || importedProfilesCount > 0 || importedThemesCount > 0) {
                 "Backup contained no recognizable settings."
             }
             restoredCount
@@ -829,7 +955,7 @@ class PreferencesRepository(private val context: Context) {
             searchBarBackgroundOverwrite = prefs[Keys.SEARCH_BAR_BG_OVERWRITE] ?: false,
             showDrawerArrow = prefs[Keys.SHOW_DRAWER_ARROW] ?: true,
             showDock = prefs[Keys.SHOW_DOCK] ?: true,
-            showDockInDrawer = prefs[Keys.SHOW_DOCK_IN_DRAWER] ?: true,
+            showDockInDrawer = false,
             dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.ROUNDED),
             dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 12),
             dockIconSizeDp = (prefs[Keys.DOCK_ICON_SIZE_DP] ?: (prefs[Keys.ICON_SIZE_DP] ?: 52)).coerceIn(36, 84),
@@ -929,7 +1055,7 @@ class PreferencesRepository(private val context: Context) {
             googleSearchHistory = parseStringList(prefs[Keys.GOOGLE_SEARCH_HISTORY]),
             swipeUpAction = GestureBinding.parse(prefs[Keys.SWIPE_UP_ACTION], GestureBinding(GestureAction.OPEN_DRAWER)),
             swipeDownAction = GestureBinding.parse(prefs[Keys.SWIPE_DOWN_ACTION], GestureBinding(GestureAction.EXPAND_NOTIFICATIONS)),
-            swipeRightAction = GestureBinding.parse(prefs[Keys.SWIPE_RIGHT_ACTION], GestureBinding(GestureAction.OPEN_GOOGLE_APP)),
+            swipeRightAction = GestureBinding.parse(prefs[Keys.SWIPE_RIGHT_ACTION], GestureBinding(GestureAction.NONE)),
             doubleTapAction = GestureBinding.parse(prefs[Keys.DOUBLE_TAP_ACTION], GestureBinding(GestureAction.NONE)),
             twoFingerSwipeUpAction = GestureBinding.parse(prefs[Keys.TWO_FINGER_SWIPE_UP_ACTION], GestureBinding(GestureAction.NONE)),
             twoFingerSwipeDownAction = GestureBinding.parse(prefs[Keys.TWO_FINGER_SWIPE_DOWN_ACTION], GestureBinding(GestureAction.NONE)),
@@ -1289,7 +1415,10 @@ class PreferencesRepository(private val context: Context) {
         val out = JSONObject()
         prefs.asMap().forEach { (key, value) ->
             val name = key.name
-            if (name == Keys.SAVED_PROFILES_JSON.name || name == Keys.LEGACY_BACKGROUND_PROFILES_JSON.name) {
+            if (name == Keys.SAVED_PROFILES_JSON.name ||
+                name == Keys.SAVED_CUSTOM_THEMES_JSON.name ||
+                name == Keys.LEGACY_BACKGROUND_PROFILES_JSON.name
+            ) {
                 return@forEach
             }
             val wrapped = when (value) {
@@ -1321,7 +1450,10 @@ class PreferencesRepository(private val context: Context) {
         val keys = entries.keys()
         while (keys.hasNext()) {
             val name = keys.next()
-            if (name == Keys.SAVED_PROFILES_JSON.name || name == Keys.LEGACY_BACKGROUND_PROFILES_JSON.name) {
+            if (name == Keys.SAVED_PROFILES_JSON.name ||
+                name == Keys.SAVED_CUSTOM_THEMES_JSON.name ||
+                name == Keys.LEGACY_BACKGROUND_PROFILES_JSON.name
+            ) {
                 continue
             }
             val wrapped = entries.optJSONObject(name) ?: continue
@@ -1438,10 +1570,436 @@ class PreferencesRepository(private val context: Context) {
         }.getOrNull()
     }
 
+    private fun savedCustomThemesMirrorFile(): File = File(context.filesDir, SAVED_CUSTOM_THEMES_FILE_NAME)
+
+    private fun readCustomThemesFromDisk(): List<SavedCustomTheme>? {
+        val file = savedCustomThemesMirrorFile()
+        if (!file.exists()) return null
+        return runCatching {
+            parseSavedCustomThemesOrNull(file.readText(Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    private fun writeCustomThemesToDisk(themes: List<SavedCustomTheme>) {
+        val encoded = encodeSavedCustomThemes(themes)
+        val target = savedCustomThemesMirrorFile()
+        val temp = File(context.filesDir, "$SAVED_CUSTOM_THEMES_FILE_NAME.tmp")
+        runCatching {
+            target.parentFile?.mkdirs()
+            temp.writeText(encoded, Charsets.UTF_8)
+            if (!temp.renameTo(target)) {
+                target.writeText(encoded, Charsets.UTF_8)
+                temp.delete()
+            }
+        }.onFailure {
+            runCatching { target.writeText(encoded, Charsets.UTF_8) }
+            runCatching { temp.delete() }
+        }
+    }
+
+    private fun resolveEffectiveCustomThemes(prefs: Preferences): List<SavedCustomTheme> {
+        val fromDataStore = parseSavedCustomThemesOrNull(prefs[Keys.SAVED_CUSTOM_THEMES_JSON])
+        if (fromDataStore != null) {
+            return fromDataStore
+        }
+        return readCustomThemesFromDisk() ?: emptyList()
+    }
+
+    private fun buildSavedCustomThemeFromPreferences(
+        id: String,
+        name: String,
+        savedAtMs: Long,
+        prefs: LauncherPreferences
+    ): SavedCustomTheme {
+        return SavedCustomTheme(
+            id = id,
+            name = name,
+            savedAtMs = savedAtMs,
+            themeSnapshotJson = encodeThemeSnapshot(prefs).toString(),
+            previewAccentHex = prefs.accentPalette.swatchHex,
+            previewSurfaceHex = prefs.universalBackgroundColorHex
+                ?: prefs.dockBackgroundColorHex
+                ?: prefs.searchBarColorHex,
+            previewBorderHex = prefs.universalBackgroundBorderColorHex
+                ?: prefs.dockBorderColorHex,
+            previewTextHex = prefs.themeTextColorHex,
+            previewCornerDp = prefs.universalBackgroundCornerRadiusDp.coerceIn(0, 36),
+            previewOpacity = if (prefs.universalBackgroundEnabled) prefs.universalBackgroundOpacity.coerceIn(0f, 1f) else 0f,
+            previewBlurDp = if (prefs.universalBackgroundEnabled) prefs.universalBackgroundBlurDp.coerceIn(0f, 24f) else 0f,
+            previewShowBorder = prefs.universalBackgroundShowBorder,
+            previewTypographyName = prefs.typographyPreset.name,
+            previewTextBold = prefs.themeTextBold,
+            previewTextShadow = prefs.themeTextShadowEnabled,
+            previewTextHighContrast = prefs.themeTextHighContrast,
+            previewThemeModeName = prefs.themeMode.name,
+            previewWallpaperName = prefs.wallpaperStyle.name
+        )
+    }
+
+    private fun encodeSavedCustomThemes(themes: List<SavedCustomTheme>): String {
+        val arr = JSONArray()
+        for (t in themes) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", t.id)
+                    put("name", t.name)
+                    put("savedAtMs", t.savedAtMs)
+                    put("themeSnapshotJson", t.themeSnapshotJson)
+                    put("previewAccentHex", t.previewAccentHex)
+                    if (t.previewSurfaceHex != null) put("previewSurfaceHex", t.previewSurfaceHex) else put("previewSurfaceHex", JSONObject.NULL)
+                    if (t.previewBorderHex != null) put("previewBorderHex", t.previewBorderHex) else put("previewBorderHex", JSONObject.NULL)
+                    if (t.previewTextHex != null) put("previewTextHex", t.previewTextHex) else put("previewTextHex", JSONObject.NULL)
+                    put("previewCornerDp", t.previewCornerDp)
+                    put("previewOpacity", t.previewOpacity.toDouble())
+                    put("previewBlurDp", t.previewBlurDp.toDouble())
+                    put("previewShowBorder", t.previewShowBorder)
+                    put("previewTypographyName", t.previewTypographyName)
+                    put("previewTextBold", t.previewTextBold)
+                    put("previewTextShadow", t.previewTextShadow)
+                    put("previewTextHighContrast", t.previewTextHighContrast)
+                    put("previewThemeModeName", t.previewThemeModeName)
+                    put("previewWallpaperName", t.previewWallpaperName)
+                }
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun parseSavedCustomThemesOrNull(raw: String?): List<SavedCustomTheme>? {
+        if (raw.isNullOrBlank()) return null
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val id = obj.optString("id", "").takeIf { it.isNotBlank() } ?: "theme_$i"
+                    val name = obj.optString("name", "").takeIf { it.isNotBlank() } ?: "Custom Theme"
+                    val snapshot = obj.optString("themeSnapshotJson", "{}")
+                    if (snapshot.isBlank()) continue
+                    val validSnapshot = runCatching { JSONObject(snapshot); true }.getOrDefault(false)
+                    if (!validSnapshot) continue
+                    add(
+                        SavedCustomTheme(
+                            id = id,
+                            name = name,
+                            savedAtMs = obj.optLong("savedAtMs", 0L),
+                            themeSnapshotJson = snapshot,
+                            previewAccentHex = obj.optLong("previewAccentHex", AccentPalette.SAGE.swatchHex),
+                            previewSurfaceHex = if (obj.has("previewSurfaceHex") && !obj.isNull("previewSurfaceHex")) obj.optLong("previewSurfaceHex") else null,
+                            previewBorderHex = if (obj.has("previewBorderHex") && !obj.isNull("previewBorderHex")) obj.optLong("previewBorderHex") else null,
+                            previewTextHex = if (obj.has("previewTextHex") && !obj.isNull("previewTextHex")) obj.optLong("previewTextHex") else null,
+                            previewCornerDp = obj.optInt("previewCornerDp", 22).coerceIn(0, 36),
+                            previewOpacity = obj.optDouble("previewOpacity", 0.34).toFloat().coerceIn(0f, 1f),
+                            previewBlurDp = obj.optDouble("previewBlurDp", 10.0).toFloat().coerceIn(0f, 24f),
+                            previewShowBorder = obj.optBoolean("previewShowBorder", true),
+                            previewTypographyName = obj.optString("previewTypographyName", TypographyPreset.GEOMETRIC_SANS.name),
+                            previewTextBold = obj.optBoolean("previewTextBold", false),
+                            previewTextShadow = obj.optBoolean("previewTextShadow", true),
+                            previewTextHighContrast = obj.optBoolean("previewTextHighContrast", false),
+                            previewThemeModeName = obj.optString("previewThemeModeName", ThemeMode.SYSTEM.name),
+                            previewWallpaperName = obj.optString("previewWallpaperName", WallpaperStyle.ALPINE_DAWN.name)
+                        )
+                    )
+                }
+            }
+        }.getOrNull()
+    }
+
     companion object {
         const val BACKUP_FORMAT_ID = "still_launcher_backup"
         const val BACKUP_SCHEMA_VERSION = 1
         const val SAVED_PROFILES_FILE_NAME = "still_saved_profiles.json"
+        const val SAVED_CUSTOM_THEMES_FILE_NAME = "still_saved_custom_themes.json"
+
+        fun encodeThemeSnapshot(prefs: LauncherPreferences): JSONObject = JSONObject().apply {
+            fun putNullableLong(key: String, value: Long?) {
+                if (value != null) put(key, value) else put(key, JSONObject.NULL)
+            }
+            fun putNullableString(key: String, value: String?) {
+                if (!value.isNullOrBlank()) put(key, value) else put(key, JSONObject.NULL)
+            }
+            put("universalBackgroundEnabled", prefs.universalBackgroundEnabled)
+            putNullableLong("universalBackgroundColorHex", prefs.universalBackgroundColorHex)
+            put("universalBackgroundOpacity", prefs.universalBackgroundOpacity.toDouble())
+            put("universalBackgroundBlurDp", prefs.universalBackgroundBlurDp.toDouble())
+            put("universalBackgroundCornerRadiusDp", prefs.universalBackgroundCornerRadiusDp)
+            put("universalBackgroundShowBorder", prefs.universalBackgroundShowBorder)
+            putNullableLong("universalBackgroundBorderColorHex", prefs.universalBackgroundBorderColorHex)
+            put("universalBackgroundBorderWidthDp", prefs.universalBackgroundBorderWidthDp.toDouble())
+
+            put("themeMode", prefs.themeMode.name)
+            put("accentPalette", prefs.accentPalette.name)
+            put("dynamicColorEnabled", prefs.dynamicColorEnabled)
+            put("typographyPreset", prefs.typographyPreset.name)
+            put("themeTextSizeSp", prefs.themeTextSizeSp)
+            put("themeTextBold", prefs.themeTextBold)
+            put("themeTextShadowEnabled", prefs.themeTextShadowEnabled)
+            putNullableLong("themeTextColorHex", prefs.themeTextColorHex)
+            put("themeTextHighContrast", prefs.themeTextHighContrast)
+            put("themeHideText", prefs.themeHideText)
+            put("wallpaperStyle", prefs.wallpaperStyle.name)
+            putNullableString("customWallpaperUri", prefs.customWallpaperUri)
+
+            put("iconPackStyle", prefs.iconPackStyle.name)
+            putNullableString("externalIconPackPackage", prefs.externalIconPackPackage)
+            put("iconSizeDp", prefs.iconSizeDp)
+            put("matchUnthemedIconShape", prefs.matchUnthemedIconShape)
+            put("showAppLabelsHome", prefs.showAppLabelsHome)
+            put("showDockLabels", prefs.showDockLabels)
+            put("showSearchBarLabels", prefs.showSearchBarLabels)
+            put("showAppLabelsDrawer", prefs.showAppLabelsDrawer)
+            put("iconLabelUseTheme", prefs.iconLabelUseTheme)
+            put("iconLabelFontPreset", prefs.iconLabelFontPreset.name)
+            put("iconLabelSizeSp", prefs.iconLabelSizeSp)
+            put("iconLabelBold", prefs.iconLabelBold)
+            put("iconLabelShadowEnabled", prefs.iconLabelShadowEnabled)
+            putNullableLong("iconLabelColorHex", prefs.iconLabelColorHex)
+            put("iconLabelHighContrast", prefs.iconLabelHighContrast)
+
+            put("navAndPageDotsAutoInvert", prefs.navAndPageDotsAutoInvert)
+            putNullableLong("navAndPageDotsColorHex", prefs.navAndPageDotsColorHex)
+
+            put("dockStyle", prefs.dockStyle.name)
+            put("dockBackgroundEnabled", prefs.dockBackgroundEnabled)
+            putNullableLong("dockBackgroundColorHex", prefs.dockBackgroundColorHex)
+            put("dockBackgroundOpacity", prefs.dockBackgroundOpacity.toDouble())
+            put("dockBackgroundBlurDp", prefs.dockBackgroundBlurDp.toDouble())
+            put("dockCornerRadiusDp", prefs.dockCornerRadiusDp)
+            put("dockShowBorder", prefs.dockShowBorder)
+            putNullableLong("dockBorderColorHex", prefs.dockBorderColorHex)
+            put("dockBorderWidthDp", prefs.dockBorderWidthDp.toDouble())
+
+            put("searchBarStyle", prefs.searchBarStyle.name)
+            put("searchBarPosition", prefs.searchBarPosition.name)
+            put("searchBarGoogleIconMonochrome", prefs.searchBarGoogleIconMonochrome)
+            putNullableLong("searchBarAppIconColorHex", prefs.searchBarAppIconColorHex)
+            put("searchBarBackgroundEnabled", prefs.searchBarBackgroundEnabled)
+            put("searchBarMatchDock", prefs.searchBarMatchDock)
+            putNullableLong("searchBarColorHex", prefs.searchBarColorHex)
+            put("searchBarOpacity", prefs.searchBarOpacity.toDouble())
+            put("searchBarBlurDp", prefs.searchBarBlurDp.toDouble())
+            put("searchBarCornerRadiusDp", prefs.searchBarCornerRadiusDp)
+            put("searchBarShowBorder", prefs.searchBarShowBorder)
+            putNullableLong("searchBarBorderColorHex", prefs.searchBarBorderColorHex)
+            put("searchBarBorderWidthDp", prefs.searchBarBorderWidthDp.toDouble())
+
+            put("clockBackgroundEnabled", prefs.clockBackgroundEnabled)
+            putNullableLong("clockBackgroundColorHex", prefs.clockBackgroundColorHex)
+            put("clockBackgroundOpacity", prefs.clockBackgroundOpacity.toDouble())
+            put("clockBackgroundBlurDp", prefs.clockBackgroundBlurDp.toDouble())
+            put("widgetCornerRadiusDp", prefs.widgetCornerRadiusDp)
+            put("widgetShowBorder", prefs.widgetShowBorder)
+            putNullableLong("widgetBorderColorHex", prefs.widgetBorderColorHex)
+            put("widgetBorderWidthDp", prefs.widgetBorderWidthDp.toDouble())
+            put("syncAllWidgetBackgrounds", prefs.syncAllWidgetBackgrounds)
+
+            put("drawerLayoutMode", prefs.drawerLayoutMode.name)
+            put("drawerBackgroundEnabled", prefs.drawerBackgroundEnabled)
+            put("drawerCustomBackground", prefs.drawerCustomBackground)
+            putNullableLong("drawerBackgroundColorHex", prefs.drawerBackgroundColorHex)
+            put("drawerBackgroundOpacity", prefs.drawerBackgroundOpacity.toDouble())
+            put("drawerBackgroundBlurDp", prefs.drawerBackgroundBlurDp.toDouble())
+            put("drawerBackgroundShowBorder", prefs.drawerBackgroundShowBorder)
+            put("drawerBackgroundBorderWidthDp", prefs.drawerBackgroundBorderWidthDp.toDouble())
+            put("drawerSearchBarBackgroundEnabled", prefs.drawerSearchBarBackgroundEnabled)
+            putNullableLong("drawerSearchBarColorHex", prefs.drawerSearchBarColorHex)
+            put("drawerSearchBarOpacity", prefs.drawerSearchBarOpacity.toDouble())
+            put("drawerSearchBarBlurDp", prefs.drawerSearchBarBlurDp.toDouble())
+            put("drawerSearchBarCornerRadiusDp", prefs.drawerSearchBarCornerRadiusDp)
+            put("drawerSearchBarShowBorder", prefs.drawerSearchBarShowBorder)
+            putNullableLong("drawerSearchBarBorderColorHex", prefs.drawerSearchBarBorderColorHex)
+            put("drawerSearchBarBorderWidthDp", prefs.drawerSearchBarBorderWidthDp.toDouble())
+            put("drawerLabelUseTheme", prefs.drawerLabelUseTheme)
+            put("drawerLabelFontPreset", prefs.drawerLabelFontPreset.name)
+            put("drawerLabelSizeSp", prefs.drawerLabelSizeSp)
+            put("drawerLabelBold", prefs.drawerLabelBold)
+            put("drawerLabelShadowEnabled", prefs.drawerLabelShadowEnabled)
+            putNullableLong("drawerLabelColorHex", prefs.drawerLabelColorHex)
+            put("drawerLabelHighContrast", prefs.drawerLabelHighContrast)
+
+            putNullableLong("drawerFolderColorHex", prefs.drawerFolderColorHex)
+            put("drawerFolderCornerRadiusDp", prefs.drawerFolderCornerRadiusDp)
+            put("drawerFolderBackgroundEnabled", prefs.drawerFolderBackgroundEnabled)
+            put("drawerFolderCustomBackground", prefs.drawerFolderCustomBackground)
+            put("drawerFolderBackgroundOpacity", prefs.drawerFolderBackgroundOpacity.toDouble())
+            put("drawerFolderBackgroundBlurDp", prefs.drawerFolderBackgroundBlurDp.toDouble())
+            put("drawerFolderShowBorder", prefs.drawerFolderShowBorder)
+            putNullableLong("drawerFolderBorderColorHex", prefs.drawerFolderBorderColorHex)
+            put("drawerFolderBorderWidthDp", prefs.drawerFolderBorderWidthDp.toDouble())
+
+            put("drawerCategoryBgEnabled", prefs.drawerCategoryBgEnabled)
+            put("drawerCategoryBgUseWallpaper", prefs.drawerCategoryBgUseWallpaper)
+            putNullableString("drawerCategoryBgCustomWallpaperUri", prefs.drawerCategoryBgCustomWallpaperUri)
+            putNullableLong("drawerCategoryBgColorHex", prefs.drawerCategoryBgColorHex)
+            put("drawerCategoryBgOpacity", prefs.drawerCategoryBgOpacity.toDouble())
+            put("drawerCategoryBgBlurDp", prefs.drawerCategoryBgBlurDp.toDouble())
+
+            put("fullscreenFolderBackgroundEnabled", prefs.fullscreenFolderBackgroundEnabled)
+            put("fullscreenFolderUseWallpaper", prefs.fullscreenFolderUseWallpaper)
+            putNullableLong("fullscreenFolderColorHex", prefs.fullscreenFolderColorHex)
+            put("fullscreenFolderBackgroundOpacity", prefs.fullscreenFolderBackgroundOpacity.toDouble())
+            put("fullscreenFolderBackgroundBlurDp", prefs.fullscreenFolderBackgroundBlurDp.toDouble())
+            put("fullscreenFolderCornerRadiusDp", prefs.fullscreenFolderCornerRadiusDp)
+            put("fullscreenFolderShowBorder", prefs.fullscreenFolderShowBorder)
+            putNullableLong("fullscreenFolderBorderColorHex", prefs.fullscreenFolderBorderColorHex)
+            put("fullscreenFolderBorderWidthDp", prefs.fullscreenFolderBorderWidthDp.toDouble())
+            put("homeFolderOpenStyle", prefs.homeFolderOpenStyle.name)
+        }
+
+        fun applyThemeSnapshotToPreferences(
+            current: LauncherPreferences,
+            snapshotJson: String
+        ): LauncherPreferences {
+            val obj = runCatching { JSONObject(snapshotJson) }.getOrNull() ?: return current
+            fun optLongOrNull(key: String, fallback: Long?): Long? {
+                if (!obj.has(key)) return fallback
+                return if (obj.isNull(key)) null else obj.optLong(key)
+            }
+            fun optStringOrNull(key: String, fallback: String?): String? {
+                if (!obj.has(key)) return fallback
+                return if (obj.isNull(key)) null else obj.optString(key).takeIf { it.isNotBlank() }
+            }
+            fun optFloat(key: String, fallback: Float): Float {
+                return if (obj.has(key) && !obj.isNull(key)) obj.optDouble(key, fallback.toDouble()).toFloat() else fallback
+            }
+            fun <E : Enum<E>> optEnum(key: String, fallback: E, parser: (String) -> E): E {
+                val raw = obj.optString(key, "").takeIf { it.isNotBlank() } ?: return fallback
+                return runCatching { parser(raw) }.getOrDefault(fallback)
+            }
+
+            return current.copy(
+                activeGlobalStylePreset = GlobalStylePreset.CUSTOM.name,
+                universalThemeCustomStylesDirty = false,
+                activeSectionPresets = emptyMap(),
+
+                universalBackgroundEnabled = obj.optBoolean("universalBackgroundEnabled", current.universalBackgroundEnabled),
+                universalBackgroundColorHex = optLongOrNull("universalBackgroundColorHex", current.universalBackgroundColorHex),
+                universalBackgroundOpacity = optFloat("universalBackgroundOpacity", current.universalBackgroundOpacity).coerceIn(0f, 1f),
+                universalBackgroundBlurDp = optFloat("universalBackgroundBlurDp", current.universalBackgroundBlurDp).coerceIn(0f, 24f),
+                universalBackgroundCornerRadiusDp = obj.optInt("universalBackgroundCornerRadiusDp", current.universalBackgroundCornerRadiusDp).coerceIn(0, 36),
+                universalBackgroundShowBorder = obj.optBoolean("universalBackgroundShowBorder", current.universalBackgroundShowBorder),
+                universalBackgroundBorderColorHex = optLongOrNull("universalBackgroundBorderColorHex", current.universalBackgroundBorderColorHex),
+                universalBackgroundBorderWidthDp = optFloat("universalBackgroundBorderWidthDp", current.universalBackgroundBorderWidthDp).coerceIn(0.5f, 5f),
+
+                themeMode = optEnum("themeMode", current.themeMode, ThemeMode::valueOf),
+                accentPalette = optEnum("accentPalette", current.accentPalette, AccentPalette::valueOf),
+                dynamicColorEnabled = obj.optBoolean("dynamicColorEnabled", current.dynamicColorEnabled),
+                typographyPreset = optEnum("typographyPreset", current.typographyPreset, TypographyPreset::valueOf),
+                themeTextSizeSp = obj.optInt("themeTextSizeSp", current.themeTextSizeSp).coerceIn(10, 18),
+                themeTextBold = obj.optBoolean("themeTextBold", current.themeTextBold),
+                themeTextShadowEnabled = obj.optBoolean("themeTextShadowEnabled", current.themeTextShadowEnabled),
+                themeTextColorHex = optLongOrNull("themeTextColorHex", current.themeTextColorHex),
+                themeTextHighContrast = obj.optBoolean("themeTextHighContrast", current.themeTextHighContrast),
+                themeHideText = obj.optBoolean("themeHideText", current.themeHideText),
+                wallpaperStyle = optEnum("wallpaperStyle", current.wallpaperStyle, WallpaperStyle::valueOf),
+                customWallpaperUri = optStringOrNull("customWallpaperUri", current.customWallpaperUri),
+
+                iconPackStyle = optEnum("iconPackStyle", current.iconPackStyle, IconPackStyle::valueOf),
+                externalIconPackPackage = optStringOrNull("externalIconPackPackage", current.externalIconPackPackage),
+                iconSizeDp = obj.optInt("iconSizeDp", current.iconSizeDp).coerceIn(36, 84),
+                matchUnthemedIconShape = obj.optBoolean("matchUnthemedIconShape", current.matchUnthemedIconShape),
+                showAppLabelsHome = obj.optBoolean("showAppLabelsHome", current.showAppLabelsHome),
+                showDockLabels = obj.optBoolean("showDockLabels", current.showDockLabels),
+                showSearchBarLabels = obj.optBoolean("showSearchBarLabels", current.showSearchBarLabels),
+                showAppLabelsDrawer = obj.optBoolean("showAppLabelsDrawer", current.showAppLabelsDrawer),
+                iconLabelUseTheme = obj.optBoolean("iconLabelUseTheme", current.iconLabelUseTheme),
+                iconLabelFontPreset = optEnum("iconLabelFontPreset", current.iconLabelFontPreset, TypographyPreset::valueOf),
+                iconLabelSizeSp = obj.optInt("iconLabelSizeSp", current.iconLabelSizeSp).coerceIn(10, 18),
+                iconLabelBold = obj.optBoolean("iconLabelBold", current.iconLabelBold),
+                iconLabelShadowEnabled = obj.optBoolean("iconLabelShadowEnabled", current.iconLabelShadowEnabled),
+                iconLabelColorHex = optLongOrNull("iconLabelColorHex", current.iconLabelColorHex),
+                iconLabelHighContrast = obj.optBoolean("iconLabelHighContrast", current.iconLabelHighContrast),
+
+                navAndPageDotsAutoInvert = obj.optBoolean("navAndPageDotsAutoInvert", current.navAndPageDotsAutoInvert),
+                navAndPageDotsColorHex = optLongOrNull("navAndPageDotsColorHex", current.navAndPageDotsColorHex),
+
+                dockStyle = optEnum("dockStyle", current.dockStyle, DockStyle::valueOf),
+                dockBackgroundEnabled = obj.optBoolean("dockBackgroundEnabled", current.dockBackgroundEnabled),
+                dockBackgroundColorHex = optLongOrNull("dockBackgroundColorHex", current.dockBackgroundColorHex),
+                dockBackgroundOpacity = optFloat("dockBackgroundOpacity", current.dockBackgroundOpacity).coerceIn(0f, 1f),
+                dockBackgroundBlurDp = optFloat("dockBackgroundBlurDp", current.dockBackgroundBlurDp).coerceIn(0f, 24f),
+                dockCornerRadiusDp = obj.optInt("dockCornerRadiusDp", current.dockCornerRadiusDp).coerceIn(0, 36),
+                dockShowBorder = obj.optBoolean("dockShowBorder", current.dockShowBorder),
+                dockBorderColorHex = optLongOrNull("dockBorderColorHex", current.dockBorderColorHex),
+                dockBorderWidthDp = optFloat("dockBorderWidthDp", current.dockBorderWidthDp).coerceIn(0.5f, 5f),
+
+                searchBarStyle = optEnum("searchBarStyle", current.searchBarStyle, SearchBarStyle::valueOf),
+                searchBarPosition = optEnum("searchBarPosition", current.searchBarPosition, SearchBarPosition::valueOf),
+                searchBarGoogleIconMonochrome = obj.optBoolean("searchBarGoogleIconMonochrome", current.searchBarGoogleIconMonochrome),
+                searchBarAppIconColorHex = optLongOrNull("searchBarAppIconColorHex", current.searchBarAppIconColorHex),
+                searchBarBackgroundEnabled = obj.optBoolean("searchBarBackgroundEnabled", current.searchBarBackgroundEnabled),
+                searchBarMatchDock = obj.optBoolean("searchBarMatchDock", current.searchBarMatchDock),
+                searchBarColorHex = optLongOrNull("searchBarColorHex", current.searchBarColorHex),
+                searchBarOpacity = optFloat("searchBarOpacity", current.searchBarOpacity).coerceIn(0f, 1f),
+                searchBarBlurDp = optFloat("searchBarBlurDp", current.searchBarBlurDp).coerceIn(0f, 24f),
+                searchBarCornerRadiusDp = obj.optInt("searchBarCornerRadiusDp", current.searchBarCornerRadiusDp).coerceIn(0, 36),
+                searchBarShowBorder = obj.optBoolean("searchBarShowBorder", current.searchBarShowBorder),
+                searchBarBorderColorHex = optLongOrNull("searchBarBorderColorHex", current.searchBarBorderColorHex),
+                searchBarBorderWidthDp = optFloat("searchBarBorderWidthDp", current.searchBarBorderWidthDp).coerceIn(0.5f, 5f),
+
+                clockBackgroundEnabled = obj.optBoolean("clockBackgroundEnabled", current.clockBackgroundEnabled),
+                clockBackgroundColorHex = optLongOrNull("clockBackgroundColorHex", current.clockBackgroundColorHex),
+                clockBackgroundOpacity = optFloat("clockBackgroundOpacity", current.clockBackgroundOpacity).coerceIn(0f, 1f),
+                clockBackgroundBlurDp = optFloat("clockBackgroundBlurDp", current.clockBackgroundBlurDp).coerceIn(0f, 24f),
+                widgetCornerRadiusDp = obj.optInt("widgetCornerRadiusDp", current.widgetCornerRadiusDp).coerceIn(0, 36),
+                widgetShowBorder = obj.optBoolean("widgetShowBorder", current.widgetShowBorder),
+                widgetBorderColorHex = optLongOrNull("widgetBorderColorHex", current.widgetBorderColorHex),
+                widgetBorderWidthDp = optFloat("widgetBorderWidthDp", current.widgetBorderWidthDp).coerceIn(0.5f, 5f),
+                syncAllWidgetBackgrounds = obj.optBoolean("syncAllWidgetBackgrounds", current.syncAllWidgetBackgrounds),
+
+                drawerLayoutMode = optEnum("drawerLayoutMode", current.drawerLayoutMode, com.example.model.DrawerLayoutMode::valueOf),
+                drawerBackgroundEnabled = obj.optBoolean("drawerBackgroundEnabled", current.drawerBackgroundEnabled),
+                drawerCustomBackground = obj.optBoolean("drawerCustomBackground", current.drawerCustomBackground),
+                drawerBackgroundColorHex = optLongOrNull("drawerBackgroundColorHex", current.drawerBackgroundColorHex),
+                drawerBackgroundOpacity = optFloat("drawerBackgroundOpacity", current.drawerBackgroundOpacity).coerceIn(0f, 1f),
+                drawerBackgroundBlurDp = optFloat("drawerBackgroundBlurDp", current.drawerBackgroundBlurDp).coerceIn(0f, 24f),
+                drawerBackgroundShowBorder = obj.optBoolean("drawerBackgroundShowBorder", current.drawerBackgroundShowBorder),
+                drawerBackgroundBorderWidthDp = optFloat("drawerBackgroundBorderWidthDp", current.drawerBackgroundBorderWidthDp).coerceIn(0.5f, 5f),
+                drawerSearchBarBackgroundEnabled = obj.optBoolean("drawerSearchBarBackgroundEnabled", current.drawerSearchBarBackgroundEnabled),
+                drawerSearchBarColorHex = optLongOrNull("drawerSearchBarColorHex", current.drawerSearchBarColorHex),
+                drawerSearchBarOpacity = optFloat("drawerSearchBarOpacity", current.drawerSearchBarOpacity).coerceIn(0f, 1f),
+                drawerSearchBarBlurDp = optFloat("drawerSearchBarBlurDp", current.drawerSearchBarBlurDp).coerceIn(0f, 24f),
+                drawerSearchBarCornerRadiusDp = obj.optInt("drawerSearchBarCornerRadiusDp", current.drawerSearchBarCornerRadiusDp).coerceIn(0, 36),
+                drawerSearchBarShowBorder = obj.optBoolean("drawerSearchBarShowBorder", current.drawerSearchBarShowBorder),
+                drawerSearchBarBorderColorHex = optLongOrNull("drawerSearchBarBorderColorHex", current.drawerSearchBarBorderColorHex),
+                drawerSearchBarBorderWidthDp = optFloat("drawerSearchBarBorderWidthDp", current.drawerSearchBarBorderWidthDp).coerceIn(0.5f, 5f),
+                drawerLabelUseTheme = obj.optBoolean("drawerLabelUseTheme", current.drawerLabelUseTheme),
+                drawerLabelFontPreset = optEnum("drawerLabelFontPreset", current.drawerLabelFontPreset, TypographyPreset::valueOf),
+                drawerLabelSizeSp = obj.optInt("drawerLabelSizeSp", current.drawerLabelSizeSp).coerceIn(10, 18),
+                drawerLabelBold = obj.optBoolean("drawerLabelBold", current.drawerLabelBold),
+                drawerLabelShadowEnabled = obj.optBoolean("drawerLabelShadowEnabled", current.drawerLabelShadowEnabled),
+                drawerLabelColorHex = optLongOrNull("drawerLabelColorHex", current.drawerLabelColorHex),
+                drawerLabelHighContrast = obj.optBoolean("drawerLabelHighContrast", current.drawerLabelHighContrast),
+
+                drawerFolderColorHex = optLongOrNull("drawerFolderColorHex", current.drawerFolderColorHex),
+                drawerFolderCornerRadiusDp = obj.optInt("drawerFolderCornerRadiusDp", current.drawerFolderCornerRadiusDp).coerceIn(0, 36),
+                drawerFolderBackgroundEnabled = obj.optBoolean("drawerFolderBackgroundEnabled", current.drawerFolderBackgroundEnabled),
+                drawerFolderCustomBackground = obj.optBoolean("drawerFolderCustomBackground", current.drawerFolderCustomBackground),
+                drawerFolderBackgroundOpacity = optFloat("drawerFolderBackgroundOpacity", current.drawerFolderBackgroundOpacity).coerceIn(0f, 1f),
+                drawerFolderBackgroundBlurDp = optFloat("drawerFolderBackgroundBlurDp", current.drawerFolderBackgroundBlurDp).coerceIn(0f, 24f),
+                drawerFolderShowBorder = obj.optBoolean("drawerFolderShowBorder", current.drawerFolderShowBorder),
+                drawerFolderBorderColorHex = optLongOrNull("drawerFolderBorderColorHex", current.drawerFolderBorderColorHex),
+                drawerFolderBorderWidthDp = optFloat("drawerFolderBorderWidthDp", current.drawerFolderBorderWidthDp).coerceIn(0.5f, 5f),
+
+                drawerCategoryBgEnabled = obj.optBoolean("drawerCategoryBgEnabled", current.drawerCategoryBgEnabled),
+                drawerCategoryBgUseWallpaper = obj.optBoolean("drawerCategoryBgUseWallpaper", current.drawerCategoryBgUseWallpaper),
+                drawerCategoryBgCustomWallpaperUri = optStringOrNull("drawerCategoryBgCustomWallpaperUri", current.drawerCategoryBgCustomWallpaperUri),
+                drawerCategoryBgColorHex = optLongOrNull("drawerCategoryBgColorHex", current.drawerCategoryBgColorHex),
+                drawerCategoryBgOpacity = optFloat("drawerCategoryBgOpacity", current.drawerCategoryBgOpacity).coerceIn(0f, 1f),
+                drawerCategoryBgBlurDp = optFloat("drawerCategoryBgBlurDp", current.drawerCategoryBgBlurDp).coerceIn(0f, 24f),
+
+                fullscreenFolderBackgroundEnabled = obj.optBoolean("fullscreenFolderBackgroundEnabled", current.fullscreenFolderBackgroundEnabled),
+                fullscreenFolderUseWallpaper = obj.optBoolean("fullscreenFolderUseWallpaper", current.fullscreenFolderUseWallpaper),
+                fullscreenFolderColorHex = optLongOrNull("fullscreenFolderColorHex", current.fullscreenFolderColorHex),
+                fullscreenFolderBackgroundOpacity = optFloat("fullscreenFolderBackgroundOpacity", current.fullscreenFolderBackgroundOpacity).coerceIn(0f, 1f),
+                fullscreenFolderBackgroundBlurDp = optFloat("fullscreenFolderBackgroundBlurDp", current.fullscreenFolderBackgroundBlurDp).coerceIn(0f, 24f),
+                fullscreenFolderCornerRadiusDp = obj.optInt("fullscreenFolderCornerRadiusDp", current.fullscreenFolderCornerRadiusDp).coerceIn(0, 36),
+                fullscreenFolderShowBorder = obj.optBoolean("fullscreenFolderShowBorder", current.fullscreenFolderShowBorder),
+                fullscreenFolderBorderColorHex = optLongOrNull("fullscreenFolderBorderColorHex", current.fullscreenFolderBorderColorHex),
+                fullscreenFolderBorderWidthDp = optFloat("fullscreenFolderBorderWidthDp", current.fullscreenFolderBorderWidthDp).coerceIn(0.5f, 5f),
+                homeFolderOpenStyle = optEnum("homeFolderOpenStyle", current.homeFolderOpenStyle, HomeFolderOpenStyle::valueOf)
+            )
+        }
     }
 
     private fun encodeLayoutSnapshot(snapshot: FormFactorLayoutSnapshot): String {

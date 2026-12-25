@@ -47,20 +47,26 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -506,6 +512,7 @@ fun LauncherRoot(
             LauncherPagerHome(
                 viewModel = viewModel,
                 preferences = preferences,
+                preferencesLoaded = preferencesLoaded,
                 installedApps = installedApps,
                 externalIconPacks = externalIconPacks,
                 externalIconMap = externalIconMap,
@@ -586,6 +593,7 @@ fun LauncherRoot(
 private fun LauncherPagerHome(
     viewModel: LauncherViewModel,
     preferences: com.example.model.LauncherPreferences,
+    preferencesLoaded: Boolean = true,
     installedApps: List<LauncherAppInfo>,
     externalIconPacks: List<ExternalIconPackInfo>,
     externalIconMap: Map<String, android.graphics.drawable.Drawable>,
@@ -949,15 +957,44 @@ private fun LauncherPagerHome(
     val defaultHomeIndex = preferences.safeDefaultHomePageIndex
         .coerceIn(0, (homePages.size - 1).coerceAtLeast(0))
     val defaultPagerIndex = defaultHomeIndex
+    val initialHomePagerIndex = remember(homePages.size, defaultPagerIndex) {
+        val saved = viewModel.getRememberedHomePageIndex()
+        (saved ?: defaultPagerIndex).coerceIn(0, (homePages.size - 1).coerceAtLeast(0))
+    }
 
     val pagerState = rememberPagerState(
-        initialPage = defaultPagerIndex,
+        initialPage = initialHomePagerIndex,
         pageCount = { totalPageCount }
     )
+    var hasRestoredRememberedHomePage by remember { mutableStateOf(preferencesLoaded) }
+    var pendingHomePageTarget by remember { mutableStateOf<Int?>(null) }
+
+    LaunchedEffect(preferencesLoaded, homePages.size) {
+        if (preferencesLoaded && !hasRestoredRememberedHomePage) {
+            hasRestoredRememberedHomePage = true
+            val saved = viewModel.getRememberedHomePageIndex()
+            val target = (saved ?: defaultPagerIndex).coerceIn(0, (homePages.size - 1).coerceAtLeast(0))
+            if (pagerState.currentPage != target) {
+                pagerState.scrollToPage(target)
+            }
+        }
+    }
 
     LaunchedEffect(pagerState.currentPage, homePages.size) {
         activeHomePageIndex = pagerState.currentPage
             .coerceIn(0, (homePages.size - 1).coerceAtLeast(0))
+    }
+
+    LaunchedEffect(pagerState.settledPage, pagerState.isScrollInProgress, homePages.size, preferencesLoaded, hasRestoredRememberedHomePage) {
+        val clamped = pagerState.settledPage
+            .coerceIn(0, (homePages.size - 1).coerceAtLeast(0))
+        if (preferencesLoaded && hasRestoredRememberedHomePage && !pagerState.isScrollInProgress) {
+            val pending = pendingHomePageTarget
+            if (pending == null || pending == clamped) {
+                pendingHomePageTarget = null
+                viewModel.saveHomePageIndex(clamped)
+            }
+        }
     }
 
     val hostActivity = remember(context) { StillFeedBridgeClient.findActivity(context) }
@@ -1668,8 +1705,51 @@ private fun LauncherPagerHome(
                             translationX = (feedOverlayProgress - 1f) * containerWidthPx
                         }
                         .background(MaterialTheme.colorScheme.background.copy(alpha = 1f))
-                        .testTag("feed_opaque_backdrop")
-                )
+                        .testTag("feed_opaque_backdrop"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .padding(24.dp)
+                            .testTag("feed_setup_tip_card")
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(56.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.TravelExplore,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "Google Discover Feed",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Text(
+                            text = "Go to Still Settings > Home Layout to set up Google Feed.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = {
+                                onOpenSettings(SettingsTab.HOME)
+                            },
+                            modifier = Modifier.testTag("feed_go_to_settings_button")
+                        ) {
+                            Text("Open Home Layout")
+                        }
+                    }
+                }
             }
 
             val openHomeFolder = activeHomeFolderId?.let { preferences.homeFolders[it] }
@@ -1677,16 +1757,11 @@ private fun LauncherPagerHome(
             val isFullscreenFolderClear = openHomeFolderStyle == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN &&
                 !preferences.fullscreenFolderUseWallpaper &&
                 (!preferences.fullscreenFolderBackgroundEnabled || preferences.fullscreenFolderBackgroundOpacity <= 0.01f)
-            val isWindowFolderClear = openHomeFolderStyle == HomeFolderOpenStyle.WINDOW_POPUP &&
-                (!preferences.drawerFolderBackgroundEnabled || preferences.drawerFolderBackgroundOpacity <= 0.01f)
             val hideHomeBehindFolder = openHomeFolder != null &&
                 !isDraggingAny &&
                 draggingFromHomeFolderId == null &&
-                (
-                    (openHomeFolderStyle == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN &&
-                        (preferences.fullscreenFolderUseWallpaper || isFullscreenFolderClear)) ||
-                    isWindowFolderClear
-                )
+                openHomeFolderStyle == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN &&
+                (preferences.fullscreenFolderUseWallpaper || isFullscreenFolderClear)
             val isDrawerClosedForHome by remember {
                 derivedStateOf { currentDrawerProgress() < 0.05f }
             }
@@ -1764,7 +1839,7 @@ private fun LauncherPagerHome(
                 val binding = preferences.swipeRightAction
                 if (binding.action != GestureAction.NONE && binding.action != GestureAction.OPEN_FEED) {
                     executeGestureAction(binding)
-                } else {
+                } else if (binding.action == GestureAction.OPEN_FEED) {
                     StillFeedBridgeClient.openGoogleApp(context)
                 }
             })
@@ -2361,7 +2436,15 @@ private fun LauncherPagerHome(
                     externalIconMap = externalIconMap,
                     draggingApp = draggingApp,
                     hoveredDropTarget = hoveredDropTarget,
+                    initialDockPageIndex = viewModel.getRememberedDockPageIndex(),
+                    onDockPageChanged = { dockPage -> viewModel.saveDockPageIndex(dockPage) },
                     onSelectHomePage = { targetHomeIdx ->
+                        if (targetHomeIdx != -1) {
+                            val safeTarget = targetHomeIdx.coerceIn(0, (totalPageCount - 1).coerceAtLeast(0))
+                            pendingHomePageTarget = safeTarget
+                            activeHomePageIndex = safeTarget
+                            viewModel.saveHomePageIndex(safeTarget)
+                        }
                         coroutineScope.launch {
                             if (targetHomeIdx == -1) {
                                 if (hasFeedPage) {
@@ -2397,9 +2480,14 @@ private fun LauncherPagerHome(
                                 if (feedOverlayProgress > 0.01f) {
                                     closeFeedOverlay()
                                 }
-                                pagerState.animateScrollToPage(
-                                    targetHomeIdx.coerceIn(0, (totalPageCount - 1).coerceAtLeast(0))
-                                )
+                                val safeTarget = targetHomeIdx.coerceIn(0, (totalPageCount - 1).coerceAtLeast(0))
+                                try {
+                                    pagerState.animateScrollToPage(safeTarget)
+                                } finally {
+                                    if (pendingHomePageTarget == safeTarget) {
+                                        pendingHomePageTarget = null
+                                    }
+                                }
                             }
                         }
                     },

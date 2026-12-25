@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -61,8 +62,37 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], qualifiers = "w411dp-h915dp-420dpi")
 class ExampleRobolectricTest {
 
-    @get:Rule
     val composeTestRule = createAndroidComposeRule<MainActivity>()
+    private var lastLaunchedApp: android.app.Application? = null
+    private var lastLaunchedVm: com.example.viewmodel.LauncherViewModel? = null
+
+    @get:Rule
+    val ruleChain: org.junit.rules.RuleChain = org.junit.rules.RuleChain
+        .outerRule(object : org.junit.rules.ExternalResource() {
+            override fun before() {
+                clearPositionPrefs()
+            }
+
+            override fun after() {
+                clearPositionPrefs()
+            }
+
+            private fun clearPositionPrefs() {
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                context.getSharedPreferences("still_ui_position_state", Context.MODE_PRIVATE)
+                    .edit()
+                    .clear()
+                    .commit()
+                lastLaunchedApp?.getSharedPreferences("still_ui_position_state", Context.MODE_PRIVATE)
+                    ?.edit()
+                    ?.clear()
+                    ?.commit()
+                lastLaunchedVm?.clearRememberedUiPositions()
+                lastLaunchedApp = null
+                lastLaunchedVm = null
+            }
+        })
+        .around(composeTestRule)
 
     companion object {
         init {
@@ -74,6 +104,18 @@ class ExampleRobolectricTest {
     fun tearDown(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         PreferencesRepository(context).clearAll()
+        context.getSharedPreferences("still_ui_position_state", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
+        runCatching {
+            val vm = androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[
+                com.example.viewmodel.LauncherViewModel::class.java
+            ]
+            lastLaunchedVm = vm
+            lastLaunchedApp = vm.getApplication()
+            vm.clearRememberedUiPositions()
+        }
     }
 
     private fun scrollSettingsToTag(tag: String) {
@@ -2898,7 +2940,9 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_folder_background_dismiss").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_folder_page_title", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("home_folder_background_dismiss").performClick()
+        composeTestRule.onNodeWithTag("home_folder_background_dismiss").performTouchInput {
+            click(Offset(centerX, 24f))
+        }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_folder_modal").assertDoesNotExist()
     }
@@ -3366,8 +3410,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_category_bg_preset_row"))
+        scrollSettingsToTag("drawer_category_bg_card_header")
+        composeTestRule.onNodeWithTag("drawer_category_bg_card_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("drawer_category_bg_preset_row")
         composeTestRule.onNodeWithTag("drawer_category_bg_preset_wallpaper").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
@@ -3952,10 +3998,15 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertDoesNotExist()
 
-        // 2. Scrolling to Category Folder Background & choosing Custom Wallpaper reveals custom wallpaper picker button
-        //    and automatically shows the folder background in the drawer preview
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_category_bg_preset_wallpaper"))
+        // 2. Scrolling to Drawer Folder Backdrop while closed must NOT switch live preview to folder prematurely;
+        //    opening the section switches live preview to the folder backdrop, and closing it switches back.
+        scrollSettingsToTag("drawer_category_bg_card_header")
+        composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("drawer_category_bg_card_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertIsDisplayed()
+
+        scrollSettingsToTag("drawer_category_bg_preset_wallpaper")
         composeTestRule.onNodeWithTag("drawer_category_bg_preset_wallpaper")
             .assertIsDisplayed()
             .assertTextEquals("Custom Wallpaper")
@@ -3963,8 +4014,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().drawerCategoryBgUseWallpaper }
         }
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("drawer_category_bg_pick_wallpaper_button"))
+        scrollSettingsToTag("drawer_category_bg_pick_wallpaper_button")
         composeTestRule.onNodeWithTag("drawer_category_bg_pick_wallpaper_button").assertIsDisplayed()
         composeTestRule.onNodeWithText("Choose Custom Wallpaper").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertIsDisplayed()
@@ -3990,11 +4040,15 @@ class ExampleRobolectricTest {
             }.getOrDefault(false)
         }
 
-        // 4. Clearing custom wallpaper removes the URI cleanly
+        // 4. Clearing custom wallpaper removes the URI cleanly, and collapsing the section returns preview to Drawer
         composeTestRule.onNodeWithTag("drawer_category_bg_clear_wallpaper_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().drawerCategoryBgCustomWallpaperUri == null }
         }
+        scrollSettingsToTag("drawer_category_bg_card_header")
+        composeTestRule.onNodeWithTag("drawer_category_bg_card_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_preview_open_folder").assertDoesNotExist()
     }
 
     @Test
@@ -5527,6 +5581,9 @@ class ExampleRobolectricTest {
             androidx.compose.ui.unit.Dp(1280f),
             androidx.compose.ui.unit.Dp(800f)
         )
+        assertTrue(phoneMetrics.homeGridMarginH.value >= 22f && phoneMetrics.homeDockOuterPaddingH.value >= 22f)
+        assertTrue(medLandMetrics.homeGridMarginH.value >= 36f && medLandMetrics.homeDockOuterPaddingH.value >= 36f)
+        assertTrue(expLandMetrics.homeGridMarginH.value >= 48f && expLandMetrics.homeDockOuterPaddingH.value >= 48f)
         assertTrue(phoneMetrics.drawerHorizontalPadding.value >= 18f && phoneMetrics.drawerCategorySpacing.value >= 18f)
         assertTrue(medLandMetrics.drawerHorizontalPadding.value >= 24f && medLandMetrics.drawerCategorySpacing.value >= 18f)
         assertTrue(expLandMetrics.drawerHorizontalPadding.value >= 28f && expLandMetrics.drawerCategorySpacing.value >= 20f)
@@ -5805,36 +5862,32 @@ class ExampleRobolectricTest {
             repo.update {
                 it.copy(
                     showDock = true,
-                    showDockInDrawer = true,
                     dockKeys = listOf(stillSettingsKey)
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        // Open App Drawer
+        // Open App Drawer: Dock in Drawer option is removed so dock never renders inside App Drawer
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_dock_container").assertDoesNotExist()
 
-        // Dock is displayed at the bottom of the App Drawer
-        composeTestRule.onNodeWithTag("drawer_dock_container").assertIsDisplayed()
-
-        // Open settings from Drawer
+        // Open Settings -> App Drawer tab: toggle & preview dock do not exist
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
-
-        // Check toggle in Drawer Layout section
-        scrollSettingsToTag("show_dock_in_drawer_toggle")
-        composeTestRule.onNodeWithTag("show_dock_in_drawer_toggle").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("show_dock_in_drawer_toggle").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            !runBlocking { repo.preferencesFlow.first().showDockInDrawer }
-        }
-
-        // Navigate back to Drawer, verify dock is hidden when disabled
-        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("drawer_dock_container").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("show_dock_in_drawer_toggle").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("preview_drawer_dock").assertDoesNotExist()
+
+        // Home tab Dock section: toggle does not exist either
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("settings_dock_section_header")
+        composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("show_dock_in_drawer_home_toggle").assertDoesNotExist()
     }
 
     @Test
@@ -6354,7 +6407,8 @@ class ExampleRobolectricTest {
         val repo = PreferencesRepository(context)
         val defaults = com.example.model.LauncherPreferences()
         assertEquals(4, defaults.drawerPaddingDp)
-        assertEquals(com.example.model.GestureAction.OPEN_GOOGLE_APP, defaults.swipeRightAction.action)
+        assertEquals(com.example.model.GestureAction.NONE, defaults.swipeRightAction.action)
+        assertEquals(com.example.model.GestureAction.NONE, runBlocking { repo.preferencesFlow.first().swipeRightAction.action })
 
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
@@ -6422,6 +6476,9 @@ class ExampleRobolectricTest {
         }
         scrollSettingsToTag("drawer_padding_slider")
         composeTestRule.onNodeWithTag("drawer_padding_slider").assertIsDisplayed()
+        scrollSettingsToTag("drawer_category_bg_card_header")
+        composeTestRule.onNodeWithTag("drawer_category_bg_card_header").performClick()
+        composeTestRule.waitForIdle()
         scrollSettingsToTag("settings_folder_open_window")
         composeTestRule.onNodeWithTag("settings_folder_open_window").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
@@ -6432,7 +6489,7 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("settings_folder_height_slider")
         composeTestRule.onNodeWithTag("settings_folder_height_slider").assertIsDisplayed()
 
-        // 6. Miscellaneous tab: Swipe Right (Page 0) gesture row exists and defaults to Open Google App
+        // 6. Miscellaneous tab: Swipe Right (Page 0) gesture row exists and defaults to None (disabled)
         composeTestRule.onNodeWithTag("settings_tab_gestures").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("gesture_row_swipe_right")
@@ -6618,7 +6675,7 @@ class ExampleRobolectricTest {
             }.getOrDefault(false)
         }
 
-        // 2. Window Popup Home folder with Clear background also hides Home background chrome
+        // 2. Window Popup Home folder keeps Home visible behind the popup scrim even with Clear background
         runBlocking {
             repo.update { pref ->
                 val updated = pref.homeFolders[folderId]!!.copy(
@@ -6635,24 +6692,7 @@ class ExampleRobolectricTest {
                 true
             }.getOrDefault(false)
         }
-        composeTestRule.onNodeWithTag("open_drawer_pill").assertDoesNotExist()
-
-        // Switching Window Popup to a Frosted background restores Home behind the popup scrim
-        runBlocking {
-            repo.update { pref ->
-                pref.copy(
-                    drawerFolderBackgroundEnabled = true,
-                    drawerFolderBackgroundOpacity = 0.34f,
-                    drawerFolderBackgroundBlurDp = 10f
-                )
-            }
-        }
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runCatching {
-                composeTestRule.onNodeWithTag("open_drawer_pill").assertExists()
-                true
-            }.getOrDefault(false)
-        }
+        composeTestRule.onNodeWithTag("open_drawer_pill").assertExists()
     }
 
     @Test
@@ -6996,21 +7036,10 @@ class ExampleRobolectricTest {
             appearanceDockLarge > appearanceDockSmall + 8f
         )
 
-        // 3. Switch to App Drawer tab and verify App Drawer dock preview reflects dockIconSizeDp changes
+        // 3. Switch to App Drawer tab and verify Dock in Drawer preview is removed
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("preview_drawer_dock_icon_0", useUnmergedTree = true).assertIsDisplayed()
-        val drawerDockSmall = measureBoundsWidth("preview_drawer_dock_icon_0")
-
-        runBlocking { repo.update { it.copy(dockIconSizeDp = 84) } }
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runCatching { measureBoundsWidth("preview_drawer_dock_icon_0") > drawerDockSmall + 6f }.getOrDefault(false)
-        }
-        val drawerDockLarge = measureBoundsWidth("preview_drawer_dock_icon_0")
-        assertTrue(
-            "App Drawer dock preview icon should scale with dockIconSizeDp (36=$drawerDockSmall, 84=$drawerDockLarge)",
-            drawerDockLarge > drawerDockSmall + 6f
-        )
+        composeTestRule.onNodeWithTag("preview_drawer_dock").assertDoesNotExist()
 
         // 4. Verify dynamic Phone/Tablet layout profile switching runs automatically in background
         //    and propagates widget preset changes cleanly without falsely marking custom themes dirty
@@ -7064,4 +7093,210 @@ class ExampleRobolectricTest {
                 p.universalThemeCustomStylesDirty
         }
     }
+
+    @Test
+    fun savedCustomThemes_savePreviewApplyUpdateAndDelete_preserveHomeLayout() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val repo = PreferencesRepository(context)
+        val preservedAppKey = AppKey.STILL_SETTINGS.serialized()
+
+        // Seed a distinct visual theme AND a distinct Home layout (2 pages + pinned app)
+        runBlocking {
+            val page0 = MutableList(20) { "" }.apply { this[8] = preservedAppKey }
+            val page1 = MutableList(20) { "" }
+            repo.update {
+                it.copy(
+                    homePages = listOf(page0, page1),
+                    pinnedHomeKeys = page0,
+                    themeMode = com.example.model.ThemeMode.DARK,
+                    accentPalette = com.example.model.AccentPalette.TERRACOTTA,
+                    universalBackgroundOpacity = 0.84f,
+                    universalBackgroundCornerRadiusDp = 28,
+                    dockBackgroundOpacity = 0.84f,
+                    dockCornerRadiusDp = 28,
+                    typographyPreset = com.example.model.TypographyPreset.EDITORIAL_SERIF,
+                    themeTextBold = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Open Settings -> Appearance
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        // Save current theme via the Saved Custom Themes card
+        scrollSettingsToTag("saved_custom_themes_section_header")
+        composeTestRule.onNodeWithTag("saved_custom_themes_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("save_custom_theme_button")
+        composeTestRule.onNodeWithTag("save_custom_theme_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("save_custom_theme_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("save_custom_theme_name_input").performTextInput("Warm Dusk")
+        composeTestRule.onNodeWithTag("save_custom_theme_confirm_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.savedCustomThemesFlow.first().any { it.name == "Warm Dusk" } }
+        }
+        val savedTheme = runBlocking { repo.savedCustomThemesFlow.first().first { it.name == "Warm Dusk" } }
+
+        // Change visual theme settings to something completely different
+        runBlocking {
+            repo.update {
+                it.copy(
+                    themeMode = com.example.model.ThemeMode.LIGHT,
+                    accentPalette = com.example.model.AccentPalette.SLATE,
+                    universalBackgroundOpacity = 0.25f,
+                    universalBackgroundCornerRadiusDp = 10,
+                    dockBackgroundOpacity = 0.25f,
+                    dockCornerRadiusDp = 10,
+                    typographyPreset = com.example.model.TypographyPreset.GEOMETRIC_SANS,
+                    themeTextBold = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Tap the saved theme card to preview it, then Apply it
+        scrollSettingsToTag("saved_theme_card_${savedTheme.id}")
+        composeTestRule.onNodeWithTag("saved_theme_card_${savedTheme.id}").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("saved_theme_apply_${savedTheme.id}")
+        composeTestRule.onNodeWithTag("saved_theme_apply_${savedTheme.id}").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.themeMode == com.example.model.ThemeMode.DARK &&
+                prefs.accentPalette == com.example.model.AccentPalette.TERRACOTTA &&
+                prefs.universalBackgroundCornerRadiusDp == 28 &&
+                prefs.typographyPreset == com.example.model.TypographyPreset.EDITORIAL_SERIF &&
+                prefs.themeTextBold
+        }
+
+        // Verify Home pages and pinned app were NOT touched when applying the saved custom theme
+        val afterApply = runBlocking { repo.preferencesFlow.first() }
+        assertEquals(2, afterApply.effectiveHomePages.size)
+        assertEquals(preservedAppKey, afterApply.effectiveHomePages[0][8])
+
+        // Tweak theme slightly and Update the saved theme
+        runBlocking {
+            repo.update {
+                it.copy(
+                    accentPalette = com.example.model.AccentPalette.SAGE,
+                    universalBackgroundCornerRadiusDp = 16
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("saved_theme_update_${savedTheme.id}")
+        composeTestRule.onNodeWithTag("saved_theme_update_${savedTheme.id}").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val updated = runBlocking {
+                repo.savedCustomThemesFlow.first().firstOrNull { it.id == savedTheme.id }
+            }
+            updated != null && updated.previewCornerDp == 16
+        }
+
+        // Delete the saved custom theme via confirmation dialog
+        scrollSettingsToTag("saved_theme_delete_${savedTheme.id}")
+        composeTestRule.onNodeWithTag("saved_theme_delete_${savedTheme.id}").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("delete_custom_theme_dialog").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("delete_custom_theme_confirm_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.savedCustomThemesFlow.first().none { it.id == savedTheme.id } }
+        }
+    }
+
+    @Test
+    fun settingsAndHomescreen_rememberTabScrollExpandedSectionsAndHomePagePosition() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val repo = PreferencesRepository(context)
+        val stillSettingsKey = AppKey.STILL_SETTINGS.serialized()
+
+        // Seed 2 Home pages and place Still Settings on page 1 so we can jump straight into Settings from page 1
+        runBlocking {
+            val page0 = MutableList(20) { "" }
+            val page1 = MutableList(20) { "" }.apply { this[8] = stillSettingsKey }
+            repo.update {
+                it.copy(
+                    homePages = listOf(page0, page1),
+                    pinnedHomeKeys = page0,
+                    feedPluginEnabled = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Navigate to Home page 1 via page indicator dot
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("page_dot_home_1").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val vm = androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[
+            com.example.viewmodel.LauncherViewModel::class.java
+        ]
+        val uiPrefs = vm.getApplication<android.app.Application>()
+            .getSharedPreferences("still_ui_position_state", Context.MODE_PRIVATE)
+        composeTestRule.onNodeWithTag("page_dot_home_1").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            uiPrefs.getInt("home_page_index", -1) == 1
+        }
+
+        // Open Still Settings directly from the Still Settings icon on page 1 (uses REMEMBER mode)
+        composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_back_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Switch to Gestures tab, scroll down, and verify Appearance expanded section remembers state too
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_backgrounds_section_header")
+        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_tab_gestures").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("gesture_row_double_tap")
+
+        // Leave Settings -> Home should restore directly to page 1
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Verify persisted position state survives across a brand-new LauncherViewModel instance (simulating app restart)
+        val freshVm = com.example.viewmodel.LauncherViewModel(vm.getApplication())
+        assertEquals(1, freshVm.getRememberedHomePageIndex())
+        assertEquals("GESTURES", freshVm.lastSettingsTabName)
+        assertEquals(true, freshVm.getSettingsSectionExpanded("universal_backgrounds_section"))
+
+        // Re-open Still Settings via the Still Settings icon -> should remember Gestures tab automatically
+        composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_tab_gestures").assertIsSelected()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Switch back to Appearance -> Universal Backgrounds section should still be expanded!
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_theme_apply_button")
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
+    }
 }
+

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -63,6 +64,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.TextFields
@@ -75,6 +77,7 @@ import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -98,6 +101,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -105,11 +109,13 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,6 +141,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.example.R
 import com.example.data.StillFeedBridgeClient
+import com.example.data.StillNotificationListenerService
 import com.example.model.AccentPalette
 import com.example.model.AppKey
 import com.example.model.ConfigProfile
@@ -152,6 +159,7 @@ import com.example.model.IconPackStyle
 import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
 import com.example.model.NotificationBadgeStyle
+import com.example.model.SavedCustomTheme
 import com.example.model.SearchBarMode
 import com.example.model.SearchBarPosition
 import com.example.model.SearchBarStyle
@@ -238,6 +246,7 @@ fun SettingsScreen(
             ?: GlobalStylePreset.CUSTOM
     }
     var previewingUniversalPreset by remember { mutableStateOf(false) }
+    var previewingSavedTheme by remember { mutableStateOf<SavedCustomTheme?>(null) }
     var lastObservedPreferences by remember { mutableStateOf(preferences) }
     var justAppliedPresetName by remember { mutableStateOf<String?>(null) }
     var showReapplyUniversalThemeDialog by remember { mutableStateOf(false) }
@@ -245,6 +254,7 @@ fun SettingsScreen(
     LaunchedEffect(selectedTab) {
         if (selectedTab != SettingsTab.APPEARANCE) {
             previewingUniversalPreset = false
+            previewingSavedTheme = null
         }
     }
 
@@ -252,41 +262,79 @@ fun SettingsScreen(
         if (preferences != lastObservedPreferences) {
             lastObservedPreferences = preferences
             previewingUniversalPreset = false
+            previewingSavedTheme = null
         }
     }
 
     val appearancePreviewPreferences = remember(
         preferences,
+        previewingSavedTheme,
         previewingUniversalPreset,
         stagedPreset,
         wallpaperPalette
     ) {
-        if (previewingUniversalPreset) {
-            viewModel.previewPreferencesForGlobalPreset(
+        val savedPreview = previewingSavedTheme
+        when {
+            savedPreview != null -> viewModel.previewPreferencesForCustomTheme(
+                theme = savedPreview,
+                prefs = preferences
+            )
+            previewingUniversalPreset -> viewModel.previewPreferencesForGlobalPreset(
                 preset = stagedPreset,
                 prefs = preferences,
                 wallpaperPaletteOverride = wallpaperPalette
             )
-        } else {
-            preferences
+            else -> preferences
         }
     }
-    val initialScroll = remember(resolvedInitialTab, scrollToTheme) {
-        if (scrollToTheme && resolvedInitialTab == SettingsTab.APPEARANCE) {
-            0 to 0
-        } else {
-            viewModel.getSettingsScrollPosition(resolvedInitialTab.name)
+    val rememberedScrollPositions = remember(viewModel, scrollToTheme) {
+        SettingsTab.entries.associateWith { tab ->
+            if (scrollToTheme && tab == SettingsTab.APPEARANCE) {
+                0 to 0
+            } else {
+                viewModel.getSettingsScrollPosition(tab.name)
+            }
         }
     }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = initialScroll.first,
-        initialFirstVisibleItemScrollOffset = initialScroll.second
+    val homeListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = rememberedScrollPositions[SettingsTab.HOME]?.first ?: 0,
+        initialFirstVisibleItemScrollOffset = rememberedScrollPositions[SettingsTab.HOME]?.second ?: 0
     )
+    val appearanceListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = rememberedScrollPositions[SettingsTab.APPEARANCE]?.first ?: 0,
+        initialFirstVisibleItemScrollOffset = rememberedScrollPositions[SettingsTab.APPEARANCE]?.second ?: 0
+    )
+    val appDrawerListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = rememberedScrollPositions[SettingsTab.APP_DRAWER]?.first ?: 0,
+        initialFirstVisibleItemScrollOffset = rememberedScrollPositions[SettingsTab.APP_DRAWER]?.second ?: 0
+    )
+    val gesturesListState = rememberLazyListState(
+        initialFirstVisibleItemIndex = rememberedScrollPositions[SettingsTab.GESTURES]?.first ?: 0,
+        initialFirstVisibleItemScrollOffset = rememberedScrollPositions[SettingsTab.GESTURES]?.second ?: 0
+    )
+    val listStateFor: (SettingsTab) -> LazyListState = { tab ->
+        when (tab) {
+            SettingsTab.HOME -> homeListState
+            SettingsTab.APPEARANCE -> appearanceListState
+            SettingsTab.APP_DRAWER -> appDrawerListState
+            SettingsTab.GESTURES -> gesturesListState
+        }
+    }
+    val listState = listStateFor(selectedTab)
+    val sectionExpansionController = remember(viewModel) {
+        SettingsSectionExpansionController(
+            getExpanded = viewModel::getSettingsSectionExpanded,
+            setExpanded = viewModel::setSettingsSectionExpanded
+        )
+    }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showManageBadgesDialog by remember { mutableStateOf(false) }
     var showSaveProfileDialog by remember { mutableStateOf(false) }
     var pendingDeleteProfile by remember { mutableStateOf<ConfigProfile?>(null) }
     var miscProfileStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var showSaveCustomThemeDialog by remember { mutableStateOf(false) }
+    var pendingDeleteCustomTheme by remember { mutableStateOf<SavedCustomTheme?>(null) }
+    var customThemeStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var editingGesture by remember { mutableStateOf<GestureSettingTarget?>(null) }
     var editingSettingsDrawerFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
     var creatingSettingsDrawerFolder by remember { mutableStateOf(false) }
@@ -343,20 +391,15 @@ fun SettingsScreen(
     )
 
     val latestSelectedTab by rememberUpdatedState(selectedTab)
-    var consumedScrollToTheme by remember(scrollToTheme) { mutableStateOf(false) }
+    val latestListState by rememberUpdatedState(listState)
 
-    LaunchedEffect(selectedTab, scrollToTheme) {
-        val (savedIndex, savedOffset) = if (scrollToTheme && !consumedScrollToTheme && selectedTab == SettingsTab.APPEARANCE) {
-            consumedScrollToTheme = true
-            0 to 0
-        } else {
-            viewModel.getSettingsScrollPosition(selectedTab.name)
-        }
-        listState.scrollToItem(savedIndex, savedOffset)
-        viewModel.saveSettingsPosition(selectedTab.name, savedIndex, savedOffset)
+    LaunchedEffect(selectedTab) {
         if (selectedTab == SettingsTab.HOME || selectedTab == SettingsTab.APPEARANCE) {
             viewModel.refreshExternalIconPacks()
         }
+    }
+
+    LaunchedEffect(listState, selectedTab) {
         snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
             .distinctUntilChanged()
             .collect { (index, offset) ->
@@ -368,8 +411,8 @@ fun SettingsScreen(
         onDispose {
             viewModel.saveSettingsPosition(
                 latestSelectedTab.name,
-                listState.firstVisibleItemIndex,
-                listState.firstVisibleItemScrollOffset
+                latestListState.firstVisibleItemIndex,
+                latestListState.firstVisibleItemScrollOffset
             )
         }
     }
@@ -555,6 +598,7 @@ fun SettingsScreen(
         }
     }
 
+    CompositionLocalProvider(LocalSettingsSectionExpansionState provides sectionExpansionController) {
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
@@ -591,6 +635,12 @@ fun SettingsScreen(
                     listState.firstVisibleItemScrollOffset
                 )
                 selectedTab = tab
+                val targetListState = listStateFor(tab)
+                viewModel.saveSettingsPosition(
+                    tab.name,
+                    targetListState.firstVisibleItemIndex,
+                    targetListState.firstVisibleItemScrollOffset
+                )
             }
         }
 
@@ -652,19 +702,22 @@ fun SettingsScreen(
             }
         }
 
-        LaunchedEffect(visibleDrawerSectionOverlap) {
-            if (interactedCategoryBg && "category_bg" !in visibleDrawerSectionOverlap.keys) {
+        var drawerFolderBackdropSectionExpanded by remember(selectedTab) { mutableStateOf(false) }
+
+        LaunchedEffect(visibleDrawerSectionOverlap, drawerFolderBackdropSectionExpanded) {
+            if (!drawerFolderBackdropSectionExpanded ||
+                (interactedCategoryBg && "category_bg" !in visibleDrawerSectionOverlap.keys)
+            ) {
                 interactedCategoryBg = false
             }
         }
 
-        val drawerScore = visibleDrawerSectionOverlap["drawer_bg"] ?: 0
-        val categoryScore = visibleDrawerSectionOverlap["category_bg"] ?: 0
-        val isCategoryBgFocused = interactedCategoryBg ||
-            (categoryScore > drawerScore && categoryScore > 0)
+        val isCategoryBgVisible = "category_bg" in visibleDrawerSectionOverlap.keys
+        val isCategoryBgFocused = drawerFolderBackdropSectionExpanded &&
+            (interactedCategoryBg || isCategoryBgVisible)
 
         var drawerPreviewFolderBgOverride by remember(selectedTab) { mutableStateOf<Boolean?>(null) }
-        LaunchedEffect(isCategoryBgFocused) {
+        LaunchedEffect(isCategoryBgFocused, drawerFolderBackdropSectionExpanded) {
             drawerPreviewFolderBgOverride = null
         }
 
@@ -857,7 +910,7 @@ fun SettingsScreen(
                                     )
                                     if (showCategoryFolderBgInDrawerPreview) {
                                         Text(
-                                            text = "Folder Bg",
+                                            text = "Folder",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
@@ -1138,14 +1191,6 @@ fun SettingsScreen(
                                     checked = preferences.showDockLabels,
                                     onCheckedChange = viewModel::setShowDockLabels,
                                     modifier = Modifier.testTag("show_dock_labels_toggle")
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                ToggleRow(
-                                    title = "Show Dock in App Drawer",
-                                    subtitle = "Display dock icons at the bottom of the app drawer",
-                                    checked = preferences.showDockInDrawer,
-                                    onCheckedChange = viewModel::setShowDockInDrawer,
-                                    modifier = Modifier.testTag("show_dock_in_drawer_home_toggle")
                                 )
                                 SettingsSubheader("Dock Style", showTopDivider = true)
                                 FlowRow(
@@ -1542,42 +1587,7 @@ fun SettingsScreen(
                                     onValueChange = { viewModel.setIconSizeDp(it.roundToInt()) },
                                     valueRange = 40f..84f,
                                     modifier = Modifier.testTag("icon_size_slider")
-                                 )
-
-                                 Spacer(modifier = Modifier.height(10.dp))
-                                 ToggleRow(
-                                     title = "Match Unthemed Icon Shape",
-                                     subtitle = "Automatically match unthemed icons' shape to themed ones",
-                                     checked = preferences.matchUnthemedIconShape,
-                                     onCheckedChange = viewModel::setMatchUnthemedIconShape,
-                                     modifier = Modifier.testTag("match_unthemed_icon_shape_toggle")
-                                 )
-                                 Spacer(modifier = Modifier.height(8.dp))
-                                 Row(
-                                     modifier = Modifier.fillMaxWidth(),
-                                     verticalAlignment = Alignment.CenterVertically,
-                                     horizontalArrangement = Arrangement.SpaceBetween
-                                 ) {
-                                     Column(modifier = Modifier.weight(1f)) {
-                                         Text(
-                                             text = "Autogen Icon Shapes",
-                                             style = MaterialTheme.typography.bodyMedium,
-                                             fontWeight = FontWeight.Medium,
-                                             color = MaterialTheme.colorScheme.onSurface
-                                         )
-                                         Text(
-                                             text = "Re-generate and sync app icon shapes",
-                                             style = MaterialTheme.typography.bodySmall,
-                                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                                         )
-                                     }
-                                     TextButton(
-                                         onClick = { viewModel.autogenIconShapes() },
-                                         modifier = Modifier.testTag("icon_autogen_button")
-                                     ) {
-                                         Text("Autogen")
-                                     }
-                                 }
+                                )
 
                                 Column(
                                     modifier = Modifier
@@ -1765,6 +1775,45 @@ fun SettingsScreen(
                                                 )
                                             }
                                         }
+
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            OutlinedButton(
+                                                onClick = viewModel::seedDemoNotificationBadges,
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("seed_demo_badges_button")
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.NotificationsNone,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                Text(
+                                                    text = "Test Badges",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    StillNotificationListenerService.openNotificationAccessSettings(context)
+                                                },
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .testTag("notification_access_button")
+                                            ) {
+                                                Text(
+                                                    text = "Listener Access",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1821,8 +1870,9 @@ fun SettingsScreen(
                                 initialExpanded = false
                             ) {
                                 GlobalThemePresetRow(
-                                    activePresetName = stagedPreset.name,
+                                    activePresetName = if (previewingSavedTheme != null) null else stagedPreset.name,
                                     onSelectPreset = { preset ->
+                                        previewingSavedTheme = null
                                         stagedThemePresetName = preset.name
                                         previewingUniversalPreset = preset != GlobalStylePreset.CUSTOM
                                         justAppliedPresetName = null
@@ -2499,6 +2549,20 @@ fun SettingsScreen(
                                             Spacer(modifier = Modifier.width(8.dp))
                                             Text("Apply ${stagedPreset.displayName}")
                                         }
+                                        FilledTonalButton(
+                                            onClick = { showSaveCustomThemeDialog = true },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("universal_theme_save_custom_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Save,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text("Save as Custom Theme")
+                                        }
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -2720,6 +2784,39 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+
+                        item(key = "appearance_saved_custom_themes_section") {
+                            SavedCustomThemesSectionCard(
+                                viewModel = viewModel,
+                                previewingThemeId = previewingSavedTheme?.id,
+                                statusMessage = customThemeStatus,
+                                onPreviewTheme = { theme ->
+                                    previewingUniversalPreset = false
+                                    previewingSavedTheme = if (previewingSavedTheme?.id == theme.id) null else theme
+                                },
+                                onApplyTheme = { theme ->
+                                    previewingSavedTheme = null
+                                    previewingUniversalPreset = false
+                                    viewModel.applyCustomTheme(theme.id) { result ->
+                                        customThemeStatus = result.fold(
+                                            onSuccess = { name -> false to "Applied theme \"$name\"." },
+                                            onFailure = { err -> true to (err.message ?: "Could not apply custom theme.") }
+                                        )
+                                    }
+                                },
+                                onUpdateTheme = { theme ->
+                                    viewModel.overwriteCustomTheme(theme.id) { updated ->
+                                        customThemeStatus = if (updated) {
+                                            false to "Updated theme \"${theme.name}\"."
+                                        } else {
+                                            true to "Could not update custom theme."
+                                        }
+                                    }
+                                },
+                                onRequestSaveTheme = { showSaveCustomThemeDialog = true },
+                                onRequestDeleteTheme = { theme -> pendingDeleteCustomTheme = theme }
+                            )
                         }
 
                         item(key = "appearance_text_settings_section") {
@@ -2973,14 +3070,6 @@ fun SettingsScreen(
                                     checked = preferences.drawerSearchAtBottom,
                                     onCheckedChange = viewModel::setDrawerSearchAtBottom,
                                     modifier = Modifier.testTag("drawer_search_bottom_toggle")
-                                )
-                                SettingsSubheader("Dock", showTopDivider = true)
-                                ToggleRow(
-                                    title = "Show Dock in App Drawer",
-                                    subtitle = "Display dock icons at the bottom of the app drawer",
-                                    checked = preferences.showDockInDrawer,
-                                    onCheckedChange = viewModel::setShowDockInDrawer,
-                                    modifier = Modifier.testTag("show_dock_in_drawer_toggle")
                                 )
                                 SettingsSubheader("Columns", showTopDivider = true)
                                 val resolvedDrawerCols = when (preferences.drawerLayoutMode) {
@@ -3610,7 +3699,11 @@ fun SettingsScreen(
                                 title = "Drawer Folder Backdrop",
                                 subtitle = "Backdrop behind apps when a drawer folder is opened",
                                 icon = Icons.Outlined.Wallpaper,
-                                sectionTag = "drawer_category_bg_card"
+                                sectionTag = "drawer_category_bg_card",
+                                initialExpanded = false,
+                                onExpandedChange = { expanded ->
+                                    drawerFolderBackdropSectionExpanded = expanded
+                                }
                             ) {
                                 SettingsSubheader("Backdrop Style")
                                 FlowRow(
@@ -4142,6 +4235,39 @@ fun SettingsScreen(
                 pendingDeleteProfile = null
                 viewModel.deleteConfigProfile(target.id) {
                     miscProfileStatus = false to "Deleted profile \"${target.name}\"."
+                }
+            }
+        )
+    }
+
+    if (showSaveCustomThemeDialog) {
+        SaveCustomThemeDialog(
+            preferences = preferences,
+            onDismiss = { showSaveCustomThemeDialog = false },
+            onSave = { name ->
+                showSaveCustomThemeDialog = false
+                viewModel.saveCustomTheme(name) { saved ->
+                    customThemeStatus = if (saved != null) {
+                        false to "Saved custom theme \"${saved.name}\"."
+                    } else {
+                        true to "Could not save custom theme."
+                    }
+                }
+            }
+        )
+    }
+
+    pendingDeleteCustomTheme?.let { target ->
+        DeleteCustomThemeDialog(
+            theme = target,
+            onDismiss = { pendingDeleteCustomTheme = null },
+            onConfirmDelete = {
+                pendingDeleteCustomTheme = null
+                if (previewingSavedTheme?.id == target.id) {
+                    previewingSavedTheme = null
+                }
+                viewModel.deleteCustomTheme(target.id) {
+                    customThemeStatus = false to "Deleted theme \"${target.name}\"."
                 }
             }
         )
@@ -4727,6 +4853,7 @@ fun SettingsScreen(
             }
         )
     }
+}
 }
 }
 

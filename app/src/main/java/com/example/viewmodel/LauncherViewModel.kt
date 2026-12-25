@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AppWidgetController
 import com.example.data.InstalledAppsRepository
 import com.example.data.PreferencesRepository
+import com.example.data.StillNotificationListenerService
 import com.example.data.SystemWidgetProviderItem
 import com.example.model.AccentPalette
 import com.example.ui.theme.WallpaperPalette
@@ -39,6 +40,7 @@ import com.example.model.IconPackStyle
 import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
 import com.example.model.NotificationBadgeStyle
+import com.example.model.SavedCustomTheme
 import com.example.model.SearchBarMode
 import com.example.model.SearchBarPosition
 import com.example.model.ThemeMode
@@ -75,6 +77,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         )
 
     val savedProfiles: StateFlow<List<ConfigProfile>> = preferencesRepository.savedProfilesFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyList()
+        )
+
+    val savedCustomThemes: StateFlow<List<SavedCustomTheme>> = preferencesRepository.savedCustomThemesFlow
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
@@ -124,19 +133,127 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     @Volatile
     private var wasHostStopped = false
 
+    private val uiPositionPrefs = application.getSharedPreferences(
+        "still_ui_position_state",
+        android.content.Context.MODE_PRIVATE
+    )
+
     @Volatile
-    var lastSettingsTabName: String = "HOME"
+    var lastSettingsTabName: String = uiPositionPrefs.getString("settings_last_tab", "HOME")
+        ?.takeIf { it.isNotBlank() }
+        ?: "HOME"
         private set
 
-    private val settingsScrollPositions = mutableMapOf<String, Pair<Int, Int>>()
+    private val settingsScrollPositions: MutableMap<String, Pair<Int, Int>> = run {
+        val map = mutableMapOf<String, Pair<Int, Int>>()
+        val raw = uiPositionPrefs.getString("settings_scroll_positions", null)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val obj = org.json.JSONObject(raw)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    val pair = obj.optJSONArray(key)
+                    if (pair != null && pair.length() >= 2) {
+                        map[key] = pair.optInt(0, 0).coerceAtLeast(0) to pair.optInt(1, 0).coerceAtLeast(0)
+                    }
+                }
+            }
+        }
+        map
+    }
+
+    private val settingsExpandedSections: MutableMap<String, Boolean> = run {
+        val map = mutableMapOf<String, Boolean>()
+        val raw = uiPositionPrefs.getString("settings_expanded_sections", null)
+        if (!raw.isNullOrBlank()) {
+            runCatching {
+                val obj = org.json.JSONObject(raw)
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    map[key] = obj.optBoolean(key, false)
+                }
+            }
+        }
+        map
+    }
+
+    @Volatile
+    private var rememberedHomePageIndex: Int = uiPositionPrefs.getInt("home_page_index", -1)
+
+    @Volatile
+    private var rememberedDockPageIndex: Int = uiPositionPrefs.getInt("home_dock_page_index", 0).coerceAtLeast(0)
 
     fun saveSettingsPosition(tabName: String, firstVisibleIndex: Int, scrollOffset: Int) {
+        val safeIndex = firstVisibleIndex.coerceAtLeast(0)
+        val safeOffset = scrollOffset.coerceAtLeast(0)
         lastSettingsTabName = tabName
-        settingsScrollPositions[tabName] = firstVisibleIndex.coerceAtLeast(0) to scrollOffset.coerceAtLeast(0)
+        settingsScrollPositions[tabName] = safeIndex to safeOffset
+        val encoded = org.json.JSONObject().apply {
+            settingsScrollPositions.forEach { (k, v) ->
+                put(k, org.json.JSONArray().put(v.first).put(v.second))
+            }
+        }.toString()
+        uiPositionPrefs.edit()
+            .putString("settings_last_tab", tabName)
+            .putString("settings_scroll_positions", encoded)
+            .commit()
     }
 
     fun getSettingsScrollPosition(tabName: String): Pair<Int, Int> {
         return settingsScrollPositions[tabName] ?: (0 to 0)
+    }
+
+    fun setSettingsSectionExpanded(sectionTag: String, expanded: Boolean) {
+        if (sectionTag.isBlank()) return
+        if (settingsExpandedSections[sectionTag] == expanded) return
+        settingsExpandedSections[sectionTag] = expanded
+        val encoded = org.json.JSONObject().apply {
+            settingsExpandedSections.forEach { (k, v) -> put(k, v) }
+        }.toString()
+        uiPositionPrefs.edit()
+            .putString("settings_expanded_sections", encoded)
+            .commit()
+    }
+
+    fun getSettingsSectionExpanded(sectionTag: String): Boolean? {
+        return settingsExpandedSections[sectionTag]
+    }
+
+    fun saveHomePageIndex(pageIndex: Int) {
+        val safePage = pageIndex.coerceAtLeast(0)
+        if (rememberedHomePageIndex == safePage) return
+        rememberedHomePageIndex = safePage
+        uiPositionPrefs.edit()
+            .putInt("home_page_index", safePage)
+            .commit()
+    }
+
+    fun getRememberedHomePageIndex(): Int? {
+        return rememberedHomePageIndex.takeIf { it >= 0 }
+    }
+
+    fun saveDockPageIndex(pageIndex: Int) {
+        val safePage = pageIndex.coerceAtLeast(0)
+        if (rememberedDockPageIndex == safePage) return
+        rememberedDockPageIndex = safePage
+        uiPositionPrefs.edit()
+            .putInt("home_dock_page_index", safePage)
+            .commit()
+    }
+
+    fun getRememberedDockPageIndex(): Int {
+        return rememberedDockPageIndex
+    }
+
+    internal fun clearRememberedUiPositions() {
+        lastSettingsTabName = "HOME"
+        settingsScrollPositions.clear()
+        settingsExpandedSections.clear()
+        rememberedHomePageIndex = -1
+        rememberedDockPageIndex = 0
+        uiPositionPrefs.edit().clear().commit()
     }
 
     fun resetAllCustomAppIcons() = updatePref { prefs ->
@@ -170,6 +287,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         // Ensure saved config profiles remain synced with durable backup storage across updates
         viewModelScope.launch {
             runCatching { preferencesRepository.syncSavedProfilesMirror() }
+        }
+
+        // Collect live system notifications from StillNotificationListenerService
+        viewModelScope.launch {
+            StillNotificationListenerService.liveNotificationCounts.collect { liveCounts ->
+                if (liveCounts.isNotEmpty()) {
+                    updatePref { prefs ->
+                        val merged = prefs.appBadgeCounts.toMutableMap()
+                        liveCounts.forEach { (pkg, count) ->
+                            if (count > 0) {
+                                merged[pkg] = count
+                            } else {
+                                merged.remove(pkg)
+                            }
+                        }
+                        prefs.copy(appBadgeCounts = merged)
+                    }
+                }
+            }
         }
 
         // Keep dynamic wallpaper palette synchronized with wallpaper selection and system wallpaper changes
@@ -4521,6 +4657,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun clearAllAppBadges() = updatePref { prefs ->
         if (prefs.appBadgeCounts.isEmpty()) prefs else prefs.copy(appBadgeCounts = emptyMap())
     }
+    fun seedDemoNotificationBadges() {
+        val samplePkgs = installedApps.value.map { it.key.packageName }.filter { it.isNotBlank() }
+        val effectivePkgs = if (samplePkgs.isNotEmpty()) samplePkgs else listOf(
+            "com.google.android.gm",
+            "com.google.android.apps.messaging",
+            "com.whatsapp",
+            "com.google.android.dialer",
+            "com.google.android.youtube",
+            "com.android.chrome"
+        )
+        StillNotificationListenerService.seedDemoNotificationBadges(effectivePkgs)
+        val sampleCounts = listOf(1, 3, 2, 5, 1, 4)
+        val map = mutableMapOf<String, Int>()
+        effectivePkgs.take(6).forEachIndexed { idx, pkg ->
+            map[pkg] = sampleCounts.getOrElse(idx) { 1 }
+        }
+        updatePref { it.copy(notificationDotsEnabled = true, appBadgeCounts = it.appBadgeCounts + map) }
+    }
     fun setPersistentSearchBarEnabled(enabled: Boolean) = updatePref { it.copy(persistentSearchBarEnabled = enabled) }
     fun setSearchBarMode(mode: SearchBarMode) = updatePref { it.copy(searchBarMode = mode) }
     fun setSearchBarStyle(style: SearchBarStyle) = updatePref { it.copy(searchBarStyle = style) }
@@ -4637,7 +4791,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun setShowDrawerArrow(show: Boolean) = updatePref { it.copy(showDrawerArrow = show) }
     fun setShowDock(show: Boolean) = updatePref { it.copy(showDock = show) }
-    fun setShowDockInDrawer(show: Boolean) = updatePref { it.copy(showDockInDrawer = show) }
     fun setDockColumns(cols: Int) = updatePref { prefs ->
         val maxCols = if (prefs.activeLayoutProfile == DeviceLayoutProfile.TABLET) 12 else 8
         val clamped = cols.coerceIn(3, maxCols)
@@ -5903,6 +6056,42 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             runCatching { preferencesRepository.deleteConfigProfile(profileId) }
             onComplete()
         }
+    }
+
+    fun saveCustomTheme(name: String, onResult: (SavedCustomTheme?) -> Unit = {}) {
+        viewModelScope.launch {
+            val saved = runCatching { preferencesRepository.saveCustomTheme(name) }.getOrNull()
+            onResult(saved)
+        }
+    }
+
+    fun overwriteCustomTheme(themeId: String, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val updated = runCatching { preferencesRepository.overwriteCustomTheme(themeId) }
+                .getOrDefault(false)
+            onResult(updated)
+        }
+    }
+
+    fun applyCustomTheme(themeId: String, onResult: (Result<String>) -> Unit = {}) {
+        viewModelScope.launch {
+            val result = preferencesRepository.applyCustomTheme(themeId)
+            onResult(result)
+        }
+    }
+
+    fun deleteCustomTheme(themeId: String, onComplete: () -> Unit = {}) {
+        viewModelScope.launch {
+            runCatching { preferencesRepository.deleteCustomTheme(themeId) }
+            onComplete()
+        }
+    }
+
+    fun previewPreferencesForCustomTheme(
+        theme: SavedCustomTheme,
+        prefs: LauncherPreferences
+    ): LauncherPreferences {
+        return PreferencesRepository.applyThemeSnapshotToPreferences(prefs, theme.themeSnapshotJson)
     }
 
     fun exportFullBackupJson(onResult: (Result<String>) -> Unit) {

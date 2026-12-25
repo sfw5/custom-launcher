@@ -70,6 +70,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TravelExplore
@@ -79,6 +80,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import com.example.ui.theme.calculateAdaptiveLayoutMetrics
 import androidx.compose.runtime.Composable
@@ -317,12 +319,6 @@ fun AppDrawerScreen(
                 calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
             }
             val isGridMode = preferences.drawerLayoutMode == DrawerLayoutMode.CLEAN_GRID
-            val appsByKey = remember(apps) { apps.associateBy { it.key.serialized() } }
-            val maxDockTotal = if (adaptive.isTablet) 24 else 14
-            val dockCols = if (adaptive.isTablet) preferences.dockColumns.coerceIn(3, 12) else preferences.dockColumns.coerceIn(3, 8)
-            val dockApps = remember(preferences.dockKeys, appsByKey, maxDockTotal) {
-                preferences.dockKeys.mapNotNull { appsByKey[it] }.take(maxDockTotal)
-            }
             val drawerPadDp = preferences.drawerPaddingDp.coerceIn(0, 32).dp
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -518,6 +514,47 @@ fun AppDrawerScreen(
                 if (!preferences.drawerSearchAtBottom) {
                     Box(modifier = Modifier.padding(horizontal = if (isGridMode) 4.dp else 0.dp)) {
                         searchBar()
+                    }
+                }
+
+                var showHelpTip by remember { mutableStateOf(true) }
+                if (showHelpTip && query.isBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isGridMode) 4.dp else 0.dp, vertical = 4.dp)
+                            .testTag("drawer_add_to_home_tip")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Touch and Hold > Select \"Add to Home\" while in the app drawer.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { showHelpTip = false }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Dismiss tip",
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -886,26 +923,6 @@ fun AppDrawerScreen(
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                if (preferences.showDock && preferences.showDockInDrawer && dockApps.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    HomeDockView(
-                        preferences = preferences,
-                        dockApps = dockApps,
-                        externalIconMap = externalIconMap,
-                        dockCols = dockCols,
-                        isDraggingApp = isDraggingApp,
-                        onLaunchApp = onLaunchApp,
-                        onLongPressApp = onLongPressApp,
-                        onStartAppDrag = onStartAppDrag,
-                        onUpdateAppDrag = onUpdateAppDrag,
-                        onEndAppDrag = onEndAppDrag,
-                        containerTestTag = "drawer_dock_container",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("drawer_dock")
-                    )
-                    Spacer(modifier = Modifier.height(if (adaptive.isTablet) 8.dp else 4.dp))
-                }
             }
 
             var lastOpenedFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }

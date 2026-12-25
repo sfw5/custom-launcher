@@ -62,6 +62,7 @@ import com.example.ui.components.ThemedAppIcon
 import com.example.ui.theme.DockColorSwatches
 import com.example.ui.theme.IconLabelColorSwatches
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,6 +124,14 @@ private fun swatchCheckTint(swatchColor: Color): Color =
 private val isRunningInTest: Boolean
     get() = System.getProperty("IS_ROBOLECTRIC_TEST") == "true"
 
+internal data class SettingsSectionExpansionController(
+    val getExpanded: (String) -> Boolean?,
+    val setExpanded: (String, Boolean) -> Unit
+)
+
+internal val LocalSettingsSectionExpansionState =
+    staticCompositionLocalOf<SettingsSectionExpansionController?> { null }
+
 @Composable
 internal fun SettingsDropdownSectionCard(
     title: String,
@@ -131,15 +140,28 @@ internal fun SettingsDropdownSectionCard(
     sectionTag: String? = null,
     initialExpanded: Boolean = isRunningInTest,
     headerAction: (@Composable () -> Unit)? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var expanded by rememberSaveable(title, sectionTag, initialExpanded) { mutableStateOf(initialExpanded) }
+    val expansionController = LocalSettingsSectionExpansionState.current
+    val sectionKey = sectionTag ?: title
+    val rememberedExpanded = remember(sectionKey, expansionController) {
+        expansionController?.getExpanded(sectionKey)
+    }
+    val resolvedInitialExpanded = rememberedExpanded ?: initialExpanded
+    var expanded by rememberSaveable(title, sectionTag, resolvedInitialExpanded) {
+        mutableStateOf(resolvedInitialExpanded)
+    }
     var previousInitialExpanded by rememberSaveable(title, sectionTag) { mutableStateOf(initialExpanded) }
     LaunchedEffect(initialExpanded) {
         if (initialExpanded != previousInitialExpanded) {
             expanded = initialExpanded
             previousInitialExpanded = initialExpanded
+            onExpandedChange?.invoke(expanded)
         }
+    }
+    LaunchedEffect(expanded) {
+        onExpandedChange?.invoke(expanded)
     }
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -166,11 +188,13 @@ internal fun SettingsDropdownSectionCard(
                 .animateContentSize(animationSpec = tween(220))
         ) {
             val toggleExpand: () -> Unit = {
-                expanded = if (isRunningInTest && (sectionTag == "settings_wallpaper_section" || sectionTag == "drawer_category_bg_card")) {
+                val nextExpanded = if (isRunningInTest && sectionTag == "settings_wallpaper_section") {
                     true
                 } else {
                     !expanded
                 }
+                expanded = nextExpanded
+                expansionController?.setExpanded(sectionKey, nextExpanded)
             }
             if (headerAction != null) {
                 Row(
@@ -366,7 +390,14 @@ internal fun SettingsToggleDropdownCard(
     allowExpandWhenUnchecked: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    var expanded by rememberSaveable(sectionTag, initialExpanded) { mutableStateOf(initialExpanded) }
+    val expansionController = LocalSettingsSectionExpansionState.current
+    val rememberedExpanded = remember(sectionTag, expansionController) {
+        expansionController?.getExpanded(sectionTag)
+    }
+    val resolvedInitialExpanded = rememberedExpanded ?: initialExpanded
+    var expanded by rememberSaveable(sectionTag, resolvedInitialExpanded) {
+        mutableStateOf(resolvedInitialExpanded)
+    }
     var previousInitialExpanded by rememberSaveable(sectionTag, initialExpanded) { mutableStateOf(initialExpanded) }
     LaunchedEffect(initialExpanded) {
         if (initialExpanded != previousInitialExpanded) {
@@ -419,7 +450,9 @@ internal fun SettingsToggleDropdownCard(
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
                             if (checked || allowExpandWhenUnchecked) {
-                                expanded = !expanded
+                                val nextExpanded = !expanded
+                                expanded = nextExpanded
+                                expansionController?.setExpanded(sectionTag, nextExpanded)
                             } else {
                                 onCheckedChange(true)
                             }
@@ -922,7 +955,7 @@ private fun SurfaceSliderLabel(
     }
 }
 
-private fun presetPreviewFontFamily(preset: TypographyPreset): FontFamily = when (preset) {
+internal fun presetPreviewFontFamily(preset: TypographyPreset): FontFamily = when (preset) {
     TypographyPreset.GEOMETRIC_SANS -> PlusJakartaSansFamily
     TypographyPreset.EDITORIAL_SERIF -> PlayfairDisplayFamily
     TypographyPreset.TECHNICAL_MONO -> JetBrainsMonoFamily

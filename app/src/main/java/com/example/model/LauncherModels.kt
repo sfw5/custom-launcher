@@ -612,6 +612,50 @@ data class ConfigProfile(
     }
 }
 
+data class SavedCustomTheme(
+    val id: String,
+    val name: String,
+    val savedAtMs: Long,
+    val themeSnapshotJson: String,
+    val previewAccentHex: Long = AccentPalette.SAGE.swatchHex,
+    val previewSurfaceHex: Long? = null,
+    val previewBorderHex: Long? = null,
+    val previewTextHex: Long? = 0xFFFFFFFFL,
+    val previewCornerDp: Int = 22,
+    val previewOpacity: Float = 0.34f,
+    val previewBlurDp: Float = 10f,
+    val previewShowBorder: Boolean = true,
+    val previewTypographyName: String = TypographyPreset.GEOMETRIC_SANS.name,
+    val previewTextBold: Boolean = false,
+    val previewTextShadow: Boolean = true,
+    val previewTextHighContrast: Boolean = false,
+    val previewThemeModeName: String = ThemeMode.SYSTEM.name,
+    val previewWallpaperName: String = WallpaperStyle.ALPINE_DAWN.name
+) {
+    val previewTypographyPreset: TypographyPreset
+        get() = runCatching { TypographyPreset.valueOf(previewTypographyName) }
+            .getOrDefault(TypographyPreset.GEOMETRIC_SANS)
+
+    val previewThemeMode: ThemeMode
+        get() = runCatching { ThemeMode.valueOf(previewThemeModeName) }
+            .getOrDefault(ThemeMode.SYSTEM)
+
+    fun summarySubtitle(): String {
+        val modeLabel = when (previewThemeMode) {
+            ThemeMode.LIGHT -> "Light"
+            ThemeMode.DARK -> "Dark"
+            ThemeMode.SYSTEM -> "System"
+        }
+        val fontLabel = previewTypographyPreset.displayName
+        val styleLabel = when {
+            previewOpacity <= 0.05f -> "Clear"
+            previewBlurDp > 1f && previewOpacity < 0.85f -> "Frosted"
+            else -> "Matte"
+        }
+        return "$modeLabel · $styleLabel · $fontLabel"
+    }
+}
+
 data class FormFactorLayoutSnapshot(
     val gridColumns: Int = 4,
     val gridRows: Int = 5,
@@ -748,7 +792,7 @@ data class LauncherPreferences(
     val searchBarBackgroundOverwrite: Boolean = false,
     val showDrawerArrow: Boolean = true,
     val showDock: Boolean = true,
-    val showDockInDrawer: Boolean = true,
+    val showDockInDrawer: Boolean = false,
     val dockStyle: DockStyle = DockStyle.ROUNDED,
     val dockColumns: Int = 5,
     val dockIconSizeDp: Int = 52,
@@ -843,7 +887,7 @@ data class LauncherPreferences(
     val googleSearchHistory: List<String> = emptyList(),
     val swipeUpAction: GestureBinding = GestureBinding(GestureAction.OPEN_DRAWER),
     val swipeDownAction: GestureBinding = GestureBinding(GestureAction.EXPAND_NOTIFICATIONS),
-    val swipeRightAction: GestureBinding = GestureBinding(GestureAction.OPEN_GOOGLE_APP),
+    val swipeRightAction: GestureBinding = GestureBinding(GestureAction.NONE),
     val doubleTapAction: GestureBinding = GestureBinding(GestureAction.NONE),
     val twoFingerSwipeUpAction: GestureBinding = GestureBinding(GestureAction.NONE),
     val twoFingerSwipeDownAction: GestureBinding = GestureBinding(GestureAction.NONE),

@@ -442,8 +442,8 @@ fun HomeScreen(
                 val gapY = adaptive.adaptiveHomeGapY(maxRows)
                 val gridInnerW = (maxWidth - gridMarginH * 2).coerceAtLeast(160.dp)
                 val gridInnerH = (maxHeight - gridMarginTop - gridMarginBottom).coerceAtLeast(180.dp)
-                val cellW = ((gridInnerW - gapX * (cols - 1)) / cols).coerceAtLeast(48.dp)
-                val cellH = ((gridInnerH - gapY * (maxRows - 1)) / maxRows).coerceAtLeast(52.dp)
+                val cellW = ((gridInnerW - gapX * (cols - 1)) / cols).coerceAtLeast(36.dp)
+                val cellH = ((gridInnerH - gapY * (maxRows - 1)) / maxRows).coerceAtLeast(48.dp)
                 val density = LocalDensity.current
                 val cellWPx = with(density) { (cellW + gapX).toPx() }
                 val cellHPx = with(density) { (cellH + gapY).toPx() }
@@ -570,15 +570,9 @@ fun HomeScreen(
                         }
                         val cellMaxIcon = minOf(
                             cellH.value - homeLabelReserve,
-                            cellW.value - 8f
+                            cellW.value - 2f
                         ).toInt().coerceIn(32, adaptive.homeIconMaxSizeDp)
-                        val homeScreenScale = when {
-                            adaptive.isExpanded -> 1.06f
-                            adaptive.isTablet -> 1.03f
-                            else -> 1f
-                        }
-                        val maxIconForCell = kotlin.math.round(preferences.iconSizeDp * homeScreenScale)
-                            .toInt()
+                        val maxIconForCell = preferences.iconSizeDp
                             .coerceIn(32, cellMaxIcon)
 
                         if (homeFolder != null) {
@@ -1124,6 +1118,8 @@ fun StationaryHomeBottomBar(
     onEndAppDrag: (cancelled: Boolean) -> Unit,
     onDockSlotBoundsChanged: (HomeDropTarget.DockSlot, Rect) -> Unit,
     onDockContainerBoundsChanged: (Rect?) -> Unit = {},
+    initialDockPageIndex: Int = 0,
+    onDockPageChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDraggingApp = draggingApp != null
@@ -1195,6 +1191,7 @@ fun StationaryHomeBottomBar(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
                                 .clickable { onSelectHomePage(-1) }
                                 .padding(horizontal = 4.dp, vertical = 8.dp)
@@ -1220,6 +1217,7 @@ fun StationaryHomeBottomBar(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
                                 .clickable { onSelectHomePage(idx) }
                                 .padding(horizontal = 4.dp, vertical = 8.dp)
@@ -1276,6 +1274,8 @@ fun StationaryHomeBottomBar(
                     onDockSlotBoundsChanged = onDockSlotBoundsChanged,
                     onDockContainerBoundsChanged = onDockContainerBoundsChanged,
                     onCustomizeDock = onCustomizeDock,
+                    initialDockPageIndex = initialDockPageIndex,
+                    onDockPageChanged = onDockPageChanged,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -1316,6 +1316,8 @@ fun HomeDockView(
     onDockContainerBoundsChanged: ((Rect?) -> Unit)? = null,
     onCustomizeDock: ((Rect?) -> Unit)? = null,
     containerTestTag: String = "home_dock_container",
+    initialDockPageIndex: Int = 0,
+    onDockPageChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val showDockLabels = preferences.showDockLabels && !preferences.themeHideText
@@ -1348,54 +1350,66 @@ fun HomeDockView(
         val dockPageSize = dockCols
         val dockPages = (0 until dockSlotCount).chunked(dockPageSize)
         val visibleSlotsCount = if (dockPages.size > 1) dockCols else dockSlotCount
-        val availableRowW = (targetContainerMaxW - (dockHorizontalPadding * 2)).coerceAtLeast(40.dp)
-        val slotW = availableRowW / visibleSlotsCount.coerceAtLeast(1)
-        val maxIconW = (slotW - 4.dp).coerceAtLeast(36.dp).value.toInt()
-        val renderedIconSizeDp = requestedDockIconSizeDp.coerceAtMost(maxIconW)
+        // Clamp dock icon size strictly against the full available dock track width so changing
+        // Dock Width or Dock Height NEVER shrinks or resizes Dock Icons.
+        val fullTrackAvailableW = (maxWidth - (dockHorizontalPadding * 2)).coerceAtLeast(40.dp)
+        val fullTrackSlotW = fullTrackAvailableW / visibleSlotsCount.coerceAtLeast(1)
+        val fullTrackMaxIconW = (fullTrackSlotW - 2.dp).coerceAtLeast(36.dp).value.toInt()
+        val renderedIconSizeDp = requestedDockIconSizeDp.coerceAtMost(fullTrackMaxIconW)
         val singleRowSlotHeight = (renderedIconSizeDp + labelExtraDp).dp
-        val effectiveRowHeight = if (customHeightDp > 0) {
-            (customHeightDp.dp - (dockVerticalPadding * 2)).coerceAtLeast(36.dp)
-        } else {
-            singleRowSlotHeight
-        }
+        val naturalDockHeight = singleRowSlotHeight + (dockVerticalPadding * 2) + shelfBottomLift
+        val backdropHeight = if (customHeightDp > 0) customHeightDp.dp else naturalDockHeight
+        val outerDockHeight = maxOf(backdropHeight, naturalDockHeight)
+
+        // Icon row follows Dock Width when icons fit comfortably, and expands to fit icons at
+        // their exact dockIconSizeDp without ever squeezing them when Dock Width is narrower.
+        val minIconsRowW = ((renderedIconSizeDp + 4) * visibleSlotsCount).dp
+            .coerceAtMost(fullTrackAvailableW)
+        val preferredIconsRowW = (targetContainerMaxW - (dockHorizontalPadding * 2))
+            .coerceAtLeast(minIconsRowW)
+            .coerceAtMost(fullTrackAvailableW)
 
         val containerWidthMod = if (customWidthPercent > 0) {
             Modifier.width(targetContainerMaxW)
         } else {
             Modifier.fillMaxWidth().widthIn(max = targetContainerMaxW)
         }
-        val containerHeightMod = if (customHeightDp > 0) {
-            Modifier.height(customHeightDp.dp)
-        } else {
-            Modifier.wrapContentHeight()
-        }
 
-        FrostedDockContainer(
-            preferences = preferences,
-            shape = dockShape,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .then(containerWidthMod)
-                .then(containerHeightMod)
-                .onGloballyPositioned { coords ->
-                    if (coords.isAttached) {
-                        val bounds = coords.boundsInRoot()
-                        dockBounds = bounds
-                        onDockContainerBoundsChanged?.invoke(bounds)
-                    }
-                }
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                    onLongClick = {
-                        if (!preferences.homeLayoutLocked && !dockChildTouchActive) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onCustomizeDock?.invoke(dockBounds)
+                .fillMaxWidth()
+                .height(outerDockHeight)
+        ) {
+            // Backdrop layer sized strictly by Dock Width & Dock Height
+            FrostedDockContainer(
+                preferences = preferences,
+                shape = dockShape,
+                modifier = Modifier
+                    .then(containerWidthMod)
+                    .height(backdropHeight)
+                    .onGloballyPositioned { coords ->
+                        if (coords.isAttached) {
+                            val bounds = coords.boundsInRoot()
+                            dockBounds = bounds
+                            onDockContainerBoundsChanged?.invoke(bounds)
                         }
                     }
-                )
-                .testTag(containerTestTag)
-        ) {
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                        onLongClick = {
+                            if (!preferences.homeLayoutLocked && !dockChildTouchActive) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onCustomizeDock?.invoke(dockBounds)
+                            }
+                        }
+                    )
+                    .testTag(containerTestTag)
+            ) {}
+
+            // Dock icons layer centered over the backdrop at exact Dock Icon Size
             @Composable
             fun RowScope.DockSlotItem(dockIdx: Int) {
                 val target = HomeDropTarget.DockSlot(dockIdx)
@@ -1405,7 +1419,7 @@ fun HomeDockView(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .height(effectiveRowHeight)
+                        .height(singleRowSlotHeight)
                         .testTag("home_dock_slot_$dockIdx")
                         .onGloballyPositioned { coords ->
                             onDockSlotBoundsChanged?.invoke(target, coords.boundsInRoot())
@@ -1489,31 +1503,34 @@ fun HomeDockView(
                 }
             }
 
-            val pagerState = rememberPagerState(pageCount = { dockPages.size.coerceAtLeast(1) })
+            val safeInitialDockPage = initialDockPageIndex.coerceIn(0, (dockPages.size - 1).coerceAtLeast(0))
+            val pagerState = rememberPagerState(
+                initialPage = safeInitialDockPage,
+                pageCount = { dockPages.size.coerceAtLeast(1) }
+            )
+            LaunchedEffect(pagerState.currentPage, dockPages.size) {
+                if (dockPages.size > 1) {
+                    onDockPageChanged(pagerState.currentPage.coerceIn(0, dockPages.size - 1))
+                }
+            }
 
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (customHeightDp > 0) Modifier.fillMaxHeight() else Modifier.wrapContentHeight())
-                    .padding(
-                        start = dockHorizontalPadding,
-                        end = dockHorizontalPadding,
-                        top = dockVerticalPadding,
-                        bottom = (dockVerticalPadding + shelfBottomLift).coerceAtLeast(4.dp)
-                    )
+                    .width(preferredIconsRowW)
+                    .padding(bottom = shelfBottomLift)
             ) {
                 if (dockPages.size > 1) {
                     HorizontalPager(
                         state = pagerState,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(effectiveRowHeight)
+                            .height(singleRowSlotHeight)
                     ) { pageIdx ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(effectiveRowHeight),
+                                .height(singleRowSlotHeight),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val startIdx = pageIdx * dockPageSize
@@ -1531,7 +1548,7 @@ fun HomeDockView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(effectiveRowHeight),
+                            .height(singleRowSlotHeight),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         for (dockIdx in 0 until dockSlotCount) {

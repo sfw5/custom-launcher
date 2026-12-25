@@ -525,7 +525,6 @@ fun HomeFolderOverlay(
                         indication = null,
                         onClick = {
                             commitRenameIfEditing()
-                            onDismiss()
                         }
                     )
                     .testTag("home_folder_window_popup")
@@ -631,8 +630,8 @@ fun HomeFolderOverlay(
                                     modifier = Modifier.testTag("home_folder_customize_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Tune,
-                                        contentDescription = "Customize",
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "Edit folder",
                                         tint = popupContentColor
                                     )
                                 }
@@ -655,7 +654,35 @@ fun HomeFolderOverlay(
 
                     Spacer(modifier = Modifier.height(10.dp))
                     HorizontalDivider(color = popupContentColor.copy(alpha = 0.22f))
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Helpful contextual tip
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = popupContentColor.copy(alpha = 0.08f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_folder_edit_tip")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = popupContentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Click Edit Icon to edit folders.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = popupContentColor.copy(alpha = 0.75f)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
 
                     HomeFolderAppGrid(
                         apps = apps,
@@ -667,7 +694,6 @@ fun HomeFolderOverlay(
                         onDismiss = onDismiss,
                         onBackgroundTap = {
                             commitRenameIfEditing()
-                            onDismiss()
                         },
                         onLaunchApp = onLaunchApp,
                         onLongPressApp = onLongPressApp,
@@ -869,12 +895,12 @@ fun HomeFolderOverlay(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Tune,
-                                        contentDescription = "Customize folder",
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "Edit folder",
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Text(
-                                        text = "Customize",
+                                        text = "Edit",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -968,7 +994,34 @@ fun HomeFolderOverlay(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = fullscreenContentColor.copy(alpha = 0.24f))
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = fullscreenContentColor.copy(alpha = 0.08f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_fullscreen_folder_edit_tip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            tint = fullscreenContentColor.copy(alpha = 0.75f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Click Edit Icon to edit folders.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = fullscreenContentColor.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
 
                 HomeFolderAppGrid(
                     apps = apps,

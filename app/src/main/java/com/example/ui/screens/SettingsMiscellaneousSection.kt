@@ -538,7 +538,7 @@ internal fun BackupImportSectionCard(
 }
 
 @Composable
-private fun MiscStatusBanner(
+internal fun MiscStatusBanner(
     message: String,
     isError: Boolean,
     testTag: String

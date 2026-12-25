@@ -339,7 +339,7 @@ internal fun AppearanceLivePreviewCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = previewHeight)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
                 // Top: Theme summary bar + optional TOP Persistent Search Bar
                 Column(
@@ -522,16 +522,6 @@ internal fun AppearanceLivePreviewCard(
                         } else {
                             1f
                         }
-                        val previewDockWidthMod = if (preferences.dockWidthPercent > 0) {
-                            Modifier.fillMaxWidth(widthFraction)
-                        } else {
-                            Modifier.wrapContentWidth()
-                        }
-                        val previewDockHeightMod = if (preferences.dockHeightDp > 0) {
-                            Modifier.heightIn(min = (preferences.dockHeightDp * 0.48f).coerceIn(30f, 90f).dp)
-                        } else {
-                            Modifier
-                        }
                         val previewShelfLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 8.dp else 0.dp
                         BoxWithConstraints(
                             contentAlignment = Alignment.Center,
@@ -539,33 +529,62 @@ internal fun AppearanceLivePreviewCard(
                         ) {
                             val hPad = if (previewDockCols >= 8) 5.dp else 10.dp
                             val spacing = if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 7) 4.dp else 8.dp
-                            val availDockWidth = (maxWidth * widthFraction - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
+                            // Compute icon size against full preview width so Dock Width never shrinks Dock Icons
+                            val fullAvailWidth = (maxWidth - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
                                 .coerceAtLeast(14.dp * previewDockCols)
-                            val slotMaxWidth = (availDockWidth / previewDockCols).coerceAtLeast(14.dp)
-                            val desiredDockIconDp = 18f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 24f
+                            val slotMaxWidth = (fullAvailWidth / previewDockCols).coerceAtLeast(14.dp)
+                            val desiredDockIconDp = (preferences.dockIconSizeDp.coerceIn(36, 84) * 0.50f)
                             val dockPreviewIconSize = desiredDockIconDp.dp.coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(14.dp))
-                            FrostedDockContainer(
-                                preferences = preferences,
-                                shape = effectiveDockShape(preferences),
-                                isPreview = true,
-                                modifier = previewDockWidthMod
-                                    .then(previewDockHeightMod)
-                                    .testTag("appearance_preview_dock")
+                            val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                            val naturalPreviewHeight = dockPreviewIconSize + (if (showPreviewDockLabels) 14.dp else 0.dp) + 10.dp + previewShelfLift
+                            val backdropHeight = if (preferences.dockHeightDp > 0) {
+                                (preferences.dockHeightDp * 0.50f).coerceIn(26f, 92f).dp
+                            } else {
+                                naturalPreviewHeight
+                            }
+                            val outerPreviewHeight = maxOf(backdropHeight, naturalPreviewHeight)
+                            val backdropWidth = if (preferences.dockWidthPercent > 0) {
+                                (maxWidth * widthFraction).coerceAtLeast(48.dp)
+                            } else {
+                                maxWidth
+                            }
+                            val minIconsRowW = (dockPreviewIconSize * visibleDockApps.size.coerceAtLeast(1) +
+                                spacing * (visibleDockApps.size - 1).coerceAtLeast(0) + hPad * 2)
+                                .coerceAtMost(maxWidth)
+                            val iconsRowWidth = if (preferences.dockWidthPercent > 0) {
+                                backdropWidth.coerceAtLeast(minIconsRowW).coerceAtMost(maxWidth)
+                            } else {
+                                minIconsRowW
+                            }
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(outerPreviewHeight)
                             ) {
+                                FrostedDockContainer(
+                                    preferences = preferences,
+                                    shape = effectiveDockShape(preferences),
+                                    isPreview = true,
+                                    modifier = Modifier
+                                        .width(if (preferences.dockWidthPercent > 0) backdropWidth else iconsRowWidth)
+                                        .height(backdropHeight)
+                                        .testTag("appearance_preview_dock")
+                                ) {}
                                 Row(
                                     modifier = Modifier
-                                        .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                                        .width(iconsRowWidth)
                                         .padding(
                                             start = hPad,
                                             end = hPad,
-                                            top = 5.dp,
-                                            bottom = 5.dp + previewShelfLift
+                                            top = 4.dp,
+                                            bottom = 4.dp + previewShelfLift
                                         ),
                                     horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (visibleDockApps.isNotEmpty()) {
-                                        val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
                                         val dockLabelStyle = iconLabelTextStyle(
                                             preferences = preferences,
                                             scaleFactor = 0.68f,
@@ -576,14 +595,7 @@ internal fun AppearanceLivePreviewCard(
                                             val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
                                             Column(
                                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                                modifier = if (preferences.dockWidthPercent > 0) {
-                                                    Modifier.weight(1f)
-                                                } else {
-                                                    Modifier.widthIn(
-                                                        min = dockPreviewIconSize + if (previewDockCols >= 9) 2.dp else 6.dp,
-                                                        max = slotMaxWidth
-                                                    )
-                                                }
+                                                modifier = Modifier.weight(1f, fill = preferences.dockWidthPercent > 0)
                                             ) {
                                                 ThemedAppIcon(
                                                     app = app,
@@ -1017,7 +1029,7 @@ internal fun LiveStylePreviewCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = previewHeight)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -1176,20 +1188,11 @@ internal fun LiveStylePreviewCard(
 
                     if (preferences.showDock) {
                         val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
+                        val visibleDockApps = dockApps.take(previewDockCols)
                         val widthFraction = if (preferences.dockWidthPercent > 0) {
                             (preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f)
                         } else {
                             1f
-                        }
-                        val previewDockWidthMod = if (preferences.dockWidthPercent > 0) {
-                            Modifier.fillMaxWidth(widthFraction)
-                        } else {
-                            Modifier.wrapContentWidth()
-                        }
-                        val previewDockHeightMod = if (preferences.dockHeightDp > 0) {
-                            Modifier.heightIn(min = (preferences.dockHeightDp * 0.48f).coerceIn(30f, 90f).dp)
-                        } else {
-                            Modifier
                         }
                         val previewShelfLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 8.dp else 0.dp
                         BoxWithConstraints(
@@ -1198,49 +1201,73 @@ internal fun LiveStylePreviewCard(
                         ) {
                             val hPad = if (previewDockCols >= 8) 4.dp else if (previewDockCols >= 6) 6.dp else 10.dp
                             val spacing = if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 6) 4.dp else 8.dp
-                            val availDockWidth = (maxWidth * widthFraction - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
+                            // Compute icon size against full preview width so Dock Width never shrinks Dock Icons
+                            val fullAvailWidth = (maxWidth - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
                                 .coerceAtLeast(14.dp * previewDockCols)
-                            val slotMaxWidth = (availDockWidth / previewDockCols).coerceAtLeast(14.dp)
-                            val desiredDockIconDp = 18f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 24f
+                            val slotMaxWidth = (fullAvailWidth / previewDockCols).coerceAtLeast(14.dp)
+                            val desiredDockIconDp = (preferences.dockIconSizeDp.coerceIn(36, 84) * 0.50f)
                             val dockPreviewIconSize = desiredDockIconDp.dp.coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(14.dp))
-                            FrostedDockContainer(
-                                preferences = preferences,
-                                shape = effectiveDockShape(preferences),
-                                isPreview = true,
-                                modifier = previewDockWidthMod.then(previewDockHeightMod)
+                            val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
+                            val naturalPreviewHeight = dockPreviewIconSize + (if (showPreviewDockLabels) 14.dp else 0.dp) + 10.dp + previewShelfLift
+                            val backdropHeight = if (preferences.dockHeightDp > 0) {
+                                (preferences.dockHeightDp * 0.50f).coerceIn(26f, 92f).dp
+                            } else {
+                                naturalPreviewHeight
+                            }
+                            val outerPreviewHeight = maxOf(backdropHeight, naturalPreviewHeight)
+                            val backdropWidth = if (preferences.dockWidthPercent > 0) {
+                                (maxWidth * widthFraction).coerceAtLeast(48.dp)
+                            } else {
+                                maxWidth
+                            }
+                            val minIconsRowW = (dockPreviewIconSize * visibleDockApps.size.coerceAtLeast(1) +
+                                spacing * (visibleDockApps.size - 1).coerceAtLeast(0) + hPad * 2)
+                                .coerceAtMost(maxWidth)
+                            val iconsRowWidth = if (preferences.dockWidthPercent > 0) {
+                                backdropWidth.coerceAtLeast(minIconsRowW).coerceAtMost(maxWidth)
+                            } else {
+                                minIconsRowW
+                            }
+
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(outerPreviewHeight)
                             ) {
+                                FrostedDockContainer(
+                                    preferences = preferences,
+                                    shape = effectiveDockShape(preferences),
+                                    isPreview = true,
+                                    modifier = Modifier
+                                        .width(if (preferences.dockWidthPercent > 0) backdropWidth else iconsRowWidth)
+                                        .height(backdropHeight)
+                                        .testTag("home_preview_dock_backdrop")
+                                ) {}
                                 Row(
                                     modifier = Modifier
-                                        .then(if (preferences.dockWidthPercent > 0) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                                        .width(iconsRowWidth)
                                         .padding(
                                             start = hPad,
                                             end = hPad,
-                                            top = 5.dp,
-                                            bottom = 5.dp + previewShelfLift
+                                            top = 4.dp,
+                                            bottom = 4.dp + previewShelfLift
                                         )
                                         .testTag("preview_dock_row"),
                                     horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
                                     val previewDockLabelStyle = iconLabelTextStyle(
                                         preferences = preferences,
                                         scaleFactor = 0.78f,
                                         defaultColorOverride = dockContentColor(preferences)
                                     )
-                                    dockApps.take(previewDockCols).forEachIndexed { idx, app ->
+                                    visibleDockApps.forEachIndexed { idx, app ->
                                         val ext = externalIconMap.resolveExternalIcon(app)
                                         val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = if (preferences.dockWidthPercent > 0) {
-                                                Modifier.weight(1f)
-                                            } else {
-                                                Modifier.widthIn(
-                                                    min = dockPreviewIconSize + if (previewDockCols >= 9) 2.dp else 6.dp,
-                                                    max = slotMaxWidth
-                                                )
-                                            }
+                                            modifier = Modifier.weight(1f, fill = preferences.dockWidthPercent > 0)
                                         ) {
                                             ThemedAppIcon(
                                                 app = app,
@@ -1743,56 +1770,6 @@ internal fun AppDrawerPreviewCard(
 
                     if (preferences.drawerSearchAtBottom) {
                         searchPill()
-                    }
-
-                    if (preferences.showDock && preferences.showDockInDrawer) {
-                        val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
-                        val miniDockApps = drawerApps.take(previewDockCols)
-                        val widthFraction = if (preferences.dockWidthPercent > 0) {
-                            (preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f)
-                        } else {
-                            1f
-                        }
-                        BoxWithConstraints(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val hPad = if (previewDockCols >= 8) 4.dp else 6.dp
-                            val spacing = if (previewDockCols >= 9) 2.dp else 4.dp
-                            val availDockWidth = (maxWidth * widthFraction - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
-                                .coerceAtLeast(12.dp * previewDockCols)
-                            val slotMaxWidth = (availDockWidth / previewDockCols).coerceAtLeast(12.dp)
-                            val desiredMiniDockIconDp = 15f + ((preferences.dockIconSizeDp.coerceIn(36, 84) - 36f) / 48f) * 15f
-                            val miniDockIconSize = desiredMiniDockIconDp.dp.coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(12.dp))
-                            FrostedDockContainer(
-                                preferences = preferences,
-                                shape = effectiveDockShape(preferences),
-                                isPreview = true,
-                                modifier = Modifier
-                                    .fillMaxWidth(widthFraction)
-                                    .heightIn(min = (miniDockIconSize + 10.dp).coerceAtLeast(34.dp))
-                                    .testTag("preview_drawer_dock")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = hPad, vertical = 4.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    miniDockApps.forEachIndexed { idx, app ->
-                                        val ext = externalIconMap.resolveExternalIcon(app)
-                                        ThemedAppIcon(
-                                            app = app,
-                                            iconPackStyle = preferences.iconPackStyle,
-                                            size = miniDockIconSize,
-                                            externalDrawable = ext,
-                                            modifier = Modifier.testTag("preview_drawer_dock_icon_$idx")
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
             }

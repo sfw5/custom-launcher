@@ -1826,7 +1826,34 @@ fun CategoryFolderModalOverlay(
 
                 Spacer(modifier = Modifier.height(14.dp))
                 HorizontalDivider(color = overlayDividerColor)
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = overlayContentColor.copy(alpha = 0.08f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drawer_folder_edit_tip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = null,
+                            tint = overlayContentColor.copy(alpha = 0.75f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = "Click Edit Icon to edit folders.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = overlayContentColor.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
 
                 if (folder.apps.isEmpty()) {
                     Column(

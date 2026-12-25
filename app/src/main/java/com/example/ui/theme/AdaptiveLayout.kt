@@ -123,22 +123,10 @@ data class AdaptiveLayoutMetrics(
         cellHeight: Dp,
         labelReserveDp: Dp
     ): Int {
-        val screenScale = when (windowClass) {
-            LayoutWindowClass.COMPACT -> if (containerWidth < 360.dp) 0.94f else 1f
-            LayoutWindowClass.MEDIUM -> 1.12f
-            LayoutWindowClass.EXPANDED -> 1.20f
-        }
         val maxFitW = (cellWidth - 10.dp).value
-        val maxFitH = (cellHeight - labelReserveDp - 10.dp).value
-        val maxUpper = when (windowClass) {
-            LayoutWindowClass.COMPACT -> 68
-            LayoutWindowClass.MEDIUM -> 84
-            LayoutWindowClass.EXPANDED -> 92
-        }
-        val maxCellFit = minOf(maxFitW, maxFitH).toInt().coerceIn(26, maxUpper)
-        return kotlin.math.round(requestedDp.coerceIn(36, 84) * screenScale)
-            .toInt()
-            .coerceIn(26, maxCellFit)
+        val maxFitH = (cellHeight - labelReserveDp - 2.dp).value
+        val maxCellFit = minOf(maxFitW, maxFitH).toInt().coerceIn(28, 84)
+        return requestedDp.coerceIn(36, 84).coerceIn(28, maxCellFit)
     }
 }
 
@@ -178,15 +166,15 @@ fun calculateAdaptiveLayoutMetrics(
             containerHeight = containerHeight,
             isLandscapeLike = isLandscapeLike,
             homeCanvasMaxWidth = 580.dp,
-            homeGridMarginH = 10.dp,
+            homeGridMarginH = 22.dp,
             homeGridMarginV = 6.dp,
             homeGridGapX = 6.dp,
             homeGridGapY = 6.dp,
             homeSearchBarMaxWidth = 420.dp,
             homeDockMaxWidth = 520.dp,
-            homeDockOuterPaddingH = 14.dp,
+            homeDockOuterPaddingH = 22.dp,
             homeDockInnerPaddingV = 9.dp,
-            homeIconMaxSizeDp = 72,
+            homeIconMaxSizeDp = 84,
             drawerContentMaxWidth = 600.dp,
             drawerSearchBarMaxWidth = 600.dp,
             drawerHorizontalPadding = 18.dp,
@@ -220,15 +208,15 @@ fun calculateAdaptiveLayoutMetrics(
             containerHeight = containerHeight,
             isLandscapeLike = isLandscapeLike,
             homeCanvasMaxWidth = 800.dp,
-            homeGridMarginH = 24.dp,
+            homeGridMarginH = 36.dp,
             homeGridMarginV = 12.dp,
             homeGridGapX = 12.dp,
             homeGridGapY = 10.dp,
             homeSearchBarMaxWidth = 400.dp,
             homeDockMaxWidth = 740.dp,
-            homeDockOuterPaddingH = 24.dp,
+            homeDockOuterPaddingH = 36.dp,
             homeDockInnerPaddingV = 10.dp,
-            homeIconMaxSizeDp = 74,
+            homeIconMaxSizeDp = 84,
             drawerContentMaxWidth = if (isLandscapeLike) containerWidth.coerceAtMost(960.dp) else 820.dp,
             drawerSearchBarMaxWidth = 560.dp,
             drawerHorizontalPadding = if (isLandscapeLike) 24.dp else 28.dp,
@@ -262,15 +250,15 @@ fun calculateAdaptiveLayoutMetrics(
             containerHeight = containerHeight,
             isLandscapeLike = isLandscapeLike,
             homeCanvasMaxWidth = if (containerWidth >= 1160.dp) 1140.dp else 1040.dp,
-            homeGridMarginH = 36.dp,
+            homeGridMarginH = 48.dp,
             homeGridMarginV = 14.dp,
             homeGridGapX = 16.dp,
             homeGridGapY = 12.dp,
             homeSearchBarMaxWidth = 420.dp,
             homeDockMaxWidth = 1080.dp,
-            homeDockOuterPaddingH = 32.dp,
+            homeDockOuterPaddingH = 48.dp,
             homeDockInnerPaddingV = 10.dp,
-            homeIconMaxSizeDp = 76,
+            homeIconMaxSizeDp = 84,
             drawerContentMaxWidth = when {
                 isLandscapeLike -> containerWidth.coerceAtMost(1440.dp)
                 containerWidth >= 1160.dp -> 1200.dp
