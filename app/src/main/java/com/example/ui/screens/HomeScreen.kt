@@ -2,8 +2,10 @@ package com.example.ui.screens
 
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -1199,18 +1201,37 @@ fun StationaryHomeBottomBar(
                                 .padding(horizontal = 4.dp, vertical = 4.dp)
                                 .testTag("page_dot_feed_plugin")
                         ) {
+                            val feedIconSize by animateDpAsState(
+                                targetValue = if (isFeedActive) 15.dp else 12.dp,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                                label = "feed_dot_size"
+                            )
                             Image(
                                 painter = painterResource(id = R.drawable.ic_google_g_logo),
                                 contentDescription = "Google Feed",
                                 colorFilter = if (isFeedActive) null else ColorFilter.tint(navIndicatorColor.copy(alpha = 0.50f)),
                                 modifier = Modifier
-                                    .size(if (isFeedActive) 15.dp else 12.dp)
+                                    .size(feedIconSize)
                                     .testTag("page_dot_feed_google_icon")
                             )
                         }
                     }
                     for (idx in 0 until homePageCount) {
                         val isActive = !isDrawerPageActive && idx == activeHomePageIndex
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (isActive) 18.dp else 6.dp,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                            label = "home_page_dot_width_$idx"
+                        )
+                        val dotColor by animateColorAsState(
+                            targetValue = if (isActive) {
+                                navIndicatorColor.copy(alpha = 0.95f)
+                            } else {
+                                navIndicatorColor.copy(alpha = 0.42f)
+                            },
+                            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                            label = "home_page_dot_color_$idx"
+                        )
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -1222,16 +1243,10 @@ fun StationaryHomeBottomBar(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .width(if (isActive) 18.dp else 6.dp)
+                                    .width(dotWidth)
                                     .height(6.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        if (isActive) {
-                                            navIndicatorColor.copy(alpha = 0.95f)
-                                        } else {
-                                            navIndicatorColor.copy(alpha = 0.42f)
-                                        }
-                                    )
+                                    .background(dotColor)
                             )
                         }
                     }
@@ -1542,6 +1557,7 @@ fun HomeDockView(
                 if (dockPages.size > 1) {
                     HorizontalPager(
                         state = pagerState,
+                        beyondViewportPageCount = 1,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(singleRowSlotHeight)

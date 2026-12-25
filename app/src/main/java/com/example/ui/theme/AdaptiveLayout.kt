@@ -179,7 +179,7 @@ fun calculateAdaptiveLayoutMetrics(
             drawerSearchBarMaxWidth = 600.dp,
             drawerHorizontalPadding = 18.dp,
             drawerCategoryColumns = 2,
-            drawerCategoryCardMaxSide = 240.dp,
+            drawerCategoryCardMaxSide = 300.dp,
             drawerCategorySpacing = 18.dp,
             drawerGridColumnBoost = 0,
             drawerListMaxWidth = 600.dp,
@@ -221,7 +221,7 @@ fun calculateAdaptiveLayoutMetrics(
             drawerSearchBarMaxWidth = 560.dp,
             drawerHorizontalPadding = if (isLandscapeLike) 24.dp else 28.dp,
             drawerCategoryColumns = if (isLandscapeLike) 5 else 3,
-            drawerCategoryCardMaxSide = if (isLandscapeLike) 240.dp else 260.dp,
+            drawerCategoryCardMaxSide = if (isLandscapeLike) 300.dp else 340.dp,
             drawerCategorySpacing = if (isLandscapeLike) 18.dp else 22.dp,
             drawerGridColumnBoost = 1,
             drawerListMaxWidth = 640.dp,
@@ -272,7 +272,7 @@ fun calculateAdaptiveLayoutMetrics(
                 containerWidth >= 1120.dp -> 5
                 else -> 4
             },
-            drawerCategoryCardMaxSide = 260.dp,
+            drawerCategoryCardMaxSide = 360.dp,
             drawerCategorySpacing = if (isLandscapeLike) 20.dp else 24.dp,
             drawerGridColumnBoost = 2,
             drawerListMaxWidth = 860.dp,

@@ -87,6 +87,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import com.example.data.SystemWidgetProviderItem
 import com.example.model.BuiltInWidgetType
+import com.example.model.HelpTipKeys
 import com.example.model.HomeFolderOpenStyle
 import com.example.model.HomeWidgetItem
 import com.example.model.LauncherPreferences
@@ -637,43 +638,57 @@ fun WidgetCustomizeSheet(
                             .padding(horizontal = 18.dp, vertical = 12.dp)
                     ) {
                         // Helpful backdrop customization tip
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp)
-                                .testTag("customize_backdrops_helpful_tip")
-                        ) {
-                            Row(
+                        if (HelpTipKeys.CUSTOMIZE_BACKDROPS !in preferences.dismissedHelpTips) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    .padding(bottom = 12.dp)
+                                    .testTag("customize_backdrops_helpful_tip")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = "All Backdrops can be customized together in the Still Settings app.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (onOpenAppearanceTheme != null) {
-                                    TextButton(
-                                        onClick = {
-                                            onDismiss()
-                                            onOpenAppearanceTheme()
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                        modifier = Modifier.testTag("customize_open_settings_button")
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Info,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "All Backdrops can be customized together in the Still Settings app.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (onOpenAppearanceTheme != null) {
+                                        TextButton(
+                                            onClick = {
+                                                onDismiss()
+                                                onOpenAppearanceTheme()
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                            modifier = Modifier.testTag("customize_open_settings_button")
+                                        ) {
+                                            Text("Settings", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = { viewModel.dismissHelpTip(HelpTipKeys.CUSTOMIZE_BACKDROPS) },
+                                        modifier = Modifier.testTag("customize_backdrops_helpful_tip_dismiss")
                                     ) {
-                                        Text("Settings", style = MaterialTheme.typography.labelSmall)
+                                        Icon(
+                                            imageVector = Icons.Outlined.Close,
+                                            contentDescription = "Dismiss tip",
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f),
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             }

@@ -4924,6 +4924,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             notificationBadgeColorHex = colorHex
         )
     }
+
+    fun dismissHelpTip(tipKey: String) {
+        val key = tipKey.trim()
+        if (key.isEmpty()) return
+        updatePref { prefs ->
+            if (key in prefs.dismissedHelpTips) prefs
+            else prefs.copy(dismissedHelpTips = prefs.dismissedHelpTips + key)
+        }
+    }
     fun setPersistentSearchBarEnabled(enabled: Boolean) = updatePref { it.copy(persistentSearchBarEnabled = enabled) }
     fun setSearchBarMode(mode: SearchBarMode) = updatePref { it.copy(searchBarMode = mode) }
     fun setSearchBarStyle(style: SearchBarStyle) = updatePref { it.copy(searchBarStyle = style) }
@@ -5499,7 +5508,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerSearchBarBorderColorHex = if (syncDrawerSearchBar) nextBorderHex else prefs.drawerSearchBarBorderColorHex
         )
     }
-    fun setDrawerFolderSizeScale(scale: Float) = updatePref { it.copy(drawerFolderSizeScale = scale.coerceIn(0.65f, 1.10f)) }
+    fun setDrawerFolderSizeScale(scale: Float) = updatePref {
+        it.copy(
+            drawerFolderSizeScale = scale.coerceIn(
+                com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+                com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+            )
+        )
+    }
     fun setDrawerFolderPaddingDp(paddingDp: Int) = updatePref { it.copy(drawerFolderPaddingDp = paddingDp.coerceIn(2, 24)) }
     fun setDrawerFolderCornerRadiusDp(
         radiusDp: Int,

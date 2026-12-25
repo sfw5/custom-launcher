@@ -1543,10 +1543,16 @@ internal fun AppDrawerPreviewCard(
                                         preferences = preferences
                                     ).first.take(previewCols)
                                 }
-                                val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
+                                val folderScale = preferences.drawerFolderSizeScale.coerceIn(
+                                    com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+                                    com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+                                )
                                 val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
                                 val folderShape = RoundedCornerShape(percent = roundnessPercent)
-                                val normalizedFolderScale = ((folderScale - 0.65f) / (1.10f - 0.65f)).coerceIn(0f, 1f)
+                                val normalizedFolderScale = (
+                                    (folderScale - com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE) /
+                                        (com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE - com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE)
+                                    ).coerceIn(0f, 1f)
                                 val folderWidthFraction = 0.65f + (1.00f - 0.65f) * normalizedFolderScale
                                 val gridSpacing = when {
                                     previewCols >= 4 -> 8.dp

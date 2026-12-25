@@ -712,6 +712,9 @@ data class FormFactorLayoutSnapshot(
 
 fun normalizeDrawerColumns(value: Int): Int = if (value <= 0) 0 else value.coerceIn(2, 8)
 
+const val MIN_DRAWER_FOLDER_SIZE_SCALE = 0.65f
+const val MAX_DRAWER_FOLDER_SIZE_SCALE = 1.50f
+
 data class LauncherPreferences(
     val activeGlobalStylePreset: String? = null,
     val universalThemeCustomStylesDirty: Boolean = false,
@@ -907,6 +910,7 @@ data class LauncherPreferences(
     val defaultHomePageIndex: Int = 0,
     val dockKeys: List<String> = emptyList(),
     val hiddenKeys: Set<String> = emptySet(),
+    val dismissedHelpTips: Set<String> = emptySet(),
     val widgets: List<HomeWidgetItem> = listOf(defaultClockWidgetItem()),
     val appOverrides: Map<String, AppOverride> = emptyMap(),
     val initializedDefaults: Boolean = false,
@@ -1036,4 +1040,11 @@ data class LauncherPreferences(
         if (!notificationDotsEnabled) return 0
         return (appBadgeCounts[packageName] ?: 0).coerceAtLeast(0)
     }
+}
+
+object HelpTipKeys {
+    const val DRAWER_ADD_TO_HOME = "drawer_add_to_home_tip"
+    const val CUSTOMIZE_BACKDROPS = "customize_backdrops_helpful_tip"
+    const val HOME_FOLDER_EDIT = "home_folder_edit_tip"
+    const val DRAWER_FOLDER_EDIT = "drawer_folder_edit_tip"
 }

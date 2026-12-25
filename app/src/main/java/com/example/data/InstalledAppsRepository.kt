@@ -218,27 +218,37 @@ class InstalledAppsRepository(private val context: Context) {
     }
 
     private fun buildLaunchOptionsBundle(sourceView: View?, sourceBounds: Rect?): Bundle? {
-        if (sourceView == null || sourceBounds == null) return null
-        if (sourceBounds.width() <= 0 || sourceBounds.height() <= 0) return null
+        if (sourceView != null && sourceBounds != null &&
+            sourceBounds.width() > 0 && sourceBounds.height() > 0
+        ) {
+            val revealBundle = runCatching {
+                val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    ActivityOptions.makeClipRevealAnimation(
+                        sourceView,
+                        sourceBounds.left,
+                        sourceBounds.top,
+                        sourceBounds.width(),
+                        sourceBounds.height()
+                    )
+                } else {
+                    ActivityOptions.makeScaleUpAnimation(
+                        sourceView,
+                        sourceBounds.left,
+                        sourceBounds.top,
+                        sourceBounds.width(),
+                        sourceBounds.height()
+                    )
+                }
+                options.toBundle()
+            }.getOrNull()
+            if (revealBundle != null) return revealBundle
+        }
         return runCatching {
-            val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                ActivityOptions.makeClipRevealAnimation(
-                    sourceView,
-                    sourceBounds.left,
-                    sourceBounds.top,
-                    sourceBounds.width(),
-                    sourceBounds.height()
-                )
-            } else {
-                ActivityOptions.makeScaleUpAnimation(
-                    sourceView,
-                    sourceBounds.left,
-                    sourceBounds.top,
-                    sourceBounds.width(),
-                    sourceBounds.height()
-                )
-            }
-            options.toBundle()
+            ActivityOptions.makeCustomAnimation(
+                context,
+                android.R.anim.fade_in,
+                android.R.anim.fade_out
+            ).toBundle()
         }.getOrNull()
     }
 

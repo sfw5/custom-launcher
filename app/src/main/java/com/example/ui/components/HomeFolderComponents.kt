@@ -105,6 +105,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppKey
+import com.example.model.HelpTipKeys
 import com.example.model.HomeFolderItem
 import com.example.model.HomeFolderOpenStyle
 import com.example.model.LauncherAppInfo
@@ -274,11 +275,16 @@ fun HomeFolderGridTile(
             }
             .testTag("home_folder_${folder.id}")
     ) {
-        val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
+        val folderScale = preferences.drawerFolderSizeScale.coerceIn(
+            com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+            com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+        )
         val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
         val maxFitDp = (maxFolderSizeDp ?: 76).coerceIn(36, 84)
         val effectiveIconDp = preferences.iconSizeDp.coerceIn(32, maxFitDp)
-        val normalizedSize = ((folderScale - 0.65f) / (1.10f - 0.65f)).coerceIn(0f, 1f)
+        val normalizedSize = ((folderScale - com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE) /
+            (com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE - com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE))
+            .coerceIn(0f, 1f)
         val extraRoundPad = if (roundnessPercent >= 40) 2.dp else 0.dp
         val tilePadding = (1.5f + 4.5f * normalizedSize).dp + extraRoundPad
         val miniGap = (1.5f + 2.5f * normalizedSize).dp
@@ -396,6 +402,7 @@ fun HomeFolderOverlay(
     onSelectColor: (Long?) -> Unit,
     onDissolveFolder: () -> Unit,
     onCustomizeFolder: () -> Unit = {},
+    onDismissHelpTip: (String) -> Unit = {},
     isInteractive: Boolean = true,
     cardModifier: Modifier = Modifier
 ) {
@@ -663,32 +670,46 @@ fun HomeFolderOverlay(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     // Helpful contextual tip
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = popupContentColor.copy(alpha = 0.08f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("home_folder_edit_tip")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    if (HelpTipKeys.HOME_FOLDER_EDIT !in preferences.dismissedHelpTips) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = popupContentColor.copy(alpha = 0.08f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_folder_edit_tip")
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = null,
-                                tint = popupContentColor.copy(alpha = 0.75f),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "Click Edit Icon to edit folders.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = popupContentColor.copy(alpha = 0.75f)
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(start = 10.dp, end = 2.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = null,
+                                    tint = popupContentColor.copy(alpha = 0.75f),
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = "Click Edit Icon to edit folders.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = popupContentColor.copy(alpha = 0.75f),
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { onDismissHelpTip(HelpTipKeys.HOME_FOLDER_EDIT) },
+                                    modifier = Modifier.testTag("home_folder_edit_tip_dismiss")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Dismiss tip",
+                                        tint = popupContentColor.copy(alpha = 0.7f),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                         }
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
 
                     HomeFolderAppGrid(
                         apps = apps,
@@ -1002,32 +1023,46 @@ fun HomeFolderOverlay(
                 HorizontalDivider(color = fullscreenContentColor.copy(alpha = 0.24f))
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = fullscreenContentColor.copy(alpha = 0.08f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("home_fullscreen_folder_edit_tip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                if (HelpTipKeys.HOME_FOLDER_EDIT !in preferences.dismissedHelpTips) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = fullscreenContentColor.copy(alpha = 0.08f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("home_fullscreen_folder_edit_tip")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = null,
-                            tint = fullscreenContentColor.copy(alpha = 0.75f),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "Click Edit Icon to edit folders.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = fullscreenContentColor.copy(alpha = 0.75f)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(start = 10.dp, end = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = fullscreenContentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Click Edit Icon to edit folders.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = fullscreenContentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { onDismissHelpTip(HelpTipKeys.HOME_FOLDER_EDIT) },
+                                modifier = Modifier.testTag("home_fullscreen_folder_edit_tip_dismiss")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Dismiss tip",
+                                    tint = fullscreenContentColor.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
                     }
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
-                Spacer(modifier = Modifier.height(12.dp))
 
                 HomeFolderAppGrid(
                     apps = apps,

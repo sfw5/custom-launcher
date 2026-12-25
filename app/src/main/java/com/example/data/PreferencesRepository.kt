@@ -224,6 +224,7 @@ class PreferencesRepository(private val context: Context) {
         val DEFAULT_HOME_PAGE_INDEX = intPreferencesKey("default_home_page_index")
         val DOCK_KEYS = stringPreferencesKey("dock_keys")
         val HIDDEN_KEYS = stringPreferencesKey("hidden_keys")
+        val DISMISSED_HELP_TIPS = stringPreferencesKey("dismissed_help_tips")
         val WIDGETS_JSON = stringPreferencesKey("widgets_json")
         val APP_OVERRIDES_JSON = stringPreferencesKey("app_overrides_json")
         val INITIALIZED_DEFAULTS = booleanPreferencesKey("initialized_defaults")
@@ -624,6 +625,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.DEFAULT_HOME_PAGE_INDEX] = next.safeDefaultHomePageIndex
             prefs[Keys.DOCK_KEYS] = encodeStringList(next.dockKeys)
             prefs[Keys.HIDDEN_KEYS] = encodeStringList(next.hiddenKeys.toList())
+            prefs[Keys.DISMISSED_HELP_TIPS] = encodeStringList(next.dismissedHelpTips.toList())
             prefs[Keys.WIDGETS_JSON] = encodeWidgets(next.widgets)
             prefs[Keys.APP_OVERRIDES_JSON] = encodeOverrides(next.appOverrides)
             prefs[Keys.INITIALIZED_DEFAULTS] = next.initializedDefaults
@@ -1024,7 +1026,10 @@ class PreferencesRepository(private val context: Context) {
                 "THEME" -> null
                 else -> rawFolderColor.toLongOrNull()
             },
-            drawerFolderSizeScale = (prefs[Keys.DRAWER_FOLDER_SIZE_SCALE] ?: 0.85f).coerceIn(0.65f, 1.10f),
+            drawerFolderSizeScale = (prefs[Keys.DRAWER_FOLDER_SIZE_SCALE] ?: 0.85f).coerceIn(
+                com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+                com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+            ),
             drawerFolderPaddingDp = (prefs[Keys.DRAWER_FOLDER_PADDING_DP] ?: 4).coerceIn(2, 24),
             drawerFolderCornerRadiusDp = (prefs[Keys.DRAWER_FOLDER_CORNER_RADIUS_DP] ?: 24).coerceIn(6, 50),
             drawerFolderBackgroundEnabled = prefs[Keys.DRAWER_FOLDER_BG_ENABLED] ?: true,
@@ -1081,6 +1086,7 @@ class PreferencesRepository(private val context: Context) {
             defaultHomePageIndex = defaultPageIdx,
             dockKeys = parseStringList(prefs[Keys.DOCK_KEYS]),
             hiddenKeys = parseStringList(prefs[Keys.HIDDEN_KEYS]).toSet(),
+            dismissedHelpTips = parseStringList(prefs[Keys.DISMISSED_HELP_TIPS]).toSet(),
             widgets = run {
                 val seeded = prefs[Keys.CLOCK_WIDGET_SEEDED] ?: false
                 val rawWidgets = prefs[Keys.WIDGETS_JSON]

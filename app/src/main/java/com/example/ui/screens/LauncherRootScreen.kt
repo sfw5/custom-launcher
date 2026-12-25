@@ -183,6 +183,11 @@ private fun com.example.model.FeedConnectionMode.effectiveConnectionPreference()
         com.example.model.FeedConnectionMode.AUTO -> FeedConnectionPreference.AUTO
     }
 
+private val SmoothPageScrollSpec = spring<Float>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = 360f
+)
+
 private data class EdgeScrollRequest(
     val targetPage: Int,
     val snapFromPage: Int? = null,
@@ -860,8 +865,9 @@ private fun LauncherPagerHome(
                     targetValue = 1f,
                     initialVelocity = initialVelocity,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = 1800f
+                        dampingRatio = 0.88f,
+                        stiffness = 420f,
+                        visibilityThreshold = 0.001f
                     )
                 ) { value, _ ->
                     drawerProgressState.floatValue = value.coerceIn(0f, 1f)
@@ -895,7 +901,8 @@ private fun LauncherPagerHome(
                         initialVelocity = initialVelocity,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioNoBouncy,
-                            stiffness = 1800f
+                            stiffness = 480f,
+                            visibilityThreshold = 0.001f
                         )
                     ) { value, _ ->
                         drawerProgressState.floatValue = value.coerceIn(0f, 1f)
@@ -1240,7 +1247,7 @@ private fun LauncherPagerHome(
             val targetHomePagerIdx = preferences.safeDefaultHomePageIndex
                 .coerceIn(0, (homePageCount - 1).coerceAtLeast(0))
             if (pagerState.currentPage != targetHomePagerIdx) {
-                pagerState.animateScrollToPage(targetHomePagerIdx)
+                pagerState.animateScrollToPage(targetHomePagerIdx, animationSpec = SmoothPageScrollSpec)
             }
         }
     }
@@ -1255,7 +1262,7 @@ private fun LauncherPagerHome(
                 if (hasFeedPage && feedBridge.isServiceConnected && feedBridge.isOverlayAvailable) {
                     coroutineScope.launch {
                         if (pagerState.currentPage != 0) {
-                            pagerState.animateScrollToPage(0)
+                            pagerState.animateScrollToPage(0, animationSpec = SmoothPageScrollSpec)
                         }
                         val opened = onOpenNativeFeedOverlay()
                         if (!opened) {
@@ -1398,7 +1405,9 @@ private fun LauncherPagerHome(
                 isDrawerOpenForBack -> closeDrawer()
                 feedOverlayProgress > 0.05f -> closeFeedOverlay()
                 pagerState.currentPage != defaultPagerIndex -> {
-                    coroutineScope.launch { pagerState.animateScrollToPage(defaultPagerIndex) }
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(defaultPagerIndex, animationSpec = SmoothPageScrollSpec)
+                    }
                 }
             }
         }
@@ -1665,7 +1674,7 @@ private fun LauncherPagerHome(
                         }
                     }
                     if (pagerState.currentPage != req.targetPage) {
-                        pagerState.animateScrollToPage(req.targetPage)
+                        pagerState.animateScrollToPage(req.targetPage, animationSpec = SmoothPageScrollSpec)
                     }
                     edgeScrollRequest = null
                 }
@@ -2156,7 +2165,7 @@ private fun LauncherPagerHome(
             }
             HorizontalPager(
                 state = pagerState,
-                beyondViewportPageCount = 0,
+                beyondViewportPageCount = 1,
                 userScrollEnabled = isDrawerClosedForHome &&
                     !isFeedDragging &&
                     !showQuickSearch &&
@@ -2179,13 +2188,14 @@ private fun LauncherPagerHome(
                     }
                     .graphicsLayer {
                         val p = if (isDraggingAny) 0f else currentDrawerProgress().coerceIn(0f, 1f)
-                        val scale = 1f - (p * 0.04f)
+                        val scale = 1f - (p * 0.05f)
                         scaleX = scale
                         scaleY = scale
+                        translationY = -p * (containerHeightPx * 0.025f)
                         alpha = if (hideHomeBehindFolder) {
                             0f
                         } else {
-                            (1f - (p * 1.45f)).coerceIn(0f, 1f)
+                            (1f - (p * 1.25f)).coerceIn(0f, 1f)
                         }
                         translationX = feedOverlayProgress * containerWidthPx
                     }
@@ -2282,10 +2292,20 @@ private fun LauncherPagerHome(
                         onOpenSettings = {
                             onOpenSettings(SettingsTab.APP_DRAWER)
                         },
+                        onDismissHelpTip = viewModel::dismissHelpTip,
                         onTopExitZoneBottomChanged = {},
                         isDraggingApp = (draggingApp != null || draggingDrawerCategory != null) && draggingFromDrawer,
                         modifier = Modifier
                             .fillMaxSize()
+                            .graphicsLayer {
+                                val pageOffset = abs(
+                                    (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                ).coerceIn(0f, 1f)
+                                val pageScale = 1f - (0.04f * pageOffset)
+                                scaleX = pageScale
+                                scaleY = pageScale
+                                alpha = 1f - (0.28f * pageOffset)
+                            }
                             .testTag("drawer_last_page")
                     )
                     return@HorizontalPager
@@ -2394,6 +2414,15 @@ private fun LauncherPagerHome(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .graphicsLayer {
+                                val pageOffset = abs(
+                                    (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                                ).coerceIn(0f, 1f)
+                                val pageScale = 1f - (0.04f * pageOffset)
+                                scaleX = pageScale
+                                scaleY = pageScale
+                                alpha = 1f - (0.28f * pageOffset)
+                            }
                             .pointerInput(multiTouchPanThresholdPx) {
                                 awaitEachGesture {
                                     var zoom = 1f
@@ -2662,7 +2691,7 @@ private fun LauncherPagerHome(
                             if (targetHomeIdx == -1) {
                                 if (hasFeedPage) {
                                     if (pagerState.currentPage != 0) {
-                                        pagerState.animateScrollToPage(0)
+                                        pagerState.animateScrollToPage(0, animationSpec = SmoothPageScrollSpec)
                                     }
                                     if (feedBridge.isServiceConnected && feedBridge.isOverlayAvailable) {
                                         val opened = onOpenNativeFeedOverlay()
@@ -2695,7 +2724,7 @@ private fun LauncherPagerHome(
                                 }
                                 val safeTarget = targetHomeIdx.coerceIn(0, (totalPageCount - 1).coerceAtLeast(0))
                                 try {
-                                    pagerState.animateScrollToPage(safeTarget)
+                                    pagerState.animateScrollToPage(safeTarget, animationSpec = SmoothPageScrollSpec)
                                 } finally {
                                     if (pendingHomePageTarget == safeTarget) {
                                         pendingHomePageTarget = null
@@ -3114,6 +3143,7 @@ private fun LauncherPagerHome(
                             closeDrawer()
                             onOpenSettings(SettingsTab.APP_DRAWER)
                         },
+                        onDismissHelpTip = viewModel::dismissHelpTip,
                         onTopExitZoneBottomChanged = { bottomY ->
                             if (bottomY > 0f) {
                                 drawerTopExitZoneBottomY = bottomY
@@ -3122,8 +3152,11 @@ private fun LauncherPagerHome(
                         isDraggingApp = isDraggingAnyFromDrawer,
                         modifier = Modifier.graphicsLayer {
                             val p = if (isDraggingAnyFromDrawer) 1f else currentDrawerProgress().coerceIn(0f, 1f)
+                            val scale = if (isDraggingAnyFromDrawer) 1f else 0.97f + (0.03f * p)
+                            scaleX = scale
+                            scaleY = scale
                             translationY = if (isDraggingAnyFromDrawer) 0f else (1f - p) * containerHeightPx
-                            alpha = if (isDraggingAnyFromDrawer) 0f else (p * 1.35f).coerceIn(0f, 1f)
+                            alpha = if (isDraggingAnyFromDrawer) 0f else (p * 1.2f).coerceIn(0f, 1f)
                         }
                     )
                 }
@@ -3401,8 +3434,8 @@ private fun LauncherPagerHome(
             }
             AnimatedVisibility(
                 visible = activeHomeFolder != null,
-                enter = fadeIn(animationSpec = tween(180)),
-                exit = fadeOut(animationSpec = tween(150))
+                enter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                exit = fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
             ) {
                 val folderToShow = activeHomeFolder ?: lastOpenedHomeFolder
                 if (folderToShow != null) {
@@ -3505,15 +3538,16 @@ private fun LauncherPagerHome(
                                 customizeTarget = CustomizeTarget.HomeFolder(folderId, null)
                             }
                         },
+                        onDismissHelpTip = viewModel::dismissHelpTip,
                         isInteractive = activeHomeFolder != null,
                         cardModifier = Modifier.animateEnterExit(
                             enter = scaleIn(
-                                initialScale = 0.96f,
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = 460f)
+                                initialScale = 0.88f,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 360f)
                             ),
                             exit = scaleOut(
-                                targetScale = 0.96f,
-                                animationSpec = tween(150)
+                                targetScale = 0.90f,
+                                animationSpec = tween(180, easing = FastOutSlowInEasing)
                             )
                         )
                     )
@@ -3570,7 +3604,8 @@ private fun LauncherPagerHome(
                     onJumpToPage = { idx ->
                         coroutineScope.launch {
                             pagerState.animateScrollToPage(
-                                idx.coerceIn(0, (totalPageCount - 1).coerceAtLeast(0))
+                                idx.coerceIn(0, (totalPageCount - 1).coerceAtLeast(0)),
+                                animationSpec = SmoothPageScrollSpec
                             )
                         }
                     },

@@ -1619,10 +1619,9 @@ class ExampleRobolectricTest {
         val rootBounds = composeTestRule.onNodeWithTag("app_drawer_root").fetchSemanticsNode().boundsInRoot
         val modalBounds = composeTestRule.onNodeWithTag("drawer_folder_modal").fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "Expected compact rounded folder modal (${modalBounds.width}x${modalBounds.height}) inside drawer (${rootBounds.width}x${rootBounds.height})",
-            modalBounds.height < rootBounds.height * 0.85f &&
-                modalBounds.height >= rootBounds.height * 0.45f &&
-                modalBounds.width < rootBounds.width * 0.95f
+            "Expected fullscreen folder modal (${modalBounds.width}x${modalBounds.height}) to fill drawer (${rootBounds.width}x${rootBounds.height})",
+            modalBounds.height >= rootBounds.height * 0.95f &&
+                modalBounds.width >= rootBounds.width * 0.95f
         )
 
         // Close full-screen folder and open Drawer Settings to verify Drawer Icons is above Folder Style
@@ -7623,6 +7622,87 @@ class ExampleRobolectricTest {
                 ownPackageName = ApplicationProvider.getApplicationContext<Context>().packageName
             ).isEmpty()
         )
+    }
+
+    @Test
+    fun helpTips_dismissedOnce_persistHiddenAcrossDrawerReopen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID,
+                    dismissedHelpTips = emptySet()
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            composeTestRule.onAllNodesWithTag("drawer_add_to_home_tip").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithTag("drawer_add_to_home_tip_dismiss").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                com.example.model.HelpTipKeys.DRAWER_ADD_TO_HOME in repo.preferencesFlow.first().dismissedHelpTips
+            }
+        }
+        composeTestRule.onNodeWithTag("drawer_add_to_home_tip").assertDoesNotExist()
+        composeTestRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_add_to_home_tip").assertDoesNotExist()
+    }
+
+    @Test
+    fun categoryFolderSizeAndFullscreenMode_persistAndHonorFullViewport() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS,
+                    drawerFolderSizeScale = com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE,
+                    homeFolderOpenStyle = com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN,
+                    fullscreenFolderWidthPercent = 100,
+                    fullscreenFolderHeightPercent = 100
+                )
+            }
+        }
+        val persisted = runBlocking { repo.preferencesFlow.first() }
+        assertEquals(1.50f, persisted.drawerFolderSizeScale, 0.001f)
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_modal").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        val rootBounds = composeTestRule.onNodeWithTag("app_drawer_root").fetchSemanticsNode().boundsInRoot
+        val fullscreenBounds = composeTestRule.onNodeWithTag("drawer_folder_modal").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected fullscreen drawer folder modal (${fullscreenBounds.width}x${fullscreenBounds.height}) to fill root (${rootBounds.width}x${rootBounds.height})",
+            fullscreenBounds.width >= rootBounds.width * 0.95f &&
+                fullscreenBounds.height >= rootBounds.height * 0.95f
+        )
+
+        runBlocking {
+            repo.update {
+                it.copy(homeFolderOpenStyle = com.example.model.HomeFolderOpenStyle.WINDOW_POPUP)
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val popupBounds = composeTestRule.onNodeWithTag("drawer_folder_modal").fetchSemanticsNode().boundsInRoot
+            popupBounds.width < rootBounds.width * 0.90f && popupBounds.height < rootBounds.height * 0.80f
+        }
     }
 }
 

@@ -2766,9 +2766,12 @@ fun SettingsScreen(
                                     valueText = "${(preferences.drawerFolderSizeScale * 100).roundToInt()}%"
                                 )
                                 Slider(
-                                    value = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f),
+                                    value = preferences.drawerFolderSizeScale.coerceIn(
+                                        com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+                                        com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+                                    ),
                                     onValueChange = viewModel::setDrawerFolderSizeScale,
-                                    valueRange = 0.65f..1.10f,
+                                    valueRange = com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE..com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE,
                                     modifier = Modifier.testTag("settings_folder_size_slider")
                                 )
                                 if (preferences.drawerLayoutMode != DrawerLayoutMode.CATEGORY_FOLDERS) {

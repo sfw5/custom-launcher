@@ -529,7 +529,10 @@ fun AppDrawerCategoryFoldersGrid(
         val adaptive = remember(maxWidth, maxHeight) {
             calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
         }
-        val folderScale = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f)
+        val folderScale = preferences.drawerFolderSizeScale.coerceIn(
+            com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+            com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+        )
         val targetCols = adaptive.effectiveDrawerCategoryColumns(preferences.drawerGridColumns)
         val minGridSpacing = adaptive.adaptiveDrawerGridGap(targetCols, preferences.drawerPaddingDp)
             .coerceAtLeast(if (targetCols >= 6) 6.dp else 8.dp)
@@ -555,17 +558,17 @@ fun AppDrawerCategoryFoldersGrid(
             adaptive.drawerCategoryCardMaxSide
         }
         val adaptiveMaxSide = if (targetCols <= 2 && !adaptive.isTablet) {
-            widthBasedSide.coerceAtMost(260.dp)
+            widthBasedSide.coerceAtMost(320.dp)
         } else {
             adaptive.drawerCategoryCardMaxSide
         }
         val baseCardSide = minOf(
             widthBasedSide / 1.10f,
             rawHeightBasedSide,
-            adaptiveMaxSide / 1.10f
+            minOf(adaptiveMaxSide, 260.dp) / 1.10f
         ).coerceAtLeast(40.dp)
         val cardVisualSide = (baseCardSide * folderScale)
-            .coerceIn(40.dp, widthBasedSide)
+            .coerceIn(40.dp, minOf(widthBasedSide, adaptiveMaxSide))
         val computedCardSide = maxOf(baseCardSide, cardVisualSide)
             .coerceIn(minOf(48.dp, widthBasedSide), widthBasedSide)
         val cardFitRatio = (baseCardSide.value / 128f).coerceIn(0.50f, 1.55f)
@@ -1196,9 +1199,12 @@ fun DrawerFolderStylePopup(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Slider(
-                            value = preferences.drawerFolderSizeScale.coerceIn(0.65f, 1.10f),
+                            value = preferences.drawerFolderSizeScale.coerceIn(
+                                com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+                                com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+                            ),
                             onValueChange = onSetFolderSizeScale,
-                            valueRange = 0.65f..1.10f,
+                            valueRange = com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE..com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE,
                             modifier = Modifier.testTag("folder_style_size_slider")
                         )
                         Spacer(modifier = Modifier.height(4.dp))
@@ -1501,6 +1507,7 @@ fun CategoryFolderModalOverlay(
     onEndAppDrag: (cancelled: Boolean) -> Unit,
     onRenameFolder: (String) -> Unit = {},
     onEditFolderApps: (DrawerCategoryFolder) -> Unit = {},
+    onDismissHelpTip: (String) -> Unit = {},
     onDismiss: () -> Unit,
     isDraggingApp: Boolean = false,
     isInteractive: Boolean = true,
@@ -1574,15 +1581,21 @@ fun CategoryFolderModalOverlay(
     val fullscreenWidthFrac = if (isWindowPopup) {
         (preferences.windowFolderWidthPercent.coerceIn(50, 100) / 100f).coerceAtMost(0.82f)
     } else {
-        (preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f).coerceAtMost(0.88f)
+        preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f
     }
     val fullscreenHeightFrac = if (isWindowPopup) {
         (preferences.windowFolderHeightPercent.coerceIn(30, 95) / 100f).coerceAtMost(0.70f)
     } else {
-        (preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f).coerceAtMost(0.78f)
+        preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f
     }
-    val isResizedFullscreen = true
-    val modalShape = RoundedCornerShape(32.dp)
+    val isResizedFullscreen = isWindowPopup ||
+        preferences.fullscreenFolderWidthPercent < 100 ||
+        preferences.fullscreenFolderHeightPercent < 100
+    val modalShape = when {
+        isWindowPopup -> RoundedCornerShape(32.dp)
+        isResizedFullscreen -> RoundedCornerShape(preferences.fullscreenFolderCornerRadiusDp.coerceIn(0, 36).dp)
+        else -> RoundedCornerShape(0.dp)
+    }
 
     // Unscaled full-screen pointer barrier prevents touches from leaking while interactive,
     // without swallowing events once closing animation starts.
@@ -1839,32 +1852,46 @@ fun CategoryFolderModalOverlay(
                 HorizontalDivider(color = overlayDividerColor)
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = overlayContentColor.copy(alpha = 0.08f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("drawer_folder_edit_tip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                if (com.example.model.HelpTipKeys.DRAWER_FOLDER_EDIT !in preferences.dismissedHelpTips) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = overlayContentColor.copy(alpha = 0.08f),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("drawer_folder_edit_tip")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = null,
-                            tint = overlayContentColor.copy(alpha = 0.75f),
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "Click Edit Icon to edit folders.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = overlayContentColor.copy(alpha = 0.75f)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(start = 10.dp, end = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = null,
+                                tint = overlayContentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Click Edit Icon to edit folders.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = overlayContentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { onDismissHelpTip(com.example.model.HelpTipKeys.DRAWER_FOLDER_EDIT) },
+                                modifier = Modifier.testTag("drawer_folder_edit_tip_dismiss")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Dismiss tip",
+                                    tint = overlayContentColor.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
                     }
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
-                Spacer(modifier = Modifier.height(12.dp))
 
                 if (folder.apps.isEmpty()) {
                     Column(

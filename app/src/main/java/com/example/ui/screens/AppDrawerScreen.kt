@@ -4,8 +4,10 @@ import android.content.Intent
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -183,6 +185,7 @@ fun AppDrawerScreen(
     onSetFolderCornerRadiusDp: (Int) -> Unit = {},
     onResetFolderStyle: () -> Unit = {},
     onOpenSettings: () -> Unit,
+    onDismissHelpTip: (String) -> Unit = {},
     onTopExitZoneBottomChanged: (Float) -> Unit = {},
     isDraggingApp: Boolean = false,
     modifier: Modifier = Modifier
@@ -517,8 +520,7 @@ fun AppDrawerScreen(
                     }
                 }
 
-                var showHelpTip by remember { mutableStateOf(true) }
-                if (showHelpTip && query.isBlank()) {
+                if (com.example.model.HelpTipKeys.DRAWER_ADD_TO_HOME !in preferences.dismissedHelpTips && query.isBlank()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
@@ -530,7 +532,7 @@ fun AppDrawerScreen(
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 2.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Info,
@@ -545,7 +547,8 @@ fun AppDrawerScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(
-                                onClick = { showHelpTip = false }
+                                onClick = { onDismissHelpTip(com.example.model.HelpTipKeys.DRAWER_ADD_TO_HOME) },
+                                modifier = Modifier.testTag("drawer_add_to_home_tip_dismiss")
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
@@ -933,8 +936,8 @@ fun AppDrawerScreen(
             // Open Category Folder overlay with smooth bloom animation when a 2x2 folder card is tapped
             AnimatedVisibility(
                 visible = openFolder != null,
-                enter = fadeIn(animationSpec = tween(180)),
-                exit = fadeOut(animationSpec = tween(150))
+                enter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)),
+                exit = fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing))
             ) {
                 val folderToShow = openFolder ?: lastOpenedFolder
                 if (folderToShow != null) {
@@ -951,17 +954,18 @@ fun AppDrawerScreen(
                             onRenameDrawerFolder(folderToShow.id, newName, autoFolderSeed)
                         },
                         onEditFolderApps = { folder -> editingDrawerFolder = folder },
+                        onDismissHelpTip = onDismissHelpTip,
                         onDismiss = { updateActiveFolderId(null) },
                         isDraggingApp = isDraggingApp,
                         isInteractive = openFolder != null && !isDraggingApp,
                         cardModifier = Modifier.animateEnterExit(
                             enter = scaleIn(
-                                initialScale = 0.84f,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f)
+                                initialScale = 0.86f,
+                                animationSpec = spring(dampingRatio = 0.82f, stiffness = 360f)
                             ),
                             exit = scaleOut(
-                                targetScale = 0.88f,
-                                animationSpec = tween(150)
+                                targetScale = 0.90f,
+                                animationSpec = tween(180, easing = FastOutSlowInEasing)
                             )
                         )
                     )
@@ -1281,6 +1285,7 @@ private fun HorizontalPagedDrawerContent(
             }
             HorizontalPager(
                 state = pagerState,
+                beyondViewportPageCount = 1,
                 userScrollEnabled = !isDraggingApp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1293,6 +1298,15 @@ private fun HorizontalPagedDrawerContent(
                     verticalArrangement = Arrangement.spacedBy(vSpacing),
                     modifier = Modifier
                         .fillMaxSize()
+                        .graphicsLayer {
+                            val pageOffset = kotlin.math.abs(
+                                (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
+                            ).coerceIn(0f, 1f)
+                            val pageScale = 1f - (0.04f * pageOffset)
+                            scaleX = pageScale
+                            scaleY = pageScale
+                            alpha = 1f - (0.28f * pageOffset)
+                        }
                         .padding(vertical = pageVerticalPad)
                 ) {
                     for (rowIdx in 0 until rowsPerPage) {
@@ -1343,18 +1357,26 @@ private fun HorizontalPagedDrawerContent(
             ) {
                 repeat(pages.size) { idx ->
                     val isCurrent = idx == pagerState.currentPage
+                    val dotWidth by animateDpAsState(
+                        targetValue = if (isCurrent) 18.dp else 6.dp,
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+                        label = "drawer_page_dot_width_$idx"
+                    )
+                    val dotColor by animateColorAsState(
+                        targetValue = if (isCurrent) {
+                            dotTint.copy(alpha = 0.92f)
+                        } else {
+                            dotTint.copy(alpha = 0.35f)
+                        },
+                        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                        label = "drawer_page_dot_color_$idx"
+                    )
                     Box(
                         modifier = Modifier
-                            .width(if (isCurrent) 18.dp else 6.dp)
+                            .width(dotWidth)
                             .height(6.dp)
                             .clip(CircleShape)
-                            .background(
-                                if (isCurrent) {
-                                    dotTint.copy(alpha = 0.92f)
-                                } else {
-                                    dotTint.copy(alpha = 0.35f)
-                                }
-                            )
+                            .background(dotColor)
                     )
                 }
             }
