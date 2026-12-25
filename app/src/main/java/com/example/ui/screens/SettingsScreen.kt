@@ -1863,7 +1863,7 @@ fun SettingsScreen(
                             }
 
                             SettingsDropdownSectionCard(
-                                title = "Universal Theme",
+                                title = "Universal Backdrop",
                                 subtitle = "Apply a backdrop preset across Dock, Search Bar, Widgets, Drawer, and Text",
                                 icon = Icons.Outlined.AutoAwesome,
                                 sectionTag = "universal_backgrounds_section",
