@@ -29,7 +29,9 @@ import com.example.ui.screens.SettingsSectionExpansionController
 import com.example.ui.screens.SettingsTab
 import com.example.ui.screens.SettingsToggleDropdownCard
 import com.example.viewmodel.LauncherViewModel
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +44,24 @@ class SettingsSectionWindowRobolectricTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
+
+    private var previousTestProp: String? = null
+
+    @Before
+    fun clearLegacyTestProperty() {
+        previousTestProp = System.getProperty("IS_ROBOLECTRIC_TEST")
+        System.clearProperty("IS_ROBOLECTRIC_TEST")
+    }
+
+    @After
+    fun restoreLegacyTestProperty() {
+        val prev = previousTestProp
+        if (prev != null) {
+            System.setProperty("IS_ROBOLECTRIC_TEST", prev)
+        } else {
+            System.clearProperty("IS_ROBOLECTRIC_TEST")
+        }
+    }
 
     @Test
     fun settingsSections_renderIndentedList_minimizeCleanly_andAutoMinimizeSiblings() {

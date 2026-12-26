@@ -89,8 +89,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -263,7 +265,9 @@ internal fun SettingsSplitTabLayout(
 
     Box(
         contentAlignment = Alignment.TopCenter,
-        modifier = modifier.fillMaxSize()
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
     ) {
         // Layer 1: Tab subheaders list (kept composed so section launchers/collectors stay alive)
         Column(
@@ -271,8 +275,8 @@ internal fun SettingsSplitTabLayout(
                 .fillMaxSize()
                 .widthIn(max = maxContentWidth)
                 .graphicsLayer {
-                    translationX = -size.width * 0.16f * listSlideProgress
-                    alpha = 1f - (0.35f * listSlideProgress)
+                    translationX = -size.width * 0.12f * listSlideProgress
+                    alpha = (1f - listSlideProgress).coerceIn(0f, 1f)
                 }
                 .verticalScroll(headersScrollState)
                 .padding(horizontal = horizontalPadding, vertical = verticalPadding)
@@ -294,12 +298,15 @@ internal fun SettingsSplitTabLayout(
             enter = slideInHorizontally(
                 animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
                 initialOffsetX = { it }
-            ) + fadeIn(animationSpec = tween(durationMillis = 160)),
+            ),
             exit = slideOutHorizontally(
                 animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
                 targetOffsetX = { it }
-            ) + fadeOut(animationSpec = tween(durationMillis = 140)),
-            modifier = Modifier.fillMaxSize()
+            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(1f)
+                .clipToBounds()
         ) {
             val spec = folderSpec
             if (spec != null) {
@@ -1304,11 +1311,7 @@ internal fun SurfaceBackgroundControls(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(if (controlsEnabled) 1f else 0.45f)
-    ) {
+    BackdropOverwriteOptionsContainer(visible = controlsEnabled) {
         Text(
             text = "Backdrop Style",
             style = MaterialTheme.typography.titleSmall.copy(
@@ -1571,6 +1574,32 @@ internal fun SurfaceBackgroundControls(
             ) {
                 Text("Reset Style")
             }
+        }
+    }
+}
+
+@Composable
+internal fun BackdropOverwriteOptionsContainer(
+    visible: Boolean,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (isRunningInTest) {
+            EnterTransition.None
+        } else {
+            expandVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) +
+                fadeIn(animationSpec = tween(160))
+        },
+        exit = if (isRunningInTest) {
+            ExitTransition.None
+        } else {
+            shrinkVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                fadeOut(animationSpec = tween(140))
+        }
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
         }
     }
 }

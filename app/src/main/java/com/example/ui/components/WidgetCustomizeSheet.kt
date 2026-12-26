@@ -739,9 +739,9 @@ fun WidgetCustomizeSheet(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Slider(
-                                    value = preferences.windowFolderWidthPercent.coerceIn(60, 100).toFloat(),
+                                    value = preferences.windowFolderWidthPercent.coerceIn(48, 92).toFloat(),
                                     onValueChange = { viewModel.setWindowFolderWidthPercent(it.roundToInt()) },
-                                    valueRange = 60f..100f,
+                                    valueRange = 48f..92f,
                                     modifier = Modifier.testTag("customize_folder_width_slider")
                                 )
                                 Text(
@@ -750,9 +750,9 @@ fun WidgetCustomizeSheet(
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Slider(
-                                    value = preferences.windowFolderHeightPercent.coerceIn(35, 95).toFloat(),
+                                    value = preferences.windowFolderHeightPercent.coerceIn(28, 76).toFloat(),
                                     onValueChange = { viewModel.setWindowFolderHeightPercent(it.roundToInt()) },
-                                    valueRange = 35f..95f,
+                                    valueRange = 28f..76f,
                                     modifier = Modifier.testTag("customize_folder_height_slider")
                                 )
                             } else {

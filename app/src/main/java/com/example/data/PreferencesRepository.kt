@@ -594,8 +594,8 @@ class PreferencesRepository(private val context: Context) {
             }
             prefs[Keys.FULLSCREEN_FOLDER_BORDER_WIDTH_DP] = next.fullscreenFolderBorderWidthDp.coerceIn(0.5f, 5f)
             prefs[Keys.HOME_FOLDER_OPEN_STYLE] = next.homeFolderOpenStyle.name
-            prefs[Keys.WINDOW_FOLDER_WIDTH_PERCENT] = next.windowFolderWidthPercent.coerceIn(60, 100)
-            prefs[Keys.WINDOW_FOLDER_HEIGHT_PERCENT] = next.windowFolderHeightPercent.coerceIn(35, 95)
+            prefs[Keys.WINDOW_FOLDER_WIDTH_PERCENT] = next.windowFolderWidthPercent.coerceIn(48, 92)
+            prefs[Keys.WINDOW_FOLDER_HEIGHT_PERCENT] = next.windowFolderHeightPercent.coerceIn(28, 76)
             prefs[Keys.FULLSCREEN_FOLDER_WIDTH_PERCENT] = next.fullscreenFolderWidthPercent.coerceIn(65, 100)
             prefs[Keys.FULLSCREEN_FOLDER_HEIGHT_PERCENT] = next.fullscreenFolderHeightPercent.coerceIn(50, 100)
             prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT] = next.navAndPageDotsAutoInvert
@@ -1059,8 +1059,8 @@ class PreferencesRepository(private val context: Context) {
             fullscreenFolderBorderColorHex = prefs[Keys.FULLSCREEN_FOLDER_BORDER_COLOR_HEX]?.toLongOrNull(),
             fullscreenFolderBorderWidthDp = (prefs[Keys.FULLSCREEN_FOLDER_BORDER_WIDTH_DP] ?: 1.5f).coerceIn(0.5f, 5f),
             homeFolderOpenStyle = enumOrDefault(prefs[Keys.HOME_FOLDER_OPEN_STYLE], HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN),
-            windowFolderWidthPercent = (prefs[Keys.WINDOW_FOLDER_WIDTH_PERCENT] ?: 78).coerceIn(50, 95),
-            windowFolderHeightPercent = (prefs[Keys.WINDOW_FOLDER_HEIGHT_PERCENT] ?: 68).coerceIn(30, 90),
+            windowFolderWidthPercent = (prefs[Keys.WINDOW_FOLDER_WIDTH_PERCENT] ?: 68).coerceIn(48, 92),
+            windowFolderHeightPercent = (prefs[Keys.WINDOW_FOLDER_HEIGHT_PERCENT] ?: 48).coerceIn(28, 76),
             fullscreenFolderWidthPercent = (prefs[Keys.FULLSCREEN_FOLDER_WIDTH_PERCENT] ?: 100).coerceIn(65, 100),
             fullscreenFolderHeightPercent = (prefs[Keys.FULLSCREEN_FOLDER_HEIGHT_PERCENT] ?: 100).coerceIn(50, 100),
             navAndPageDotsAutoInvert = prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT]

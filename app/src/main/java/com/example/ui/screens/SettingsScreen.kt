@@ -128,6 +128,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -2498,11 +2499,7 @@ fun SettingsScreen(
                                         onToggleOverwrite = viewModel::setDrawerBackgroundOverwrite
                                     )
                                 }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .alpha(if (drawerBgEnabled) 1f else 0.45f)
-                                ) {
+                                BackdropOverwriteOptionsContainer(visible = drawerBgEnabled) {
                                 SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2681,11 +2678,7 @@ fun SettingsScreen(
                                         onToggleOverwrite = viewModel::setDrawerFolderBackgroundOverwrite
                                     )
                                 }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .alpha(if (folderBackdropEnabled) 1f else 0.45f)
-                                ) {
+                                BackdropOverwriteOptionsContainer(visible = folderBackdropEnabled) {
                                 SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3008,11 +3001,7 @@ fun SettingsScreen(
                                         onToggleOverwrite = viewModel::setDrawerCategoryBgOverwrite
                                     )
                                 }
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .alpha(if (categoryBackdropEnabled) 1f else 0.45f)
-                                ) {
+                                BackdropOverwriteOptionsContainer(visible = categoryBackdropEnabled) {
                                 SettingsSubheader("Backdrop Style")
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3225,9 +3214,9 @@ fun SettingsScreen(
                                         valueText = "${preferences.windowFolderWidthPercent}%"
                                     )
                                     Slider(
-                                        value = preferences.windowFolderWidthPercent.coerceIn(60, 100).toFloat(),
+                                        value = preferences.windowFolderWidthPercent.coerceIn(48, 92).toFloat(),
                                         onValueChange = { viewModel.setWindowFolderWidthPercent(it.roundToInt()) },
-                                        valueRange = 60f..100f,
+                                        valueRange = 48f..92f,
                                         modifier = Modifier.testTag("settings_folder_width_slider")
                                     )
                                     SettingsSliderHeader(
@@ -3235,9 +3224,9 @@ fun SettingsScreen(
                                         valueText = "${preferences.windowFolderHeightPercent}%"
                                     )
                                     Slider(
-                                        value = preferences.windowFolderHeightPercent.coerceIn(35, 95).toFloat(),
+                                        value = preferences.windowFolderHeightPercent.coerceIn(28, 76).toFloat(),
                                         onValueChange = { viewModel.setWindowFolderHeightPercent(it.roundToInt()) },
-                                        valueRange = 35f..95f,
+                                        valueRange = 28f..76f,
                                         modifier = Modifier.testTag("settings_folder_height_slider")
                                     )
                                 } else {
@@ -3263,15 +3252,14 @@ fun SettingsScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(4.dp))
-                                TextButton(
-                                    onClick = viewModel::resetDrawerCategoryBgStyle,
-                                    enabled = categoryBackdropEnabled,
-                                    modifier = Modifier
-                                        .alpha(if (categoryBackdropEnabled) 1f else 0.45f)
-                                        .testTag("drawer_category_bg_reset_button")
-                                ) {
-                                    Text("Reset Style")
+                                if (categoryBackdropEnabled) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    TextButton(
+                                        onClick = viewModel::resetDrawerCategoryBgStyle,
+                                        modifier = Modifier.testTag("drawer_category_bg_reset_button")
+                                    ) {
+                                        Text("Reset Style")
+                                    }
                                 }
                             }
                         }
@@ -3426,7 +3414,9 @@ fun SettingsScreen(
                             val pageTab = SettingsTab.entries[pageIndex]
                             Box(
                                 contentAlignment = Alignment.TopCenter,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clipToBounds()
                             ) {
                                 settingsListPane(pageTab, Modifier.fillMaxHeight())
                             }
@@ -3469,7 +3459,9 @@ fun SettingsScreen(
                         val pageTab = SettingsTab.entries[pageIndex]
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clipToBounds()
                         ) {
                             if (pageTab != SettingsTab.GESTURES) {
                                 livePreviewSection(

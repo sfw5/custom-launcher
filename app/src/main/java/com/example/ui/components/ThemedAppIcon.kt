@@ -83,6 +83,8 @@ import com.example.model.TypographyPreset
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.PlayfairDisplayFamily
 import com.example.ui.theme.PlusJakartaSansFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 val GLYPH_OPTIONS: List<Pair<String, ImageVector>> = listOf(
     "phone" to Icons.Outlined.Call,
@@ -686,4 +688,26 @@ fun Drawable.toImageBitmap(): ImageBitmap? {
         iconBitmapCache[this] = rasterized
     }
     return rasterized
+}
+
+suspend fun prewarmAppIconBitmaps(
+    apps: List<LauncherAppInfo>,
+    externalIconMap: Map<String, Drawable>,
+    maxCount: Int = 48
+) {
+    if (apps.isEmpty() || maxCount <= 0) return
+    withContext(Dispatchers.Default) {
+        var count = 0
+        for (app in apps) {
+            if (count >= maxCount) break
+            val drawable = externalIconMap.resolveExternalIcon(app) ?: app.icon ?: continue
+            val alreadyCached = synchronized(iconBitmapCacheLock) {
+                iconBitmapCache.containsKey(drawable)
+            }
+            if (!alreadyCached) {
+                drawable.toImageBitmap()
+            }
+            count++
+        }
+    }
 }

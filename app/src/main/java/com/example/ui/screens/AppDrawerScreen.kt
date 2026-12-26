@@ -261,12 +261,17 @@ fun AppDrawerScreen(
     }
 
     val (resolvedFolders, autoFolderSeed) = remember(
+        preferences.drawerLayoutMode,
         visibleApps,
         preferences.drawerFolders,
         preferences.drawerFoldersCustomized,
         preferences.drawerRecentCategoryHidden
     ) {
-        resolveEffectiveDrawerFolders(visibleApps, preferences)
+        if (preferences.drawerLayoutMode == DrawerLayoutMode.CATEGORY_FOLDERS) {
+            resolveEffectiveDrawerFolders(visibleApps, preferences)
+        } else {
+            emptyList<DrawerCategoryFolder>() to emptyList()
+        }
     }
     val openFolder = currentActiveFolderId?.let { id -> resolvedFolders.firstOrNull { it.id == id } }
 
@@ -338,7 +343,12 @@ fun AppDrawerScreen(
                             }
                         }
                     }
-                    .graphicsLayer { alpha = if (openFolder != null && !isDraggingApp) 0f else 1f }
+                    .graphicsLayer {
+                        val hideBehindFullscreen = openFolder != null &&
+                            !isDraggingApp &&
+                            preferences.homeFolderOpenStyle != com.example.model.HomeFolderOpenStyle.WINDOW_POPUP
+                        alpha = if (hideBehindFullscreen) 0f else 1f
+                    }
             ) {
                 // Minimal top swipe-to-exit handle (App Drawer exits on swipe down from top zone or body-at-top)
                 Box(
@@ -347,13 +357,9 @@ fun AppDrawerScreen(
                         .fillMaxWidth()
                         .heightIn(min = 48.dp)
                         .onGloballyPositioned { coords ->
-                            if (coords.isAttached && preferences.drawerSearchAtBottom) {
-                                val root = drawerRootCoords?.takeIf { it.isAttached }
-                                val restingBottom = if (root != null) {
-                                    root.localPositionOf(coords, Offset.Zero).y + coords.size.height
-                                } else {
-                                    coords.boundsInRoot().bottom
-                                }
+                            val root = drawerRootCoords?.takeIf { it.isAttached }
+                            if (coords.isAttached && root != null && preferences.drawerSearchAtBottom) {
+                                val restingBottom = root.localPositionOf(coords, Offset.Zero).y + coords.size.height
                                 latestOnTopExitZoneBottomChanged(restingBottom)
                             }
                         }
@@ -381,13 +387,9 @@ fun AppDrawerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .onGloballyPositioned { coords ->
-                                if (coords.isAttached && !preferences.drawerSearchAtBottom) {
-                                    val root = drawerRootCoords?.takeIf { it.isAttached }
-                                    val restingBottom = if (root != null) {
-                                        root.localPositionOf(coords, Offset.Zero).y + coords.size.height
-                                    } else {
-                                        coords.boundsInRoot().bottom
-                                    }
+                                val root = drawerRootCoords?.takeIf { it.isAttached }
+                                if (coords.isAttached && root != null && !preferences.drawerSearchAtBottom) {
+                                    val restingBottom = root.localPositionOf(coords, Offset.Zero).y + coords.size.height
                                     latestOnTopExitZoneBottomChanged(restingBottom)
                                 }
                             }
@@ -953,11 +955,12 @@ fun AppDrawerScreen(
                 }
 
             }
+        }
 
-            var lastOpenedFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
-            if (openFolder != null) {
-                lastOpenedFolder = openFolder
-            }
+        var lastOpenedFolder by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
+        if (openFolder != null) {
+            lastOpenedFolder = openFolder
+        }
 
             // Open Category Folder overlay with smooth bloom animation when a 2x2 folder card is tapped
             AnimatedVisibility(
@@ -1088,7 +1091,6 @@ fun AppDrawerScreen(
                     }
                 )
             }
-        }
     }
 }
 

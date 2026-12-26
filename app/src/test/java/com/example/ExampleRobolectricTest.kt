@@ -2206,6 +2206,45 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun appDrawer_swipeUpAnimation_progressesMonotonicallyWithoutMidFlightCatch() {
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            composeTestRule.onNodeWithTag("home_screen_root").performTouchInput {
+                down(Offset(centerX, centerY))
+                moveBy(Offset(0f, -140f), delayMillis = 32L)
+                up()
+            }
+            composeTestRule.mainClock.advanceTimeByFrame()
+
+            val sampledTops = mutableListOf<Float>()
+            repeat(40) {
+                composeTestRule.mainClock.advanceTimeByFrame()
+                val node = composeTestRule.onAllNodesWithTag("app_drawer_root")
+                    .fetchSemanticsNodes()
+                    .firstOrNull()
+                if (node != null) {
+                    sampledTops.add(node.boundsInRoot.top)
+                }
+            }
+            assertTrue("Expected app_drawer_root to mount and animate after swipe-up, sampled=${sampledTops.size}", sampledTops.isNotEmpty())
+            for (i in 1 until sampledTops.size) {
+                val prev = sampledTops[i - 1]
+                val curr = sampledTops[i]
+                assertTrue(
+                    "Drawer caught or reversed mid-animation at frame $i: prev=$prev curr=$curr all=$sampledTops",
+                    curr <= prev + 1.5f
+                )
+            }
+            assertTrue(
+                "Expected App Drawer to reach top smoothly (final=${sampledTops.lastOrNull()})",
+                (sampledTops.lastOrNull() ?: Float.MAX_VALUE) <= 2f
+            )
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
     fun settingsAppDrawer_useHomeTextStyle_andBorderAfterRoundness_work() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = PreferencesRepository(context)
@@ -7587,7 +7626,7 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
 
-        // Home tab: Dock, Search Bar, and Widget Backdrop show Universal Backdrop notice & disable backdrop presets
+        // Home tab: Dock, Search Bar, and Widget Backdrop show Universal Backdrop notice & hide backdrop presets while Overwrite is off
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("settings_dock_section_header")
@@ -7596,10 +7635,9 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("dock_bg_disabled_notice")
         composeTestRule.onNodeWithTag("dock_bg_disabled_notice").assertIsDisplayed()
         composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").assertIsDisplayed()
-        scrollSettingsToTag("dock_bg_preset_clear")
-        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertDoesNotExist()
 
-        // Toggle Dock Overwrite ON -> unlocks Dock and allows customizing without unlocking sibling sections
+        // Toggle Dock Overwrite ON -> unlocks Dock and reveals backdrop customization without unlocking sibling sections
         scrollSettingsToTag("dock_bg_overwrite_toggle")
         composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
@@ -7612,7 +7650,7 @@ class ExampleRobolectricTest {
             !runBlocking { repo.preferencesFlow.first().dockBackgroundEnabled }
         }
 
-        // Sibling sections remain managed by Universal Backdrop with their own Overwrite toggles
+        // Sibling sections remain managed by Universal Backdrop with their backdrop options hidden until Overwrite is enabled
         scrollSettingsToTag("settings_search_bar_section")
         if (runCatching { composeTestRule.onNodeWithTag("search_bar_bg_disabled_notice").assertExists() }.isFailure) {
             scrollSettingsToTag("settings_search_bar_section_header")
@@ -7622,16 +7660,16 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("search_bar_bg_disabled_notice")
         composeTestRule.onNodeWithTag("search_bar_bg_disabled_notice").assertIsDisplayed()
         composeTestRule.onNodeWithTag("search_bar_bg_overwrite_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_bar_bg_preset_clear").assertDoesNotExist()
         scrollSettingsToTag("home_widget_bg_card_header")
         composeTestRule.onNodeWithTag("home_widget_bg_card_header").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("home_widget_bg_disabled_notice")
         composeTestRule.onNodeWithTag("home_widget_bg_disabled_notice").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_widget_bg_overwrite_toggle").assertIsDisplayed()
-        scrollSettingsToTag("home_widget_bg_preset_clear")
-        composeTestRule.onNodeWithTag("home_widget_bg_preset_clear").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("home_widget_bg_preset_clear").assertDoesNotExist()
 
-        // Toggle Dock Overwrite back OFF -> re-syncs Dock back to active Universal Backdrop (Frosted Clear)
+        // Toggle Dock Overwrite back OFF -> re-syncs Dock back to active Universal Backdrop and hides Dock backdrop options
         scrollSettingsToTag("settings_dock_section_header")
         if (runCatching { composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").assertExists() }.isFailure) {
             composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
@@ -7644,8 +7682,9 @@ class ExampleRobolectricTest {
             !p.dockBackgroundOverwrite && p.dockBackgroundEnabled
         }
         composeTestRule.onNodeWithTag("dock_bg_disabled_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertDoesNotExist()
 
-        // App Drawer tab: Visibility inside Category Folders, Drawer/Category/Folder backdrops disabled with Overwrite toggles
+        // App Drawer tab: Visibility inside Category Folders, Drawer/Category/Folder backdrops hidden while Overwrite is off
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_visibility_section").assertDoesNotExist()
@@ -7654,15 +7693,18 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("drawer_bg_disabled_notice")
         composeTestRule.onNodeWithTag("drawer_bg_disabled_notice").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_bg_overwrite_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_preset_frosted").assertDoesNotExist()
         scrollSettingsToTag("settings_folder_disabled_notice")
         composeTestRule.onNodeWithTag("settings_folder_disabled_notice").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_folder_overwrite_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_folder_preset_frosted").assertDoesNotExist()
         scrollSettingsToTag("drawer_category_bg_card_header")
         composeTestRule.onNodeWithTag("drawer_category_bg_card_header").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("drawer_category_bg_disabled_notice")
         composeTestRule.onNodeWithTag("drawer_category_bg_disabled_notice").assertIsDisplayed()
         composeTestRule.onNodeWithTag("drawer_category_bg_overwrite_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_solid").assertDoesNotExist()
         composeTestRule.onNodeWithTag("drawer_category_bg_overwrite_toggle").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().drawerCategoryBgOverwrite }
@@ -7800,7 +7842,7 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val popupBounds = composeTestRule.onNodeWithTag("drawer_folder_modal").fetchSemanticsNode().boundsInRoot
-            popupBounds.width < rootBounds.width * 0.90f && popupBounds.height < rootBounds.height * 0.80f
+            popupBounds.width <= rootBounds.width * 0.78f && popupBounds.height <= rootBounds.height * 0.60f
         }
     }
 

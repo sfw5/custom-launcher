@@ -1587,28 +1587,20 @@ fun CategoryFolderModalOverlay(
     val overlaySecondaryColor = overlayContentColor.copy(alpha = 0.78f)
     val overlayDividerColor = overlayContentColor.copy(alpha = 0.22f)
     val isWindowPopup = preferences.homeFolderOpenStyle == HomeFolderOpenStyle.WINDOW_POPUP
-    val fullscreenWidthFrac = if (isWindowPopup) {
-        (preferences.windowFolderWidthPercent.coerceIn(50, 100) / 100f).coerceAtMost(0.82f)
-    } else {
-        preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f
-    }
-    val fullscreenHeightFrac = if (isWindowPopup) {
-        (preferences.windowFolderHeightPercent.coerceIn(30, 95) / 100f).coerceAtMost(0.70f)
-    } else {
-        preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f
-    }
+    val fullscreenWidthFrac = preferences.fullscreenFolderWidthPercent.coerceIn(65, 100) / 100f
+    val fullscreenHeightFrac = preferences.fullscreenFolderHeightPercent.coerceIn(50, 100) / 100f
     val isResizedFullscreen = isWindowPopup ||
         preferences.fullscreenFolderWidthPercent < 100 ||
         preferences.fullscreenFolderHeightPercent < 100
     val modalShape = when {
-        isWindowPopup -> RoundedCornerShape(32.dp)
+        isWindowPopup -> RoundedCornerShape(24.dp)
         isResizedFullscreen -> RoundedCornerShape(preferences.fullscreenFolderCornerRadiusDp.coerceIn(0, 36).dp)
         else -> RoundedCornerShape(0.dp)
     }
 
     // Unscaled full-screen pointer barrier prevents touches from leaking while interactive,
     // without swallowing events once closing animation starts.
-    Box(
+    BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
@@ -1624,6 +1616,14 @@ fun CategoryFolderModalOverlay(
                 }
             }
     ) {
+        val parentAdaptive = remember(maxWidth, maxHeight) {
+            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+        }
+        val popupWidthFrac = (preferences.windowFolderWidthPercent.coerceIn(48, 92) / 100f).coerceAtMost(0.76f)
+        val popupMaxHeightFrac = (preferences.windowFolderHeightPercent.coerceIn(28, 76) / 100f).coerceAtMost(0.56f)
+        val popupWidth = (maxWidth * popupWidthFrac).coerceIn(210.dp, if (parentAdaptive.isTablet) 360.dp else 308.dp)
+        val popupMaxHeight = (maxHeight * popupMaxHeightFrac).coerceIn(188.dp, if (parentAdaptive.isTablet) 420.dp else 380.dp)
+
         if (isResizedFullscreen) {
             Box(
                 modifier = Modifier
@@ -1637,26 +1637,41 @@ fun CategoryFolderModalOverlay(
                     )
             )
         }
-        Box(
-            modifier = cardModifier
+
+        val modalContainerModifier = if (isWindowPopup) {
+            cardModifier
+                .width(popupWidth)
+                .heightIn(min = 168.dp, max = popupMaxHeight)
+                .clip(modalShape)
+                .border(
+                    width = 1.dp,
+                    color = overlayContentColor.copy(alpha = 0.16f),
+                    shape = modalShape
+                )
+                .graphicsLayer { alpha = if (isDraggingApp) 0f else 1f }
+                .testTag("drawer_folder_modal")
+        } else {
+            cardModifier
                 .fillMaxWidth(fullscreenWidthFrac)
                 .fillMaxHeight(fullscreenHeightFrac)
                 .clip(modalShape)
                 .graphicsLayer { alpha = if (isDraggingApp) 0f else 1f }
                 .testTag("drawer_folder_modal")
-        ) {
+        }
+
+        Box(modifier = modalContainerModifier) {
             if (useWallpaper) {
                 com.example.ui.components.WallpaperBackground(
                     style = effectiveCategoryWallpaperStyle,
                     customWallpaperUri = effectiveCategoryWallpaperUri,
                     blurDp = categoryBlurDp,
                     opaqueSystemLiveBackdrop = true,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.matchParentSize()
                 )
                 if (categoryColorHex != null && categoryOpacity > 0.01f) {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .matchParentSize()
                             .background(baseOverlayColor.copy(alpha = (categoryOpacity * 0.45f).coerceIn(0f, 0.72f)))
                     )
                 }
@@ -1669,13 +1684,12 @@ fun CategoryFolderModalOverlay(
                     blurDp = categoryBlurDp,
                     shape = RoundedCornerShape(0.dp),
                     showBorder = false,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.matchParentSize()
                 ) {}
             }
 
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = (if (isWindowPopup) Modifier.fillMaxWidth() else Modifier.fillMaxSize())
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = true)
@@ -1714,293 +1728,528 @@ fun CategoryFolderModalOverlay(
                             }
                         }
                     }
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .then(
+                        if (isWindowPopup) {
+                            Modifier
+                        } else {
+                            Modifier
+                                .windowInsetsPadding(WindowInsets.statusBars)
+                                .windowInsetsPadding(WindowInsets.navigationBars)
+                        }
+                    )
                     .testTag("drawer_folder_background_dismiss"),
                 contentAlignment = Alignment.TopCenter
             ) {
-            BoxWithConstraints(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                val adaptive = remember(maxWidth, maxHeight) {
-                    calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
-                }
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = adaptive.drawerOpenedFolderMaxWidth)
-                        .padding(
-                            horizontal = if (adaptive.isTablet) 28.dp else 16.dp,
-                            vertical = if (adaptive.isTablet) 18.dp else 10.dp
-                        )
-                ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
-                ) {
-                    IconButton(
-                        onClick = {
-                            if (editingName) {
-                                onRenameFolder(nameDraft)
-                                editingName = false
-                            }
-                            onEditFolderApps(folder)
-                        },
-                        modifier = Modifier.testTag("drawer_folder_edit_apps_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Edit category apps",
-                            tint = overlayContentColor
-                        )
-                    }
-                    IconButton(
-                        onClick = ::dismissAndCommitRename,
-                        modifier = Modifier.testTag("drawer_folder_close_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Close folder",
-                            tint = overlayContentColor
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                if (editingName) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {}
-                            ),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = nameDraft,
-                            onValueChange = { nameDraft = it },
-                            singleLine = true,
-                            label = { Text("Title", color = overlaySecondaryColor) },
-                            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = overlayContentColor,
-                                unfocusedTextColor = overlayContentColor,
-                                focusedBorderColor = overlayContentColor.copy(alpha = 0.85f),
-                                unfocusedBorderColor = overlayContentColor.copy(alpha = 0.45f),
-                                cursorColor = overlayContentColor
-                            ),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(
-                                onDone = {
-                                    onRenameFolder(nameDraft)
-                                    editingName = false
-                                }
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("drawer_folder_name_input")
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        IconButton(
-                            onClick = {
-                                onRenameFolder(nameDraft)
-                                editingName = false
-                            },
-                            modifier = Modifier.testTag("drawer_folder_save_name")
-                        ) {
-                            Icon(
-                                Icons.Outlined.Check,
-                                contentDescription = "Save name",
-                                tint = overlayContentColor
-                            )
-                        }
-                    }
-                } else {
+                if (isWindowPopup) {
+                    // Compact windowed popup layout
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { editingName = true }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                            .testTag("drawer_folder_title_button")
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
                     ) {
-                        val folderTitleStyle = com.example.ui.components.globalTextStyle(
-                            preferences = preferences,
-                            defaultColor = overlayContentColor,
-                            baseSizeSp = 26f,
-                            boldOverride = true,
-                            enforceDefaultColorContrast = true
-                        )
-                        val folderCountStyle = com.example.ui.components.globalTextStyle(
-                            preferences = preferences,
-                            defaultColor = overlaySecondaryColor,
-                            baseSizeSp = 13f,
-                            enforceDefaultColorContrast = true
-                        )
-                        Text(
-                            text = folder.name,
-                            style = folderTitleStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("drawer_folder_page_title")
-                        )
-                        Text(
-                            text = "${folder.apps.size} ${if (folder.apps.size == 1) "app" else "apps"}",
-                            style = folderCountStyle,
-                            modifier = Modifier.padding(top = 2.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-                HorizontalDivider(color = overlayDividerColor)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (com.example.model.HelpTipKeys.DRAWER_FOLDER_EDIT !in preferences.dismissedHelpTips) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = overlayContentColor.copy(alpha = 0.08f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("drawer_folder_edit_tip")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(start = 10.dp, end = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Edit,
-                                contentDescription = null,
-                                tint = overlayContentColor.copy(alpha = 0.75f),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                text = "Click Edit Icon to edit folders.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = overlayContentColor.copy(alpha = 0.75f),
-                                modifier = Modifier.weight(1f)
-                            )
-                            IconButton(
-                                onClick = { onDismissHelpTip(com.example.model.HelpTipKeys.DRAWER_FOLDER_EDIT) },
-                                modifier = Modifier.testTag("drawer_folder_edit_tip_dismiss")
+                        if (editingName) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = {}
+                                    ),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Dismiss tip",
-                                    tint = overlayContentColor.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-
-                if (folder.apps.isEmpty()) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                            .padding(vertical = 24.dp)
-                    ) {
-                        Text(
-                            text = "No apps in this category yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = overlaySecondaryColor
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        FilledTonalButton(
-                            onClick = {
-                                onDismiss()
-                                onEditFolderApps(folder)
-                            },
-                            modifier = Modifier.testTag("drawer_folder_empty_add_apps_button")
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Add Apps")
-                        }
-                    }
-                } else {
-                    val cols = adaptive.effectiveDrawerOpenedFolderColumns(preferences.drawerGridColumns)
-                    val hSpacing = if (adaptive.isTablet) 14.dp else 8.dp
-                    val vSpacing = if (adaptive.isTablet) 22.dp else 16.dp
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f)
-                    ) {
-                        val cellWidth = ((maxWidth - hSpacing * (cols - 1)) / cols).coerceAtLeast(44.dp)
-                        val labelReserve = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
-                            (preferences.effectiveDrawerLabelSizeSp * 2 + 8).dp
-                        } else {
-                            10.dp
-                        }
-                        val iconDp = adaptive.adaptiveDrawerIconSizeDp(
-                            requestedDp = preferences.drawerIconSizeDp,
-                            cellWidth = cellWidth,
-                            cellHeight = (cellWidth + labelReserve + 12.dp).coerceAtMost(maxHeight),
-                            labelReserveDp = labelReserve
-                        )
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(cols),
-                            verticalArrangement = Arrangement.spacedBy(vSpacing),
-                            horizontalArrangement = Arrangement.spacedBy(hSpacing),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            items(folder.apps, key = { it.key.serialized() }) { app ->
-                                Box(
-                                    contentAlignment = Alignment.Center,
+                                OutlinedTextField(
+                                    value = nameDraft,
+                                    onValueChange = { nameDraft = it },
+                                    singleLine = true,
+                                    label = { Text("Title", color = overlaySecondaryColor) },
+                                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                        focusedTextColor = overlayContentColor,
+                                        unfocusedTextColor = overlayContentColor,
+                                        focusedBorderColor = overlayContentColor.copy(alpha = 0.85f),
+                                        unfocusedBorderColor = overlayContentColor.copy(alpha = 0.45f),
+                                        cursorColor = overlayContentColor
+                                    ),
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    keyboardActions = KeyboardActions(
+                                        onDone = {
+                                            onRenameFolder(nameDraft)
+                                            editingName = false
+                                        }
+                                    ),
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                                        .weight(1f)
+                                        .testTag("drawer_folder_name_input")
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                IconButton(
+                                    onClick = {
+                                        onRenameFolder(nameDraft)
+                                        editingName = false
+                                    },
+                                    modifier = Modifier.testTag("drawer_folder_save_name")
                                 ) {
-                                    DrawerGridAppTile(
-                                        app = app,
+                                    Icon(
+                                        Icons.Outlined.Check,
+                                        contentDescription = "Save name",
+                                        tint = overlayContentColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { editingName = true }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        .testTag("drawer_folder_title_button")
+                                ) {
+                                    val popupTitleStyle = com.example.ui.components.globalTextStyle(
                                         preferences = preferences,
-                                        externalIconMap = externalIconMap,
-                                        onLaunchApp = {
-                                            if (latestIsInteractive) {
-                                                if (!preferences.drawerRememberPosition) {
-                                                    onDismiss()
-                                                }
-                                                onLaunchApp(it)
-                                            }
-                                        },
-                                        onLongPressApp = onLongPressApp,
-                                        onStartAppDrag = { dragged, offset ->
-                                            // Keep the folder overlay mounted (visually faded to 0f) until drag ends
-                                            // so the tile's pointerInput coroutine is never cancelled mid-drag.
-                                            onStartAppDrag(dragged, offset)
-                                        },
-                                        onUpdateAppDrag = onUpdateAppDrag,
-                                        onEndAppDrag = { cancelled ->
-                                            onEndAppDrag(cancelled)
-                                            onDismiss()
-                                        },
-                                        labelColorOverride = overlayContentColor,
-                                        iconSizeDpOverride = iconDp,
-                                        isInteractive = isInteractive && !isDraggingApp,
-                                        modifier = Modifier.widthIn(min = 48.dp)
+                                        defaultColor = overlayContentColor,
+                                        baseSizeSp = 17f,
+                                        boldOverride = true,
+                                        enforceDefaultColorContrast = true
+                                    )
+                                    val popupCountStyle = com.example.ui.components.globalTextStyle(
+                                        preferences = preferences,
+                                        defaultColor = overlaySecondaryColor,
+                                        baseSizeSp = 11f,
+                                        enforceDefaultColorContrast = true
+                                    )
+                                    Text(
+                                        text = folder.name,
+                                        style = popupTitleStyle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("drawer_folder_page_title")
+                                    )
+                                    Text(
+                                        text = "${folder.apps.size} ${if (folder.apps.size == 1) "app" else "apps"}",
+                                        style = popupCountStyle
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (editingName) {
+                                            onRenameFolder(nameDraft)
+                                            editingName = false
+                                        }
+                                        onEditFolderApps(folder)
+                                    },
+                                    modifier = Modifier.testTag("drawer_folder_edit_apps_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "Edit category apps",
+                                        tint = overlayContentColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = ::dismissAndCommitRename,
+                                    modifier = Modifier.testTag("drawer_folder_close_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Close folder",
+                                        tint = overlayContentColor,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        HorizontalDivider(color = overlayDividerColor)
+                        Spacer(modifier = Modifier.height(6.dp))
+
+                        if (folder.apps.isEmpty()) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 16.dp)
+                            ) {
+                                Text(
+                                    text = "No apps in this category yet.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = overlaySecondaryColor
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                FilledTonalButton(
+                                    onClick = {
+                                        onDismiss()
+                                        onEditFolderApps(folder)
+                                    },
+                                    modifier = Modifier.testTag("drawer_folder_empty_add_apps_button")
+                                ) {
+                                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Add Apps")
+                                }
+                            }
+                        } else {
+                            val popupCols = minOf(
+                                parentAdaptive.effectiveDrawerOpenedFolderColumns(preferences.drawerGridColumns),
+                                4
+                            ).coerceAtLeast(3)
+                            val hSpacing = 4.dp
+                            val vSpacing = 8.dp
+                            val gridAvailWidth = (popupWidth - 28.dp).coerceAtLeast(160.dp)
+                            val cellWidth = ((gridAvailWidth - hSpacing * (popupCols - 1)) / popupCols).coerceAtLeast(44.dp)
+                            val labelReserve = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
+                                (preferences.effectiveDrawerLabelSizeSp * 2 + 6).dp
+                            } else {
+                                8.dp
+                            }
+                            val compactIconDp = parentAdaptive.adaptiveDrawerIconSizeDp(
+                                requestedDp = (preferences.drawerIconSizeDp * 0.80f).roundToInt().coerceIn(34, 46),
+                                cellWidth = cellWidth,
+                                cellHeight = cellWidth + labelReserve + 8.dp,
+                                labelReserveDp = labelReserve
+                            ).coerceIn(34, 46)
+                            val maxGridHeight = (popupMaxHeight - 74.dp).coerceAtLeast(110.dp)
+
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(popupCols),
+                                verticalArrangement = Arrangement.spacedBy(vSpacing),
+                                horizontalArrangement = Arrangement.spacedBy(hSpacing),
+                                contentPadding = PaddingValues(horizontal = 2.dp, vertical = 4.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = maxGridHeight)
+                            ) {
+                                items(folder.apps, key = { it.key.serialized() }) { app ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                                    ) {
+                                        DrawerGridAppTile(
+                                            app = app,
+                                            preferences = preferences,
+                                            externalIconMap = externalIconMap,
+                                            onLaunchApp = {
+                                                if (latestIsInteractive) {
+                                                    if (!preferences.drawerRememberPosition) {
+                                                        onDismiss()
+                                                    }
+                                                    onLaunchApp(it)
+                                                }
+                                            },
+                                            onLongPressApp = onLongPressApp,
+                                            onStartAppDrag = { dragged, offset ->
+                                                onStartAppDrag(dragged, offset)
+                                            },
+                                            onUpdateAppDrag = onUpdateAppDrag,
+                                            onEndAppDrag = { cancelled ->
+                                                onEndAppDrag(cancelled)
+                                                onDismiss()
+                                            },
+                                            labelColorOverride = overlayContentColor,
+                                            iconSizeDpOverride = compactIconDp,
+                                            isInteractive = isInteractive && !isDraggingApp,
+                                            modifier = Modifier.widthIn(min = 48.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    // Fullscreen edge-to-edge layout scaled to fill the entire screen
+                    BoxWithConstraints(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        val adaptive = remember(maxWidth, maxHeight) {
+                            calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(
+                                    horizontal = if (adaptive.isTablet) 24.dp else 14.dp,
+                                    vertical = if (adaptive.isTablet) 14.dp else 8.dp
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        if (editingName) {
+                                            onRenameFolder(nameDraft)
+                                            editingName = false
+                                        }
+                                        onEditFolderApps(folder)
+                                    },
+                                    modifier = Modifier.testTag("drawer_folder_edit_apps_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Edit,
+                                        contentDescription = "Edit category apps",
+                                        tint = overlayContentColor
+                                    )
+                                }
+                                IconButton(
+                                    onClick = ::dismissAndCommitRename,
+                                    modifier = Modifier.testTag("drawer_folder_close_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Close folder",
+                                        tint = overlayContentColor
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            if (editingName) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = {}
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = nameDraft,
+                                        onValueChange = { nameDraft = it },
+                                        singleLine = true,
+                                        label = { Text("Title", color = overlaySecondaryColor) },
+                                        colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                                            focusedTextColor = overlayContentColor,
+                                            unfocusedTextColor = overlayContentColor,
+                                            focusedBorderColor = overlayContentColor.copy(alpha = 0.85f),
+                                            unfocusedBorderColor = overlayContentColor.copy(alpha = 0.45f),
+                                            cursorColor = overlayContentColor
+                                        ),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = {
+                                                onRenameFolder(nameDraft)
+                                                editingName = false
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("drawer_folder_name_input")
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    IconButton(
+                                        onClick = {
+                                            onRenameFolder(nameDraft)
+                                            editingName = false
+                                        },
+                                        modifier = Modifier.testTag("drawer_folder_save_name")
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Check,
+                                            contentDescription = "Save name",
+                                            tint = overlayContentColor
+                                        )
+                                    }
+                                }
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { editingName = true }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                                        .testTag("drawer_folder_title_button")
+                                ) {
+                                    val folderTitleStyle = com.example.ui.components.globalTextStyle(
+                                        preferences = preferences,
+                                        defaultColor = overlayContentColor,
+                                        baseSizeSp = 28f,
+                                        boldOverride = true,
+                                        enforceDefaultColorContrast = true
+                                    )
+                                    val folderCountStyle = com.example.ui.components.globalTextStyle(
+                                        preferences = preferences,
+                                        defaultColor = overlaySecondaryColor,
+                                        baseSizeSp = 13.5f,
+                                        enforceDefaultColorContrast = true
+                                    )
+                                    Text(
+                                        text = folder.name,
+                                        style = folderTitleStyle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("drawer_folder_page_title")
+                                    )
+                                    Text(
+                                        text = "${folder.apps.size} ${if (folder.apps.size == 1) "app" else "apps"}",
+                                        style = folderCountStyle,
+                                        modifier = Modifier.padding(top = 2.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(12.dp))
+                            HorizontalDivider(color = overlayDividerColor)
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            if (com.example.model.HelpTipKeys.DRAWER_FOLDER_EDIT !in preferences.dismissedHelpTips) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = overlayContentColor.copy(alpha = 0.08f),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("drawer_folder_edit_tip")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.padding(start = 10.dp, end = 2.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = null,
+                                            tint = overlayContentColor.copy(alpha = 0.75f),
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Text(
+                                            text = "Click Edit Icon to edit folders.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = overlayContentColor.copy(alpha = 0.75f),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            onClick = { onDismissHelpTip(com.example.model.HelpTipKeys.DRAWER_FOLDER_EDIT) },
+                                            modifier = Modifier.testTag("drawer_folder_edit_tip_dismiss")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = "Dismiss tip",
+                                                tint = overlayContentColor.copy(alpha = 0.7f),
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                            }
+
+                            if (folder.apps.isEmpty()) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                        .padding(vertical = 24.dp)
+                                ) {
+                                    Text(
+                                        text = "No apps in this category yet.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = overlaySecondaryColor
+                                    )
+                                    Spacer(modifier = Modifier.height(12.dp))
+                                    FilledTonalButton(
+                                        onClick = {
+                                            onDismiss()
+                                            onEditFolderApps(folder)
+                                        },
+                                        modifier = Modifier.testTag("drawer_folder_empty_add_apps_button")
+                                    ) {
+                                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Add Apps")
+                                    }
+                                }
+                            } else {
+                                val cols = adaptive.effectiveDrawerOpenedFolderColumns(preferences.drawerGridColumns)
+                                val hSpacing = if (adaptive.isTablet) 14.dp else 8.dp
+                                val vSpacing = if (adaptive.isTablet) 20.dp else 14.dp
+                                BoxWithConstraints(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                ) {
+                                    val gridContentPadH = 6.dp
+                                    val cellWidth = ((maxWidth - gridContentPadH * 2 - hSpacing * (cols - 1)) / cols).coerceAtLeast(48.dp)
+                                    val labelReserve = if (preferences.showAppLabelsDrawer && !preferences.themeHideText) {
+                                        (preferences.effectiveDrawerLabelSizeSp * 2 + 8).dp
+                                    } else {
+                                        10.dp
+                                    }
+                                    val iconDp = adaptive.adaptiveDrawerIconSizeDp(
+                                        requestedDp = (preferences.drawerIconSizeDp * 1.08f).roundToInt().coerceAtMost(84),
+                                        cellWidth = cellWidth,
+                                        cellHeight = (cellWidth + labelReserve + 12.dp).coerceAtMost(maxHeight),
+                                        labelReserveDp = labelReserve
+                                    )
+                                    LazyVerticalGrid(
+                                        columns = GridCells.Fixed(cols),
+                                        verticalArrangement = Arrangement.spacedBy(vSpacing),
+                                        horizontalArrangement = Arrangement.spacedBy(hSpacing),
+                                        contentPadding = PaddingValues(horizontal = gridContentPadH, vertical = 10.dp),
+                                        modifier = Modifier.fillMaxSize()
+                                    ) {
+                                        items(folder.apps, key = { it.key.serialized() }) { app ->
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 2.dp, vertical = 4.dp)
+                                            ) {
+                                                DrawerGridAppTile(
+                                                    app = app,
+                                                    preferences = preferences,
+                                                    externalIconMap = externalIconMap,
+                                                    onLaunchApp = {
+                                                        if (latestIsInteractive) {
+                                                            if (!preferences.drawerRememberPosition) {
+                                                                onDismiss()
+                                                            }
+                                                            onLaunchApp(it)
+                                                        }
+                                                    },
+                                                    onLongPressApp = onLongPressApp,
+                                                    onStartAppDrag = { dragged, offset ->
+                                                        // Keep the folder overlay mounted (visually faded to 0f) until drag ends
+                                                        // so the tile's pointerInput coroutine is never cancelled mid-drag.
+                                                        onStartAppDrag(dragged, offset)
+                                                    },
+                                                    onUpdateAppDrag = onUpdateAppDrag,
+                                                    onEndAppDrag = { cancelled ->
+                                                        onEndAppDrag(cancelled)
+                                                        onDismiss()
+                                                    },
+                                                    labelColorOverride = overlayContentColor,
+                                                    iconSizeDpOverride = iconDp,
+                                                    isInteractive = isInteractive && !isDraggingApp,
+                                                    modifier = Modifier.widthIn(min = 48.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
-            }
         }
-    }
     }
 }
 

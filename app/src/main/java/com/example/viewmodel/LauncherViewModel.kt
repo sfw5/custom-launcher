@@ -1282,11 +1282,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setWindowFolderWidthPercent(percent: Int) = updatePref {
-        it.copy(windowFolderWidthPercent = percent.coerceIn(60, 100))
+        it.copy(windowFolderWidthPercent = percent.coerceIn(48, 92))
     }
 
     fun setWindowFolderHeightPercent(percent: Int) = updatePref {
-        it.copy(windowFolderHeightPercent = percent.coerceIn(35, 95))
+        it.copy(windowFolderHeightPercent = percent.coerceIn(28, 76))
     }
 
     fun setFullscreenFolderWidthPercent(percent: Int) = updatePref {

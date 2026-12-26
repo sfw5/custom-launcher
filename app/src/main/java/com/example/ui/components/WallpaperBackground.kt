@@ -281,6 +281,23 @@ private fun rememberBlurredBackdropBitmap(
     return bitmap
 }
 
+suspend fun prewarmBlurredBackdropBitmap(
+    context: Context,
+    style: WallpaperStyle,
+    customWallpaperUri: String?,
+    blurDp: Float
+) {
+    val needsBitmap = blurDp > 0.5f &&
+        (wallpaperDrawableResId(style) != null || style == WallpaperStyle.CUSTOM_PHOTO)
+    if (!needsBitmap) return
+    val bucket = quantizedBlurBucket(blurDp)
+    val cacheKey = "${style.name}|${customWallpaperUri.orEmpty()}|$bucket"
+    if (blurredWallpaperCache.containsKey(cacheKey)) return
+    withContext(Dispatchers.Default) {
+        buildBlurredBackdropBitmap(context, style, customWallpaperUri, bucket)
+    }
+}
+
 @Composable
 fun rememberSampledWallpaperBitmap(
     resId: Int,
