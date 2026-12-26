@@ -44,8 +44,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +62,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,177 +101,277 @@ import com.example.ui.components.themePreviewTextStyle
 import com.example.ui.components.widgetContentColor
 import com.example.ui.components.widgetFontFamily
 
+internal enum class HomePreviewElement(val label: String) {
+    DOCK("Dock"),
+    ICONS("Icons"),
+    SEARCH("Search"),
+    CLOCK("Clock")
+}
+
+internal enum class AppearancePreviewElement(val label: String) {
+    DOCK("Dock"),
+    SEARCH("Search"),
+    TEXT("Text"),
+    DOTS("Dots")
+}
+
 @Composable
-internal fun AppearanceLivePreviewCard(
-    preferences: LauncherPreferences,
-    dockApps: List<LauncherAppInfo> = emptyList(),
-    externalIconMap: Map<String, Drawable> = emptyMap()
+private fun <T> PreviewElementSelectorRow(
+    elements: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    tagOf: (T) -> String,
+    rowTag: String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val sampleTextStyle = themePreviewTextStyle(preferences, scaleFactor = 1.0f)
-    val pageDotsColor = when {
-        preferences.dynamicColorEnabled && (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) ->
-            MaterialTheme.colorScheme.primary
-        preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null ->
-            MaterialTheme.colorScheme.onBackground
-        else -> Color(preferences.navAndPageDotsColorHex)
+    if (elements.size <= 1) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(rowTag)
+    ) {
+        elements.forEach { element ->
+            val isSelected = element == selected
+            val containerColor = if (isSelected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.78f)
+            }
+            val contentColor = if (isSelected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val borderColor = if (isSelected) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            }
+            Surface(
+                shape = CircleShape,
+                color = containerColor,
+                contentColor = contentColor,
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .height(32.dp)
+                    .clip(CircleShape)
+                    .clickable { onSelect(element) }
+                    .testTag(tagOf(element))
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                ) {
+                    Text(
+                        text = labelOf(element),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
-    val previewHeight = when {
-        preferences.persistentSearchBarEnabled && preferences.showDock -> 244.dp
-        preferences.persistentSearchBarEnabled || preferences.showDock -> 212.dp
-        else -> 176.dp
+}
+
+@Composable
+private fun TrueScaleSearchBarPreview(
+    preferences: LauncherPreferences,
+    positionTag: String,
+    containerTag: String,
+    modifier: Modifier = Modifier
+) {
+    val isGoogleMode = preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH
+    val style = preferences.searchBarStyle
+    val contentTint = searchBarContentColor(preferences)
+    val showLabel = preferences.showSearchBarLabels && !preferences.themeHideText
+    val promptLabel = when {
+        style == SearchBarStyle.MINI_PILL -> "Search"
+        isGoogleMode -> "Search Google"
+        else -> "Search apps, settings & web"
+    }
+    val rawRadiusDp = (
+        if (preferences.searchBarMatchDock) preferences.dockCornerRadiusDp else preferences.searchBarCornerRadiusDp
+    ).coerceIn(0, 36)
+    val containerShape = when (style) {
+        SearchBarStyle.CIRCLE_BUTTON -> CircleShape
+        SearchBarStyle.SQUIRCLE_BUTTON -> RoundedCornerShape(rawRadiusDp.coerceIn(10, 16).dp)
+        SearchBarStyle.MINI_PILL -> RoundedCornerShape(50)
+        SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> RoundedCornerShape(rawRadiusDp.dp)
+    }
+    val badgeBackground = if (isGoogleMode) {
+        if (preferences.searchBarGoogleIconMonochrome) {
+            contentTint.copy(alpha = 0.14f)
+        } else {
+            Color.White
+        }
+    } else {
+        preferences.searchBarAppIconColorHex?.let { Color(it).copy(alpha = 0.14f) }
+            ?: MaterialTheme.colorScheme.surface
+    }
+    val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
+
+    val leadingIcon: @Composable (Dp, Dp) -> Unit = { badgeSize, iconSize ->
+        Box(
+            modifier = Modifier
+                .size(badgeSize)
+                .clip(CircleShape)
+                .background(badgeBackground),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isGoogleMode) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_google_g_logo),
+                    contentDescription = "Google",
+                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
+                        ColorFilter.tint(contentTint)
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.size(iconSize)
+                )
+            } else {
+                val searchTint = preferences.searchBarAppIconColorHex?.let { Color(it) }
+                    ?: MaterialTheme.colorScheme.primary
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = "App Search + Web",
+                    tint = searchTint,
+                    modifier = Modifier.size(iconSize)
+                )
+            }
+        }
     }
 
-    val appearancePreviewSearchBar: @Composable (String) -> Unit = { positionTag ->
-        val contentTint = searchBarContentColor(preferences)
-        val style = preferences.searchBarStyle
-        val rawRadius = (
-            if (preferences.searchBarMatchDock) preferences.dockCornerRadiusDp else preferences.searchBarCornerRadiusDp
-        ).coerceIn(0, 36)
-        val effectiveShape = when (style) {
-            SearchBarStyle.CIRCLE_BUTTON -> CircleShape
-            SearchBarStyle.SQUIRCLE_BUTTON -> RoundedCornerShape(rawRadius.coerceIn(6, 12).dp)
-            SearchBarStyle.MINI_PILL -> RoundedCornerShape(50)
-            SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> RoundedCornerShape(rawRadius.dp)
-        }
-        val showLabel = preferences.showSearchBarLabels && !preferences.themeHideText
-        val promptText = when {
-            style == SearchBarStyle.MINI_PILL -> "Search"
-            preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH -> "Search Google"
-            else -> "Search apps, settings & web"
-        }
-        val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-        val previewBarHeight: Dp? = null
-        val previewWidthFrac: Float? = null
+    val positionLabel = when (preferences.searchBarPosition) {
+        SearchBarPosition.TOP -> "Top"
+        SearchBarPosition.ABOVE_DOCK -> "Above Dock"
+        SearchBarPosition.UNDER_DOCK -> "Under Dock"
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(positionTag)
+    ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(positionTag)
+            modifier = Modifier.fillMaxWidth()
         ) {
             when (style) {
                 SearchBarStyle.CIRCLE_BUTTON, SearchBarStyle.SQUIRCLE_BUTTON -> {
-                    val h = previewBarHeight ?: 28.dp
-                    val sizeMod = if (previewWidthFrac != null) {
-                        Modifier.fillMaxWidth(previewWidthFrac).height(h)
-                    } else {
-                        Modifier.size(h)
-                    }
+                    val targetHeight = 44.dp
+                    val badgeSize = (targetHeight * 0.62f).coerceIn(22.dp, 46.dp)
+                    val iconSize = (badgeSize * 0.64f).coerceIn(14.dp, 28.dp)
                     FrostedSearchBarContainer(
                         preferences = preferences,
-                        shape = effectiveShape,
-                        isPreview = true,
-                        modifier = sizeMod.testTag("appearance_preview_search_bar")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_google_g_logo),
-                                    contentDescription = "Google",
-                                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) ColorFilter.tint(contentTint) else null,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = accentTint,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                SearchBarStyle.MINI_PILL -> {
-                    val widthMod = if (previewWidthFrac != null) {
-                        Modifier.fillMaxWidth(previewWidthFrac)
-                    } else {
-                        Modifier.wrapContentWidth()
-                    }
-                    FrostedSearchBarContainer(
-                        preferences = preferences,
-                        shape = effectiveShape,
-                        isPreview = true,
-                        modifier = widthMod
-                            .height(previewBarHeight ?: 26.dp)
-                            .testTag("appearance_preview_search_bar")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_google_g_logo),
-                                    contentDescription = "Google",
-                                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) ColorFilter.tint(contentTint) else null,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = accentTint,
-                                    modifier = Modifier.size(11.dp)
-                                )
-                            }
-                            if (showLabel) {
-                                Text(
-                                    text = promptText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset),
-                                        fontWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-                SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> {
-                    val isCompact = style == SearchBarStyle.COMPACT_BAR
-                    FrostedSearchBarContainer(
-                        preferences = preferences,
-                        shape = effectiveShape,
+                        shape = containerShape,
                         isPreview = true,
                         modifier = Modifier
-                            .fillMaxWidth(previewWidthFrac ?: if (isCompact) 0.68f else 1f)
-                            .height(previewBarHeight ?: if (isCompact) 26.dp else 28.dp)
-                            .testTag("appearance_preview_search_bar")
+                            .size(targetHeight)
+                            .testTag(containerTag)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            leadingIcon(badgeSize, iconSize)
+                        }
+                    }
+                }
+
+                SearchBarStyle.MINI_PILL -> {
+                    val targetHeight = 40.dp
+                    val badgeSize = (targetHeight * 0.56f).coerceIn(20.dp, 40.dp)
+                    val iconSize = (badgeSize * 0.64f).coerceIn(12.dp, 24.dp)
+                    FrostedSearchBarContainer(
+                        preferences = preferences,
+                        shape = containerShape,
+                        isPreview = true,
+                        modifier = Modifier
+                            .wrapContentWidth()
+                            .height(targetHeight)
+                            .testTag(containerTag)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                        ) {
+                            leadingIcon(badgeSize, iconSize)
+                            if (showLabel) {
+                                val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
+                                val searchPromptSize = (preferences.effectiveHomeLabelSizeSp + 1).coerceIn(11, 16).sp
+                                val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Medium
+                                val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
+                                    Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
+                                } else {
+                                    null
+                                }
+                                val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint
+                                Text(
+                                    text = promptLabel,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontFamily = searchPromptFamily,
+                                        fontSize = searchPromptSize,
+                                        fontWeight = searchPromptWeight,
+                                        shadow = searchPromptShadow
+                                    ),
+                                    color = searchPromptColor,
+                                    maxLines = 1
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = promptLabel,
+                                    tint = accentTint,
+                                    modifier = Modifier.size((targetHeight * 0.44f).coerceIn(16.dp, 28.dp))
+                                )
+                            }
+                        }
+                    }
+                }
+
+                SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> {
+                    val isCompact = style == SearchBarStyle.COMPACT_BAR
+                    val barHeight = if (isCompact) 42.dp else 46.dp
+                    val barWidthMod = if (isCompact) {
+                        Modifier.widthIn(min = 196.dp, max = 264.dp).fillMaxWidth(0.72f)
+                    } else {
+                        Modifier.fillMaxWidth()
+                    }
+                    val badgeSize = (barHeight * 0.56f).coerceIn(20.dp, 42.dp)
+                    val iconSize = (badgeSize * 0.64f).coerceIn(13.dp, 26.dp)
+                    val trailingIconSize = (barHeight * 0.44f).coerceIn(17.dp, 30.dp)
+                    FrostedSearchBarContainer(
+                        preferences = preferences,
+                        shape = containerShape,
+                        isPreview = true,
+                        modifier = barWidthMod
+                            .height(barHeight)
+                            .testTag(containerTag)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = 10.dp),
+                                .padding(horizontal = if (isCompact) 14.dp else 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.ic_google_g_logo),
-                                        contentDescription = "Google",
-                                        colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
-                                            ColorFilter.tint(contentTint)
-                                        } else {
-                                            null
-                                        },
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Search,
-                                        contentDescription = null,
-                                        tint = accentTint,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                leadingIcon(badgeSize, iconSize)
                                 if (showLabel) {
+                                    Spacer(modifier = Modifier.width(if (isCompact) 10.dp else 12.dp))
                                     val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
+                                    val searchPromptSize = (preferences.effectiveHomeLabelSizeSp + if (isCompact) 1 else 2).coerceIn(11, 17).sp
                                     val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
                                     val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
                                         Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
@@ -274,9 +380,10 @@ internal fun AppearanceLivePreviewCard(
                                     }
                                     val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint
                                     Text(
-                                        text = promptText,
-                                        style = MaterialTheme.typography.labelSmall.copy(
+                                        text = promptLabel,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
                                             fontFamily = searchPromptFamily,
+                                            fontSize = searchPromptSize,
                                             fontWeight = searchPromptWeight,
                                             shadow = searchPromptShadow
                                         ),
@@ -287,9 +394,169 @@ internal fun AppearanceLivePreviewCard(
                             }
                             Icon(
                                 imageVector = Icons.Outlined.Search,
-                                contentDescription = null,
+                                contentDescription = promptLabel,
                                 tint = accentTint,
-                                modifier = Modifier.size(13.dp)
+                                modifier = Modifier.size(trailingIconSize)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ) {
+            Text(
+                text = "Position: $positionLabel",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrueScaleDockPreview(
+    preferences: LauncherPreferences,
+    dockApps: List<LauncherAppInfo>,
+    externalIconMap: Map<String, Drawable>,
+    backdropTag: String,
+    iconTagPrefix: String,
+    rowTag: String? = null,
+    showBadges: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
+    val visibleDockApps = dockApps.take(previewDockCols)
+    val visibleSlotsCount = if (visibleDockApps.isNotEmpty()) visibleDockApps.size else previewDockCols.coerceAtMost(4)
+    val showDockLabels = preferences.showDockLabels && !preferences.themeHideText
+    val labelExtraDp = if (showDockLabels) (preferences.effectiveHomeLabelSizeSp * 1.6f + 12f).roundToInt() else 8
+    val dockHorizontalPadding = when {
+        previewDockCols >= 10 -> 6.dp
+        previewDockCols >= 6 -> 8.dp
+        else -> 10.dp
+    }
+    val dockVerticalPadding = 8.dp
+    val shelfBottomLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 14.dp else 0.dp
+    val customWidthPercent = preferences.dockWidthPercent
+    val customHeightDp = preferences.dockHeightDp
+
+    BoxWithConstraints(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        val targetContainerMaxW = if (customWidthPercent > 0) {
+            (maxWidth * (customWidthPercent / 100f)).coerceIn(120.dp, maxWidth)
+        } else {
+            maxWidth
+        }
+        val requestedDockIconSizeDp = preferences.dockIconSizeDp.coerceIn(36, 84)
+        val fullTrackAvailableW = (maxWidth - (dockHorizontalPadding * 2)).coerceAtLeast(40.dp)
+        val fullTrackSlotW = fullTrackAvailableW / visibleSlotsCount.coerceAtLeast(1)
+        val fullTrackMaxIconW = (fullTrackSlotW - 2.dp).coerceAtLeast(24.dp).value.toInt()
+        val renderedIconSizeDp = requestedDockIconSizeDp.coerceAtMost(fullTrackMaxIconW)
+        val singleRowSlotHeight = (renderedIconSizeDp + labelExtraDp).dp
+        val naturalDockHeight = singleRowSlotHeight + (dockVerticalPadding * 2) + shelfBottomLift
+        val backdropHeight = if (customHeightDp > 0) customHeightDp.dp else naturalDockHeight
+        val outerDockHeight = maxOf(backdropHeight, naturalDockHeight)
+
+        val minIconsRowW = ((renderedIconSizeDp + 4) * visibleSlotsCount).dp
+            .coerceAtMost(fullTrackAvailableW)
+        val preferredIconsRowW = (targetContainerMaxW - (dockHorizontalPadding * 2))
+            .coerceAtLeast(minIconsRowW)
+            .coerceAtMost(fullTrackAvailableW)
+        val containerWidthMod = if (customWidthPercent > 0) {
+            Modifier.width(targetContainerMaxW)
+        } else {
+            Modifier.fillMaxWidth().widthIn(max = targetContainerMaxW)
+        }
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(outerDockHeight)
+        ) {
+            FrostedDockContainer(
+                preferences = preferences,
+                shape = effectiveDockShape(preferences),
+                isPreview = true,
+                modifier = containerWidthMod
+                    .height(backdropHeight)
+                    .testTag(backdropTag)
+            ) {}
+
+            val dockLabelStyle = iconLabelTextStyle(
+                preferences = preferences,
+                scaleFactor = 1.0f,
+                defaultColorOverride = dockContentColor(preferences)
+            )
+            val rowModifier = Modifier
+                .width(preferredIconsRowW)
+                .height(singleRowSlotHeight)
+                .padding(bottom = shelfBottomLift)
+                .let { base -> if (rowTag != null) base.testTag(rowTag) else base }
+
+            Row(
+                modifier = rowModifier,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (visibleDockApps.isNotEmpty()) {
+                    visibleDockApps.forEachIndexed { idx, app ->
+                        val ext = externalIconMap.resolveExternalIcon(app)
+                        val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(singleRowSlotHeight)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                ThemedAppIcon(
+                                    app = app,
+                                    iconPackStyle = preferences.iconPackStyle,
+                                    size = renderedIconSizeDp.dp,
+                                    override = preferences.appOverrides[app.key.serialized()],
+                                    externalDrawable = ext,
+                                    showNotificationDot = showBadges && preferences.notificationDotsEnabled && idx == 1,
+                                    notificationCount = if (showBadges && preferences.notificationDotsEnabled && idx == 1) 2 else 0,
+                                    badgeStyle = preferences.notificationBadgeStyle,
+                                    badgeColorHex = preferences.notificationBadgeColorHex,
+                                    modifier = Modifier.testTag("${iconTagPrefix}_$idx")
+                                )
+                                if (showDockLabels) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    AppLabelText(
+                                        text = displayLabel,
+                                        style = dockLabelStyle,
+                                        highContrast = preferences.effectiveHomeLabelHighContrast,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    repeat(visibleSlotsCount) { idx ->
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(singleRowSlotHeight)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(renderedIconSizeDp.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
+                                    )
+                                    .testTag("${iconTagPrefix}_$idx")
                             )
                         }
                     }
@@ -297,250 +564,355 @@ internal fun AppearanceLivePreviewCard(
             }
         }
     }
+}
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        tonalElevation = 2.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = previewHeight)
-            .clip(RoundedCornerShape(22.dp))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(22.dp)
-            )
-            .testTag("appearance_live_preview_card")
+@Composable
+private fun TrueScalePageDotsPreview(
+    preferences: LauncherPreferences,
+    dotRowTag: String,
+    dotCount: Int = 3,
+    modifier: Modifier = Modifier
+) {
+    val navIndicatorColor = when {
+        preferences.dynamicColorEnabled && (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) ->
+            MaterialTheme.colorScheme.primary
+        preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null ->
+            MaterialTheme.colorScheme.onBackground
+        else -> Color(preferences.navAndPageDotsColorHex)
+    }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = previewHeight)
+        if (preferences.showDrawerArrow) {
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowUp,
+                contentDescription = null,
+                tint = navIndicatorColor.copy(alpha = 0.85f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.testTag(dotRowTag)
         ) {
-            Box(modifier = Modifier.matchParentSize()) {
-                WallpaperBackground(
-                    style = preferences.wallpaperStyle,
-                    customWallpaperUri = preferences.customWallpaperUri,
-                    isPreview = true
+            repeat(dotCount.coerceAtLeast(2)) { idx ->
+                val isActive = idx == 0
+                Box(
+                    modifier = Modifier
+                        .width(if (isActive) 18.dp else 6.dp)
+                        .height(6.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isActive) {
+                                navIndicatorColor.copy(alpha = 0.95f)
+                            } else {
+                                navIndicatorColor.copy(alpha = 0.42f)
+                            }
+                        )
                 )
             }
+        }
+    }
+}
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally,
+@Composable
+internal fun AppearanceLivePreviewCard(
+    preferences: LauncherPreferences,
+    dockApps: List<LauncherAppInfo> = emptyList(),
+    externalIconMap: Map<String, Drawable> = emptyMap()
+) {
+    val availableElements = remember(preferences.showDock, preferences.persistentSearchBarEnabled) {
+        buildList {
+            if (preferences.showDock) add(AppearancePreviewElement.DOCK)
+            if (preferences.persistentSearchBarEnabled) add(AppearancePreviewElement.SEARCH)
+            add(AppearancePreviewElement.TEXT)
+            add(AppearancePreviewElement.DOTS)
+        }
+    }
+    var selectedElement by remember {
+        mutableStateOf(
+            when {
+                preferences.showDock -> AppearancePreviewElement.DOCK
+                preferences.persistentSearchBarEnabled -> AppearancePreviewElement.SEARCH
+                else -> AppearancePreviewElement.TEXT
+            }
+        )
+    }
+    LaunchedEffect(availableElements) {
+        if (selectedElement !in availableElements) {
+            selectedElement = availableElements.first()
+        }
+    }
+
+    val dockSnapshot = remember(
+        preferences.showDock,
+        preferences.dockColumns,
+        preferences.dockIconSizeDp,
+        preferences.dockWidthPercent,
+        preferences.dockHeightDp,
+        preferences.dockCornerRadiusDp,
+        preferences.dockStyle,
+        preferences.dockBackgroundEnabled,
+        preferences.dockBackgroundColorHex,
+        preferences.dockBackgroundOpacity,
+        preferences.dockBackgroundBlurDp,
+        preferences.dockShowBorder,
+        preferences.dockBorderColorHex,
+        preferences.dockBorderWidthDp,
+        preferences.showDockLabels
+    ) {
+        listOf(
+            preferences.showDock,
+            preferences.dockColumns,
+            preferences.dockIconSizeDp,
+            preferences.dockWidthPercent,
+            preferences.dockHeightDp,
+            preferences.dockCornerRadiusDp,
+            preferences.dockStyle,
+            preferences.dockBackgroundEnabled,
+            preferences.dockBackgroundColorHex,
+            preferences.dockBackgroundOpacity,
+            preferences.dockBackgroundBlurDp,
+            preferences.dockShowBorder,
+            preferences.dockBorderColorHex,
+            preferences.dockBorderWidthDp,
+            preferences.showDockLabels
+        )
+    }
+    var prevDockSnapshot by remember { mutableStateOf(dockSnapshot) }
+    LaunchedEffect(dockSnapshot) {
+        if (dockSnapshot != prevDockSnapshot) {
+            prevDockSnapshot = dockSnapshot
+            if (AppearancePreviewElement.DOCK in availableElements) {
+                selectedElement = AppearancePreviewElement.DOCK
+            }
+        }
+    }
+
+    val searchSnapshot = remember(
+        preferences.persistentSearchBarEnabled,
+        preferences.searchBarStyle,
+        preferences.searchBarPosition,
+        preferences.searchBarMode,
+        preferences.searchBarCornerRadiusDp,
+        preferences.searchBarMatchDock,
+        preferences.searchBarBackgroundEnabled,
+        preferences.searchBarColorHex,
+        preferences.searchBarOpacity,
+        preferences.searchBarBlurDp,
+        preferences.searchBarShowBorder,
+        preferences.searchBarBorderColorHex,
+        preferences.searchBarBorderWidthDp,
+        preferences.showSearchBarLabels,
+        preferences.searchBarGoogleIconMonochrome,
+        preferences.searchBarAppIconColorHex
+    ) {
+        listOf(
+            preferences.persistentSearchBarEnabled,
+            preferences.searchBarStyle,
+            preferences.searchBarPosition,
+            preferences.searchBarMode,
+            preferences.searchBarCornerRadiusDp,
+            preferences.searchBarMatchDock,
+            preferences.searchBarBackgroundEnabled,
+            preferences.searchBarColorHex,
+            preferences.searchBarOpacity,
+            preferences.searchBarBlurDp,
+            preferences.searchBarShowBorder,
+            preferences.searchBarBorderColorHex,
+            preferences.searchBarBorderWidthDp,
+            preferences.showSearchBarLabels,
+            preferences.searchBarGoogleIconMonochrome,
+            preferences.searchBarAppIconColorHex
+        )
+    }
+    var prevSearchSnapshot by remember { mutableStateOf(searchSnapshot) }
+    LaunchedEffect(searchSnapshot) {
+        if (searchSnapshot != prevSearchSnapshot) {
+            prevSearchSnapshot = searchSnapshot
+            if (AppearancePreviewElement.SEARCH in availableElements) {
+                selectedElement = AppearancePreviewElement.SEARCH
+            }
+        }
+    }
+
+    val textSnapshot = remember(
+        preferences.typographyPreset,
+        preferences.themeTextSizeSp,
+        preferences.themeTextBold,
+        preferences.themeTextShadowEnabled,
+        preferences.themeTextHighContrast,
+        preferences.themeTextColorHex,
+        preferences.themeHideText,
+        preferences.iconLabelFontPreset,
+        preferences.iconLabelSizeSp,
+        preferences.iconLabelBold,
+        preferences.iconLabelShadowEnabled,
+        preferences.iconLabelHighContrast,
+        preferences.iconLabelColorHex
+    ) {
+        listOf(
+            preferences.typographyPreset,
+            preferences.themeTextSizeSp,
+            preferences.themeTextBold,
+            preferences.themeTextShadowEnabled,
+            preferences.themeTextHighContrast,
+            preferences.themeTextColorHex,
+            preferences.themeHideText,
+            preferences.iconLabelFontPreset,
+            preferences.iconLabelSizeSp,
+            preferences.iconLabelBold,
+            preferences.iconLabelShadowEnabled,
+            preferences.iconLabelHighContrast,
+            preferences.iconLabelColorHex
+        )
+    }
+    var prevTextSnapshot by remember { mutableStateOf(textSnapshot) }
+    LaunchedEffect(textSnapshot) {
+        if (textSnapshot != prevTextSnapshot) {
+            prevTextSnapshot = textSnapshot
+            selectedElement = AppearancePreviewElement.TEXT
+        }
+    }
+
+    val dotsSnapshot = remember(
+        preferences.showDrawerArrow,
+        preferences.navAndPageDotsAutoInvert,
+        preferences.navAndPageDotsColorHex
+    ) {
+        listOf(
+            preferences.showDrawerArrow,
+            preferences.navAndPageDotsAutoInvert,
+            preferences.navAndPageDotsColorHex
+        )
+    }
+    var prevDotsSnapshot by remember { mutableStateOf(dotsSnapshot) }
+    LaunchedEffect(dotsSnapshot) {
+        if (dotsSnapshot != prevDotsSnapshot) {
+            prevDotsSnapshot = dotsSnapshot
+            selectedElement = AppearancePreviewElement.DOTS
+        }
+    }
+
+    val activeElement = if (selectedElement in availableElements) selectedElement else availableElements.first()
+    val sampleTextStyle = themePreviewTextStyle(preferences, scaleFactor = 1.0f)
+    val previewMinHeight = 168.dp
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        PreviewElementSelectorRow(
+            elements = availableElements,
+            selected = activeElement,
+            labelOf = { it.label },
+            tagOf = { "appearance_preview_tab_${it.name.lowercase()}" },
+            rowTag = "appearance_preview_element_selector",
+            onSelect = { selectedElement = it }
+        )
+
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            tonalElevation = 2.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = previewMinHeight)
+                .clip(RoundedCornerShape(22.dp))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    shape = RoundedCornerShape(22.dp)
+                )
+                .testTag("appearance_live_preview_card")
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = previewHeight)
-                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .heightIn(min = previewMinHeight)
             ) {
-                // Top: Optional TOP Persistent Search Bar
-                if (preferences.persistentSearchBarEnabled &&
-                    preferences.searchBarPosition == SearchBarPosition.TOP
-                ) {
-                    appearancePreviewSearchBar("appearance_preview_search_bar_top")
+                Box(modifier = Modifier.matchParentSize()) {
+                    WallpaperBackground(
+                        style = preferences.wallpaperStyle,
+                        customWallpaperUri = preferences.customWallpaperUri,
+                        isPreview = true
+                    )
                 }
 
-                // Middle: Live Text & Font sample over wallpaper
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.testTag("appearance_preview_text_sample")
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = previewMinHeight)
+                        .padding(horizontal = 12.dp, vertical = 16.dp)
                 ) {
-                    if (preferences.themeHideText) {
-                        AppLabelText(
-                            text = "Hide Text Active",
-                            style = sampleTextStyle,
-                            highContrast = preferences.themeTextHighContrast,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center
-                        )
-                    } else {
-                        AppLabelText(
-                            text = "Still Launcher · ${preferences.typographyPreset.displayName}",
-                            style = sampleTextStyle,
-                            highContrast = preferences.themeTextHighContrast,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center
-                        )
-                        AppLabelText(
-                            text = "${preferences.themeTextSizeSp} sp${if (preferences.themeTextBold) " · Bold" else ""}",
-                            style = themePreviewTextStyle(preferences, scaleFactor = 0.85f),
-                            highContrast = preferences.themeTextHighContrast,
-                            maxLines = 1,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-
-                // Bottom: Page Dots + Dynamic Persistent Search Bar & Dock
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (preferences.showDrawerArrow) {
-                        Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowUp,
-                            contentDescription = null,
-                            tint = pageDotsColor.copy(alpha = 0.88f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.testTag("appearance_preview_page_dots")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(18.dp)
-                                .height(5.dp)
-                                .clip(CircleShape)
-                                .background(pageDotsColor.copy(alpha = 0.96f))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(pageDotsColor.copy(alpha = 0.45f))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(pageDotsColor.copy(alpha = 0.45f))
-                        )
-                    }
-
-                    if (preferences.persistentSearchBarEnabled &&
-                        preferences.searchBarPosition == SearchBarPosition.ABOVE_DOCK
-                    ) {
-                        appearancePreviewSearchBar("appearance_preview_search_bar_above_dock")
-                    }
-
-                    if (preferences.showDock) {
-                        val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
-                        val visibleDockApps = dockApps.take(previewDockCols)
-                        val widthFraction = if (preferences.dockWidthPercent > 0) {
-                            (preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f)
-                        } else {
-                            1f
+                    when (activeElement) {
+                        AppearancePreviewElement.DOCK -> {
+                            TrueScaleDockPreview(
+                                preferences = preferences,
+                                dockApps = dockApps,
+                                externalIconMap = externalIconMap,
+                                backdropTag = "appearance_preview_dock",
+                                iconTagPrefix = "appearance_preview_dock_icon"
+                            )
                         }
-                        val previewShelfLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 8.dp else 0.dp
-                        BoxWithConstraints(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val hPad = if (previewDockCols >= 8) 5.dp else 10.dp
-                            val spacing = if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 7) 4.dp else 8.dp
-                            // Compute icon size against full preview width so Dock Width never shrinks Dock Icons
-                            val fullAvailWidth = (maxWidth - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
-                                .coerceAtLeast(14.dp * previewDockCols)
-                            val slotMaxWidth = (fullAvailWidth / previewDockCols).coerceAtLeast(14.dp)
-                            val desiredDockIconDp = (preferences.dockIconSizeDp.coerceIn(36, 84) * 0.50f)
-                            val dockPreviewIconSize = desiredDockIconDp.dp.coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(14.dp))
-                            val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
-                            val naturalPreviewHeight = dockPreviewIconSize + (if (showPreviewDockLabels) 14.dp else 0.dp) + 10.dp + previewShelfLift
-                            val backdropHeight = if (preferences.dockHeightDp > 0) {
-                                (preferences.dockHeightDp * 0.50f).coerceIn(26f, 92f).dp
-                            } else {
-                                naturalPreviewHeight
-                            }
-                            val outerPreviewHeight = maxOf(backdropHeight, naturalPreviewHeight)
-                            val backdropWidth = if (preferences.dockWidthPercent > 0) {
-                                (maxWidth * widthFraction).coerceAtLeast(48.dp)
-                            } else {
-                                maxWidth
-                            }
-                            val minIconsRowW = (dockPreviewIconSize * visibleDockApps.size.coerceAtLeast(1) +
-                                spacing * (visibleDockApps.size - 1).coerceAtLeast(0) + hPad * 2)
-                                .coerceAtMost(maxWidth)
-                            val iconsRowWidth = if (preferences.dockWidthPercent > 0) {
-                                backdropWidth.coerceAtLeast(minIconsRowW).coerceAtMost(maxWidth)
-                            } else {
-                                minIconsRowW
-                            }
 
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(outerPreviewHeight)
+                        AppearancePreviewElement.SEARCH -> {
+                            val positionTag = when (preferences.searchBarPosition) {
+                                SearchBarPosition.TOP -> "appearance_preview_search_bar_top"
+                                SearchBarPosition.ABOVE_DOCK -> "appearance_preview_search_bar_above_dock"
+                                SearchBarPosition.UNDER_DOCK -> "appearance_preview_search_bar_under_dock"
+                            }
+                            TrueScaleSearchBarPreview(
+                                preferences = preferences,
+                                positionTag = positionTag,
+                                containerTag = "appearance_preview_search_bar"
+                            )
+                        }
+
+                        AppearancePreviewElement.TEXT -> {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.testTag("appearance_preview_text_sample")
                             ) {
-                                FrostedDockContainer(
-                                    preferences = preferences,
-                                    shape = effectiveDockShape(preferences),
-                                    isPreview = true,
-                                    modifier = Modifier
-                                        .width(if (preferences.dockWidthPercent > 0) backdropWidth else iconsRowWidth)
-                                        .height(backdropHeight)
-                                        .testTag("appearance_preview_dock")
-                                ) {}
-                                Row(
-                                    modifier = Modifier
-                                        .width(iconsRowWidth)
-                                        .padding(
-                                            start = hPad,
-                                            end = hPad,
-                                            top = 4.dp,
-                                            bottom = 4.dp + previewShelfLift
-                                        ),
-                                    horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (visibleDockApps.isNotEmpty()) {
-                                        val dockLabelStyle = iconLabelTextStyle(
-                                            preferences = preferences,
-                                            scaleFactor = 0.68f,
-                                            defaultColorOverride = dockContentColor(preferences)
-                                        )
-                                        visibleDockApps.forEachIndexed { idx, app ->
-                                            val ext = externalIconMap.resolveExternalIcon(app)
-                                            val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
-                                            Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                modifier = Modifier.weight(1f, fill = preferences.dockWidthPercent > 0)
-                                            ) {
-                                                ThemedAppIcon(
-                                                    app = app,
-                                                    iconPackStyle = preferences.iconPackStyle,
-                                                    size = dockPreviewIconSize,
-                                                    override = preferences.appOverrides[app.key.serialized()],
-                                                    externalDrawable = ext,
-                                                    modifier = Modifier.testTag("appearance_preview_dock_icon_$idx")
-                                                )
-                                                if (showPreviewDockLabels) {
-                                                    Spacer(modifier = Modifier.height(2.dp))
-                                                    AppLabelText(
-                                                        text = displayLabel,
-                                                        style = dockLabelStyle,
-                                                        highContrast = preferences.effectiveHomeLabelHighContrast
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    } else {
-                                        repeat(previewDockCols.coerceAtMost(4)) { idx ->
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(dockPreviewIconSize)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f)
-                                                    )
-                                                    .testTag("appearance_preview_dock_icon_$idx")
-                                            )
-                                        }
-                                    }
+                                if (preferences.themeHideText) {
+                                    AppLabelText(
+                                        text = "Hide Text Active",
+                                        style = sampleTextStyle,
+                                        highContrast = preferences.themeTextHighContrast,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center
+                                    )
+                                } else {
+                                    AppLabelText(
+                                        text = "Still Launcher · ${preferences.typographyPreset.displayName}",
+                                        style = sampleTextStyle,
+                                        highContrast = preferences.themeTextHighContrast,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    AppLabelText(
+                                        text = "${preferences.themeTextSizeSp} sp${if (preferences.themeTextBold) " · Bold" else ""}",
+                                        style = themePreviewTextStyle(preferences, scaleFactor = 0.85f),
+                                        highContrast = preferences.themeTextHighContrast,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center
+                                    )
                                 }
                             }
                         }
-                    }
 
-                    if (preferences.persistentSearchBarEnabled &&
-                        preferences.searchBarPosition == SearchBarPosition.UNDER_DOCK
-                    ) {
-                        appearancePreviewSearchBar("appearance_preview_search_bar_under_dock")
+                        AppearancePreviewElement.DOTS -> {
+                            TrueScalePageDotsPreview(
+                                preferences = preferences,
+                                dotRowTag = "appearance_preview_page_dots",
+                                dotCount = 3
+                            )
+                        }
                     }
                 }
             }
@@ -713,484 +1085,302 @@ internal fun LiveStylePreviewCard(
     externalIconMap: Map<String, Drawable>
 ) {
     val clockWidget = preferences.widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK }
-    val hasClockWidget = clockWidget != null
-    val previewHeight = when {
-        preferences.persistentSearchBarEnabled && preferences.showDock -> 244.dp
-        preferences.persistentSearchBarEnabled -> 212.dp
-        else -> 210.dp
-    }
-    val desiredHomeIconDp = 20f + ((preferences.iconSizeDp.coerceIn(40, 84) - 40f) / 44f) * 20f
-    val labelStyle = iconLabelTextStyle(preferences, scaleFactor = 0.78f)
-
-    val previewSearchBar: @Composable (String) -> Unit = { positionTag ->
-        val contentTint = searchBarContentColor(preferences)
-        val style = preferences.searchBarStyle
-        val rawRadius = (
-            if (preferences.searchBarMatchDock) preferences.dockCornerRadiusDp else preferences.searchBarCornerRadiusDp
-        ).coerceIn(0, 36)
-        val effectiveShape = when (style) {
-            SearchBarStyle.CIRCLE_BUTTON -> CircleShape
-            SearchBarStyle.SQUIRCLE_BUTTON -> RoundedCornerShape(rawRadius.coerceIn(6, 12).dp)
-            SearchBarStyle.MINI_PILL -> RoundedCornerShape(50)
-            SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> RoundedCornerShape(rawRadius.dp)
-        }
-        val showLabel = preferences.showSearchBarLabels && !preferences.themeHideText
-        val promptText = when {
-            style == SearchBarStyle.MINI_PILL -> "Search"
-            preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH -> "Search Google"
-            else -> "Search apps, settings & web"
-        }
-        val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
-        val previewBarHeight: Dp? = null
-        val previewWidthFrac: Float? = null
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(positionTag)
-        ) {
-            when (style) {
-                SearchBarStyle.CIRCLE_BUTTON, SearchBarStyle.SQUIRCLE_BUTTON -> {
-                    val h = previewBarHeight ?: 30.dp
-                    val sizeMod = if (previewWidthFrac != null) {
-                        Modifier.fillMaxWidth(previewWidthFrac).height(h)
-                    } else {
-                        Modifier.size(h)
-                    }
-                    FrostedSearchBarContainer(
-                        preferences = preferences,
-                        shape = effectiveShape,
-                        isPreview = true,
-                        modifier = sizeMod.testTag("preview_search_bar")
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_google_g_logo),
-                                    contentDescription = "Google",
-                                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) ColorFilter.tint(contentTint) else null,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = accentTint,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-                SearchBarStyle.MINI_PILL -> {
-                    val widthMod = if (previewWidthFrac != null) {
-                        Modifier.fillMaxWidth(previewWidthFrac)
-                    } else {
-                        Modifier.wrapContentWidth()
-                    }
-                    FrostedSearchBarContainer(
-                        preferences = preferences,
-                        shape = effectiveShape,
-                        isPreview = true,
-                        modifier = widthMod
-                            .height(previewBarHeight ?: 28.dp)
-                            .testTag("preview_search_bar")
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_google_g_logo),
-                                    contentDescription = "Google",
-                                    colorFilter = if (preferences.searchBarGoogleIconMonochrome) ColorFilter.tint(contentTint) else null,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Outlined.Search,
-                                    contentDescription = null,
-                                    tint = accentTint,
-                                    modifier = Modifier.size(12.dp)
-                                )
-                            }
-                            if (showLabel) {
-                                Text(
-                                    text = promptText,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset),
-                                        fontWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-                SearchBarStyle.COMPACT_BAR, SearchBarStyle.FULL_BAR -> {
-                    val isCompact = style == SearchBarStyle.COMPACT_BAR
-                    FrostedSearchBarContainer(
-                        preferences = preferences,
-                        shape = effectiveShape,
-                        isPreview = true,
-                        modifier = Modifier
-                            .fillMaxWidth(previewWidthFrac ?: if (isCompact) 0.68f else 1f)
-                            .height(previewBarHeight ?: if (isCompact) 28.dp else 30.dp)
-                            .testTag("preview_search_bar")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                if (preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.ic_google_g_logo),
-                                        contentDescription = "Google",
-                                        colorFilter = if (preferences.searchBarGoogleIconMonochrome) {
-                                            ColorFilter.tint(contentTint)
-                                        } else {
-                                            null
-                                        },
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Search,
-                                        contentDescription = null,
-                                        tint = accentTint,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                }
-                                if (showLabel) {
-                                    val searchPromptFamily = widgetFontFamily(preferences.effectiveHomeLabelFontPreset)
-                                    val searchPromptWeight = if (preferences.effectiveHomeLabelBold) FontWeight.Bold else FontWeight.Normal
-                                    val searchPromptShadow = if (preferences.effectiveHomeLabelShadowEnabled) {
-                                        Shadow(color = Color.Black.copy(alpha = 0.55f), offset = Offset(0f, 1.5f), blurRadius = 3f)
-                                    } else null
-                                    val searchPromptColor = preferences.effectiveHomeLabelColorHex?.let { Color(it) } ?: accentTint
-
-                                    Text(
-                                        text = promptText,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = searchPromptFamily,
-                                            fontWeight = searchPromptWeight,
-                                            shadow = searchPromptShadow
-                                        ),
-                                        color = searchPromptColor,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = null,
-                                tint = accentTint,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        tonalElevation = 3.dp,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = previewHeight)
-            .clip(RoundedCornerShape(24.dp))
-            .border(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                shape = RoundedCornerShape(24.dp)
-            )
+    val availableElements = remember(
+        preferences.showDock,
+        preferences.persistentSearchBarEnabled,
+        clockWidget != null
     ) {
-        Box(
+        buildList {
+            if (preferences.showDock) add(HomePreviewElement.DOCK)
+            add(HomePreviewElement.ICONS)
+            if (preferences.persistentSearchBarEnabled) add(HomePreviewElement.SEARCH)
+            if (clockWidget != null) add(HomePreviewElement.CLOCK)
+        }
+    }
+    var selectedElement by remember {
+        mutableStateOf(
+            if (preferences.showDock) HomePreviewElement.DOCK else HomePreviewElement.ICONS
+        )
+    }
+    LaunchedEffect(availableElements) {
+        if (selectedElement !in availableElements) {
+            selectedElement = availableElements.first()
+        }
+    }
+
+    val dockSnapshot = remember(
+        preferences.showDock,
+        preferences.dockColumns,
+        preferences.dockIconSizeDp,
+        preferences.dockWidthPercent,
+        preferences.dockHeightDp,
+        preferences.dockCornerRadiusDp,
+        preferences.dockStyle,
+        preferences.dockBackgroundEnabled,
+        preferences.dockBackgroundColorHex,
+        preferences.dockBackgroundOpacity,
+        preferences.dockBackgroundBlurDp,
+        preferences.dockShowBorder,
+        preferences.dockBorderColorHex,
+        preferences.dockBorderWidthDp,
+        preferences.showDockLabels
+    ) {
+        listOf(
+            preferences.showDock,
+            preferences.dockColumns,
+            preferences.dockIconSizeDp,
+            preferences.dockWidthPercent,
+            preferences.dockHeightDp,
+            preferences.dockCornerRadiusDp,
+            preferences.dockStyle,
+            preferences.dockBackgroundEnabled,
+            preferences.dockBackgroundColorHex,
+            preferences.dockBackgroundOpacity,
+            preferences.dockBackgroundBlurDp,
+            preferences.dockShowBorder,
+            preferences.dockBorderColorHex,
+            preferences.dockBorderWidthDp,
+            preferences.showDockLabels
+        )
+    }
+    var prevDockSnapshot by remember { mutableStateOf(dockSnapshot) }
+    LaunchedEffect(dockSnapshot) {
+        if (dockSnapshot != prevDockSnapshot) {
+            prevDockSnapshot = dockSnapshot
+            if (HomePreviewElement.DOCK in availableElements) {
+                selectedElement = HomePreviewElement.DOCK
+            }
+        }
+    }
+
+    val iconsSnapshot = remember(
+        preferences.iconSizeDp,
+        preferences.gridColumns,
+        preferences.showAppLabelsHome,
+        preferences.notificationDotsEnabled,
+        preferences.notificationBadgeStyle,
+        preferences.notificationBadgeColorHex,
+        preferences.iconPackStyle
+    ) {
+        listOf(
+            preferences.iconSizeDp,
+            preferences.gridColumns,
+            preferences.showAppLabelsHome,
+            preferences.notificationDotsEnabled,
+            preferences.notificationBadgeStyle,
+            preferences.notificationBadgeColorHex,
+            preferences.iconPackStyle
+        )
+    }
+    var prevIconsSnapshot by remember { mutableStateOf(iconsSnapshot) }
+    LaunchedEffect(iconsSnapshot) {
+        if (iconsSnapshot != prevIconsSnapshot) {
+            prevIconsSnapshot = iconsSnapshot
+            selectedElement = HomePreviewElement.ICONS
+        }
+    }
+
+    val searchSnapshot = remember(
+        preferences.persistentSearchBarEnabled,
+        preferences.searchBarStyle,
+        preferences.searchBarPosition,
+        preferences.searchBarMode,
+        preferences.searchBarCornerRadiusDp,
+        preferences.searchBarMatchDock,
+        preferences.searchBarBackgroundEnabled,
+        preferences.searchBarColorHex,
+        preferences.searchBarOpacity,
+        preferences.searchBarBlurDp,
+        preferences.searchBarShowBorder,
+        preferences.searchBarBorderColorHex,
+        preferences.searchBarBorderWidthDp,
+        preferences.showSearchBarLabels,
+        preferences.searchBarGoogleIconMonochrome,
+        preferences.searchBarAppIconColorHex
+    ) {
+        listOf(
+            preferences.persistentSearchBarEnabled,
+            preferences.searchBarStyle,
+            preferences.searchBarPosition,
+            preferences.searchBarMode,
+            preferences.searchBarCornerRadiusDp,
+            preferences.searchBarMatchDock,
+            preferences.searchBarBackgroundEnabled,
+            preferences.searchBarColorHex,
+            preferences.searchBarOpacity,
+            preferences.searchBarBlurDp,
+            preferences.searchBarShowBorder,
+            preferences.searchBarBorderColorHex,
+            preferences.searchBarBorderWidthDp,
+            preferences.showSearchBarLabels,
+            preferences.searchBarGoogleIconMonochrome,
+            preferences.searchBarAppIconColorHex
+        )
+    }
+    var prevSearchSnapshot by remember { mutableStateOf(searchSnapshot) }
+    LaunchedEffect(searchSnapshot) {
+        if (searchSnapshot != prevSearchSnapshot) {
+            prevSearchSnapshot = searchSnapshot
+            if (HomePreviewElement.SEARCH in availableElements) {
+                selectedElement = HomePreviewElement.SEARCH
+            }
+        }
+    }
+
+    val clockSnapshot = remember(
+        clockWidget?.cornerRadiusDp,
+        clockWidget?.backgroundEnabled,
+        clockWidget?.backgroundColorHex,
+        clockWidget?.backgroundOpacity,
+        clockWidget?.backgroundBlurDp,
+        clockWidget?.showBorder,
+        clockWidget?.borderColorHex,
+        clockWidget?.borderWidthDp,
+        clockWidget?.clockUse24Hour,
+        clockWidget?.clockShowSeconds,
+        clockWidget?.fontPreset,
+        clockWidget?.textSizeScale,
+        clockWidget?.textBold,
+        clockWidget?.textShadowEnabled,
+        clockWidget?.textColorHex
+    ) {
+        listOf(
+            clockWidget?.cornerRadiusDp,
+            clockWidget?.backgroundEnabled,
+            clockWidget?.backgroundColorHex,
+            clockWidget?.backgroundOpacity,
+            clockWidget?.backgroundBlurDp,
+            clockWidget?.showBorder,
+            clockWidget?.borderColorHex,
+            clockWidget?.borderWidthDp,
+            clockWidget?.clockUse24Hour,
+            clockWidget?.clockShowSeconds,
+            clockWidget?.fontPreset,
+            clockWidget?.textSizeScale,
+            clockWidget?.textBold,
+            clockWidget?.textShadowEnabled,
+            clockWidget?.textColorHex
+        )
+    }
+    var prevClockSnapshot by remember { mutableStateOf(clockSnapshot) }
+    LaunchedEffect(clockSnapshot) {
+        if (clockSnapshot != prevClockSnapshot) {
+            prevClockSnapshot = clockSnapshot
+            if (HomePreviewElement.CLOCK in availableElements) {
+                selectedElement = HomePreviewElement.CLOCK
+            }
+        }
+    }
+
+    val activeElement = if (selectedElement in availableElements) selectedElement else availableElements.first()
+    val previewMinHeight = 168.dp
+    val labelStyle = iconLabelTextStyle(preferences, scaleFactor = 1.0f)
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        PreviewElementSelectorRow(
+            elements = availableElements,
+            selected = activeElement,
+            labelOf = { it.label },
+            tagOf = { "home_preview_tab_${it.name.lowercase()}" },
+            rowTag = "home_preview_element_selector",
+            onSelect = { selectedElement = it }
+        )
+
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            tonalElevation = 3.dp,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = previewHeight)
-        ) {
-            Box(modifier = Modifier.matchParentSize()) {
-                WallpaperBackground(
-                    style = preferences.wallpaperStyle,
-                    customWallpaperUri = preferences.customWallpaperUri,
-                    isPreview = true
+                .heightIn(min = previewMinHeight)
+                .clip(RoundedCornerShape(24.dp))
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(24.dp)
                 )
-            }
-            Column(
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = previewHeight)
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .heightIn(min = previewMinHeight)
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (preferences.persistentSearchBarEnabled &&
-                        preferences.searchBarPosition == SearchBarPosition.TOP
-                    ) {
-                        previewSearchBar("preview_search_bar_top")
-                    }
-
-                    if (hasClockWidget && clockWidget != null) {
-                        val clockTypo = com.example.ui.components.resolveWidgetTypography(clockWidget, preferences)
-                        val previewWidgetRadius = (clockWidget.cornerRadiusDp.coerceIn(0, 36) * 0.72f)
-                            .roundToInt()
-                            .coerceIn(0, 26)
-                            .dp
-                        FrostedWidgetContainer(
-                            preferences = preferences,
-                            backgroundEnabled = clockWidget.backgroundEnabled,
-                            backgroundColorHex = clockWidget.backgroundColorHex,
-                            backgroundOpacity = clockWidget.backgroundOpacity,
-                            backgroundBlurDp = clockWidget.backgroundBlurDp,
-                            showBorder = clockWidget.showBorder,
-                            borderColorHex = clockWidget.borderColorHex,
-                            borderWidthDp = clockWidget.borderWidthDp,
-                            shape = RoundedCornerShape(previewWidgetRadius),
-                            isPreview = true,
-                            modifier = Modifier
-                                .fillMaxWidth(0.76f)
-                                .testTag("preview_clock_widget")
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = if (clockWidget.clockUse24Hour) "09:41" else "9:41 AM",
-                                    style = MaterialTheme.typography.titleLarge.copy(
-                                        fontFamily = clockTypo.fontFamily,
-                                        fontWeight = if (clockTypo.textBold) FontWeight.ExtraBold else FontWeight.Light,
-                                        shadow = clockTypo.textShadow
-                                    ),
-                                    color = clockTypo.contentColor
-                                )
-                            }
-                        }
-                    } else if (!preferences.persistentSearchBarEnabled ||
-                        preferences.searchBarPosition != SearchBarPosition.TOP
-                    ) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                    }
+                Box(modifier = Modifier.matchParentSize()) {
+                    WallpaperBackground(
+                        style = preferences.wallpaperStyle,
+                        customWallpaperUri = preferences.customWallpaperUri,
+                        isPreview = true
+                    )
                 }
 
-                BoxWithConstraints(
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
-                        .testTag("preview_home_icons_row")
+                        .heightIn(min = previewMinHeight)
+                        .padding(horizontal = 12.dp, vertical = 16.dp)
                 ) {
-                    val cols = homeApps.size.coerceAtLeast(1)
-                    val slotSpacing = if (cols >= 7) 2.dp else if (cols >= 5) 4.dp else 6.dp
-                    val slotMaxWidth = ((maxWidth - slotSpacing * (cols - 1).coerceAtLeast(0)) / cols)
-                        .coerceAtLeast(16.dp)
-                    val homePreviewIconSize = desiredHomeIconDp.dp
-                        .coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(slotSpacing, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        homeApps.forEachIndexed { idx, app ->
-                            val ext = externalIconMap.resolveExternalIcon(app)
-                            val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                ThemedAppIcon(
-                                    app = app,
-                                    iconPackStyle = preferences.iconPackStyle,
-                                    size = homePreviewIconSize,
-                                    override = preferences.appOverrides[app.key.serialized()],
-                                    externalDrawable = ext,
-                                    showNotificationDot = preferences.notificationDotsEnabled && idx == 0,
-                                    notificationCount = if (preferences.notificationDotsEnabled && idx == 0) 3 else 0,
-                                    badgeStyle = preferences.notificationBadgeStyle,
-                                    badgeColorHex = preferences.notificationBadgeColorHex,
-                                    modifier = Modifier.testTag("preview_home_icon_$idx")
-                                )
-                                if (preferences.showAppLabelsHome && !preferences.themeHideText) {
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    AppLabelText(
-                                        text = displayLabel,
-                                        style = labelStyle,
-                                        highContrast = preferences.effectiveHomeLabelHighContrast
-                                    )
-                                }
-                            }
+                    when (activeElement) {
+                        HomePreviewElement.DOCK -> {
+                            TrueScaleDockPreview(
+                                preferences = preferences,
+                                dockApps = dockApps,
+                                externalIconMap = externalIconMap,
+                                backdropTag = "home_preview_dock_backdrop",
+                                iconTagPrefix = "preview_dock_icon",
+                                rowTag = "preview_dock_row",
+                                showBadges = true
+                            )
                         }
-                    }
-                }
 
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val navIndicatorColor = when {
-                        preferences.dynamicColorEnabled && (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) ->
-                            MaterialTheme.colorScheme.primary
-                        preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null ->
-                            MaterialTheme.colorScheme.onBackground
-                        else -> Color(preferences.navAndPageDotsColorHex)
-                    }
-
-                    if (preferences.showDrawerArrow) {
-                        Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowUp,
-                            contentDescription = null,
-                            tint = navIndicatorColor.copy(alpha = 0.85f),
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.testTag("preview_page_dots_row")
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .width(12.dp)
-                                .height(4.5.dp)
-                                .clip(CircleShape)
-                                .background(navIndicatorColor.copy(alpha = 0.95f))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(4.5.dp)
-                                .clip(CircleShape)
-                                .background(navIndicatorColor.copy(alpha = 0.45f))
-                        )
-                    }
-
-                    if (preferences.persistentSearchBarEnabled &&
-                        preferences.searchBarPosition == SearchBarPosition.ABOVE_DOCK
-                    ) {
-                        previewSearchBar("preview_search_bar_above_dock")
-                    }
-
-                    if (preferences.showDock) {
-                        val previewDockCols = preferences.dockColumns.coerceIn(3, 12)
-                        val visibleDockApps = dockApps.take(previewDockCols)
-                        val widthFraction = if (preferences.dockWidthPercent > 0) {
-                            (preferences.dockWidthPercent / 100f).coerceIn(0.4f, 1f)
-                        } else {
-                            1f
-                        }
-                        val previewShelfLift = if (preferences.dockStyle == DockStyle.SHELF_3D) 8.dp else 0.dp
-                        BoxWithConstraints(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val hPad = if (previewDockCols >= 8) 4.dp else if (previewDockCols >= 6) 6.dp else 10.dp
-                            val spacing = if (previewDockCols >= 9) 2.dp else if (previewDockCols >= 6) 4.dp else 8.dp
-                            // Compute icon size against full preview width so Dock Width never shrinks Dock Icons
-                            val fullAvailWidth = (maxWidth - hPad * 2 - spacing * (previewDockCols - 1).coerceAtLeast(0))
-                                .coerceAtLeast(14.dp * previewDockCols)
-                            val slotMaxWidth = (fullAvailWidth / previewDockCols).coerceAtLeast(14.dp)
-                            val desiredDockIconDp = (preferences.dockIconSizeDp.coerceIn(36, 84) * 0.50f)
-                            val dockPreviewIconSize = desiredDockIconDp.dp.coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(14.dp))
-                            val showPreviewDockLabels = preferences.showDockLabels && !preferences.themeHideText
-                            val naturalPreviewHeight = dockPreviewIconSize + (if (showPreviewDockLabels) 14.dp else 0.dp) + 10.dp + previewShelfLift
-                            val backdropHeight = if (preferences.dockHeightDp > 0) {
-                                (preferences.dockHeightDp * 0.50f).coerceIn(26f, 92f).dp
-                            } else {
-                                naturalPreviewHeight
-                            }
-                            val outerPreviewHeight = maxOf(backdropHeight, naturalPreviewHeight)
-                            val backdropWidth = if (preferences.dockWidthPercent > 0) {
-                                (maxWidth * widthFraction).coerceAtLeast(48.dp)
-                            } else {
-                                maxWidth
-                            }
-                            val minIconsRowW = (dockPreviewIconSize * visibleDockApps.size.coerceAtLeast(1) +
-                                spacing * (visibleDockApps.size - 1).coerceAtLeast(0) + hPad * 2)
-                                .coerceAtMost(maxWidth)
-                            val iconsRowWidth = if (preferences.dockWidthPercent > 0) {
-                                backdropWidth.coerceAtLeast(minIconsRowW).coerceAtMost(maxWidth)
-                            } else {
-                                minIconsRowW
-                            }
-
-                            Box(
+                        HomePreviewElement.ICONS -> {
+                            BoxWithConstraints(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(outerPreviewHeight)
+                                    .padding(horizontal = 4.dp)
+                                    .testTag("preview_home_icons_row")
                             ) {
-                                FrostedDockContainer(
-                                    preferences = preferences,
-                                    shape = effectiveDockShape(preferences),
-                                    isPreview = true,
-                                    modifier = Modifier
-                                        .width(if (preferences.dockWidthPercent > 0) backdropWidth else iconsRowWidth)
-                                        .height(backdropHeight)
-                                        .testTag("home_preview_dock_backdrop")
-                                ) {}
+                                val cols = homeApps.size.coerceAtLeast(1)
+                                val slotSpacing = if (cols >= 7) 2.dp else if (cols >= 5) 4.dp else 6.dp
+                                val slotMaxWidth = ((maxWidth - slotSpacing * (cols - 1).coerceAtLeast(0)) / cols)
+                                    .coerceAtLeast(24.dp)
+                                val homePreviewIconSize = preferences.iconSizeDp.coerceIn(32, 84).dp
+                                    .coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(24.dp))
                                 Row(
-                                    modifier = Modifier
-                                        .width(iconsRowWidth)
-                                        .padding(
-                                            start = hPad,
-                                            end = hPad,
-                                            top = 4.dp,
-                                            bottom = 4.dp + previewShelfLift
-                                        )
-                                        .testTag("preview_dock_row"),
-                                    horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(slotSpacing, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.Top
                                 ) {
-                                    val previewDockLabelStyle = iconLabelTextStyle(
-                                        preferences = preferences,
-                                        scaleFactor = 0.78f,
-                                        defaultColorOverride = dockContentColor(preferences)
-                                    )
-                                    visibleDockApps.forEachIndexed { idx, app ->
+                                    homeApps.forEachIndexed { idx, app ->
                                         val ext = externalIconMap.resolveExternalIcon(app)
                                         val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
                                         Column(
                                             horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.weight(1f, fill = preferences.dockWidthPercent > 0)
+                                            modifier = Modifier.weight(1f)
                                         ) {
                                             ThemedAppIcon(
                                                 app = app,
                                                 iconPackStyle = preferences.iconPackStyle,
-                                                size = dockPreviewIconSize,
+                                                size = homePreviewIconSize,
                                                 override = preferences.appOverrides[app.key.serialized()],
                                                 externalDrawable = ext,
-                                                showNotificationDot = preferences.notificationDotsEnabled && idx == 1,
-                                                notificationCount = if (preferences.notificationDotsEnabled && idx == 1) 2 else 0,
+                                                showNotificationDot = preferences.notificationDotsEnabled && idx == 0,
+                                                notificationCount = if (preferences.notificationDotsEnabled && idx == 0) 3 else 0,
                                                 badgeStyle = preferences.notificationBadgeStyle,
                                                 badgeColorHex = preferences.notificationBadgeColorHex,
-                                                modifier = Modifier.testTag("preview_dock_icon_$idx")
+                                                modifier = Modifier.testTag("preview_home_icon_$idx")
                                             )
-                                            if (showPreviewDockLabels) {
-                                                Spacer(modifier = Modifier.height(2.dp))
+                                            if (preferences.showAppLabelsHome && !preferences.themeHideText) {
+                                                Spacer(modifier = Modifier.height(4.dp))
                                                 AppLabelText(
                                                     text = displayLabel,
-                                                    style = previewDockLabelStyle,
-                                                    highContrast = preferences.effectiveHomeLabelHighContrast
+                                                    style = labelStyle,
+                                                    highContrast = preferences.effectiveHomeLabelHighContrast,
+                                                    maxLines = 1
                                                 )
                                             }
                                         }
@@ -1198,12 +1388,89 @@ internal fun LiveStylePreviewCard(
                                 }
                             }
                         }
-                    }
 
-                    if (preferences.persistentSearchBarEnabled &&
-                        preferences.searchBarPosition == SearchBarPosition.UNDER_DOCK
-                    ) {
-                        previewSearchBar("preview_search_bar_under_dock")
+                        HomePreviewElement.SEARCH -> {
+                            val positionTag = when (preferences.searchBarPosition) {
+                                SearchBarPosition.TOP -> "preview_search_bar_top"
+                                SearchBarPosition.ABOVE_DOCK -> "preview_search_bar_above_dock"
+                                SearchBarPosition.UNDER_DOCK -> "preview_search_bar_under_dock"
+                            }
+                            TrueScaleSearchBarPreview(
+                                preferences = preferences,
+                                positionTag = positionTag,
+                                containerTag = "preview_search_bar"
+                            )
+                        }
+
+                        HomePreviewElement.CLOCK -> {
+                            if (clockWidget != null) {
+                                val clockTypo = com.example.ui.components.resolveWidgetTypography(clockWidget, preferences)
+                                val actualWidgetRadius = clockWidget.cornerRadiusDp.coerceIn(0, 36).dp
+                                val baseTimeSp = if (clockWidget.clockShowSeconds) 36f else 44f
+                                val clockFontSp = (baseTimeSp * clockTypo.textSizeScale).coerceIn(18f, 62f)
+                                val dateFontSp = (12.5f * clockTypo.textSizeScale).coerceIn(9.5f, 18f)
+                                val timeSample = when {
+                                    clockWidget.clockUse24Hour && clockWidget.clockShowSeconds -> "09:41:00"
+                                    clockWidget.clockUse24Hour -> "09:41"
+                                    clockWidget.clockShowSeconds -> "9:41:00 AM"
+                                    else -> "9:41 AM"
+                                }
+                                FrostedWidgetContainer(
+                                    preferences = preferences,
+                                    backgroundEnabled = clockWidget.backgroundEnabled,
+                                    backgroundColorHex = clockWidget.backgroundColorHex,
+                                    backgroundOpacity = clockWidget.backgroundOpacity,
+                                    backgroundBlurDp = clockWidget.backgroundBlurDp,
+                                    showBorder = clockWidget.showBorder,
+                                    borderColorHex = clockWidget.borderColorHex,
+                                    borderWidthDp = clockWidget.borderWidthDp,
+                                    shape = RoundedCornerShape(actualWidgetRadius),
+                                    isPreview = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("preview_clock_widget")
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.Center,
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 14.dp)
+                                    ) {
+                                        Text(
+                                            text = timeSample,
+                                            style = MaterialTheme.typography.displayLarge.copy(
+                                                fontFamily = clockTypo.fontFamily,
+                                                fontSize = clockFontSp.sp,
+                                                lineHeight = (clockFontSp * 1.25f).coerceAtLeast(clockFontSp + 6f).sp,
+                                                fontWeight = if (clockTypo.textBold) FontWeight.ExtraBold else FontWeight.Light,
+                                                letterSpacing = (-0.8).sp,
+                                                shadow = clockTypo.textShadow,
+                                                platformStyle = PlatformTextStyle(includeFontPadding = true)
+                                            ),
+                                            color = clockTypo.contentColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "Saturday, Dec 26",
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = clockTypo.fontFamily,
+                                                fontSize = dateFontSp.sp,
+                                                lineHeight = (dateFontSp * 1.38f).coerceAtLeast(dateFontSp + 4f).sp,
+                                                fontWeight = if (clockTypo.textBold) FontWeight.Bold else FontWeight.Medium,
+                                                shadow = clockTypo.textShadow,
+                                                platformStyle = PlatformTextStyle(includeFontPadding = true)
+                                            ),
+                                            color = clockTypo.contentColor.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

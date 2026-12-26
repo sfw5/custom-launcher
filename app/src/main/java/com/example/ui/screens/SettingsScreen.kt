@@ -269,7 +269,7 @@ fun SettingsScreen(
         GlobalStylePreset.entries.firstOrNull { it.name == stagedThemePresetName }
             ?: GlobalStylePreset.CUSTOM
     }
-    var previewingUniversalPreset by remember { mutableStateOf(false) }
+    var pendingUniversalPreset by remember { mutableStateOf<GlobalStylePreset?>(null) }
     var previewingSavedTheme by remember { mutableStateOf<SavedCustomTheme?>(null) }
     var lastObservedPreferences by remember { mutableStateOf(preferences) }
     var justAppliedPresetName by remember { mutableStateOf<String?>(null) }
@@ -278,7 +278,6 @@ fun SettingsScreen(
 
     LaunchedEffect(selectedTab) {
         if (selectedTab != SettingsTab.APPEARANCE) {
-            previewingUniversalPreset = false
             previewingSavedTheme = null
         }
     }
@@ -286,30 +285,22 @@ fun SettingsScreen(
     LaunchedEffect(preferences) {
         if (preferences != lastObservedPreferences) {
             lastObservedPreferences = preferences
-            previewingUniversalPreset = false
             previewingSavedTheme = null
         }
     }
 
     val appearancePreviewPreferences = remember(
         preferences,
-        previewingSavedTheme,
-        previewingUniversalPreset,
-        stagedPreset,
-        wallpaperPalette
+        previewingSavedTheme
     ) {
         val savedPreview = previewingSavedTheme
-        when {
-            savedPreview != null -> viewModel.previewPreferencesForCustomTheme(
+        if (savedPreview != null) {
+            viewModel.previewPreferencesForCustomTheme(
                 theme = savedPreview,
                 prefs = preferences
             )
-            previewingUniversalPreset -> viewModel.previewPreferencesForGlobalPreset(
-                preset = stagedPreset,
-                prefs = preferences,
-                wallpaperPaletteOverride = wallpaperPalette
-            )
-            else -> preferences
+        } else {
+            preferences
         }
     }
     val rememberedScrollPositions = remember(viewModel, scrollToTheme) {
@@ -907,22 +898,6 @@ fun SettingsScreen(
                                         text = "Colors, wallpaper, icons, and typography",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                            if (previewingUniversalPreset) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.testTag("appearance_live_preview_preset_badge")
-                                ) {
-                                    Text(
-                                        text = "Preview: ${stagedPreset.displayName}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
                                 }
                             }
@@ -1574,29 +1549,43 @@ fun SettingsScreen(
                     }
                     if (pageTab == SettingsTab.APPEARANCE) {
                         item(key = "universal_backgrounds_section_item") {
-                            val applyUniversalThemeNow: () -> Unit = {
-                                viewModel.applyGlobalStylePreset(stagedPreset)
-                                justAppliedPresetName = stagedPreset.name
-                                previewingUniversalPreset = false
+                            val applyUniversalThemeNow: (GlobalStylePreset) -> Unit = { preset ->
+                                viewModel.applyGlobalStylePreset(preset)
+                                stagedThemePresetName = preset.name
+                                justAppliedPresetName = preset.name
+                                pendingUniversalPreset = null
                             }
-                            val requestApplyUniversalTheme: () -> Unit = {
+                            val requestApplyUniversalTheme: (GlobalStylePreset) -> Unit = { preset ->
+                                previewingSavedTheme = null
+                                stagedThemePresetName = preset.name
                                 if (preferences.universalThemeCustomStylesDirty) {
+                                    pendingUniversalPreset = preset
                                     showReapplyUniversalThemeDialog = true
                                 } else {
-                                    applyUniversalThemeNow()
+                                    applyUniversalThemeNow(preset)
                                 }
                             }
+                            val displayPreset = pendingUniversalPreset ?: appliedThemePreset ?: stagedPreset
 
                             if (showReapplyUniversalThemeDialog) {
                                 AlertDialog(
-                                    onDismissRequest = { showReapplyUniversalThemeDialog = false },
+                                    onDismissRequest = {
+                                        showReapplyUniversalThemeDialog = false
+                                        pendingUniversalPreset = null
+                                        stagedThemePresetName = if (preferences.universalThemeCustomStylesDirty) {
+                                            GlobalStylePreset.CUSTOM.name
+                                        } else {
+                                            appliedThemePreset?.name ?: GlobalStylePreset.CUSTOM.name
+                                        }
+                                    },
                                     title = { Text("Reapply?") },
                                     text = { Text("Your custom controls will be overwritten now and restored if you clear Universal Backdrop.") },
                                     confirmButton = {
                                         Button(
                                             onClick = {
+                                                val targetPreset = pendingUniversalPreset ?: stagedPreset
                                                 showReapplyUniversalThemeDialog = false
-                                                applyUniversalThemeNow()
+                                                applyUniversalThemeNow(targetPreset)
                                             },
                                             modifier = Modifier.testTag("universal_theme_reapply_confirm_button")
                                         ) {
@@ -1605,7 +1594,15 @@ fun SettingsScreen(
                                     },
                                     dismissButton = {
                                         TextButton(
-                                            onClick = { showReapplyUniversalThemeDialog = false },
+                                            onClick = {
+                                                showReapplyUniversalThemeDialog = false
+                                                pendingUniversalPreset = null
+                                                stagedThemePresetName = if (preferences.universalThemeCustomStylesDirty) {
+                                                    GlobalStylePreset.CUSTOM.name
+                                                } else {
+                                                    appliedThemePreset?.name ?: GlobalStylePreset.CUSTOM.name
+                                                }
+                                            },
                                             modifier = Modifier.testTag("universal_theme_reapply_cancel_button")
                                         ) {
                                             Text("Cancel")
@@ -1617,19 +1614,14 @@ fun SettingsScreen(
 
                             SettingsDropdownSectionCard(
                                 title = "Universal Backdrop",
-                                subtitle = "Apply a backdrop preset across Dock, Search Bar, Widgets, Drawer, and Text",
+                                subtitle = "Tap a preset to apply across Dock, Search Bar, Widgets, Drawer, and Text",
                                 icon = Icons.Outlined.AutoAwesome,
                                 sectionTag = "universal_backgrounds_section",
                                 initialExpanded = false
                             ) {
                                 GlobalThemePresetRow(
                                     activePresetName = if (previewingSavedTheme != null) null else stagedPreset.name,
-                                    onSelectPreset = { preset ->
-                                        previewingSavedTheme = null
-                                        stagedThemePresetName = preset.name
-                                        previewingUniversalPreset = preset != GlobalStylePreset.CUSTOM
-                                        justAppliedPresetName = null
-                                    },
+                                    onSelectPreset = requestApplyUniversalTheme,
                                     customTypographyPreset = preferences.typographyPreset,
                                     customTextBold = preferences.themeTextBold,
                                     customTextShadow = preferences.themeTextShadowEnabled,
@@ -1649,81 +1641,63 @@ fun SettingsScreen(
                                         .fillMaxWidth()
                                         .testTag("universal_theme_apply_bar")
                                 ) {
-                                    Column(
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(12.dp)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            modifier = Modifier.fillMaxWidth()
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier.weight(1f)
                                         ) {
-                                            Column(
-                                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    text = stagedPreset.displayName,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSurface
-                                                )
-                                                Text(
-                                                    text = when {
-                                                        preferences.universalThemeCustomStylesDirty -> "Custom styles active — tap Apply to reapply ${stagedPreset.displayName}"
-                                                        previewingUniversalPreset -> "Previewing ${stagedPreset.displayName} above — tap Apply"
-                                                        justAppliedPresetName == stagedPreset.name -> "Applied across launcher"
-                                                        appliedThemePreset != null -> "Active: ${appliedThemePreset.displayName}"
-                                                        else -> "Ready to apply across launcher"
-                                                    },
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = if (justAppliedPresetName == stagedPreset.name && !preferences.universalThemeCustomStylesDirty) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    },
-                                                    modifier = Modifier.testTag("universal_theme_apply_status")
-                                                )
-                                            }
-                                            if (appliedThemePreset != null) {
-                                                if (appliedThemePreset.isDynamicWallpaperTheme) {
-                                                    TextButton(
-                                                        onClick = {
-                                                            viewModel.clearGlobalStylePreset()
-                                                            justAppliedPresetName = null
-                                                        },
-                                                        modifier = Modifier.testTag("universal_theme_stop_dynamic_button")
-                                                    ) {
-                                                        Text("Stop Auto")
-                                                    }
+                                            Text(
+                                                text = displayPreset.displayName,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = when {
+                                                    preferences.universalThemeCustomStylesDirty -> "Custom styles active — tap any preset to reapply"
+                                                    justAppliedPresetName != null && justAppliedPresetName == appliedThemePreset?.name -> "Applied across launcher"
+                                                    appliedThemePreset != null -> "Active: ${appliedThemePreset.displayName}"
+                                                    else -> "Tap any preset above to apply"
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (justAppliedPresetName != null && justAppliedPresetName == appliedThemePreset?.name && !preferences.universalThemeCustomStylesDirty) {
+                                                    MaterialTheme.colorScheme.primary
                                                 } else {
-                                                    TextButton(
-                                                        onClick = {
-                                                            viewModel.clearGlobalStylePreset()
-                                                            justAppliedPresetName = null
-                                                        },
-                                                        modifier = Modifier.testTag("universal_theme_clear_button")
-                                                    ) {
-                                                        Text("Clear")
-                                                    }
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.testTag("universal_theme_apply_status")
+                                            )
+                                        }
+                                        if (appliedThemePreset != null) {
+                                            if (appliedThemePreset.isDynamicWallpaperTheme) {
+                                                TextButton(
+                                                    onClick = {
+                                                        viewModel.clearGlobalStylePreset()
+                                                        justAppliedPresetName = null
+                                                        pendingUniversalPreset = null
+                                                    },
+                                                    modifier = Modifier.testTag("universal_theme_stop_dynamic_button")
+                                                ) {
+                                                    Text("Stop Auto")
+                                                }
+                                            } else {
+                                                TextButton(
+                                                    onClick = {
+                                                        viewModel.clearGlobalStylePreset()
+                                                        justAppliedPresetName = null
+                                                        pendingUniversalPreset = null
+                                                    },
+                                                    modifier = Modifier.testTag("universal_theme_clear_button")
+                                                ) {
+                                                    Text("Clear")
                                                 }
                                             }
-                                        }
-                                        Button(
-                                            onClick = requestApplyUniversalTheme,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("universal_theme_apply_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Check,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text("Apply ${stagedPreset.displayName}")
                                         }
                                     }
                                 }
@@ -2171,12 +2145,10 @@ fun SettingsScreen(
                                 previewingThemeId = previewingSavedTheme?.id,
                                 statusMessage = customThemeStatus,
                                 onPreviewTheme = { theme ->
-                                    previewingUniversalPreset = false
                                     previewingSavedTheme = if (previewingSavedTheme?.id == theme.id) null else theme
                                 },
                                 onApplyTheme = { theme ->
                                     previewingSavedTheme = null
-                                    previewingUniversalPreset = false
                                     viewModel.applyCustomTheme(theme.id) { result ->
                                         customThemeStatus = result.fold(
                                             onSuccess = { name -> false to "Applied theme \"$name\"." },
@@ -4005,6 +3977,23 @@ private fun IconsAndBadgesSectionCard(
                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
                     )
                 }
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+                ToggleRow(
+                    title = "Unthemed Background",
+                    subtitle = if (preferences.matchUnthemedIconShape) {
+                        "Show icon pack background behind unthemed icons"
+                    } else {
+                        "Hide icon pack background so unthemed icons appear transparent"
+                    },
+                    checked = preferences.matchUnthemedIconShape,
+                    onCheckedChange = viewModel::setMatchUnthemedIconShape,
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp)
+                        .testTag("match_unthemed_icon_shape_toggle")
+                )
             }
         }
 

@@ -148,6 +148,7 @@ import com.example.model.IconPackDrawableEntry
 import com.example.model.IconPackStyle
 import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
+import com.example.model.ResolvedWidgetBackdrop
 
 private fun launchAppUninstall(context: Context, packageName: String) {
     val pkgUri = Uri.fromParts("package", packageName, null)
@@ -933,6 +934,7 @@ fun WidgetPickerSheet(
     systemWidgets: List<SystemWidgetProviderItem>,
     preferences: LauncherPreferences = LauncherPreferences(),
     quickNoteText: String = preferences.quickNoteText,
+    defaultWidgetBackdrop: ResolvedWidgetBackdrop? = null,
     onDismiss: () -> Unit,
     onAddBuiltInWidget: (BuiltInWidgetType) -> Unit,
     onSelectSystemWidget: (SystemWidgetProviderItem) -> Unit
@@ -1327,22 +1329,30 @@ fun WidgetPickerSheet(
                         }
                         val defaultCols = 2.coerceAtMost(preferences.gridColumns.coerceIn(4, 6))
                         val defaultRows = 1
-                        val sampleWidget = remember(type, preferences) {
-                            val useUniversal = preferences.appearanceHomeSyncEnabled ||
-                                preferences.syncAllWidgetBackgrounds
+                        val sampleWidget = remember(type, preferences, defaultWidgetBackdrop) {
+                            val wb = defaultWidgetBackdrop ?: ResolvedWidgetBackdrop(
+                                backgroundEnabled = preferences.clockBackgroundEnabled,
+                                backgroundColorHex = preferences.clockBackgroundColorHex,
+                                backgroundOpacity = preferences.clockBackgroundOpacity,
+                                backgroundBlurDp = preferences.clockBackgroundBlurDp,
+                                cornerRadiusDp = preferences.widgetCornerRadiusDp,
+                                showBorder = preferences.widgetShowBorder,
+                                borderColorHex = preferences.widgetBorderColorHex,
+                                borderWidthDp = preferences.widgetBorderWidthDp
+                            )
                             HomeWidgetItem(
                                 id = "preview_${type.name.lowercase()}",
                                 builtInType = type,
                                 colSpan = defaultCols,
                                 rowSpan = defaultRows,
-                                backgroundEnabled = if (useUniversal) preferences.dockBackgroundEnabled else preferences.clockBackgroundEnabled,
-                                backgroundColorHex = if (useUniversal) preferences.dockBackgroundColorHex else preferences.clockBackgroundColorHex,
-                                backgroundOpacity = if (useUniversal) preferences.dockBackgroundOpacity else preferences.clockBackgroundOpacity,
-                                backgroundBlurDp = if (useUniversal) preferences.dockBackgroundBlurDp else preferences.clockBackgroundBlurDp,
-                                cornerRadiusDp = if (useUniversal) preferences.dockCornerRadiusDp else preferences.widgetCornerRadiusDp,
-                                showBorder = if (useUniversal) preferences.dockShowBorder else preferences.widgetShowBorder,
-                                borderColorHex = if (useUniversal) preferences.dockBorderColorHex else preferences.widgetBorderColorHex,
-                                borderWidthDp = if (useUniversal) preferences.dockBorderWidthDp else preferences.widgetBorderWidthDp,
+                                backgroundEnabled = wb.backgroundEnabled,
+                                backgroundColorHex = wb.backgroundColorHex,
+                                backgroundOpacity = wb.backgroundOpacity,
+                                backgroundBlurDp = wb.backgroundBlurDp,
+                                cornerRadiusDp = wb.cornerRadiusDp,
+                                showBorder = wb.showBorder,
+                                borderColorHex = wb.borderColorHex,
+                                borderWidthDp = wb.borderWidthDp,
                                 fontPreset = null
                             )
                         }

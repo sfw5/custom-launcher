@@ -3895,30 +3895,33 @@ private fun LauncherPagerHome(
 
     // Widget Picker Sheet -> places built-in widgets immediately or runs each system widget's own setup
     if (showWidgetPicker) {
+        val defaultWidgetBackdrop = remember(preferences) {
+            viewModel.resolveDefaultWidgetBackdrop(preferences, useCachedPalette = true)
+        }
         WidgetPickerSheet(
             systemWidgets = systemWidgets,
             preferences = preferences,
             quickNoteText = preferences.quickNoteText,
+            defaultWidgetBackdrop = defaultWidgetBackdrop,
             onDismiss = { showWidgetPicker = false },
             onAddBuiltInWidget = { type ->
                 val defaultCols = preferences.gridColumns.coerceIn(3, 5)
                 val defaultRows = if (type == BuiltInWidgetType.CLOCK) 2 else 1
-                val useUniversal = preferences.appearanceHomeSyncEnabled ||
-                    preferences.syncAllWidgetBackgrounds
+                val wb = viewModel.resolveDefaultWidgetBackdrop(preferences)
                 val draft = HomeWidgetItem(
                     id = "draft_${type.name.lowercase()}_${System.currentTimeMillis()}",
                     builtInType = type,
                     pageIndex = activeHomePageIndex,
                     colSpan = defaultCols,
                     rowSpan = defaultRows,
-                    backgroundEnabled = if (useUniversal) preferences.dockBackgroundEnabled else preferences.clockBackgroundEnabled,
-                    backgroundColorHex = if (useUniversal) preferences.dockBackgroundColorHex else preferences.clockBackgroundColorHex,
-                    backgroundOpacity = if (useUniversal) preferences.dockBackgroundOpacity else preferences.clockBackgroundOpacity,
-                    backgroundBlurDp = if (useUniversal) preferences.dockBackgroundBlurDp else preferences.clockBackgroundBlurDp,
-                    cornerRadiusDp = if (useUniversal) preferences.dockCornerRadiusDp else preferences.widgetCornerRadiusDp,
-                    showBorder = if (useUniversal) preferences.dockShowBorder else preferences.widgetShowBorder,
-                    borderColorHex = if (useUniversal) preferences.dockBorderColorHex else preferences.widgetBorderColorHex,
-                    borderWidthDp = if (useUniversal) preferences.dockBorderWidthDp else preferences.widgetBorderWidthDp,
+                    backgroundEnabled = wb.backgroundEnabled,
+                    backgroundColorHex = wb.backgroundColorHex,
+                    backgroundOpacity = wb.backgroundOpacity,
+                    backgroundBlurDp = wb.backgroundBlurDp,
+                    cornerRadiusDp = wb.cornerRadiusDp,
+                    showBorder = wb.showBorder,
+                    borderColorHex = wb.borderColorHex,
+                    borderWidthDp = wb.borderWidthDp,
                     fontPreset = null
                 )
                 viewModel.addCustomizedBuiltInWidget(draft)
@@ -3928,8 +3931,7 @@ private fun LauncherPagerHome(
                 val maxRows = preferences.gridRows.coerceIn(4, 8)
                 val estCols = ((provider.providerInfo.minWidth + 30) / 70).coerceIn(1, maxCols)
                 val estRows = ((provider.minHeightDp + 30) / 80).coerceIn(1, maxRows)
-                val useUniversal = preferences.appearanceHomeSyncEnabled ||
-                    preferences.syncAllWidgetBackgrounds
+                val wb = viewModel.resolveDefaultWidgetBackdrop(preferences)
                 val draft = HomeWidgetItem(
                     id = "draft_sys_${System.currentTimeMillis()}",
                     builtInType = null,
@@ -3937,14 +3939,14 @@ private fun LauncherPagerHome(
                     pageIndex = activeHomePageIndex,
                     colSpan = estCols,
                     rowSpan = estRows,
-                    backgroundEnabled = if (useUniversal) preferences.dockBackgroundEnabled else preferences.clockBackgroundEnabled,
-                    backgroundColorHex = if (useUniversal) preferences.dockBackgroundColorHex else preferences.clockBackgroundColorHex,
-                    backgroundOpacity = if (useUniversal) preferences.dockBackgroundOpacity else preferences.clockBackgroundOpacity,
-                    backgroundBlurDp = if (useUniversal) preferences.dockBackgroundBlurDp else preferences.clockBackgroundBlurDp,
-                    cornerRadiusDp = if (useUniversal) preferences.dockCornerRadiusDp else preferences.widgetCornerRadiusDp,
-                    showBorder = if (useUniversal) preferences.dockShowBorder else preferences.widgetShowBorder,
-                    borderColorHex = if (useUniversal) preferences.dockBorderColorHex else preferences.widgetBorderColorHex,
-                    borderWidthDp = if (useUniversal) preferences.dockBorderWidthDp else preferences.widgetBorderWidthDp
+                    backgroundEnabled = wb.backgroundEnabled,
+                    backgroundColorHex = wb.backgroundColorHex,
+                    backgroundOpacity = wb.backgroundOpacity,
+                    backgroundBlurDp = wb.backgroundBlurDp,
+                    cornerRadiusDp = wb.cornerRadiusDp,
+                    showBorder = wb.showBorder,
+                    borderColorHex = wb.borderColorHex,
+                    borderWidthDp = wb.borderWidthDp
                 )
                 requestAddSystemWidget(
                     provider = provider,

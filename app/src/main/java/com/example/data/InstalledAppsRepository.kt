@@ -301,12 +301,19 @@ class InstalledAppsRepository(private val context: Context) {
     suspend fun loadExternalIconPackMap(
         packPackage: String,
         installedAppsList: List<LauncherAppInfo> = emptyList(),
-        appOverrides: Map<String, AppOverride> = emptyMap()
+        appOverrides: Map<String, AppOverride> = emptyMap(),
+        includeUnthemedBackground: Boolean = true
     ): Map<String, Drawable> = withContext(Dispatchers.IO) {
         runCatching {
             val pm = context.packageManager
             val res = pm.getResourcesForApplication(packPackage)
-            parseIconPackFromResources(res, packPackage, installedAppsList, appOverrides).also { map ->
+            parseIconPackFromResources(
+                res = res,
+                packPackage = packPackage,
+                installedAppsList = installedAppsList,
+                appOverrides = appOverrides,
+                includeUnthemedBackground = includeUnthemedBackground
+            ).also { map ->
                 map.values.forEach { it.toImageBitmap() }
             }
         }.getOrDefault(emptyMap())
@@ -484,7 +491,8 @@ class InstalledAppsRepository(private val context: Context) {
         res: Resources,
         packPackage: String,
         installedAppsList: List<LauncherAppInfo>,
-        appOverrides: Map<String, AppOverride>
+        appOverrides: Map<String, AppOverride>,
+        includeUnthemedBackground: Boolean = true
     ): Map<String, Drawable> {
         val maskData = collectAppFilterData(res, packPackage)
         val installedPkgs = installedAppsList.map { it.key.packageName }.toSet()
@@ -511,7 +519,7 @@ class InstalledAppsRepository(private val context: Context) {
         val iconBack = loadPackDrawable(maskData.iconBackName)
         val iconMask = loadPackDrawable(maskData.iconMaskName)
         val iconUpon = loadPackDrawable(maskData.iconUponName)
-        if (iconBack != null || iconMask != null) {
+        if (includeUnthemedBackground && (iconBack != null || iconMask != null)) {
             installedAppsList.forEach { app ->
                 val compKey = "ComponentInfo{${app.key.packageName}/${app.key.activityName}}"
                 if (!result.containsKey(compKey) && !result.containsKey(app.key.packageName) &&

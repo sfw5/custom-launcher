@@ -476,6 +476,17 @@ data class HomeWidgetItem(
     }
 }
 
+data class ResolvedWidgetBackdrop(
+    val backgroundEnabled: Boolean,
+    val backgroundColorHex: Long?,
+    val backgroundOpacity: Float,
+    val backgroundBlurDp: Float,
+    val cornerRadiusDp: Int,
+    val showBorder: Boolean,
+    val borderColorHex: Long?,
+    val borderWidthDp: Float
+)
+
 fun defaultClockWidgetItem(pageIndex: Int = 0): HomeWidgetItem = HomeWidgetItem(
     id = "builtin_clock_default",
     builtInType = BuiltInWidgetType.CLOCK,

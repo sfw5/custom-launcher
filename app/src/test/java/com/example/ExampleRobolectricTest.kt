@@ -541,9 +541,13 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_settings_pinned_preview").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("preview_clock_widget").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("preview_home_icons_row").assertIsDisplayed()
         composeTestRule.onNodeWithTag("preview_dock_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_preview_tab_clock").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("preview_clock_widget").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_preview_tab_icons").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("preview_home_icons_row").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("settings_wallpaper_section").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_home_layout_section").assertIsDisplayed()
@@ -567,6 +571,8 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("show_drawer_arrow_toggle")
         composeTestRule.onNodeWithTag("show_drawer_arrow_toggle").assertIsDisplayed()
 
+        composeTestRule.onNodeWithTag("home_preview_tab_search").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("preview_search_bar_above_dock").assertIsDisplayed()
         scrollSettingsToTag("search_bar_mode_row")
         composeTestRule.onNodeWithTag("search_bar_mode_google_search").assertIsDisplayed()
@@ -592,7 +598,11 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_tab_text").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_preview_text_sample").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_tab_dots").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_preview_page_dots").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_text_section").assertDoesNotExist()
 
@@ -1846,8 +1856,8 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("global_theme_presets_row")
         composeTestRule.onNodeWithTag("global_theme_presets_row").assertIsDisplayed()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("universal_theme_apply_status").assertIsDisplayed()
         composeTestRule.onNodeWithTag("custom_theme_editor_hub").assertDoesNotExist()
     }
 
@@ -3404,8 +3414,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("global_preset_frosted_clear")
         composeTestRule.onNodeWithTag("global_preset_frosted_clear").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             prefs.dockBackgroundEnabled && prefs.searchBarBackgroundEnabled && prefs.widgets.all { it.backgroundEnabled }
@@ -3499,6 +3508,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_tab_search").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_preview_search_bar").assertIsDisplayed()
 
         scrollSettingsToTag("universal_backgrounds_section_header")
@@ -3508,8 +3519,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("global_preset_frosted_clear").assertIsDisplayed()
         scrollSettingsToTag("global_preset_midnight_amoled")
         composeTestRule.onNodeWithTag("global_preset_midnight_amoled").assertIsDisplayed()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
+        scrollSettingsToTag("universal_theme_apply_status")
+        composeTestRule.onNodeWithTag("universal_theme_apply_status").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_home_sync_section").assertDoesNotExist()
     }
 
@@ -3994,14 +4006,12 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
 
-        // 2. Universal Backdrop section in Appearance shows preset chips applied via Apply button and restored via Clear
+        // 2. Universal Backdrop section in Appearance auto-applies preset on click and restores via Clear
         scrollSettingsToTag("universal_backgrounds_section_header")
         composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("global_preset_frosted_clear")
         composeTestRule.onNodeWithTag("global_preset_frosted_clear").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             prefs.dockBackgroundEnabled && prefs.searchBarBackgroundEnabled && prefs.widgets.all { it.backgroundEnabled }
@@ -4012,15 +4022,21 @@ class ExampleRobolectricTest {
             runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == null }
         }
 
-        // 4. Appearance tab displays pinned live preview (including Dock & Search Bar) and "Page Dots" in Theme section
+        // 4. Appearance tab displays pinned live preview (one actual-size element at a time) and "Page Dots" in Theme section
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("appearance_preview_text_sample").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("appearance_preview_page_dots").assertIsDisplayed()
         composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_tab_search").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("appearance_preview_search_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_tab_text").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_preview_text_sample").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_tab_dots").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_preview_page_dots").assertIsDisplayed()
         scrollSettingsToTag("appearance_nav_dots_section")
         composeTestRule.onNodeWithText("Page Dots", ignoreCase = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Navigation & Page Dots", ignoreCase = true).assertDoesNotExist()
@@ -4204,8 +4220,8 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("global_theme_presets_row")
         composeTestRule.onNodeWithTag("global_theme_presets_row").assertIsDisplayed()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("universal_theme_apply_status").assertIsDisplayed()
 
         // 2. Design cards (Dock, Persistent Search Bar, Widgets) live in Home tab and remain directly editable
         composeTestRule.onNodeWithTag("appearance_dock_bg_card").assertDoesNotExist()
@@ -4539,8 +4555,6 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("global_preset_midnight_amoled")
         composeTestRule.onNodeWithTag("global_preset_midnight_amoled").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitForIdle()
         if (runCatching { composeTestRule.onNodeWithTag("universal_theme_reapply_confirm_button").assertExists() }.isSuccess) {
             composeTestRule.onNodeWithTag("universal_theme_reapply_confirm_button").performClick()
@@ -4734,8 +4748,6 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("global_preset_midnight_amoled")
         composeTestRule.onNodeWithTag("global_preset_midnight_amoled").assertIsDisplayed().performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("universal_theme_reapply_confirm_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
@@ -5172,10 +5184,8 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("global_preset_rounded").assertDoesNotExist()
         composeTestRule.onNodeWithTag("global_preset_neon_cyber").assertDoesNotExist()
 
-        // Apply Frosted Clear (low-opacity frosted glass) via Apply button
+        // Apply Frosted Clear (low-opacity frosted glass) directly by tapping preset button
         composeTestRule.onNodeWithTag("global_preset_frosted_clear").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.FROSTED_CLEAR.name &&
@@ -5186,10 +5196,8 @@ class ExampleRobolectricTest {
                 p.widgets.all { it.backgroundOpacity <= 0.16f }
         }
 
-        // Apply Midnight AMOLED (deep OLED dark cards with subtle outline) via Apply button
+        // Apply Midnight AMOLED (deep OLED dark cards with subtle outline) directly by tapping preset button
         composeTestRule.onNodeWithTag("global_preset_midnight_amoled").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.MIDNIGHT_AMOLED.name &&
@@ -5198,10 +5206,8 @@ class ExampleRobolectricTest {
                 p.dockBackgroundColorHex == 0xFF0A0A0AL
         }
 
-        // Apply Matte Solid (zero-blur opaque cards) via Apply button
+        // Apply Matte Solid (zero-blur opaque cards) directly by tapping preset button
         composeTestRule.onNodeWithTag("global_preset_matte_solid").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.MATTE_SOLID.name &&
@@ -5210,10 +5216,8 @@ class ExampleRobolectricTest {
                 p.widgets.all { it.backgroundBlurDp <= 0.5f && it.backgroundOpacity >= 0.90f }
         }
 
-        // Apply Still Default back via Apply button -> restores Clear Backdrop on all widgets
+        // Apply Still Default back directly -> restores Clear Backdrop on all widgets
         composeTestRule.onNodeWithTag("global_preset_default").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.DEFAULT.name &&
@@ -5861,8 +5865,7 @@ class ExampleRobolectricTest {
         }
         scrollSettingsToTag("global_preset_matte_solid")
         composeTestRule.onNodeWithTag("global_preset_matte_solid").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.MATTE_SOLID.name &&
@@ -6191,16 +6194,12 @@ class ExampleRobolectricTest {
         }
         scrollSettingsToTag("global_theme_presets_row")
 
-        // 1. Selecting Midnight AMOLED previews live in the Appearance preview before applying, and tapping Apply sets Technical Mono dark crisp text
+        // 1. Selecting Midnight AMOLED immediately applies Technical Mono dark crisp text
         scrollSettingsToTag("global_preset_midnight_amoled")
         composeTestRule.onNodeWithTag("global_preset_text_style_midnight_amoled", useUnmergedTree = true)
             .assertIsDisplayed()
         composeTestRule.onNodeWithTag("global_preset_midnight_amoled").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("appearance_live_preview_preset_badge").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Preview: Midnight AMOLED").assertIsDisplayed()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.MIDNIGHT_AMOLED.name &&
@@ -6216,15 +6215,11 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("appearance_live_preview_preset_badge").assertDoesNotExist()
 
-        // 2. Selecting Matte Solid previews live and tapping Apply applies Editorial Serif, 13sp, regular weight, high contrast
+        // 2. Selecting Matte Solid immediately applies Editorial text style with high contrast
         scrollSettingsToTag("global_preset_matte_solid")
         composeTestRule.onNodeWithTag("global_preset_text_style_matte_solid", useUnmergedTree = true)
             .assertIsDisplayed()
         composeTestRule.onNodeWithTag("global_preset_matte_solid").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("appearance_live_preview_preset_badge").assertIsDisplayed()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.MATTE_SOLID.name &&
@@ -6235,11 +6230,9 @@ class ExampleRobolectricTest {
                 p.themeTextHighContrast
         }
 
-        // 3. Selecting Frosted Clear and tapping Apply applies Geometric Sans, 12sp, shadow, crisp white text
+        // 3. Selecting Frosted Clear immediately applies Geometric Sans, 12sp, shadow, crisp white text
         scrollSettingsToTag("global_preset_frosted_clear")
         composeTestRule.onNodeWithTag("global_preset_frosted_clear").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.FROSTED_CLEAR.name &&
@@ -6305,8 +6298,9 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("universal_backgrounds_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
         composeTestRule.waitForIdle()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
+        scrollSettingsToTag("universal_theme_apply_status")
+        composeTestRule.onNodeWithTag("universal_theme_apply_status").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
         scrollSettingsToTag("icon_text_font_row")
         composeTestRule.onNodeWithTag("icon_text_font_row").assertIsDisplayed()
 
@@ -6351,11 +6345,9 @@ class ExampleRobolectricTest {
         }
         scrollSettingsToTag("global_theme_presets_row")
 
-        // 1. Select Wallpaper Matte dynamic theme and tap Apply -> adapts to Alpine Dawn (light) wallpaper
+        // 1. Select Wallpaper Matte dynamic theme -> immediately adapts to Alpine Dawn (light) wallpaper
         scrollSettingsToTag("global_preset_wallpaper_matte")
         composeTestRule.onNodeWithTag("global_preset_wallpaper_matte").performClick()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.WALLPAPER_MATTE.name &&
@@ -6679,8 +6671,8 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("global_theme_presets_row")
         composeTestRule.onNodeWithTag("global_theme_presets_row").assertIsDisplayed()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("universal_theme_apply_status").assertIsDisplayed()
         composeTestRule.onNodeWithTag("custom_theme_editor_hub").assertDoesNotExist()
     }
 
@@ -6858,18 +6850,7 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("global_preset_rounded").assertDoesNotExist()
         composeTestRule.onNodeWithTag("global_preset_midnight_amoled").performClick()
-        composeTestRule.waitForIdle()
-
-        // Live preview immediately displays the selected preset without overwriting persisted preferences yet
-        composeTestRule.onNodeWithTag("appearance_live_preview_preset_badge").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Preview: Midnight AMOLED").assertIsDisplayed()
-        val beforeApply = runBlocking { repo.preferencesFlow.first() }
-        assertEquals(20, beforeApply.dockCornerRadiusDp)
-        assertEquals(null, beforeApply.activeGlobalStylePreset)
-
-        // 2. Tapping Apply applies Midnight AMOLED directly (no dialog when no custom styles were modified)
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
         composeTestRule.onNodeWithTag("universal_theme_reapply_dialog").assertDoesNotExist()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val p = runBlocking { repo.preferencesFlow.first() }
@@ -6889,8 +6870,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("dock_bg_disabled_notice")
         composeTestRule.onNodeWithTag("dock_bg_disabled_notice").assertIsDisplayed()
-        scrollSettingsToTag("dock_bg_preset_clear")
-        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertDoesNotExist()
 
         // 4. Clearing Universal Backdrop restores original custom Dock settings and re-enables individual backdrop controls
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
@@ -7007,8 +6987,6 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("separate_tablet_layout_toggle").assertDoesNotExist()
         composeTestRule.onNodeWithTag("preview_dock_icon_0", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("preview_home_icon_2", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("preview_home_icon_3", useUnmergedTree = true).assertDoesNotExist()
 
         fun measureBoundsWidth(tag: String): Float {
             return composeTestRule.onNodeWithTag(tag, useUnmergedTree = true)
@@ -7016,6 +6994,11 @@ class ExampleRobolectricTest {
         }
 
         val homeDockSmall = measureBoundsWidth("preview_dock_icon_0")
+
+        composeTestRule.onNodeWithTag("home_preview_tab_icons").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("preview_home_icon_2", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("preview_home_icon_3", useUnmergedTree = true).assertDoesNotExist()
 
         runBlocking {
             repo.update {
@@ -7026,9 +7009,17 @@ class ExampleRobolectricTest {
                 )
             }
         }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_preview_tab_icons").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("preview_home_icon_6", useUnmergedTree = true).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_preview_tab_dock").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
                 measureBoundsWidth("preview_dock_icon_0") > homeDockSmall + 8f
             }.getOrDefault(false)
         }
@@ -7313,8 +7304,9 @@ class ExampleRobolectricTest {
         // Switch back to Appearance -> Universal Backgrounds section should still be expanded!
         composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitForIdle()
-        scrollSettingsToTag("universal_theme_apply_button")
-        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertIsDisplayed()
+        scrollSettingsToTag("global_theme_presets_row")
+        composeTestRule.onNodeWithTag("global_theme_presets_row").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
     }
 
     @Test
@@ -8272,6 +8264,241 @@ class ExampleRobolectricTest {
                 composeTestRule.onNodeWithTag("page_manager_sheet").assertIsDisplayed()
                 true
             }.getOrDefault(false)
+        }
+    }
+
+    @Test
+    fun livePreviews_renderSingleElementsAtActualSizes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val density = context.resources.displayMetrics.density
+        runBlocking {
+            repo.update {
+                it.copy(
+                    showDock = true,
+                    dockColumns = 4,
+                    dockIconSizeDp = 64,
+                    iconSizeDp = 56,
+                    gridColumns = 4,
+                    persistentSearchBarEnabled = true,
+                    searchBarStyle = com.example.model.SearchBarStyle.FULL_BAR
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        val dockIconWidthDp = composeTestRule.onNodeWithTag("preview_dock_icon_0", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.width / density
+        assertTrue(
+            "Expected preview dock icon width near 64dp, got $dockIconWidthDp dp",
+            dockIconWidthDp in 58f..68f
+        )
+        composeTestRule.onNodeWithTag("preview_search_bar").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("preview_home_icons_row").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("home_preview_tab_icons").performClick()
+        composeTestRule.waitForIdle()
+        val homeIconWidthDp = composeTestRule.onNodeWithTag("preview_home_icon_0", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.width / density
+        assertTrue(
+            "Expected preview home icon width near 56dp, got $homeIconWidthDp dp",
+            homeIconWidthDp in 52f..60f
+        )
+
+        composeTestRule.onNodeWithTag("home_preview_tab_search").performClick()
+        composeTestRule.waitForIdle()
+        val searchHeightDp = composeTestRule.onNodeWithTag("preview_search_bar", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.height / density
+        assertTrue(
+            "Expected FULL_BAR preview height near 46dp, got $searchHeightDp dp",
+            searchHeightDp in 44f..48f
+        )
+
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_preview_theme_bar").assertDoesNotExist()
+        val appearanceDockIconWidthDp = composeTestRule.onNodeWithTag("appearance_preview_dock_icon_0", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.width / density
+        assertTrue(
+            "Expected appearance preview dock icon width near 64dp, got $appearanceDockIconWidthDp dp",
+            appearanceDockIconWidthDp in 58f..68f
+        )
+    }
+
+    @Test
+    fun iconsSection_unthemedBackgroundToggle_persistsPreference() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update { it.copy(matchUnthemedIconShape = true) }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        scrollSettingsToTag("settings_icons_section")
+        composeTestRule.onNodeWithTag("settings_icons_section").assertIsDisplayed()
+        scrollSettingsToTag("match_unthemed_icon_shape_toggle")
+        composeTestRule.onNodeWithTag("match_unthemed_icon_shape_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().matchUnthemedIconShape }
+        }
+
+        composeTestRule.onNodeWithTag("match_unthemed_icon_shape_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().matchUnthemedIconShape }
+        }
+    }
+
+    @Test
+    fun defaultWidgetBackdrop_followsUniversalBackdropOrOverwrittenWidgetSettings() {
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val repo = PreferencesRepository(context)
+        val vm = com.example.viewmodel.LauncherViewModel(context)
+
+        // 1. Apply a Universal Backdrop preset with Widget Overwrite OFF,
+        // and intentionally diverge dock backdrop settings to verify dock fields are NOT copied.
+        vm.applyGlobalStylePreset(com.example.model.GlobalStylePreset.FROSTED_CLEAR)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                val p = repo.preferencesFlow.first()
+                p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.FROSTED_CLEAR.name &&
+                    !p.widgetBackgroundOverwrite
+            }
+        }
+        runBlocking {
+            repo.update {
+                it.copy(
+                    appearanceHomeSyncEnabled = true,
+                    dockBackgroundEnabled = false,
+                    dockBackgroundColorHex = 0xFFFF0000L,
+                    dockBackgroundOpacity = 0.11f,
+                    dockBackgroundBlurDp = 1f,
+                    dockCornerRadiusDp = 4,
+                    dockShowBorder = false,
+                    dockBorderWidthDp = 3.5f
+                )
+            }
+        }
+        val expectedUniversal = runBlocking {
+            val p = repo.preferencesFlow.first()
+            vm.resolveDefaultWidgetBackdrop(p)
+        }
+        assertTrue(expectedUniversal.backgroundEnabled)
+        assertTrue(expectedUniversal.backgroundColorHex != 0xFFFF0000L)
+
+        val beforeIds = runBlocking { repo.preferencesFlow.first().widgets.map { it.id }.toSet() }
+        vm.addBuiltInWidget(com.example.model.BuiltInWidgetType.QUICK_NOTE)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().widgets.any { it.id !in beforeIds } }
+        }
+        val addedUniversal = runBlocking {
+            repo.preferencesFlow.first().widgets.first { it.id !in beforeIds }
+        }
+        assertEquals(expectedUniversal.backgroundEnabled, addedUniversal.backgroundEnabled)
+        assertEquals(expectedUniversal.backgroundColorHex, addedUniversal.backgroundColorHex)
+        assertEquals(expectedUniversal.backgroundOpacity, addedUniversal.backgroundOpacity, 0.001f)
+        assertEquals(expectedUniversal.backgroundBlurDp, addedUniversal.backgroundBlurDp, 0.01f)
+        assertEquals(expectedUniversal.cornerRadiusDp, addedUniversal.cornerRadiusDp)
+        assertEquals(expectedUniversal.showBorder, addedUniversal.showBorder)
+
+        // Mutate the widget and reset it -> should return to Universal Backdrop, not dock fields.
+        vm.updateWidgetAppearance(
+            widgetId = addedUniversal.id,
+            backgroundEnabled = false,
+            backgroundColorHex = 0xFF00FF00L,
+            backgroundOpacity = 0.99f,
+            backgroundBlurDp = 25f
+        )
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().widgets.first { it.id == addedUniversal.id }.backgroundColorHex == 0xFF00FF00L
+            }
+        }
+        vm.resetWidgetStyle(addedUniversal.id)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().widgets.first { it.id == addedUniversal.id }.backgroundColorHex == expectedUniversal.backgroundColorHex
+            }
+        }
+
+        // 2. Turn Widget Overwrite ON and set custom Widget section defaults.
+        runBlocking {
+            repo.update {
+                it.copy(
+                    widgetBackgroundOverwrite = true,
+                    clockBackgroundEnabled = true,
+                    clockBackgroundColorHex = 0xFF123456L,
+                    clockBackgroundOpacity = 0.67f,
+                    clockBackgroundBlurDp = 9f,
+                    widgetCornerRadiusDp = 15,
+                    widgetShowBorder = true,
+                    widgetBorderColorHex = 0xFFABCDEFL,
+                    widgetBorderWidthDp = 2.0f
+                )
+            }
+        }
+        val beforeOverwriteIds = runBlocking { repo.preferencesFlow.first().widgets.map { it.id }.toSet() }
+        vm.addBuiltInWidget(com.example.model.BuiltInWidgetType.DEVICE_VITALS)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().widgets.any { it.id !in beforeOverwriteIds } }
+        }
+        val addedOverwritten = runBlocking {
+            repo.preferencesFlow.first().widgets.first { it.id !in beforeOverwriteIds }
+        }
+        assertEquals(true, addedOverwritten.backgroundEnabled)
+        assertEquals(0xFF123456L, addedOverwritten.backgroundColorHex)
+        assertEquals(0.67f, addedOverwritten.backgroundOpacity, 0.001f)
+        assertEquals(9f, addedOverwritten.backgroundBlurDp, 0.01f)
+        assertEquals(15, addedOverwritten.cornerRadiusDp)
+        assertEquals(true, addedOverwritten.showBorder)
+        assertEquals(0xFFABCDEFL, addedOverwritten.borderColorHex)
+        assertEquals(2.0f, addedOverwritten.borderWidthDp, 0.01f)
+
+        // Resetting that widget while Widget Overwrite is ON restores the overwritten Widget section settings.
+        vm.updateWidgetAppearance(
+            widgetId = addedOverwritten.id,
+            backgroundEnabled = false,
+            backgroundColorHex = 0xFF000000L,
+            backgroundOpacity = 0.05f,
+            backgroundBlurDp = 0f
+        )
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().widgets.first { it.id == addedOverwritten.id }.backgroundColorHex == 0xFF000000L
+            }
+        }
+        vm.resetWidgetStyle(addedOverwritten.id)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().widgets.first { it.id == addedOverwritten.id }.backgroundColorHex == 0xFF123456L
+            }
+        }
+
+        // 3. Turning Widget Overwrite OFF and calling no-arg resetWidgetStyle() keeps Universal Backdrop style.
+        vm.setWidgetBackgroundOverwrite(false)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { !repo.preferencesFlow.first().widgetBackgroundOverwrite }
+        }
+        vm.resetWidgetStyle()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                val p = repo.preferencesFlow.first()
+                p.clockBackgroundColorHex == expectedUniversal.backgroundColorHex &&
+                    p.widgets.all { it.backgroundColorHex == expectedUniversal.backgroundColorHex }
+            }
         }
     }
 }
