@@ -5072,18 +5072,45 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repo = PreferencesRepository(context)
 
-        // 1. Default widget design has background & border OFF
+        // 1. Default widget design uses Clear Backdrop across preferences, default clock widget, and newly added widgets
         val defaults = com.example.model.LauncherPreferences()
         assertFalse(defaults.clockBackgroundEnabled)
+        assertNull(defaults.clockBackgroundColorHex)
         assertFalse(defaults.widgetShowBorder)
-        assertEquals(defaults.dockBackgroundOpacity, defaults.clockBackgroundOpacity, 0.001f)
-        assertEquals(defaults.dockBackgroundBlurDp, defaults.clockBackgroundBlurDp, 0.001f)
+        assertEquals(0f, defaults.clockBackgroundOpacity, 0.001f)
+        assertEquals(0f, defaults.clockBackgroundBlurDp, 0.001f)
         assertEquals(defaults.dockCornerRadiusDp, defaults.widgetCornerRadiusDp)
         val defaultClock = com.example.model.defaultClockWidgetItem()
         assertFalse(defaultClock.backgroundEnabled)
+        assertNull(defaultClock.backgroundColorHex)
         assertFalse(defaultClock.showBorder)
-        assertEquals(defaults.clockBackgroundOpacity, defaultClock.backgroundOpacity, 0.001f)
+        assertEquals(0f, defaultClock.backgroundOpacity, 0.001f)
+        assertEquals(0f, defaultClock.backgroundBlurDp, 0.001f)
         assertEquals(defaults.widgetCornerRadiusDp, defaultClock.cornerRadiusDp)
+        val bareWidget = com.example.model.HomeWidgetItem(id = "bare_test")
+        assertFalse(bareWidget.backgroundEnabled)
+        assertNull(bareWidget.backgroundColorHex)
+        assertFalse(bareWidget.showBorder)
+        assertEquals(0f, bareWidget.backgroundOpacity, 0.001f)
+        assertEquals(0f, bareWidget.backgroundBlurDp, 0.001f)
+
+        val vm = androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[
+            com.example.viewmodel.LauncherViewModel::class.java
+        ]
+        vm.addBuiltInWidget(com.example.model.BuiltInWidgetType.QUICK_NOTE, pageIndex = 0)
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first() }.widgets.any {
+                it.builtInType == com.example.model.BuiltInWidgetType.QUICK_NOTE
+            }
+        }
+        val quickNoteAdded = runBlocking { repo.preferencesFlow.first() }.widgets.first {
+            it.builtInType == com.example.model.BuiltInWidgetType.QUICK_NOTE
+        }
+        assertFalse(quickNoteAdded.backgroundEnabled)
+        assertNull(quickNoteAdded.backgroundColorHex)
+        assertFalse(quickNoteAdded.showBorder)
+        assertEquals(0f, quickNoteAdded.backgroundOpacity, 0.001f)
+        assertEquals(0f, quickNoteAdded.backgroundBlurDp, 0.001f)
 
         // 2. Open Settings -> Appearance: Themes section exposes all 16 unified theme presets
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
@@ -5144,7 +5171,7 @@ class ExampleRobolectricTest {
                 p.widgets.all { it.backgroundBlurDp <= 0.5f && it.backgroundOpacity >= 0.90f }
         }
 
-        // Apply Still Default back via Apply button
+        // Apply Still Default back via Apply button -> restores Clear Backdrop on all widgets
         composeTestRule.onNodeWithTag("global_preset_default").performClick()
         scrollSettingsToTag("universal_theme_apply_button")
         composeTestRule.onNodeWithTag("universal_theme_apply_button").performClick()
@@ -5152,7 +5179,17 @@ class ExampleRobolectricTest {
             val p = runBlocking { repo.preferencesFlow.first() }
             p.activeGlobalStylePreset == com.example.model.GlobalStylePreset.DEFAULT.name &&
                 p.dockCornerRadiusDp == 22 &&
-                p.accentPalette == com.example.model.AccentPalette.SAGE
+                p.accentPalette == com.example.model.AccentPalette.SAGE &&
+                !p.clockBackgroundEnabled &&
+                !p.widgetShowBorder &&
+                p.clockBackgroundOpacity <= 0.01f &&
+                p.clockBackgroundBlurDp <= 0.5f &&
+                p.widgets.all {
+                    !it.backgroundEnabled &&
+                        !it.showBorder &&
+                        it.backgroundOpacity <= 0.01f &&
+                        it.backgroundBlurDp <= 0.5f
+                }
         }
 
         // 3. "Search Behavior & Style" is removed from Persistent Search Bar group (directly accessible without disabling Universal Theme)

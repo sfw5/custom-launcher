@@ -1328,20 +1328,21 @@ fun WidgetPickerSheet(
                         val defaultCols = 2.coerceAtMost(preferences.gridColumns.coerceIn(4, 6))
                         val defaultRows = 1
                         val sampleWidget = remember(type, preferences) {
-                            val synced = preferences.syncAllWidgetBackgrounds
+                            val useUniversal = preferences.appearanceHomeSyncEnabled ||
+                                preferences.syncAllWidgetBackgrounds
                             HomeWidgetItem(
                                 id = "preview_${type.name.lowercase()}",
                                 builtInType = type,
                                 colSpan = defaultCols,
                                 rowSpan = defaultRows,
-                                backgroundEnabled = if (synced) preferences.dockBackgroundEnabled else false,
-                                backgroundColorHex = if (synced) preferences.dockBackgroundColorHex else null,
-                                backgroundOpacity = if (synced) preferences.dockBackgroundOpacity else 0.34f,
-                                backgroundBlurDp = if (synced) preferences.dockBackgroundBlurDp else 10f,
-                                cornerRadiusDp = if (synced) preferences.dockCornerRadiusDp else 22,
-                                showBorder = if (synced) preferences.dockShowBorder else false,
-                                borderColorHex = if (synced) preferences.dockBorderColorHex else null,
-                                borderWidthDp = if (synced) preferences.dockBorderWidthDp else 1f,
+                                backgroundEnabled = if (useUniversal) preferences.dockBackgroundEnabled else preferences.clockBackgroundEnabled,
+                                backgroundColorHex = if (useUniversal) preferences.dockBackgroundColorHex else preferences.clockBackgroundColorHex,
+                                backgroundOpacity = if (useUniversal) preferences.dockBackgroundOpacity else preferences.clockBackgroundOpacity,
+                                backgroundBlurDp = if (useUniversal) preferences.dockBackgroundBlurDp else preferences.clockBackgroundBlurDp,
+                                cornerRadiusDp = if (useUniversal) preferences.dockCornerRadiusDp else preferences.widgetCornerRadiusDp,
+                                showBorder = if (useUniversal) preferences.dockShowBorder else preferences.widgetShowBorder,
+                                borderColorHex = if (useUniversal) preferences.dockBorderColorHex else preferences.widgetBorderColorHex,
+                                borderWidthDp = if (useUniversal) preferences.dockBorderWidthDp else preferences.widgetBorderWidthDp,
                                 fontPreset = null
                             )
                         }

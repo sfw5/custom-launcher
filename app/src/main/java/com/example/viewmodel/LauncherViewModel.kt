@@ -2089,7 +2089,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     BuiltInWidgetType.QUICK_NOTE -> 90
                     BuiltInWidgetType.DEVICE_VITALS -> 84
                 }
-                val synced = prefs.syncAllWidgetBackgrounds
+                val useUniversal = prefs.appearanceHomeSyncEnabled || prefs.syncAllWidgetBackgrounds
                 val item = HomeWidgetItem(
                     id = "builtin_${type.name}_${System.currentTimeMillis()}",
                     builtInType = type,
@@ -2100,11 +2100,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     rowSpan = finalRowSpan,
                     widthFraction = (finalColSpan.toFloat() / cols.toFloat()).coerceIn(0.20f, 1f),
                     heightDp = defaultHeight,
-                    backgroundEnabled = if (synced) prefs.dockBackgroundEnabled else false,
-                    backgroundColorHex = if (synced) prefs.dockBackgroundColorHex else null,
-                    backgroundOpacity = if (synced) prefs.dockBackgroundOpacity else 0.34f,
-                    backgroundBlurDp = if (synced) prefs.dockBackgroundBlurDp else 10f,
-                    showBorder = if (synced) prefs.dockShowBorder else false
+                    backgroundEnabled = if (useUniversal) prefs.dockBackgroundEnabled else prefs.clockBackgroundEnabled,
+                    backgroundColorHex = if (useUniversal) prefs.dockBackgroundColorHex else prefs.clockBackgroundColorHex,
+                    backgroundOpacity = if (useUniversal) prefs.dockBackgroundOpacity else prefs.clockBackgroundOpacity,
+                    backgroundBlurDp = if (useUniversal) prefs.dockBackgroundBlurDp else prefs.clockBackgroundBlurDp,
+                    cornerRadiusDp = if (useUniversal) prefs.dockCornerRadiusDp else prefs.widgetCornerRadiusDp,
+                    showBorder = if (useUniversal) prefs.dockShowBorder else prefs.widgetShowBorder,
+                    borderColorHex = if (useUniversal) prefs.dockBorderColorHex else prefs.widgetBorderColorHex,
+                    borderWidthDp = if (useUniversal) prefs.dockBorderWidthDp else prefs.widgetBorderWidthDp
                 )
                 val nextWidgets = prefs.widgets + item
                 val trimmedPages = pages.map { trimTrailingBlankSlots(it) }
@@ -2197,7 +2200,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                                     backgroundBlurDp = nextBlur
                                 )
                             } else {
-                                w.copy(backgroundEnabled = false, showBorder = false)
+                                w.copy(
+                                    backgroundEnabled = false,
+                                    backgroundOpacity = 0f,
+                                    backgroundBlurDp = 0f,
+                                    showBorder = false
+                                )
                             }
                         } else {
                             w
@@ -2267,14 +2275,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
                 val finalCols = estCols.coerceIn(1, cols - cellCol)
                 val finalRows = estRows.coerceIn(1, rows - cellRow)
-                val synced = prefs.syncAllWidgetBackgrounds
+                val useUniversal = prefs.appearanceHomeSyncEnabled || prefs.syncAllWidgetBackgrounds
                 val item = (draftOverride ?: HomeWidgetItem(
                     id = "sys_$appWidgetId",
-                    backgroundEnabled = if (synced) prefs.dockBackgroundEnabled else false,
-                    backgroundColorHex = if (synced) prefs.dockBackgroundColorHex else null,
-                    backgroundOpacity = if (synced) prefs.dockBackgroundOpacity else 0.34f,
-                    backgroundBlurDp = if (synced) prefs.dockBackgroundBlurDp else 10f,
-                    showBorder = if (synced) prefs.dockShowBorder else false
+                    backgroundEnabled = if (useUniversal) prefs.dockBackgroundEnabled else prefs.clockBackgroundEnabled,
+                    backgroundColorHex = if (useUniversal) prefs.dockBackgroundColorHex else prefs.clockBackgroundColorHex,
+                    backgroundOpacity = if (useUniversal) prefs.dockBackgroundOpacity else prefs.clockBackgroundOpacity,
+                    backgroundBlurDp = if (useUniversal) prefs.dockBackgroundBlurDp else prefs.clockBackgroundBlurDp,
+                    cornerRadiusDp = if (useUniversal) prefs.dockCornerRadiusDp else prefs.widgetCornerRadiusDp,
+                    showBorder = if (useUniversal) prefs.dockShowBorder else prefs.widgetShowBorder,
+                    borderColorHex = if (useUniversal) prefs.dockBorderColorHex else prefs.widgetBorderColorHex,
+                    borderWidthDp = if (useUniversal) prefs.dockBorderWidthDp else prefs.widgetBorderWidthDp
                 )).copy(
                     id = "sys_$appWidgetId",
                     builtInType = null,
@@ -3023,9 +3034,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setWidgetItemBackgroundEnabled(widgetId: String, enabled: Boolean) {
         mutateWidgetAtomically(widgetId, syncClockPrefs = true, trackBackgroundFocus = true) { w ->
             if (!enabled) {
-                w.copy(backgroundEnabled = false, showBorder = false)
+                w.copy(
+                    backgroundEnabled = false,
+                    backgroundOpacity = 0f,
+                    backgroundBlurDp = 0f,
+                    showBorder = false
+                )
             } else {
-                w.copy(backgroundEnabled = true)
+                val needsFrostedRestore = w.backgroundOpacity <= 0.01f && w.backgroundBlurDp <= 0.5f
+                w.copy(
+                    backgroundEnabled = true,
+                    backgroundOpacity = if (needsFrostedRestore) 0.34f else w.backgroundOpacity,
+                    backgroundBlurDp = if (needsFrostedRestore) 10f else w.backgroundBlurDp
+                )
             }
         }
     }
@@ -3353,7 +3374,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val textColorHex: Long? = 0xFFFFFFFFL,
         val hideText: Boolean = false,
         val showHomeLabels: Boolean = true,
-        val showDockLabels: Boolean = false
+        val showDockLabels: Boolean = false,
+        val widgetBgEnabled: Boolean = bgEnabled,
+        val widgetColorHex: Long? = colorHex,
+        val widgetOpacity: Float = opacity,
+        val widgetBlurDp: Float = blurDp,
+        val widgetCornerRadiusDp: Int = cornerRadiusDp,
+        val widgetShowBorder: Boolean = showBorder,
+        val widgetBorderColorHex: Long? = borderColorHex,
+        val widgetBorderWidthDp: Float = borderWidthDp
     )
 
     private fun extractCurrentWallpaperPalette(prefs: LauncherPreferences): WallpaperPalette {
@@ -3506,7 +3535,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 textBold = preset.textBold,
                 textShadow = preset.textShadow,
                 textHighContrast = preset.textHighContrast,
-                textColorHex = preset.textColorHex
+                textColorHex = preset.textColorHex,
+                widgetBgEnabled = d.clockBackgroundEnabled,
+                widgetColorHex = d.clockBackgroundColorHex,
+                widgetOpacity = d.clockBackgroundOpacity,
+                widgetBlurDp = d.clockBackgroundBlurDp,
+                widgetCornerRadiusDp = d.widgetCornerRadiusDp,
+                widgetShowBorder = d.widgetShowBorder,
+                widgetBorderColorHex = d.widgetBorderColorHex,
+                widgetBorderWidthDp = d.widgetBorderWidthDp
             )
             GlobalStylePreset.FROSTED_CLEAR -> GlobalPresetSurfaceStyle(
                 themeMode = ThemeMode.SYSTEM,
@@ -3841,24 +3878,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerSearchBarBorderColorHex = s.borderColorHex,
             drawerSearchBarBorderWidthDp = s.borderWidthDp,
             // Home Widget Style + all existing widgets
-            clockBackgroundEnabled = s.bgEnabled,
-            clockBackgroundColorHex = s.colorHex,
-            clockBackgroundOpacity = s.opacity,
-            clockBackgroundBlurDp = s.blurDp,
-            widgetCornerRadiusDp = s.cornerRadiusDp,
-            widgetShowBorder = s.showBorder,
-            widgetBorderColorHex = s.borderColorHex,
-            widgetBorderWidthDp = s.borderWidthDp,
+            clockBackgroundEnabled = s.widgetBgEnabled,
+            clockBackgroundColorHex = s.widgetColorHex,
+            clockBackgroundOpacity = s.widgetOpacity,
+            clockBackgroundBlurDp = s.widgetBlurDp,
+            widgetCornerRadiusDp = s.widgetCornerRadiusDp,
+            widgetShowBorder = s.widgetShowBorder,
+            widgetBorderColorHex = s.widgetBorderColorHex,
+            widgetBorderWidthDp = s.widgetBorderWidthDp,
             widgets = prefs.widgets.map { w ->
                 w.copy(
-                    backgroundEnabled = s.bgEnabled,
-                    backgroundColorHex = s.colorHex,
-                    backgroundOpacity = s.opacity,
-                    backgroundBlurDp = s.blurDp,
-                    cornerRadiusDp = s.cornerRadiusDp,
-                    showBorder = s.showBorder,
-                    borderColorHex = s.borderColorHex,
-                    borderWidthDp = s.borderWidthDp,
+                    backgroundEnabled = s.widgetBgEnabled,
+                    backgroundColorHex = s.widgetColorHex,
+                    backgroundOpacity = s.widgetOpacity,
+                    backgroundBlurDp = s.widgetBlurDp,
+                    cornerRadiusDp = s.widgetCornerRadiusDp,
+                    showBorder = s.widgetShowBorder,
+                    borderColorHex = s.widgetBorderColorHex,
+                    borderWidthDp = s.widgetBorderWidthDp,
                     fontPreset = null,
                     textColorHex = null
                 )
