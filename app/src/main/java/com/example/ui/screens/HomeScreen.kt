@@ -570,8 +570,7 @@ fun HomeScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .testTag(if (pageIndex == 0) "home_screen_root" else "home_screen_page_$pageIndex")
-            .windowInsetsPadding(WindowInsets.statusBars),
+            .testTag(if (pageIndex == 0) "home_screen_root" else "home_screen_page_$pageIndex"),
         contentAlignment = Alignment.TopCenter
     ) {
         val adaptive = remember(maxWidth, maxHeight) {
@@ -606,6 +605,7 @@ fun HomeScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
                 .widthIn(max = adaptive.homeCanvasMaxWidth)
                 .padding(bottom = bottomClearanceDp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -846,8 +846,7 @@ fun HomeScreen(
                             val isFolderMergeTarget = isHovered &&
                                 draggingApp != null &&
                                 !isBeingDragged &&
-                                isDraggingFromDrawer &&
-                                (hoveredDropResolution?.second == true)
+                                hoveredDropResolution.second
 
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -1332,6 +1331,9 @@ fun StationaryHomeBottomBar(
     onDockPageChanged: (Int) -> Unit = {},
     showDrawerPageDot: Boolean = false,
     isDrawerPageActive: Boolean = false,
+    anyWidgetEditing: Boolean = false,
+    onLongPressEmptySpace: () -> Unit = {},
+    onDoubleTapEmptySpace: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isDraggingApp = draggingApp != null
@@ -1349,7 +1351,24 @@ fun StationaryHomeBottomBar(
     var dockBoundsInRoot by remember { mutableStateOf<Rect?>(null) }
 
     BoxWithConstraints(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+                onLongClick = {
+                    if (!preferences.homeLayoutLocked && !isDraggingApp && !anyWidgetEditing && !isDrawerPageActive) {
+                        onLongPressEmptySpace()
+                    }
+                },
+                onDoubleClick = {
+                    if (!isDraggingApp && !anyWidgetEditing && !isDrawerPageActive) {
+                        onDoubleTapEmptySpace()
+                    }
+                }
+            )
+            .testTag("stationary_home_bottom_bar"),
         contentAlignment = Alignment.BottomCenter
     ) {
         val adaptive = remember(maxWidth, maxHeight) {
@@ -1369,7 +1388,6 @@ fun StationaryHomeBottomBar(
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = adaptive.homeDockOuterPaddingH)
                 .padding(bottom = if (adaptive.isTablet) 14.dp else 10.dp)
-                .testTag("stationary_home_bottom_bar")
         ) {
             if (preferences.showDrawerArrow) {
                 Box(

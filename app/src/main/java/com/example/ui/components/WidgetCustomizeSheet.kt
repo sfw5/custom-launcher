@@ -1,7 +1,11 @@
 package com.example.ui.components
 
+import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,6 +45,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AssistChip
@@ -118,6 +123,12 @@ sealed interface CustomizeTarget {
 
     data class DrawerSearchBar(
         val searchAtBottom: Boolean,
+        override val targetBoundsInRoot: Rect? = null
+    ) : CustomizeTarget
+
+    data class DrawerCategoryBackdrop(
+        val folderId: String,
+        val folderName: String,
         override val targetBoundsInRoot: Rect? = null
     ) : CustomizeTarget
 }
@@ -257,6 +268,21 @@ fun WidgetCustomizeSheet(
             borderColorHex = preferences.drawerSearchBarBorderColorHex,
             borderWidthDp = preferences.drawerSearchBarBorderWidthDp
         )
+        is CustomizeTarget.DrawerCategoryBackdrop -> SurfaceStyleSnapshot(
+            key = "drawer_category_backdrop",
+            title = "Customize ${target.folderName} Backdrop",
+            sectionHeading = "Folder Backdrop",
+            resetButtonLabel = "Reset Backdrop",
+            backgroundEnabled = preferences.drawerCategoryBgEnabled,
+            useWallpaper = preferences.drawerCategoryBgUseWallpaper,
+            backgroundColorHex = preferences.drawerCategoryBgColorHex,
+            backgroundOpacity = preferences.drawerCategoryBgOpacity,
+            backgroundBlurDp = preferences.drawerCategoryBgBlurDp,
+            cornerRadiusDp = 24,
+            showBorder = false,
+            borderColorHex = null,
+            borderWidthDp = 1f
+        )
     }
 
     // Smooth local slider drafts so continuous drags never snap backward during async DataStore writes
@@ -293,9 +319,26 @@ fun WidgetCustomizeSheet(
     var justSyncedAll by remember(snapshot.key) { mutableStateOf(false) }
 
     val isFolderTarget = target is CustomizeTarget.HomeFolder
+    val isCategoryBackdropTarget = target is CustomizeTarget.DrawerCategoryBackdrop
+    val isUniversalBackdropActive = preferences.appearanceHomeSyncEnabled || preferences.syncAllWidgetBackgrounds
+    val categoryBackdropOptionsEnabled = !isCategoryBackdropTarget || !isUniversalBackdropActive || preferences.drawerCategoryBgOverwrite
     val isFullscreenFolder = target is CustomizeTarget.HomeFolder &&
         ((homeFolder?.openStyle ?: preferences.homeFolderOpenStyle) == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN)
     val isPopupFolderTarget = isFolderTarget && !isFullscreenFolder
+    val sheetContext = LocalContext.current
+    val categoryBgPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                sheetContext.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            viewModel.setDrawerCategoryBgCustomWallpaperUri(uri.toString())
+        }
+    }
 
     fun applyBackgroundEnabled(enabled: Boolean) {
         justSyncedAll = false
@@ -310,6 +353,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBackgroundEnabled(enabled)
+            is CustomizeTarget.DrawerCategoryBackdrop -> viewModel.setDrawerCategoryBgEnabled(enabled)
         }
     }
 
@@ -327,6 +371,7 @@ fun WidgetCustomizeSheet(
                 viewModel.setHomeFolderColor(target.folderId, null)
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarColorHex(hex)
+            is CustomizeTarget.DrawerCategoryBackdrop -> viewModel.setDrawerCategoryBgColorHex(hex)
         }
     }
 
@@ -343,6 +388,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarOpacity(opacity)
+            is CustomizeTarget.DrawerCategoryBackdrop -> viewModel.setDrawerCategoryBgOpacity(opacity)
         }
     }
 
@@ -359,6 +405,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBlurDp(blurDp)
+            is CustomizeTarget.DrawerCategoryBackdrop -> viewModel.setDrawerCategoryBgBlurDp(blurDp)
         }
     }
 
@@ -377,6 +424,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarCornerRadiusDp(clamped)
+            is CustomizeTarget.DrawerCategoryBackdrop -> Unit
         }
     }
 
@@ -393,6 +441,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarShowBorder(show)
+            is CustomizeTarget.DrawerCategoryBackdrop -> Unit
         }
     }
 
@@ -409,6 +458,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBorderColorHex(hex)
+            is CustomizeTarget.DrawerCategoryBackdrop -> Unit
         }
     }
 
@@ -426,6 +476,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.setDrawerSearchBarBorderWidthDp(clamped)
+            is CustomizeTarget.DrawerCategoryBackdrop -> Unit
         }
     }
 
@@ -507,6 +558,14 @@ fun WidgetCustomizeSheet(
                     viewModel.setDrawerSearchBarColorHex(colorHex)
                 }
             }
+            is CustomizeTarget.DrawerCategoryBackdrop -> {
+                viewModel.applyDrawerCategoryBgPreset(
+                    backgroundEnabled = backgroundEnabled,
+                    useWallpaper = useWallpaper,
+                    opacity = opacity,
+                    blurDp = blurDp
+                )
+            }
         }
     }
 
@@ -523,6 +582,7 @@ fun WidgetCustomizeSheet(
                 }
             }
             is CustomizeTarget.DrawerSearchBar -> viewModel.resetDrawerSearchBarStyle()
+            is CustomizeTarget.DrawerCategoryBackdrop -> viewModel.resetDrawerCategoryBgStyle()
         }
     }
 
@@ -556,7 +616,8 @@ fun WidgetCustomizeSheet(
                     target.searchAtBottom to clearance.coerceIn(220.dp, 420.dp)
                 }
                 is CustomizeTarget.Widget,
-                is CustomizeTarget.HomeFolder -> {
+                is CustomizeTarget.HomeFolder,
+                is CustomizeTarget.DrawerCategoryBackdrop -> {
                     if (bounds != null && bounds.height > 0f) {
                         val topSpace = with(density) { bounds.top.toDp() } - 28.dp
                         val bottomSpace = screenHeightDp - with(density) { bounds.bottom.toDp() } - 28.dp
@@ -801,6 +862,58 @@ fun WidgetCustomizeSheet(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
 
+                        if (isCategoryBackdropTarget && isUniversalBackdropActive) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (preferences.drawerCategoryBgOverwrite) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 10.dp)
+                                    .testTag(
+                                        if (preferences.drawerCategoryBgOverwrite) {
+                                            "customize_category_bg_overwrite_banner"
+                                        } else {
+                                            "customize_category_bg_disabled_notice"
+                                        }
+                                    )
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            viewModel.setDrawerCategoryBgOverwrite(!preferences.drawerCategoryBgOverwrite)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Overwrite",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "Managed by Universal Backdrop. Toggle on to customize Folder Backdrop independently.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = preferences.drawerCategoryBgOverwrite,
+                                        onCheckedChange = viewModel::setDrawerCategoryBgOverwrite,
+                                        modifier = Modifier.testTag("customize_category_bg_overwrite_toggle")
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!isCategoryBackdropTarget) {
                         val isWallpaper = isFullscreenFolder && snapshot.useWallpaper
                         val isOutline = !isWallpaper &&
                             snapshot.showBorder &&
@@ -1119,6 +1232,194 @@ fun WidgetCustomizeSheet(
                                 )
                             }
                         }
+                        } else if (categoryBackdropOptionsEnabled) {
+                            val catUseWallpaper = preferences.drawerCategoryBgUseWallpaper
+                            val catEnabled = preferences.drawerCategoryBgEnabled
+                            val catOpacity = opacityDraft
+                            val catBlur = blurDraft
+                            val catClear = !catUseWallpaper && (!catEnabled || preferences.drawerCategoryBgOpacity <= 0.01f)
+                            val catSolid = !catUseWallpaper && catEnabled && preferences.drawerCategoryBgOpacity > 0.01f && preferences.drawerCategoryBgBlurDp <= 0.5f
+                            val catFrosted = !catUseWallpaper && catEnabled && preferences.drawerCategoryBgOpacity > 0.01f && preferences.drawerCategoryBgBlurDp > 0.5f
+                            val showCatBlurSlider = !catClear && (catUseWallpaper || preferences.drawerCategoryBgBlurDp > 0.5f)
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.testTag("customize_widget_design_presets")
+                            ) {
+                                FilterChip(
+                                    selected = catFrosted,
+                                    onClick = {
+                                        applyPreset(
+                                            backgroundEnabled = true,
+                                            useWallpaper = false,
+                                            opacity = 0.85f,
+                                            blurDp = 12f,
+                                            cornerRadiusDp = 24,
+                                            showBorder = false
+                                        )
+                                    },
+                                    label = { Text("Frosted") },
+                                    modifier = Modifier.testTag("customize_widget_preset_frosted")
+                                )
+                                FilterChip(
+                                    selected = catSolid,
+                                    onClick = {
+                                        applyPreset(
+                                            backgroundEnabled = true,
+                                            useWallpaper = false,
+                                            opacity = 0.94f,
+                                            blurDp = 0f,
+                                            cornerRadiusDp = 24,
+                                            showBorder = false
+                                        )
+                                    },
+                                    label = { Text("Solid") },
+                                    modifier = Modifier.testTag("customize_widget_preset_solid")
+                                )
+                                FilterChip(
+                                    selected = catClear,
+                                    onClick = {
+                                        applyPreset(
+                                            backgroundEnabled = false,
+                                            useWallpaper = false,
+                                            opacity = 0f,
+                                            blurDp = 0f,
+                                            cornerRadiusDp = 24,
+                                            showBorder = false
+                                        )
+                                    },
+                                    label = { Text("Clear") },
+                                    modifier = Modifier.testTag("customize_widget_preset_clear")
+                                )
+                                FilterChip(
+                                    selected = catUseWallpaper,
+                                    onClick = {
+                                        applyPreset(
+                                            backgroundEnabled = true,
+                                            useWallpaper = true,
+                                            opacity = 0.25f,
+                                            blurDp = 10f,
+                                            cornerRadiusDp = 24,
+                                            showBorder = false
+                                        )
+                                    },
+                                    label = { Text("Custom Wallpaper") },
+                                    modifier = Modifier.testTag("customize_widget_preset_wallpaper")
+                                )
+                            }
+
+                            if (catUseWallpaper) {
+                                val hasCustomCatPhoto = !preferences.drawerCategoryBgCustomWallpaperUri.isNullOrBlank()
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = if (hasCustomCatPhoto) {
+                                        "Custom wallpaper photo active for opened category folders"
+                                    } else {
+                                        "Choose a custom photo wallpaper for opened category folders"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            categoryBgPhotoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("customize_category_bg_pick_wallpaper_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.PhotoLibrary,
+                                            contentDescription = "Choose custom category wallpaper",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            if (hasCustomCatPhoto) "Change Custom Wallpaper" else "Choose Custom Wallpaper"
+                                        )
+                                    }
+                                    if (hasCustomCatPhoto) {
+                                        TextButton(
+                                            onClick = { viewModel.setDrawerCategoryBgCustomWallpaperUri(null) },
+                                            modifier = Modifier.testTag("customize_category_bg_clear_wallpaper_button")
+                                        ) {
+                                            Text("Clear")
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (catEnabled || catUseWallpaper) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = if (catUseWallpaper) "Tint Overlay" else "Backdrop Color",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                CustomizeColorRow(
+                                    selectedHex = snapshot.backgroundColorHex,
+                                    onSelectHex = ::applyBackgroundColor,
+                                    rowTag = "customize_color_row",
+                                    itemTagPrefix = "customize_color_"
+                                )
+                            }
+
+                            if (!catClear) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text(
+                                    text = "${if (catUseWallpaper) "Tint Opacity" else "Backdrop Opacity"} (${(catOpacity * 100).roundToInt()}%)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Slider(
+                                    value = catOpacity.coerceIn(0f, 1f),
+                                    onValueChange = { opacity ->
+                                        isDraggingOpacity = true
+                                        opacityDraft = opacity
+                                        applyBackgroundOpacity(opacity)
+                                    },
+                                    onValueChangeFinished = {
+                                        isDraggingOpacity = false
+                                        applyBackgroundOpacity(opacityDraft)
+                                    },
+                                    valueRange = 0f..1f,
+                                    modifier = Modifier.testTag("customize_opacity_slider")
+                                )
+                            }
+
+                            if (showCatBlurSlider) {
+                                Text(
+                                    text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                        "Backdrop Blur (${catBlur.roundToInt()} dp)"
+                                    } else {
+                                        "Backdrop Blur (${catBlur.roundToInt()} dp · Soft frost on Android 12+)"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Slider(
+                                    value = catBlur.coerceIn(if (catUseWallpaper) 0f else 1f, 24f),
+                                    onValueChange = { blur ->
+                                        isDraggingBlur = true
+                                        blurDraft = blur
+                                        applyBackgroundBlur(blur)
+                                    },
+                                    onValueChangeFinished = {
+                                        isDraggingBlur = false
+                                        applyBackgroundBlur(blurDraft)
+                                    },
+                                    valueRange = if (catUseWallpaper) 0f..24f else 1f..24f,
+                                    modifier = Modifier.testTag("customize_blur_slider")
+                                )
+                            }
+                        }
 
                         if (target is CustomizeTarget.Dock) {
                             Spacer(modifier = Modifier.height(10.dp))
@@ -1375,58 +1676,64 @@ fun WidgetCustomizeSheet(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { resetTargetStyle() },
-                                modifier = Modifier.weight(1f)
+                        if (categoryBackdropOptionsEnabled) {
+                            Spacer(modifier = Modifier.height(14.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.RestartAlt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = snapshot.resetButtonLabel,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Button(
-                                onClick = {
-                                    viewModel.syncAllFromDesign(
-                                        backgroundEnabled = snapshot.backgroundEnabled,
-                                        backgroundColorHex = snapshot.backgroundColorHex,
-                                        backgroundOpacity = snapshot.backgroundOpacity,
-                                        backgroundBlurDp = snapshot.backgroundBlurDp,
-                                        cornerRadiusDp = snapshot.cornerRadiusDp,
-                                        showBorder = snapshot.showBorder,
-                                        borderColorHex = snapshot.borderColorHex,
-                                        borderWidthDp = snapshot.borderWidthDp
+                                OutlinedButton(
+                                    onClick = { resetTargetStyle() },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("customize_reset_style_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.RestartAlt,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                    justSyncedAll = true
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("customize_sync_all_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (justSyncedAll) Icons.Outlined.Check else Icons.Outlined.Sync,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = if (justSyncedAll) "Synchronized" else "Synchronize",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = snapshot.resetButtonLabel,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (!isCategoryBackdropTarget) {
+                                    Button(
+                                        onClick = {
+                                            viewModel.syncAllFromDesign(
+                                                backgroundEnabled = snapshot.backgroundEnabled,
+                                                backgroundColorHex = snapshot.backgroundColorHex,
+                                                backgroundOpacity = snapshot.backgroundOpacity,
+                                                backgroundBlurDp = snapshot.backgroundBlurDp,
+                                                cornerRadiusDp = snapshot.cornerRadiusDp,
+                                                showBorder = snapshot.showBorder,
+                                                borderColorHex = snapshot.borderColorHex,
+                                                borderWidthDp = snapshot.borderWidthDp
+                                            )
+                                            justSyncedAll = true
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("customize_sync_all_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (justSyncedAll) Icons.Outlined.Check else Icons.Outlined.Sync,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (justSyncedAll) "Synchronized" else "Synchronize",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

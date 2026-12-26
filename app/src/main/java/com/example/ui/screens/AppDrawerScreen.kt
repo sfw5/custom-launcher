@@ -182,6 +182,8 @@ fun AppDrawerScreen(
     onSetFolderSizeScale: (Float) -> Unit = {},
     onSetFolderCornerRadiusDp: (Int) -> Unit = {},
     onResetFolderStyle: () -> Unit = {},
+    onCustomizeCategoryBackdrop: (DrawerCategoryFolder, Rect?) -> Unit = { _, _ -> },
+    isExternalCustomizeOpen: Boolean = false,
     onOpenSettings: () -> Unit,
     onDismissHelpTip: (String) -> Unit = {},
     onTopExitZoneBottomChanged: (Float) -> Unit = {},
@@ -983,10 +985,11 @@ fun AppDrawerScreen(
                             onRenameDrawerFolder(folderToShow.id, newName, autoFolderSeed)
                         },
                         onEditFolderApps = { folder -> editingDrawerFolder = folder },
+                        onCustomizeBackdrop = onCustomizeCategoryBackdrop,
                         onDismissHelpTip = onDismissHelpTip,
                         onDismiss = { updateActiveFolderId(null) },
                         isDraggingApp = isDraggingApp,
-                        isInteractive = openFolder != null && !isDraggingApp,
+                        isInteractive = openFolder != null && !isDraggingApp && !isExternalCustomizeOpen,
                         cardModifier = Modifier.animateEnterExit(
                             enter = scaleIn(
                                 initialScale = 0.86f,

@@ -8002,4 +8002,277 @@ class ExampleRobolectricTest {
                 finalPrefs.effectiveHomePages[0].none { it.startsWith("folder:") }
         )
     }
+
+    @Test
+    fun appearanceLivePreview_doesNotShowThemeElementsBar() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    persistentSearchBarEnabled = true,
+                    searchBarPosition = com.example.model.SearchBarPosition.TOP,
+                    showDock = true
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_theme_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun categoryFolderModal_settingsIconOpensBackdropSheetAndRespectsOverwriteRule() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS,
+                    homeFolderOpenStyle = com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN,
+                    syncAllWidgetBackgrounds = true,
+                    drawerCategoryBgOverwrite = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("drawer_folder_tools_&_system").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("drawer_folder_modal").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeTestRule.onNodeWithTag("drawer_folder_settings_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_folder_settings_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Universal Backdrop active with Overwrite OFF -> options hidden
+        composeTestRule.onNodeWithTag("customize_category_bg_disabled_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_widget_preset_solid").assertDoesNotExist()
+
+        // Enable Overwrite -> backdrop presets appear and can update Category Folder backdrop
+        composeTestRule.onNodeWithTag("customize_category_bg_overwrite_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("customize_widget_preset_solid").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.drawerCategoryBgOverwrite &&
+                prefs.drawerCategoryBgEnabled &&
+                !prefs.drawerCategoryBgUseWallpaper
+        }
+    }
+
+    @Test
+    fun draggingHomeIconOntoAnotherHomeIcon_createsHomeFolder() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        composeTestRule.waitForIdle()
+        val shadowPm = shadowOf(context.packageManager)
+        val dragPkg = android.content.pm.PackageInfo().apply {
+            packageName = "com.example.dragsrc"
+            applicationInfo = android.content.pm.ApplicationInfo().apply {
+                packageName = "com.example.dragsrc"
+                flags = 0
+                nonLocalizedLabel = "DragSrc"
+            }
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.installPackage(dragPkg)
+        val resolveDrag = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = "com.example.dragsrc"
+                name = "com.example.dragsrc.MainActivity"
+                exported = true
+                applicationInfo = dragPkg.applicationInfo
+            }
+            nonLocalizedLabel = "DragSrc"
+        }
+        @Suppress("DEPRECATION")
+        shadowPm.addResolveInfoForIntent(
+            android.content.Intent(android.content.Intent.ACTION_MAIN)
+                .addCategory(android.content.Intent.CATEGORY_LAUNCHER),
+            resolveDrag
+        )
+        context.sendBroadcast(
+            android.content.Intent(android.content.Intent.ACTION_PACKAGE_ADDED).apply {
+                data = android.net.Uri.parse("package:com.example.dragsrc")
+            }
+        )
+        composeTestRule.waitForIdle()
+        val vm = androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[
+            com.example.viewmodel.LauncherViewModel::class.java
+        ]
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            vm.installedApps.value.any { it.key.packageName == "com.example.dragsrc" }
+        }
+
+        val keyA = AppKey("com.example.dragsrc", "com.example.dragsrc.MainActivity").serialized()
+        val keyB = AppKey.STILL_SETTINGS.serialized()
+        runBlocking {
+            val page0 = MutableList(20) { "" }.apply {
+                this[8] = keyA
+                this[9] = keyB
+            }
+            repo.update {
+                it.copy(
+                    homePages = listOf(page0),
+                    pinnedHomeKeys = page0,
+                    dockKeys = emptyList(),
+                    homeFolders = emptyMap(),
+                    widgets = emptyList(),
+                    clockWidgetSeeded = true,
+                    initializedDefaults = true
+                )
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("home_app_com.example.dragsrc").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        val srcCenter = composeTestRule.onNodeWithTag("home_app_com.example.dragsrc").fetchSemanticsNode().boundsInRoot.center
+        val dstCenter = composeTestRule.onNodeWithTag("home_app_${AppKey.STILL_SETTINGS.packageName}").fetchSemanticsNode().boundsInRoot.center
+        val dragDelta = dstCenter - srcCenter
+
+        composeTestRule.onNodeWithTag("home_app_com.example.dragsrc").performTouchInput {
+            down(center)
+            advanceEventTime(650L)
+            moveBy(Offset(40f, 0f))
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("dragging_app_overlay").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("home_app_com.example.dragsrc").performTouchInput {
+            moveBy(dragDelta - Offset(40f, 0f))
+            up()
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().homeFolders.isNotEmpty() }
+        }
+        val prefs = runBlocking { repo.preferencesFlow.first() }
+        val createdFolder = prefs.homeFolders.values.single()
+        assertTrue(
+            "Expected Home folder to contain both dragged app and target app, got ${createdFolder.appKeys}",
+            keyA in createdFolder.appKeys && keyB in createdFolder.appKeys
+        )
+    }
+
+    @Test
+    fun movingAppFromHomeFolderOntoOccupiedHomeSlot_createsFolderWhenAllowMergeTrue() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val viewModel = androidx.lifecycle.ViewModelProvider(composeTestRule.activity)[
+            com.example.viewmodel.LauncherViewModel::class.java
+        ]
+        val appA = AppKey("com.example.app_a", "Main")
+        val keyA = appA.serialized()
+        val keyB = AppKey("com.example.app_b", "Main").serialized()
+        val targetApp = AppKey.STILL_SETTINGS
+        val targetKey = targetApp.serialized()
+        val folderId = "hf_source_drag"
+
+        runBlocking {
+            val page0 = MutableList(20) { "" }.apply {
+                this[8] = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+                this[9] = targetKey
+            }
+            repo.update {
+                it.copy(
+                    homePages = listOf(page0),
+                    pinnedHomeKeys = page0,
+                    widgets = emptyList(),
+                    clockWidgetSeeded = true,
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Work",
+                            appKeys = listOf(keyA, keyB)
+                        )
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        viewModel.moveAppFromHomeFolderToHomeSlot(
+            folderId = folderId,
+            appKey = appA,
+            pageIndex = 0,
+            slotIndex = 9,
+            allowFolderMerge = true
+        )
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.homeFolders.values.any { targetKey in it.appKeys && keyA in it.appKeys }
+        }
+        val finalPrefs = runBlocking { repo.preferencesFlow.first() }
+        assertEquals(keyB, finalPrefs.effectiveHomePages[0][8])
+    }
+
+    @Test
+    fun longPressingBottomBarEmptySpaceOutsideDock_opensPageManager() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    showDock = false,
+                    homeLayoutLocked = false
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val bottomBarBounds = composeTestRule.onNodeWithTag("stationary_home_bottom_bar")
+            .fetchSemanticsNode()
+            .boundsInRoot
+        composeTestRule.onNodeWithTag("stationary_home_bottom_bar").performTouchInput {
+            longClick(Offset(8f, bottomBarBounds.height / 2f))
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("page_manager_sheet").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+    }
 }
+

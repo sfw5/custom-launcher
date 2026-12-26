@@ -1456,7 +1456,7 @@ private fun LauncherPagerHome(
                     maxRows = preferences.gridRows.coerceIn(4, 8),
                     gridMetrics = widgetGridMetricsMap[dropPage],
                     slotBounds = emptyMap(),
-                    draggedAppKeySerialized = if (!fromDrawer && fromHomeFolderId == null) droppedApp?.key?.serialized() else null
+                    draggedAppKeySerialized = if (!fromDrawer && !fromDock && fromHomeFolderId == null) droppedApp?.key?.serialized() else null
                 )
             } else {
                 null
@@ -1524,11 +1524,13 @@ private fun LauncherPagerHome(
                         is HomeDropTarget.HomeSlot -> {
                             val matchingSlot = if (target.pageIndex == dropPage) target.index else null
                             if (matchingSlot != null) {
+                                val allowMerge = liveHomeResolution?.isDirectOccupiedHit == true
                                 viewModel.moveAppFromHomeFolderToHomeSlot(
                                     folderId = fromHomeFolderId,
                                     appKey = droppedApp.key,
                                     pageIndex = dropPage,
-                                    slotIndex = matchingSlot
+                                    slotIndex = matchingSlot,
+                                    allowFolderMerge = allowMerge
                                 )
                             } else {
                                 viewModel.removeAppFromHomeFolder(
@@ -1577,11 +1579,13 @@ private fun LauncherPagerHome(
                         }
                         is HomeDropTarget.HomeSlot -> {
                             val matchingSlot = if (target.pageIndex == dropPage) target.index else null
+                            val allowMerge = matchingSlot != null && (liveHomeResolution?.isDirectOccupiedHit == true)
                             viewModel.moveAppToHomePageSlot(
                                 appKey = droppedApp.key,
                                 pageIndex = dropPage,
                                 targetSlot = matchingSlot,
-                                removeFromDock = true
+                                removeFromDock = true,
+                                allowFolderMerge = allowMerge
                             )
                         }
                         null -> {
@@ -2351,6 +2355,16 @@ private fun LauncherPagerHome(
                         onSetFolderSizeScale = viewModel::setDrawerFolderSizeScale,
                         onSetFolderCornerRadiusDp = { viewModel.setDrawerFolderCornerRadiusDp(it) },
                         onResetFolderStyle = { viewModel.resetDrawerFolderStyle() },
+                        onCustomizeCategoryBackdrop = { folder, bounds ->
+                            if (!preferences.homeLayoutLocked) {
+                                customizeTarget = CustomizeTarget.DrawerCategoryBackdrop(
+                                    folderId = folder.id,
+                                    folderName = folder.name,
+                                    targetBoundsInRoot = bounds
+                                )
+                            }
+                        },
+                        isExternalCustomizeOpen = customizeTarget != null,
                         onOpenSettings = {
                             onOpenSettings(SettingsTab.APP_DRAWER)
                         },
@@ -2806,6 +2820,17 @@ private fun LauncherPagerHome(
                             customizeTarget = CustomizeTarget.Dock(bounds)
                         }
                     },
+                    anyWidgetEditing = anyWidgetEditing,
+                    onLongPressEmptySpace = {
+                        if (!preferences.homeLayoutLocked && !isOnDrawerPage) {
+                            showPageManager = true
+                        }
+                    },
+                    onDoubleTapEmptySpace = {
+                        if (!isOnDrawerPage) {
+                            executeGestureAction(preferences.doubleTapAction)
+                        }
+                    },
                     onLaunchApp = { app ->
                         launchAppWithAnimation(app)
                     },
@@ -3206,6 +3231,16 @@ private fun LauncherPagerHome(
                         onSetFolderSizeScale = viewModel::setDrawerFolderSizeScale,
                         onSetFolderCornerRadiusDp = { viewModel.setDrawerFolderCornerRadiusDp(it) },
                         onResetFolderStyle = { viewModel.resetDrawerFolderStyle() },
+                        onCustomizeCategoryBackdrop = { folder, bounds ->
+                            if (!preferences.homeLayoutLocked) {
+                                customizeTarget = CustomizeTarget.DrawerCategoryBackdrop(
+                                    folderId = folder.id,
+                                    folderName = folder.name,
+                                    targetBoundsInRoot = bounds
+                                )
+                            }
+                        },
+                        isExternalCustomizeOpen = customizeTarget != null,
                         onOpenSettings = {
                             closeDrawer()
                             onOpenSettings(SettingsTab.APP_DRAWER)

@@ -34,13 +34,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.SettingsBrightness
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -104,11 +101,6 @@ internal fun AppearanceLivePreviewCard(
     dockApps: List<LauncherAppInfo> = emptyList(),
     externalIconMap: Map<String, Drawable> = emptyMap()
 ) {
-    val themeModeIcon = when (preferences.themeMode) {
-        ThemeMode.LIGHT -> Icons.Outlined.LightMode
-        ThemeMode.DARK -> Icons.Outlined.DarkMode
-        ThemeMode.SYSTEM -> Icons.Outlined.SettingsBrightness
-    }
     val sampleTextStyle = themePreviewTextStyle(preferences, scaleFactor = 1.0f)
     val pageDotsColor = when {
         preferences.dynamicColorEnabled && (preferences.navAndPageDotsAutoInvert || preferences.navAndPageDotsColorHex == null) ->
@@ -341,99 +333,11 @@ internal fun AppearanceLivePreviewCard(
                     .heightIn(min = previewHeight)
                     .padding(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                // Top: Theme summary bar + optional TOP Persistent Search Bar
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.fillMaxWidth()
+                // Top: Optional TOP Persistent Search Bar
+                if (preferences.persistentSearchBarEnabled &&
+                    preferences.searchBarPosition == SearchBarPosition.TOP
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.90f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("appearance_preview_theme_bar")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = themeModeIcon,
-                                    contentDescription = preferences.themeMode.displayName,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = preferences.themeMode.displayName,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1
-                                )
-                            }
-
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary)
-                                        )
-                                        Text(
-                                            text = if (preferences.dynamicColorEnabled) "Dynamic" else preferences.accentPalette.displayName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                ) {
-                                    Text(
-                                        text = preferences.wallpaperStyle.displayName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    if (preferences.persistentSearchBarEnabled &&
-                        preferences.searchBarPosition == SearchBarPosition.TOP
-                    ) {
-                        appearancePreviewSearchBar("appearance_preview_search_bar_top")
-                    }
+                    appearancePreviewSearchBar("appearance_preview_search_bar_top")
                 }
 
                 // Middle: Live Text & Font sample over wallpaper

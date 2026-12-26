@@ -65,6 +65,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
@@ -1516,6 +1517,7 @@ fun CategoryFolderModalOverlay(
     onEndAppDrag: (cancelled: Boolean) -> Unit,
     onRenameFolder: (String) -> Unit = {},
     onEditFolderApps: (DrawerCategoryFolder) -> Unit = {},
+    onCustomizeBackdrop: (DrawerCategoryFolder, Rect?) -> Unit = { _, _ -> },
     onDismissHelpTip: (String) -> Unit = {},
     onDismiss: () -> Unit,
     isDraggingApp: Boolean = false,
@@ -1524,6 +1526,7 @@ fun CategoryFolderModalOverlay(
 ) {
     var editingName by remember(folder.id) { mutableStateOf(false) }
     var nameDraft by remember(folder.id, folder.name) { mutableStateOf(folder.name) }
+    var modalBounds by remember(folder.id) { mutableStateOf<Rect?>(null) }
 
     fun dismissAndCommitRename() {
         if (editingName) {
@@ -1642,6 +1645,9 @@ fun CategoryFolderModalOverlay(
             cardModifier
                 .width(popupWidth)
                 .heightIn(min = 168.dp, max = popupMaxHeight)
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached) modalBounds = coords.boundsInRoot()
+                }
                 .clip(modalShape)
                 .border(
                     width = 1.dp,
@@ -1654,6 +1660,9 @@ fun CategoryFolderModalOverlay(
             cardModifier
                 .fillMaxWidth(fullscreenWidthFrac)
                 .fillMaxHeight(fullscreenHeightFrac)
+                .onGloballyPositioned { coords ->
+                    if (coords.isAttached) modalBounds = coords.boundsInRoot()
+                }
                 .clip(modalShape)
                 .graphicsLayer { alpha = if (isDraggingApp) 0f else 1f }
                 .testTag("drawer_folder_modal")
@@ -1841,6 +1850,23 @@ fun CategoryFolderModalOverlay(
                                             onRenameFolder(nameDraft)
                                             editingName = false
                                         }
+                                        onCustomizeBackdrop(folder, if (isWindowPopup) modalBounds else null)
+                                    },
+                                    modifier = Modifier.testTag("drawer_folder_settings_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Settings,
+                                        contentDescription = "Customize folder backdrop",
+                                        tint = overlayContentColor,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (editingName) {
+                                            onRenameFolder(nameDraft)
+                                            editingName = false
+                                        }
                                         onEditFolderApps(folder)
                                     },
                                     modifier = Modifier.testTag("drawer_folder_edit_apps_button")
@@ -1987,6 +2013,22 @@ fun CategoryFolderModalOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
                             ) {
+                                IconButton(
+                                    onClick = {
+                                        if (editingName) {
+                                            onRenameFolder(nameDraft)
+                                            editingName = false
+                                        }
+                                        onCustomizeBackdrop(folder, null)
+                                    },
+                                    modifier = Modifier.testTag("drawer_folder_settings_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Settings,
+                                        contentDescription = "Customize folder backdrop",
+                                        tint = overlayContentColor
+                                    )
+                                }
                                 IconButton(
                                     onClick = {
                                         if (editingName) {

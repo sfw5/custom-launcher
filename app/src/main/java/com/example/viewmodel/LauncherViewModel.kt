@@ -1416,7 +1416,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         folderId: String,
         appKey: AppKey,
         pageIndex: Int,
-        slotIndex: Int
+        slotIndex: Int,
+        allowFolderMerge: Boolean = false
     ) {
         val raw = appKey.serialized()
         viewModelScope.launch {
@@ -1460,14 +1461,34 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     pages[targetPage].add("")
                 }
                 val existing = pages[targetPage][finalSlot]
-                pages[targetPage][finalSlot] = raw
-                if (existing.isNotBlank() && existing != raw) {
-                    val displacedSlot = findFirstFreeAppSlot(targetPage, pages[targetPage], cols, rows, prefs.widgets)
-                    while (pages[targetPage].size <= displacedSlot) {
-                        pages[targetPage].add("")
+                val existingFolderId = HomeFolderItem.folderIdFromSlot(existing)
+                if (allowFolderMerge && !hitsWidget && existingFolderId != null) {
+                    val targetFolder = folders[existingFolderId]
+                    if (targetFolder != null) {
+                        if (raw !in targetFolder.appKeys) {
+                            folders[existingFolderId] = targetFolder.copy(appKeys = targetFolder.appKeys + raw)
+                        }
+                    } else {
+                        pages[targetPage][finalSlot] = raw
                     }
-                    if (pages[targetPage][displacedSlot].isBlank()) {
-                        pages[targetPage][displacedSlot] = existing
+                } else if (allowFolderMerge && !hitsWidget && existing.isNotBlank() && existing != raw) {
+                    val newFolderId = "hf_${System.currentTimeMillis()}"
+                    folders[newFolderId] = HomeFolderItem(
+                        id = newFolderId,
+                        name = "Folder",
+                        appKeys = listOf(existing, raw)
+                    )
+                    pages[targetPage][finalSlot] = HomeFolderItem.folderSlotToken(newFolderId)
+                } else {
+                    pages[targetPage][finalSlot] = raw
+                    if (existing.isNotBlank() && existing != raw) {
+                        val displacedSlot = findFirstFreeAppSlot(targetPage, pages[targetPage], cols, rows, prefs.widgets)
+                        while (pages[targetPage].size <= displacedSlot) {
+                            pages[targetPage].add("")
+                        }
+                        if (pages[targetPage][displacedSlot].isBlank()) {
+                            pages[targetPage][displacedSlot] = existing
+                        }
                     }
                 }
 
