@@ -8,6 +8,21 @@ plugins {
   alias(libs.plugins.google.services)
 }
 
+val versionPropsFile = layout.projectDirectory.file("version.properties")
+val versionPropsText = providers.fileContents(versionPropsFile).asText.orElse("versionCode=41\n").get()
+val baseVersionCode = Regex("""^versionCode\s*=\s*(\d+)""", RegexOption.MULTILINE)
+  .find(versionPropsText)
+  ?.groupValues?.get(1)
+  ?.toIntOrNull() ?: 41
+val ciRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toIntOrNull()
+  ?: providers.environmentVariable("BUILD_NUMBER").orNull?.toIntOrNull()
+val explicitVersionCode = providers.gradleProperty("versionCode").orNull?.toIntOrNull()
+val explicitVersionName = providers.gradleProperty("versionName").orNull?.takeIf { it.isNotBlank() }
+val resolvedVersionCode = explicitVersionCode
+  ?: ciRunNumber?.let { baseVersionCode + it }
+  ?: baseVersionCode
+val resolvedVersionName = explicitVersionName ?: "${resolvedVersionCode}.0"
+
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -16,8 +31,8 @@ android {
     applicationId = "com.aistudio.stilllauncher.qvrkpm"
     minSdk = 24
     targetSdk = 36
-    versionCode = 40
-    versionName = "40.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -127,4 +142,16 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
+}
+
+if (explicitVersionCode == null && ciRunNumber == null) {
+  val bumpTarget = versionPropsFile.asFile
+  val nextLocalCode = resolvedVersionCode + 1
+  tasks.matching {
+    it.name in setOf("assembleDebug", "assembleRelease", "bundleDebug", "bundleRelease")
+  }.configureEach {
+    doLast {
+      bumpTarget.writeText("versionCode=$nextLocalCode\n")
+    }
+  }
 }

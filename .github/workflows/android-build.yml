@@ -30,8 +30,18 @@ jobs:
            printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
            cp -f debug.keystore ~/.android/debug.keystore
            
+      - name: Compute build version
+        id: version
+        run: |
+          BASE_VERSION=$(awk -F= '/^versionCode=/{print $2}' app/version.properties | tr -d '[:space:]')
+          BASE_VERSION=${BASE_VERSION:-41}
+          NEXT_VERSION=$((BASE_VERSION + GITHUB_RUN_NUMBER))
+          echo "code=$NEXT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "name=${NEXT_VERSION}.0" >> "$GITHUB_OUTPUT"
+          echo "Building version ${NEXT_VERSION}.0 (versionCode=${NEXT_VERSION})"
+
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew assembleDebug -PversionCode="${{ steps.version.outputs.code }}" -PversionName="${{ steps.version.outputs.name }}"
 
       - name: Verify APK signature matches debug.keystore
         run: |
