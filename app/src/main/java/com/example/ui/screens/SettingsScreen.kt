@@ -3831,17 +3831,16 @@ private fun IconsAndBadgesSectionCard(
     ) {
         val activePackName = remember(
             preferences.externalIconPackPackage,
-            preferences.iconPackStyle,
             externalIconPacks
         ) {
             val pkg = preferences.externalIconPackPackage
             if (pkg == null) {
-                preferences.iconPackStyle.displayName
+                IconPackStyle.SYSTEM.displayName
             } else {
                 externalIconPacks.firstOrNull { it.packageName == pkg }?.label ?: "Custom Pack"
             }
         }
-        val totalPackCount = IconPackStyle.entries.size + externalIconPacks.size
+        val totalPackCount = 1 + externalIconPacks.size
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -3887,24 +3886,14 @@ private fun IconsAndBadgesSectionCard(
                         .fillMaxWidth()
                         .testTag("detected_icon_packs_list")
                 ) {
-                    items(
-                        items = IconPackStyle.entries,
-                        key = { "icon_pack_builtin_${it.name}" }
-                    ) { style ->
-                        val builtInSelected = preferences.externalIconPackPackage == null &&
-                            preferences.iconPackStyle == style
-                        val tag = if (style == IconPackStyle.SYSTEM) {
-                            "icon_pack_chip_system"
-                        } else {
-                            "icon_pack_chip_${style.name.lowercase()}"
-                        }
+                    item(key = "icon_pack_builtin_SYSTEM") {
                         CompactIconPackTile(
-                            label = style.displayName,
-                            selected = builtInSelected,
+                            label = IconPackStyle.SYSTEM.displayName,
+                            selected = preferences.externalIconPackPackage == null,
                             iconBitmap = null,
-                            builtInStyle = style,
-                            onClick = { viewModel.setIconPackStyle(style) },
-                            modifier = Modifier.testTag(tag)
+                            builtInStyle = IconPackStyle.SYSTEM,
+                            onClick = { viewModel.setIconPackStyle(IconPackStyle.SYSTEM) },
+                            modifier = Modifier.testTag("icon_pack_chip_system")
                         )
                     }
                     items(
@@ -3928,7 +3917,7 @@ private fun IconsAndBadgesSectionCard(
                 }
                 if (externalIconPacks.isEmpty()) {
                     Text(
-                        text = "Choose a built-in pack above, or install third-party icon packs from the Play Store.",
+                        text = "Install third-party icon packs from the Play Store to use custom icons.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 6.dp)
@@ -3964,69 +3953,6 @@ private fun IconsAndBadgesSectionCard(
             )
             if (preferences.notificationDotsEnabled) {
                 Spacer(modifier = Modifier.height(8.dp))
-                SettingGroupLabel("Badge Theme Presets")
-                val badgeThemePresets = remember {
-                    listOf(
-                        Triple("Classic Dot", NotificationBadgeStyle.DOT, 0xFFD94B3DL),
-                        Triple("Accent Dot", NotificationBadgeStyle.DOT, null),
-                        Triple("Sage Dot", NotificationBadgeStyle.DOT, 0xFF548264L),
-                        Triple("Ink Dot", NotificationBadgeStyle.DOT, 0xFF1F2220L),
-                        Triple("Crimson #", NotificationBadgeStyle.NUMBER, 0xFFD94B3DL),
-                        Triple("Slate #", NotificationBadgeStyle.NUMBER, 0xFF4A6F94L),
-                        Triple("Amber #", NotificationBadgeStyle.NUMBER, 0xFFD97706L),
-                        Triple("Violet #", NotificationBadgeStyle.NUMBER, 0xFF7C3AEDL)
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.testTag("badge_preset_themes_row")
-                ) {
-                    badgeThemePresets.forEach { (label, style, hex) ->
-                        val selected = preferences.notificationBadgeStyle == style &&
-                            preferences.notificationBadgeColorHex == hex
-                        val swatchColor = hex?.let { Color(it) } ?: MaterialTheme.colorScheme.error
-                        val presetTagKey = label.lowercase()
-                            .replace("#", "number")
-                            .replace(" ", "_")
-                        FilterChip(
-                            selected = selected,
-                            onClick = { viewModel.applyNotificationBadgeThemePreset(style, hex) },
-                            leadingIcon = {
-                                if (style == NotificationBadgeStyle.DOT) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchColor)
-                                            .border(0.75.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                                    )
-                                } else {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchColor)
-                                    ) {
-                                        Text(
-                                            text = "3",
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 9.sp,
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            color = contrastingSwatchCheckTint(swatchColor)
-                                        )
-                                    }
-                                }
-                            },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("badge_preset_$presetTagKey")
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
                 SettingGroupLabel("Badge Style")
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
