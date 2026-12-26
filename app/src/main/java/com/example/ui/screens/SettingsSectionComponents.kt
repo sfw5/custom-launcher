@@ -66,8 +66,9 @@ import com.example.ui.components.ThemedAppIcon
 import com.example.ui.theme.DockColorSwatches
 import com.example.ui.theme.IconLabelColorSwatches
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -130,15 +131,38 @@ private fun swatchCheckTint(swatchColor: Color): Color =
 private val isRunningInTest: Boolean
     get() = System.getProperty("IS_ROBOLECTRIC_TEST") == "true"
 
-internal data class SettingsSectionExpansionController(
-    val getExpanded: (String) -> Boolean?,
-    val setExpanded: (String, Boolean) -> Unit,
-    val activeExpandedSection: String? = null,
+internal class SettingsSectionExpansionController(
+    private val getPersistedExpanded: (String) -> Boolean?,
+    private val persistExpanded: (String, Boolean) -> Unit,
     val singleOpenInGroup: Boolean = false
-)
+) {
+    private val activeExpandedByTab = mutableStateMapOf<SettingsTab, String?>()
+
+    fun getExpanded(sectionKey: String): Boolean? = getPersistedExpanded(sectionKey)
+
+    fun activeExpandedSection(tab: SettingsTab): String? = activeExpandedByTab[tab]
+
+    fun setExpanded(tab: SettingsTab, sectionKey: String, expanded: Boolean) {
+        if (singleOpenInGroup) {
+            val prev = activeExpandedByTab[tab]
+            if (expanded) {
+                if (prev != null && prev != sectionKey) {
+                    persistExpanded(prev, false)
+                }
+                activeExpandedByTab[tab] = sectionKey
+            } else if (prev == sectionKey) {
+                activeExpandedByTab[tab] = null
+            }
+        }
+        persistExpanded(sectionKey, expanded)
+    }
+}
 
 internal val LocalSettingsSectionExpansionState =
-    staticCompositionLocalOf<SettingsSectionExpansionController?> { null }
+    compositionLocalOf<SettingsSectionExpansionController?> { null }
+
+internal val LocalSettingsPageTab =
+    compositionLocalOf { SettingsTab.HOME }
 
 @Composable
 private fun IndentedSettingsListBranch(
@@ -248,6 +272,7 @@ internal fun SettingsDropdownSectionCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val expansionController = LocalSettingsSectionExpansionState.current
+    val pageTab = LocalSettingsPageTab.current
     val sectionKey = sectionTag ?: title
     val rememberedExpanded = remember(sectionKey, expansionController) {
         expansionController?.getExpanded(sectionKey)
@@ -263,10 +288,10 @@ internal fun SettingsDropdownSectionCard(
             previousInitialExpanded = initialExpanded
         }
     }
-    LaunchedEffect(expansionController?.singleOpenInGroup, expansionController?.activeExpandedSection) {
+    val activeKeyForTab = expansionController?.activeExpandedSection(pageTab)
+    LaunchedEffect(expansionController?.singleOpenInGroup, activeKeyForTab) {
         if (expansionController?.singleOpenInGroup == true) {
-            val activeKey = expansionController.activeExpandedSection
-            if (activeKey != null && activeKey != sectionKey && expanded) {
+            if (activeKeyForTab != null && activeKeyForTab != sectionKey && expanded) {
                 expanded = false
             }
         }
@@ -287,18 +312,17 @@ internal fun SettingsDropdownSectionCard(
             !expanded
         }
         expanded = nextExpanded
-        expansionController?.setExpanded(sectionKey, nextExpanded)
+        expansionController?.setExpanded(pageTab, sectionKey, nextExpanded)
     }
     val minimizeSection: () -> Unit = {
         expanded = false
-        expansionController?.setExpanded(sectionKey, false)
+        expansionController?.setExpanded(pageTab, sectionKey, false)
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
-            .animateContentSize(animationSpec = tween(durationMillis = 220))
             .then(if (sectionTag != null) Modifier.testTag(sectionTag) else Modifier)
     ) {
         Surface(
@@ -548,6 +572,7 @@ internal fun SettingsToggleDropdownCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val expansionController = LocalSettingsSectionExpansionState.current
+    val pageTab = LocalSettingsPageTab.current
     val rememberedExpanded = remember(sectionTag, expansionController) {
         expansionController?.getExpanded(sectionTag)
     }
@@ -562,10 +587,10 @@ internal fun SettingsToggleDropdownCard(
             previousInitialExpanded = initialExpanded
         }
     }
-    LaunchedEffect(expansionController?.singleOpenInGroup, expansionController?.activeExpandedSection) {
+    val activeKeyForTab = expansionController?.activeExpandedSection(pageTab)
+    LaunchedEffect(expansionController?.singleOpenInGroup, activeKeyForTab) {
         if (expansionController?.singleOpenInGroup == true) {
-            val activeKey = expansionController.activeExpandedSection
-            if (activeKey != null && activeKey != sectionTag && expanded) {
+            if (activeKeyForTab != null && activeKeyForTab != sectionTag && expanded) {
                 expanded = false
             }
         }
@@ -585,14 +610,13 @@ internal fun SettingsToggleDropdownCard(
     )
     val minimizeSection: () -> Unit = {
         expanded = false
-        expansionController?.setExpanded(sectionTag, false)
+        expansionController?.setExpanded(pageTab, sectionTag, false)
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
-            .animateContentSize(animationSpec = tween(durationMillis = 220))
             .testTag(sectionTag)
     ) {
         Surface(
@@ -629,10 +653,10 @@ internal fun SettingsToggleDropdownCard(
                             if (checked || allowExpandWhenUnchecked) {
                                 val nextExpanded = !expanded
                                 expanded = nextExpanded
-                                expansionController?.setExpanded(sectionTag, nextExpanded)
+                                expansionController?.setExpanded(pageTab, sectionTag, nextExpanded)
                             } else {
                                 onCheckedChange(true)
-                                expansionController?.setExpanded(sectionTag, true)
+                                expansionController?.setExpanded(pageTab, sectionTag, true)
                             }
                         }
                         .padding(end = 10.dp)
@@ -723,7 +747,7 @@ internal fun SettingsToggleDropdownCard(
                     checked = checked,
                     onCheckedChange = { next ->
                         expanded = next
-                        expansionController?.setExpanded(sectionTag, next)
+                        expansionController?.setExpanded(pageTab, sectionTag, next)
                         onCheckedChange(next)
                     },
                     modifier = Modifier.testTag(toggleTag)

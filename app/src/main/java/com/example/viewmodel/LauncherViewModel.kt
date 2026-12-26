@@ -192,8 +192,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun saveSettingsPosition(tabName: String, firstVisibleIndex: Int, scrollOffset: Int) {
         val safeIndex = firstVisibleIndex.coerceAtLeast(0)
         val safeOffset = scrollOffset.coerceAtLeast(0)
+        val newPos = safeIndex to safeOffset
+        if (lastSettingsTabName == tabName && settingsScrollPositions[tabName] == newPos) return
         lastSettingsTabName = tabName
-        settingsScrollPositions[tabName] = safeIndex to safeOffset
+        settingsScrollPositions[tabName] = newPos
         val encoded = org.json.JSONObject().apply {
             settingsScrollPositions.forEach { (k, v) ->
                 put(k, org.json.JSONArray().put(v.first).put(v.second))
@@ -202,7 +204,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         uiPositionPrefs.edit()
             .putString("settings_last_tab", tabName)
             .putString("settings_scroll_positions", encoded)
-            .commit()
+            .apply()
     }
 
     fun getSettingsScrollPosition(tabName: String): Pair<Int, Int> {
@@ -218,7 +220,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }.toString()
         uiPositionPrefs.edit()
             .putString("settings_expanded_sections", encoded)
-            .commit()
+            .apply()
     }
 
     fun getSettingsSectionExpanded(sectionTag: String): Boolean? {
@@ -231,7 +233,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         rememberedHomePageIndex = safePage
         uiPositionPrefs.edit()
             .putInt("home_page_index", safePage)
-            .commit()
+            .apply()
     }
 
     fun getRememberedHomePageIndex(): Int? {
@@ -244,7 +246,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         rememberedDockPageIndex = safePage
         uiPositionPrefs.edit()
             .putInt("home_dock_page_index", safePage)
-            .commit()
+            .apply()
     }
 
     fun getRememberedDockPageIndex(): Int {
@@ -257,7 +259,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         settingsExpandedSections.clear()
         rememberedHomePageIndex = -1
         rememberedDockPageIndex = 0
-        uiPositionPrefs.edit().clear().commit()
+        uiPositionPrefs.edit().clear().apply()
     }
 
     fun resetAllCustomAppIcons() = updatePref { prefs ->

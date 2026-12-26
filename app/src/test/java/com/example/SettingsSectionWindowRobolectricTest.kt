@@ -47,14 +47,10 @@ class SettingsSectionWindowRobolectricTest {
     fun settingsSections_renderIndentedList_minimizeCleanly_andAutoMinimizeSiblings() {
         composeTestRule.setContent {
             var dockChecked by remember { mutableStateOf(true) }
-            var activeSection by remember { mutableStateOf<String?>(null) }
-            val controller = remember(activeSection) {
+            val controller = remember {
                 SettingsSectionExpansionController(
-                    getExpanded = { null },
-                    setExpanded = { key, expanded ->
-                        activeSection = if (expanded) key else if (activeSection == key) null else activeSection
-                    },
-                    activeExpandedSection = activeSection,
+                    getPersistedExpanded = { null },
+                    persistExpanded = { _, _ -> },
                     singleOpenInGroup = true
                 )
             }

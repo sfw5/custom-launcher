@@ -121,6 +121,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -173,6 +174,7 @@ import com.example.model.ThemeMode
 import com.example.model.TypographyPreset
 import com.example.model.WallpaperStyle
 import com.example.ui.components.ThemedAppIcon
+import com.example.ui.components.rememberSampledWallpaperBitmap
 import com.example.ui.components.resolveExternalIcon
 import com.example.ui.theme.DockColorSwatches
 import com.example.ui.theme.IconLabelColorSwatches
@@ -341,26 +343,10 @@ fun SettingsScreen(
     }
     val listState = listStateFor(selectedTab)
     val isSettingsTestEnv = remember { System.getProperty("IS_ROBOLECTRIC_TEST") == "true" }
-    val activeExpandedByTab = remember { mutableStateMapOf<SettingsTab, String?>() }
-    val activeSectionForSelectedTab = activeExpandedByTab[selectedTab]
-    val sectionExpansionController = remember(viewModel, selectedTab, activeSectionForSelectedTab, isSettingsTestEnv) {
+    val sectionExpansionController = remember(viewModel, isSettingsTestEnv) {
         SettingsSectionExpansionController(
-            getExpanded = viewModel::getSettingsSectionExpanded,
-            setExpanded = { sectionKey, expanded ->
-                if (!isSettingsTestEnv) {
-                    val prev = activeExpandedByTab[selectedTab]
-                    if (expanded) {
-                        if (prev != null && prev != sectionKey) {
-                            viewModel.setSettingsSectionExpanded(prev, false)
-                        }
-                        activeExpandedByTab[selectedTab] = sectionKey
-                    } else if (prev == sectionKey) {
-                        activeExpandedByTab[selectedTab] = null
-                    }
-                }
-                viewModel.setSettingsSectionExpanded(sectionKey, expanded)
-            },
-            activeExpandedSection = activeSectionForSelectedTab,
+            getPersistedExpanded = viewModel::getSettingsSectionExpanded,
+            persistExpanded = viewModel::setSettingsSectionExpanded,
             singleOpenInGroup = !isSettingsTestEnv
         )
     }
@@ -426,17 +412,26 @@ fun SettingsScreen(
     val latestSelectedTab by rememberUpdatedState(selectedTab)
     val latestListState by rememberUpdatedState(listState)
 
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == SettingsTab.HOME || selectedTab == SettingsTab.APPEARANCE) {
-            viewModel.refreshExternalIconPacks()
-        }
+    LaunchedEffect(Unit) {
+        viewModel.refreshExternalIconPacks()
     }
 
     LaunchedEffect(listState, selectedTab) {
-        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+        viewModel.saveSettingsPosition(
+            selectedTab.name,
+            listState.firstVisibleItemIndex,
+            listState.firstVisibleItemScrollOffset
+        )
+        snapshotFlow { listState.isScrollInProgress }
             .distinctUntilChanged()
-            .collect { (index, offset) ->
-                viewModel.saveSettingsPosition(selectedTab.name, index, offset)
+            .collect { scrolling ->
+                if (!scrolling) {
+                    viewModel.saveSettingsPosition(
+                        selectedTab.name,
+                        listState.firstVisibleItemIndex,
+                        listState.firstVisibleItemScrollOffset
+                    )
+                }
             }
     }
 
@@ -660,9 +655,11 @@ fun SettingsScreen(
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
+        var tabScrollJob by remember { mutableStateOf<Job?>(null) }
         val selectSettingsTab: (SettingsTab) -> Unit = { tab ->
             val currentTab = SettingsTab.entries[tabPagerState.currentPage]
-            if (currentTab != tab) {
+            val needsScroll = currentTab != tab || tabPagerState.currentPageOffsetFraction != 0f
+            if (needsScroll) {
                 val currentListState = listStateFor(currentTab)
                 viewModel.saveSettingsPosition(
                     currentTab.name,
@@ -675,11 +672,17 @@ fun SettingsScreen(
                     targetListState.firstVisibleItemIndex,
                     targetListState.firstVisibleItemScrollOffset
                 )
-                tabCoroutineScope.launch {
-                    tabPagerState.animateScrollToPage(
-                        page = tab.ordinal,
-                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
-                    )
+                tabScrollJob?.cancel()
+                val pageDelta = kotlin.math.abs(tab.ordinal - currentTab.ordinal)
+                tabScrollJob = tabCoroutineScope.launch {
+                    if (pageDelta > 1) {
+                        tabPagerState.scrollToPage(tab.ordinal)
+                    } else {
+                        tabPagerState.animateScrollToPage(
+                            page = tab.ordinal,
+                            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+                        )
+                    }
                 }
             }
         }
@@ -713,31 +716,28 @@ fun SettingsScreen(
             }
         }
 
-        val visibleDrawerSectionOverlap by remember(selectedTab, listState) {
+        val visibleDrawerSectionFlags by remember(selectedTab, listState) {
             derivedStateOf {
                 if (selectedTab != SettingsTab.APP_DRAWER) {
-                    emptyMap<String, Int>()
+                    false to false
                 } else {
                     val layoutInfo = listState.layoutInfo
                     val vpStart = layoutInfo.viewportStartOffset
                     val vpEnd = layoutInfo.viewportEndOffset
-                    val scores = mutableMapOf<String, Int>()
+                    var hasCategoryBg = false
+                    var hasFolderStyle = false
                     layoutInfo.visibleItemsInfo.forEach { item ->
                         val key = item.key as? String ?: return@forEach
-                        val section = when {
-                            key.startsWith("drawer_bg_") -> "drawer_bg"
-                            key.startsWith("drawer_category_bg_") -> "category_bg"
-                            key.startsWith("drawer_folder_style_") -> "folder_style"
-                            else -> null
-                        } ?: return@forEach
                         val itemStart = maxOf(item.offset, vpStart)
                         val itemEnd = minOf(item.offset + item.size, vpEnd)
-                        val visiblePx = (itemEnd - itemStart).coerceAtLeast(0)
-                        if (visiblePx > 0) {
-                            scores[section] = (scores[section] ?: 0) + visiblePx
+                        if (itemEnd - itemStart > 0) {
+                            when {
+                                key.startsWith("drawer_category_bg_") -> hasCategoryBg = true
+                                key.startsWith("drawer_folder_style_") -> hasFolderStyle = true
+                            }
                         }
                     }
-                    scores
+                    hasCategoryBg to hasFolderStyle
                 }
             }
         }
@@ -746,25 +746,22 @@ fun SettingsScreen(
         var drawerFolderStyleSectionExpanded by remember(selectedTab) { mutableStateOf(false) }
         var interactedFolderStyle by remember(selectedTab) { mutableStateOf(false) }
 
-        LaunchedEffect(visibleDrawerSectionOverlap, drawerFolderBackdropSectionExpanded) {
-            if (!drawerFolderBackdropSectionExpanded ||
-                (interactedCategoryBg && "category_bg" !in visibleDrawerSectionOverlap.keys)
-            ) {
+        val isCategoryBgVisible = visibleDrawerSectionFlags.first
+        val isFolderStyleVisible = visibleDrawerSectionFlags.second
+
+        LaunchedEffect(isCategoryBgVisible, drawerFolderBackdropSectionExpanded) {
+            if (!drawerFolderBackdropSectionExpanded || (interactedCategoryBg && !isCategoryBgVisible)) {
                 interactedCategoryBg = false
             }
         }
-        LaunchedEffect(visibleDrawerSectionOverlap, drawerFolderStyleSectionExpanded) {
-            if (!drawerFolderStyleSectionExpanded ||
-                (interactedFolderStyle && "folder_style" !in visibleDrawerSectionOverlap.keys)
-            ) {
+        LaunchedEffect(isFolderStyleVisible, drawerFolderStyleSectionExpanded) {
+            if (!drawerFolderStyleSectionExpanded || (interactedFolderStyle && !isFolderStyleVisible)) {
                 interactedFolderStyle = false
             }
         }
 
-        val isCategoryBgVisible = "category_bg" in visibleDrawerSectionOverlap.keys
         val isCategoryBgFocused = drawerFolderBackdropSectionExpanded &&
             (interactedCategoryBg || isCategoryBgVisible)
-        val isFolderStyleVisible = "folder_style" in visibleDrawerSectionOverlap.keys
         val isFolderStyleFocused = drawerFolderStyleSectionExpanded &&
             (interactedFolderStyle || isFolderStyleVisible)
 
@@ -1045,6 +1042,7 @@ fun SettingsScreen(
 
             val settingsListPane: @Composable (SettingsTab, Modifier) -> Unit = { pageTab, listModifier ->
                 val pageListState = listStateFor(pageTab)
+                CompositionLocalProvider(LocalSettingsPageTab provides pageTab) {
                 LazyColumn(
                     state = pageListState,
                     contentPadding = PaddingValues(
@@ -2040,20 +2038,42 @@ fun SettingsScreen(
                                                 .padding(4.dp)
                                                 .testTag("settings_wallpaper_${style.name.lowercase()}")
                                         ) {
-                                            Image(
-                                                painter = painterResource(id = resId),
-                                                contentDescription = style.displayName,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(104.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
-                                                    .border(
-                                                        width = if (selected) 2.5.dp else 0.dp,
-                                                        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-                                                        shape = RoundedCornerShape(12.dp)
+                                            val thumbModifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(104.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .border(
+                                                    width = if (selected) 2.5.dp else 0.dp,
+                                                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                    shape = RoundedCornerShape(12.dp)
+                                                )
+                                            if (!isSettingsTestEnv) {
+                                                val thumbBitmap = rememberSampledWallpaperBitmap(
+                                                    resId = resId,
+                                                    targetWidthPx = 240
+                                                )
+                                                if (thumbBitmap != null) {
+                                                    Image(
+                                                        bitmap = thumbBitmap,
+                                                        contentDescription = style.displayName,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = thumbModifier
                                                     )
-                                            )
+                                                } else {
+                                                    Box(
+                                                        modifier = thumbModifier.background(
+                                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                                        )
+                                                    )
+                                                }
+                                            } else {
+                                                Image(
+                                                    painter = painterResource(id = resId),
+                                                    contentDescription = style.displayName,
+                                                    contentScale = ContentScale.Crop,
+                                                    modifier = thumbModifier
+                                                )
+                                            }
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = style.displayName,
@@ -3303,6 +3323,7 @@ fun SettingsScreen(
                         item { Spacer(modifier = Modifier.height(24.dp)) }
                     }
                 }
+                }
             }
 
             if (!adaptive.useNavigationRail) {
@@ -3335,7 +3356,7 @@ fun SettingsScreen(
 
                     HorizontalPager(
                         state = tabPagerState,
-                        beyondViewportPageCount = 0,
+                        beyondViewportPageCount = if (isSettingsTestEnv) 0 else 1,
                         key = { SettingsTab.entries[it].name },
                         modifier = Modifier
                             .weight(1f)
@@ -3417,7 +3438,7 @@ fun SettingsScreen(
                         // Expanded Tablet: Swipeable center settings column + dedicated right Live Preview supporting pane
                         HorizontalPager(
                             state = tabPagerState,
-                            beyondViewportPageCount = 0,
+                            beyondViewportPageCount = if (isSettingsTestEnv) 0 else 1,
                             key = { SettingsTab.entries[it].name },
                             modifier = Modifier
                                 .weight(1f)
@@ -3459,7 +3480,7 @@ fun SettingsScreen(
                         // Medium Tablet: NavigationRail + swipeable centered preview & settings column
                         HorizontalPager(
                             state = tabPagerState,
-                            beyondViewportPageCount = 0,
+                            beyondViewportPageCount = if (isSettingsTestEnv) 0 else 1,
                             key = { SettingsTab.entries[it].name },
                             modifier = Modifier
                                 .weight(1f)

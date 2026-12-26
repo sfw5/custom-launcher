@@ -64,7 +64,9 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private const val MAX_BLUR_CACHE_ENTRIES = 16
+private const val MAX_SAMPLED_WALLPAPER_CACHE_ENTRIES = 24
 private val blurredWallpaperCache = ConcurrentHashMap<String, ImageBitmap>()
+private val sampledWallpaperCache = ConcurrentHashMap<String, ImageBitmap>()
 private val wallpaperLuminanceCache = ConcurrentHashMap<String, Float>()
 
 private val systemWallpaperTripleState = mutableStateOf<Triple<Color, Color, Color>?>(null)
@@ -280,6 +282,50 @@ private fun rememberBlurredBackdropBitmap(
 }
 
 @Composable
+fun rememberSampledWallpaperBitmap(
+    resId: Int,
+    targetWidthPx: Int = 540
+): ImageBitmap? {
+    val context = LocalContext.current
+    val cacheKey = "$resId|$targetWidthPx"
+    val initial = remember(cacheKey) { sampledWallpaperCache[cacheKey] }
+    var bitmap by remember(cacheKey) { mutableStateOf(initial) }
+
+    LaunchedEffect(cacheKey) {
+        if (bitmap == null) {
+            val decoded = withContext(Dispatchers.IO) {
+                sampledWallpaperCache[cacheKey]?.let { return@withContext it }
+                runCatching {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeResource(context.resources, resId, bounds)
+                    var sample = 1
+                    val srcWidth = bounds.outWidth
+                    if (srcWidth > targetWidthPx && targetWidthPx > 0) {
+                        while (srcWidth / (sample * 2) >= targetWidthPx) {
+                            sample *= 2
+                        }
+                    }
+                    val opts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                    BitmapFactory.decodeResource(context.resources, resId, opts)?.asImageBitmap()?.also { img ->
+                        if (sampledWallpaperCache.size >= MAX_SAMPLED_WALLPAPER_CACHE_ENTRIES) {
+                            sampledWallpaperCache.clear()
+                        }
+                        sampledWallpaperCache[cacheKey] = img
+                    }
+                }.getOrNull()
+            }
+            if (decoded != null) {
+                bitmap = decoded
+            }
+        }
+    }
+    return bitmap
+}
+
+@Composable
 private fun rememberSystemWallpaperColors(
     useSystemColors: Boolean,
     fallbackPrimary: Color,
@@ -349,68 +395,42 @@ fun WallpaperBackground(
                         Box(modifier = Modifier.fillMaxSize().background(Color.Transparent))
                     }
                 }
-                WallpaperStyle.ALPINE_DAWN -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_alpine_dawn),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = alignment,
-                        modifier = Modifier.fillMaxSize().then(blurMod)
-                    )
-                }
-                WallpaperStyle.ZEN_DUNES -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_zen_dunes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = alignment,
-                        modifier = Modifier.fillMaxSize().then(blurMod)
-                    )
-                }
-                WallpaperStyle.BOTANICAL_GLASS -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_botanical_glass),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = alignment,
-                        modifier = Modifier.fillMaxSize().then(blurMod)
-                    )
-                }
-                WallpaperStyle.COSMIC_SILK -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_cosmic_silk),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = alignment,
-                        modifier = Modifier.fillMaxSize().then(blurMod)
-                    )
-                }
-                WallpaperStyle.MIST -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_mist),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = alignment,
-                        modifier = Modifier.fillMaxSize().then(blurMod)
-                    )
-                }
-                WallpaperStyle.DUSK -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_dusk),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = alignment,
-                        modifier = Modifier.fillMaxSize().then(blurMod)
-                    )
-                }
+                WallpaperStyle.ALPINE_DAWN,
+                WallpaperStyle.ZEN_DUNES,
+                WallpaperStyle.BOTANICAL_GLASS,
+                WallpaperStyle.COSMIC_SILK,
+                WallpaperStyle.MIST,
+                WallpaperStyle.DUSK,
                 WallpaperStyle.SAGE -> {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_wallpaper_sage),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = alignment,
-                        modifier = Modifier.fillMaxSize().then(blurMod)
-                    )
+                    val resId = wallpaperDrawableResId(style) ?: R.drawable.img_wallpaper_mist
+                    val useSampledPreview = isPreview && System.getProperty("IS_ROBOLECTRIC_TEST") != "true"
+                    if (useSampledPreview) {
+                        val previewBitmap = rememberSampledWallpaperBitmap(resId = resId, targetWidthPx = 540)
+                        if (previewBitmap != null) {
+                            Image(
+                                bitmap = previewBitmap,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                alignment = alignment,
+                                filterQuality = FilterQuality.Medium,
+                                modifier = Modifier.fillMaxSize().then(blurMod)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            )
+                        }
+                    } else {
+                        Image(
+                            painter = painterResource(id = resId),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            alignment = alignment,
+                            modifier = Modifier.fillMaxSize().then(blurMod)
+                        )
+                    }
                 }
                 WallpaperStyle.SOLID_MATTE -> {
                     Box(
