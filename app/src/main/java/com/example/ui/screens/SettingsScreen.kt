@@ -253,8 +253,7 @@ fun SettingsScreen(
     var lastObservedPreferences by remember { mutableStateOf(preferences) }
     var justAppliedPresetName by remember { mutableStateOf<String?>(null) }
     var showReapplyUniversalThemeDialog by remember { mutableStateOf(false) }
-    val isUniversalBackdropActive = !preferences.activeGlobalStylePreset.isNullOrBlank() &&
-        !preferences.universalThemeCustomStylesDirty
+    val isUniversalBackdropActive = !preferences.activeGlobalStylePreset.isNullOrBlank()
 
     LaunchedEffect(selectedTab) {
         if (selectedTab != SettingsTab.APPEARANCE) {
@@ -1322,8 +1321,10 @@ fun SettingsScreen(
                                         borderWidthDp = preferences.dockBorderWidthDp,
                                         borderSubtitle = "Draw a crisp outline around the Dock",
                                         tagPrefix = "dock_bg",
-                                        enabled = !isUniversalBackdropActive,
-                                        disabledNotice = if (isUniversalBackdropActive) "Managed by Universal Backdrop. Modifying presets in Appearance applies universally." else null,
+                                        universalBackdropManaged = isUniversalBackdropActive,
+                                        overwriteUniversalBackdrop = preferences.dockBackgroundOverwrite,
+                                        onToggleOverwriteUniversalBackdrop = viewModel::setDockBackgroundOverwrite,
+                                        disabledNotice = "Managed by Universal Backdrop. Toggle on to customize Dock independently.",
                                         onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                             viewModel.applyDockDesignPreset(
                                                 backgroundEnabled = enabled,
@@ -1449,8 +1450,10 @@ fun SettingsScreen(
                                     borderWidthDp = preferences.searchBarBorderWidthDp,
                                     borderSubtitle = "Draw a crisp outline around the Search Bar",
                                     tagPrefix = "search_bar_bg",
-                                    enabled = !isUniversalBackdropActive,
-                                    disabledNotice = if (isUniversalBackdropActive) "Managed by Universal Backdrop. Modifying presets in Appearance applies universally." else null,
+                                    universalBackdropManaged = isUniversalBackdropActive,
+                                    overwriteUniversalBackdrop = preferences.searchBarBackgroundOverwrite,
+                                    onToggleOverwriteUniversalBackdrop = viewModel::setSearchBarBackgroundOverwrite,
+                                    disabledNotice = "Managed by Universal Backdrop. Toggle on to customize Search Bar independently.",
                                     onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                         viewModel.applySearchBarDesignPreset(
                                             backgroundEnabled = enabled,
@@ -1503,8 +1506,10 @@ fun SettingsScreen(
                                     borderWidthDp = preferences.widgetBorderWidthDp,
                                     borderSubtitle = "Draw a crisp outline around Home widgets",
                                     tagPrefix = "home_widget_bg",
-                                    enabled = !isUniversalBackdropActive,
-                                    disabledNotice = if (isUniversalBackdropActive) "Managed by Universal Backdrop. Modifying presets in Appearance applies universally." else null,
+                                    universalBackdropManaged = isUniversalBackdropActive,
+                                    overwriteUniversalBackdrop = preferences.widgetBackgroundOverwrite,
+                                    onToggleOverwriteUniversalBackdrop = viewModel::setWidgetBackgroundOverwrite,
+                                    disabledNotice = "Managed by Universal Backdrop. Toggle on to customize Widgets independently.",
                                     onApplyPreset = { enabled, opacity, blur, radius, showBorder, color, updateColor ->
                                         viewModel.applyWidgetDesignPreset(
                                             backgroundEnabled = enabled,
@@ -2424,11 +2429,13 @@ fun SettingsScreen(
                                 icon = Icons.Outlined.Layers,
                                 sectionTag = "drawer_background_card"
                             ) {
-                                val drawerBgEnabled = !isUniversalBackdropActive
-                                if (!drawerBgEnabled) {
+                                val drawerBgEnabled = !isUniversalBackdropActive || preferences.drawerBackgroundOverwrite
+                                if (isUniversalBackdropActive) {
                                     UniversalBackdropNoticeBanner(
-                                        notice = "Managed by Universal Backdrop. Modifying presets in Appearance applies universally.",
-                                        tagPrefix = "drawer_bg"
+                                        notice = "Managed by Universal Backdrop. Toggle on to customize Drawer Backdrop independently.",
+                                        tagPrefix = "drawer_bg",
+                                        overwriteEnabled = preferences.drawerBackgroundOverwrite,
+                                        onToggleOverwrite = viewModel::setDrawerBackgroundOverwrite
                                     )
                                 }
                                 Column(
@@ -2605,11 +2612,13 @@ fun SettingsScreen(
                                     }
                                 }
                             ) {
-                                val folderBackdropEnabled = !isUniversalBackdropActive
-                                if (!folderBackdropEnabled) {
+                                val folderBackdropEnabled = !isUniversalBackdropActive || preferences.drawerFolderBackgroundOverwrite
+                                if (isUniversalBackdropActive) {
                                     UniversalBackdropNoticeBanner(
-                                        notice = "Managed by Universal Backdrop. Modifying presets in Appearance applies universally.",
-                                        tagPrefix = "settings_folder"
+                                        notice = "Managed by Universal Backdrop. Toggle on to customize Category Backdrop independently.",
+                                        tagPrefix = "settings_folder",
+                                        overwriteEnabled = preferences.drawerFolderBackgroundOverwrite,
+                                        onToggleOverwrite = viewModel::setDrawerFolderBackgroundOverwrite
                                     )
                                 }
                                 Column(
@@ -2930,11 +2939,13 @@ fun SettingsScreen(
                                     drawerFolderBackdropSectionExpanded = expanded
                                 }
                             ) {
-                                val categoryBackdropEnabled = !isUniversalBackdropActive
-                                if (!categoryBackdropEnabled) {
+                                val categoryBackdropEnabled = !isUniversalBackdropActive || preferences.drawerCategoryBgOverwrite
+                                if (isUniversalBackdropActive) {
                                     UniversalBackdropNoticeBanner(
-                                        notice = "Managed by Universal Backdrop. Modifying presets in Appearance applies universally.",
-                                        tagPrefix = "drawer_category_bg"
+                                        notice = "Managed by Universal Backdrop. Toggle on to customize Folder Backdrop independently.",
+                                        tagPrefix = "drawer_category_bg",
+                                        overwriteEnabled = preferences.drawerCategoryBgOverwrite,
+                                        onToggleOverwrite = viewModel::setDrawerCategoryBgOverwrite
                                     )
                                 }
                                 Column(

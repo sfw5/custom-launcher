@@ -185,6 +185,7 @@ class PreferencesRepository(private val context: Context) {
         val DRAWER_CATEGORY_BG_COLOR_HEX = stringPreferencesKey("drawer_category_bg_color_hex")
         val DRAWER_CATEGORY_BG_OPACITY = floatPreferencesKey("drawer_category_bg_opacity")
         val DRAWER_CATEGORY_BG_BLUR_DP = floatPreferencesKey("drawer_category_bg_blur_dp")
+        val DRAWER_CATEGORY_BG_OVERWRITE = booleanPreferencesKey("drawer_category_bg_overwrite")
         val FULLSCREEN_FOLDER_BG_ENABLED = booleanPreferencesKey("fullscreen_folder_bg_enabled")
         val FULLSCREEN_FOLDER_USE_WALLPAPER = booleanPreferencesKey("fullscreen_folder_use_wallpaper")
         val FULLSCREEN_FOLDER_COLOR_HEX = stringPreferencesKey("fullscreen_folder_color_hex")
@@ -574,6 +575,7 @@ class PreferencesRepository(private val context: Context) {
             }
             prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] = next.drawerCategoryBgOpacity.coerceIn(0f, 1f)
             prefs[Keys.DRAWER_CATEGORY_BG_BLUR_DP] = next.drawerCategoryBgBlurDp.coerceIn(0f, 24f)
+            prefs[Keys.DRAWER_CATEGORY_BG_OVERWRITE] = next.drawerCategoryBgOverwrite
             prefs[Keys.FULLSCREEN_FOLDER_BG_ENABLED] = next.fullscreenFolderBackgroundEnabled
             prefs[Keys.FULLSCREEN_FOLDER_USE_WALLPAPER] = next.fullscreenFolderUseWallpaper
             if (next.fullscreenFolderColorHex != null) {
@@ -1046,6 +1048,7 @@ class PreferencesRepository(private val context: Context) {
             drawerCategoryBgColorHex = prefs[Keys.DRAWER_CATEGORY_BG_COLOR_HEX]?.toLongOrNull(),
             drawerCategoryBgOpacity = (prefs[Keys.DRAWER_CATEGORY_BG_OPACITY] ?: 0f).coerceIn(0f, 1f),
             drawerCategoryBgBlurDp = (prefs[Keys.DRAWER_CATEGORY_BG_BLUR_DP] ?: 0f).coerceIn(0f, 24f),
+            drawerCategoryBgOverwrite = prefs[Keys.DRAWER_CATEGORY_BG_OVERWRITE] ?: false,
             fullscreenFolderBackgroundEnabled = prefs[Keys.FULLSCREEN_FOLDER_BG_ENABLED] ?: false,
             fullscreenFolderUseWallpaper = prefs[Keys.FULLSCREEN_FOLDER_USE_WALLPAPER] ?: false,
             fullscreenFolderColorHex = prefs[Keys.FULLSCREEN_FOLDER_COLOR_HEX]?.toLongOrNull(),

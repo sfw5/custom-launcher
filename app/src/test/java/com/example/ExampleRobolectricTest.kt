@@ -5334,26 +5334,36 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
 
-        // 1. In Settings -> Home -> Persistent Search Bar: controls are directly editable even when Universal Theme was applied
+        // 1. In Settings -> Home -> Persistent Search Bar: Overwrite toggle unlocks backdrop while non-backdrop controls stay editable
         composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_tab_home").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("search_bar_bg_overwrite_toggle").assertDoesNotExist()
         scrollSettingsToTag("search_bar_google_mono_toggle")
         composeTestRule.onNodeWithTag("search_bar_google_mono_toggle").assertIsDisplayed().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().searchBarGoogleIconMonochrome }
         }
+        scrollSettingsToTag("search_bar_bg_overwrite_toggle")
+        composeTestRule.onNodeWithTag("search_bar_bg_overwrite_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().searchBarBackgroundOverwrite }
+        }
+        scrollSettingsToTag("search_bar_bg_preset_clear")
+        composeTestRule.onNodeWithTag("search_bar_bg_preset_clear").assertIsEnabled()
 
-        // 2. In App Drawer settings: Drawer Category Background controls are directly editable without Overwrite Preset toggle
+        // 2. In App Drawer settings: Overwrite toggle unlocks Drawer Category Backdrop independently
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("drawer_folder_bg_overwrite_toggle").assertDoesNotExist()
+        scrollSettingsToTag("settings_folder_overwrite_toggle")
+        composeTestRule.onNodeWithTag("settings_folder_overwrite_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().drawerFolderBackgroundOverwrite }
+        }
         scrollSettingsToTag("settings_folder_preset_clear")
-        composeTestRule.onNodeWithTag("settings_folder_preset_clear").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_folder_preset_clear").assertIsDisplayed().assertIsEnabled()
 
         // 3. Remove All Folders clears all folders in Settings without regenerating Other or Recent
         scrollSettingsToTag("settings_remove_all_folders_button")
@@ -7585,6 +7595,24 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         scrollSettingsToTag("dock_bg_disabled_notice")
         composeTestRule.onNodeWithTag("dock_bg_disabled_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").assertIsDisplayed()
+        scrollSettingsToTag("dock_bg_preset_clear")
+        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertIsNotEnabled()
+
+        // Toggle Dock Overwrite ON -> unlocks Dock and allows customizing without unlocking sibling sections
+        scrollSettingsToTag("dock_bg_overwrite_toggle")
+        composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockBackgroundOverwrite }
+        }
+        composeTestRule.onNodeWithTag("dock_bg_overwrite_banner").assertIsDisplayed()
+        scrollSettingsToTag("dock_bg_preset_clear")
+        composeTestRule.onNodeWithTag("dock_bg_preset_clear").assertIsEnabled().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().dockBackgroundEnabled }
+        }
+
+        // Sibling sections remain managed by Universal Backdrop with their own Overwrite toggles
         scrollSettingsToTag("settings_search_bar_section")
         if (runCatching { composeTestRule.onNodeWithTag("search_bar_bg_disabled_notice").assertExists() }.isFailure) {
             scrollSettingsToTag("settings_search_bar_section_header")
@@ -7593,13 +7621,31 @@ class ExampleRobolectricTest {
         }
         scrollSettingsToTag("search_bar_bg_disabled_notice")
         composeTestRule.onNodeWithTag("search_bar_bg_disabled_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("search_bar_bg_overwrite_toggle").assertIsDisplayed()
         scrollSettingsToTag("home_widget_bg_card_header")
         composeTestRule.onNodeWithTag("home_widget_bg_card_header").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("home_widget_bg_disabled_notice")
         composeTestRule.onNodeWithTag("home_widget_bg_disabled_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_widget_bg_overwrite_toggle").assertIsDisplayed()
+        scrollSettingsToTag("home_widget_bg_preset_clear")
+        composeTestRule.onNodeWithTag("home_widget_bg_preset_clear").assertIsNotEnabled()
 
-        // App Drawer tab: Visibility inside Category Folders, Drawer/Category/Popup backdrops disabled with notices
+        // Toggle Dock Overwrite back OFF -> re-syncs Dock back to active Universal Backdrop (Frosted Clear)
+        scrollSettingsToTag("settings_dock_section_header")
+        if (runCatching { composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").assertExists() }.isFailure) {
+            composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
+            composeTestRule.waitForIdle()
+        }
+        scrollSettingsToTag("dock_bg_overwrite_toggle")
+        composeTestRule.onNodeWithTag("dock_bg_overwrite_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val p = runBlocking { repo.preferencesFlow.first() }
+            !p.dockBackgroundOverwrite && p.dockBackgroundEnabled
+        }
+        composeTestRule.onNodeWithTag("dock_bg_disabled_notice").assertIsDisplayed()
+
+        // App Drawer tab: Visibility inside Category Folders, Drawer/Category/Folder backdrops disabled with Overwrite toggles
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("drawer_visibility_section").assertDoesNotExist()
@@ -7607,13 +7653,23 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("drawer_hidden_apps_button").assertIsDisplayed()
         scrollSettingsToTag("drawer_bg_disabled_notice")
         composeTestRule.onNodeWithTag("drawer_bg_disabled_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_bg_overwrite_toggle").assertIsDisplayed()
         scrollSettingsToTag("settings_folder_disabled_notice")
         composeTestRule.onNodeWithTag("settings_folder_disabled_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_folder_overwrite_toggle").assertIsDisplayed()
         scrollSettingsToTag("drawer_category_bg_card_header")
         composeTestRule.onNodeWithTag("drawer_category_bg_card_header").performClick()
         composeTestRule.waitForIdle()
         scrollSettingsToTag("drawer_category_bg_disabled_notice")
         composeTestRule.onNodeWithTag("drawer_category_bg_disabled_notice").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_category_bg_overwrite_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_category_bg_overwrite_toggle").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().drawerCategoryBgOverwrite }
+        }
+        composeTestRule.onNodeWithTag("drawer_category_bg_overwrite_banner").assertIsDisplayed()
+        scrollSettingsToTag("drawer_category_bg_preset_solid")
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_solid").assertIsEnabled()
     }
 
     @Test

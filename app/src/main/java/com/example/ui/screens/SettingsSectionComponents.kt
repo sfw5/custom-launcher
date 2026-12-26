@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -769,36 +770,101 @@ internal fun SettingsSubheader(
 @Composable
 internal fun UniversalBackdropNoticeBanner(
     notice: String,
-    tagPrefix: String
+    tagPrefix: String,
+    overwriteEnabled: Boolean = false,
+    onToggleOverwrite: ((Boolean) -> Unit)? = null
 ) {
+    val activeOverwrite = overwriteEnabled && onToggleOverwrite != null
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        shape = RoundedCornerShape(14.dp),
+        color = if (activeOverwrite) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f)
+        },
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (activeOverwrite) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            }
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
-            .testTag("${tagPrefix}_disabled_notice")
+            .testTag(if (activeOverwrite) "${tagPrefix}_overwrite_banner" else "${tagPrefix}_disabled_notice")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Info,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = notice,
-                style = MaterialTheme.typography.bodySmall.copy(
-                    fontSize = 13.sp,
-                    lineHeight = 18.sp
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        if (onToggleOverwrite != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    imageVector = if (overwriteEnabled) Icons.Outlined.Tune else Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = if (overwriteEnabled) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(18.dp)
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = "Overwrite Universal Backdrop",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (overwriteEnabled) {
+                            "Customizing this section independently. Turn off to sync with Universal Backdrop."
+                        } else {
+                            notice
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 16.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = overwriteEnabled,
+                    onCheckedChange = onToggleOverwrite,
+                    modifier = Modifier.testTag("${tagPrefix}_overwrite_toggle")
+                )
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }
@@ -818,6 +884,9 @@ internal fun SurfaceBackgroundControls(
     tagPrefix: String,
     enabled: Boolean = true,
     disabledNotice: String? = null,
+    universalBackdropManaged: Boolean = false,
+    overwriteUniversalBackdrop: Boolean = false,
+    onToggleOverwriteUniversalBackdrop: ((Boolean) -> Unit)? = null,
     onApplyPreset: (
         backgroundEnabled: Boolean,
         opacity: Float,
@@ -841,8 +910,16 @@ internal fun SurfaceBackgroundControls(
     val isSolid = !isOutline && backgroundEnabled && blurDp <= 0.5f
     val isFrosted = !isOutline && backgroundEnabled && blurDp > 0.5f
     val hasAnySurface = backgroundEnabled || isOutline
+    val controlsEnabled = enabled && (!universalBackdropManaged || overwriteUniversalBackdrop)
 
-    if (!enabled && !disabledNotice.isNullOrBlank()) {
+    if (universalBackdropManaged) {
+        UniversalBackdropNoticeBanner(
+            notice = disabledNotice ?: "Managed by Universal Backdrop. Toggle on to customize independently.",
+            tagPrefix = tagPrefix,
+            overwriteEnabled = overwriteUniversalBackdrop,
+            onToggleOverwrite = onToggleOverwriteUniversalBackdrop
+        )
+    } else if (!controlsEnabled && !disabledNotice.isNullOrBlank()) {
         UniversalBackdropNoticeBanner(
             notice = disabledNotice,
             tagPrefix = tagPrefix
@@ -852,7 +929,7 @@ internal fun SurfaceBackgroundControls(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.45f)
+            .alpha(if (controlsEnabled) 1f else 0.45f)
     ) {
         Text(
             text = "Backdrop Style",
@@ -870,28 +947,28 @@ internal fun SurfaceBackgroundControls(
         ) {
             FilterChip(
                 selected = isFrosted,
-                enabled = enabled,
+                enabled = controlsEnabled,
                 onClick = { onApplyPreset(true, 0.34f, 10f, 22, true, null, false) },
                 label = { Text("Frosted") },
                 modifier = Modifier.testTag("${tagPrefix}_preset_frosted")
             )
             FilterChip(
                 selected = isSolid,
-                enabled = enabled,
+                enabled = controlsEnabled,
                 onClick = { onApplyPreset(true, 1.0f, 0f, 18, true, 0xFFF4F1EAL, true) },
                 label = { Text("Solid") },
                 modifier = Modifier.testTag("${tagPrefix}_preset_solid")
             )
             FilterChip(
                 selected = isOutline,
-                enabled = enabled,
+                enabled = controlsEnabled,
                 onClick = { onApplyPreset(true, 0f, 0f, 22, true, null, false) },
                 label = { Text("Outline") },
                 modifier = Modifier.testTag("${tagPrefix}_preset_outline")
             )
             FilterChip(
                 selected = isClear,
-                enabled = enabled,
+                enabled = controlsEnabled,
                 onClick = { onApplyPreset(false, 0f, 0f, cornerRadiusDp, false, null, false) },
                 label = { Text("Clear") },
                 modifier = Modifier.testTag("${tagPrefix}_preset_clear")
@@ -922,7 +999,7 @@ internal fun SurfaceBackgroundControls(
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable(enabled = enabled) { onSelectColorHex(hex) }
+                                .clickable(enabled = controlsEnabled) { onSelectColorHex(hex) }
                                 .padding(4.dp)
                                 .testTag("${tagPrefix}_color_${name.lowercase()}")
                         ) {
@@ -968,7 +1045,7 @@ internal fun SurfaceBackgroundControls(
                 )
                 Slider(
                     value = opacity.coerceIn(0f, 1f),
-                    enabled = enabled,
+                    enabled = controlsEnabled,
                     onValueChange = onChangeOpacity,
                     valueRange = 0f..1f,
                     modifier = Modifier.testTag("${tagPrefix}_opacity_slider")
@@ -982,7 +1059,7 @@ internal fun SurfaceBackgroundControls(
                     )
                     Slider(
                         value = blurDp.coerceIn(1f, 24f),
-                        enabled = enabled,
+                        enabled = controlsEnabled,
                         onValueChange = { onChangeBlurDp(it.coerceIn(1f, 24f)) },
                         valueRange = 1f..24f,
                         modifier = Modifier.testTag("${tagPrefix}_blur_slider")
@@ -997,7 +1074,7 @@ internal fun SurfaceBackgroundControls(
             )
             Slider(
                 value = cornerRadiusDp.coerceIn(0, 36).toFloat(),
-                enabled = enabled,
+                enabled = controlsEnabled,
                 onValueChange = { onChangeCornerRadiusDp(it.roundToInt().coerceIn(0, 36)) },
                 valueRange = 0f..36f,
                 modifier = Modifier.testTag("${tagPrefix}_corner_radius_slider")
@@ -1009,7 +1086,7 @@ internal fun SurfaceBackgroundControls(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(enabled = enabled) { onToggleBorder(!showBorder) }
+                        .clickable(enabled = controlsEnabled) { onToggleBorder(!showBorder) }
                         .padding(vertical = 8.dp)
                         .testTag("${tagPrefix}_border_toggle"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1036,7 +1113,7 @@ internal fun SurfaceBackgroundControls(
                     }
                     Switch(
                         checked = showBorder,
-                        enabled = enabled,
+                        enabled = controlsEnabled,
                         onCheckedChange = onToggleBorder
                     )
                 }
@@ -1079,7 +1156,7 @@ internal fun SurfaceBackgroundControls(
                                     },
                                     shape = CircleShape
                                 )
-                                .clickable(enabled = enabled && !isSameAsFill) { onSelectBorderColorHex(hex) }
+                                .clickable(enabled = controlsEnabled && !isSameAsFill) { onSelectBorderColorHex(hex) }
                                 .testTag("${tagPrefix}_border_color_${name.lowercase()}")
                         ) {
                             if (selected) {
@@ -1101,7 +1178,7 @@ internal fun SurfaceBackgroundControls(
                 )
                 Slider(
                     value = borderWidthDp.coerceIn(0.5f, 5f),
-                    enabled = enabled,
+                    enabled = controlsEnabled,
                     onValueChange = onChangeBorderWidthDp,
                     valueRange = 0.5f..5f,
                     modifier = Modifier.testTag("${tagPrefix}_border_width_slider")
@@ -1111,7 +1188,7 @@ internal fun SurfaceBackgroundControls(
             Spacer(modifier = Modifier.height(4.dp))
             TextButton(
                 onClick = onResetStyle,
-                enabled = enabled,
+                enabled = controlsEnabled,
                 modifier = Modifier.testTag("${tagPrefix}_reset_button")
             ) {
                 Text("Reset Style")

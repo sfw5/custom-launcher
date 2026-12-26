@@ -872,6 +872,7 @@ data class LauncherPreferences(
     val drawerCategoryBgColorHex: Long? = null,
     val drawerCategoryBgOpacity: Float = 0f,
     val drawerCategoryBgBlurDp: Float = 0f,
+    val drawerCategoryBgOverwrite: Boolean = false,
     val fullscreenFolderBackgroundEnabled: Boolean = false,
     val fullscreenFolderUseWallpaper: Boolean = false,
     val fullscreenFolderColorHex: Long? = null,
