@@ -1330,10 +1330,9 @@ private fun HorizontalPagedDrawerContent(
                             val pageOffset = kotlin.math.abs(
                                 (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
                             ).coerceIn(0f, 1f)
-                            val pageScale = 1f - (0.04f * pageOffset)
+                            val pageScale = 1f - (0.03f * pageOffset)
                             scaleX = pageScale
                             scaleY = pageScale
-                            alpha = 1f - (0.28f * pageOffset)
                         }
                         .padding(vertical = pageVerticalPad)
                 ) {

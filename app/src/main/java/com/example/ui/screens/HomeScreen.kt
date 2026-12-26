@@ -417,10 +417,43 @@ fun HomeScreen(
         List(capacity) { idx -> pageSlots.getOrNull(idx)?.takeIf { it.isNotBlank() } }
     }
 
-    val slotBoundsMap = remember(pageIndex) { mutableStateMapOf<HomeDropTarget, Rect>() }
-    val widgetBoundsMap = remember(pageIndex) { mutableStateMapOf<String, Rect>() }
-    var gridBoundsInRoot by remember(pageIndex) { mutableStateOf<Rect?>(null) }
-    var currentGridMetrics by remember(pageIndex) { mutableStateOf<HomeWidgetGridMetrics?>(null) }
+    val slotBoundsMap = remember(pageIndex) { HashMap<HomeDropTarget, Rect>() }
+    val widgetBoundsMap = remember(pageIndex) { HashMap<String, Rect>() }
+    val gridBoundsRef = remember(pageIndex) { object { var value: Rect? = null } }
+    val currentGridMetricsRef = remember(pageIndex) { object { var value: HomeWidgetGridMetrics? = null } }
+    val gridLayoutParamsRef = remember(pageIndex) {
+        object {
+            var gridMarginHPx = 0f
+            var gridMarginTopPx = 0f
+            var cellWPx = 0f
+            var cellHPx = 0f
+            var cellInnerWPx = 0f
+            var cellInnerHPx = 0f
+            var cols = 4
+            var maxRows = 5
+        }
+    }
+    val latestOnWidgetGridMetricsChanged by rememberUpdatedState(onWidgetGridMetricsChanged)
+    fun publishGridMetrics(bounds: Rect?) {
+        val b = bounds ?: return
+        val p = gridLayoutParamsRef
+        if (p.cellWPx > 0f && p.cellHPx > 0f) {
+            val metrics = HomeWidgetGridMetrics(
+                pageIndex = pageIndex,
+                gridBoundsInRoot = b,
+                gridMarginHPx = p.gridMarginHPx,
+                gridMarginTopPx = p.gridMarginTopPx,
+                cellWPx = p.cellWPx,
+                cellHPx = p.cellHPx,
+                cols = p.cols,
+                maxRows = p.maxRows,
+                cellInnerWPx = p.cellInnerWPx,
+                cellInnerHPx = p.cellInnerHPx
+            )
+            currentGridMetricsRef.value = metrics
+            latestOnWidgetGridMetricsChanged(metrics)
+        }
+    }
     val isDraggingAppOrFolder = draggingApp != null || draggingFolder != null
     val isDragging = isDraggingAppOrFolder || draggingWidget != null
     var childTouchActive by remember { mutableStateOf(false) }
@@ -484,8 +517,6 @@ fun HomeScreen(
         draggingApp?.key,
         draggingFolder,
         dragPositionInRoot,
-        currentGridMetrics,
-        slotBoundsMap.toMap(),
         dockContainerBounds,
         dockSlotBounds,
         dockCols,
@@ -520,8 +551,8 @@ fun HomeScreen(
                     pageWidgets = pageWidgets,
                     cols = cols,
                     maxRows = maxRows,
-                    gridMetrics = currentGridMetrics,
-                    slotBounds = slotBoundsMap.toMap(),
+                    gridMetrics = currentGridMetricsRef.value,
+                    slotBounds = slotBoundsMap,
                     draggedAppKeySerialized = if (!isDraggingFromDrawer) draggingApp?.key?.serialized() else null
                 )
                 resolved.target to resolved.isDirectOccupiedHit
@@ -600,7 +631,9 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .weight(1f)
                     .onGloballyPositioned { coords ->
-                        gridBoundsInRoot = coords.boundsInRoot()
+                        val bounds = coords.boundsInRoot()
+                        gridBoundsRef.value = bounds
+                        publishGridMetrics(bounds)
                     }
                     .testTag(
                         when {
@@ -628,9 +661,17 @@ fun HomeScreen(
                 val gridMarginHPx = with(density) { gridMarginH.toPx() }
                 val gridMarginTopPx = with(density) { gridMarginTop.toPx() }
 
+                gridLayoutParamsRef.gridMarginHPx = gridMarginHPx
+                gridLayoutParamsRef.gridMarginTopPx = gridMarginTopPx
+                gridLayoutParamsRef.cellWPx = cellWPx
+                gridLayoutParamsRef.cellHPx = cellHPx
+                gridLayoutParamsRef.cellInnerWPx = cellInnerWPx
+                gridLayoutParamsRef.cellInnerHPx = cellInnerHPx
+                gridLayoutParamsRef.cols = cols
+                gridLayoutParamsRef.maxRows = maxRows
+
                 LaunchedEffect(
                     pageIndex,
-                    gridBoundsInRoot,
                     gridMarginHPx,
                     gridMarginTopPx,
                     cellWPx,
@@ -640,30 +681,13 @@ fun HomeScreen(
                     cols,
                     maxRows
                 ) {
-                    val bounds = gridBoundsInRoot ?: return@LaunchedEffect
-                    if (cellWPx > 0f && cellHPx > 0f) {
-                        val metrics = HomeWidgetGridMetrics(
-                            pageIndex = pageIndex,
-                            gridBoundsInRoot = bounds,
-                            gridMarginHPx = gridMarginHPx,
-                            gridMarginTopPx = gridMarginTopPx,
-                            cellWPx = cellWPx,
-                            cellHPx = cellHPx,
-                            cols = cols,
-                            maxRows = maxRows,
-                            cellInnerWPx = cellInnerWPx,
-                            cellInnerHPx = cellInnerHPx
-                        )
-                        currentGridMetrics = metrics
-                        onWidgetGridMetricsChanged(metrics)
-                    }
+                    publishGridMetrics(gridBoundsRef.value)
                 }
 
                 val hoveredWidgetCell = remember(
                     isActivePage,
                     draggingWidget,
                     dragPositionInRoot,
-                    gridBoundsInRoot,
                     cellWPx,
                     cellHPx,
                     gridMarginHPx,
@@ -674,7 +698,7 @@ fun HomeScreen(
                 ) {
                     val w = draggingWidget
                     val pos = dragPositionInRoot
-                    val bounds = gridBoundsInRoot
+                    val bounds = gridBoundsRef.value
                     if (!isActivePage || w == null || pos == null || bounds == null || cellWPx <= 0f || cellHPx <= 0f) {
                         null
                     } else {
@@ -2035,9 +2059,9 @@ fun HomeAppTile(
     labelColorOverride: Color? = null,
     modifier: Modifier = Modifier
 ) {
-    val tilePosition = remember { mutableStateOf(Offset.Zero) }
-    val tileSize = remember { mutableStateOf(Offset(120f, 120f)) }
-    val iconBoundsInRoot = remember { mutableStateOf<Rect?>(null) }
+    val tilePosition = remember { object { var value = Offset.Zero } }
+    val tileSize = remember { object { var value = Offset(120f, 120f) } }
+    val iconBoundsInRoot = remember { object { var value: Rect? = null } }
     val interactionSource = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()

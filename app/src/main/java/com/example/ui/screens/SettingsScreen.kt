@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -42,6 +43,8 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -224,7 +227,19 @@ fun SettingsScreen(
         initialTab ?: runCatching { SettingsTab.valueOf(viewModel.lastSettingsTabName) }
             .getOrDefault(SettingsTab.HOME)
     }
-    var selectedTab by remember(resolvedInitialTab) { mutableStateOf(resolvedInitialTab) }
+    val tabCoroutineScope = rememberCoroutineScope()
+    val tabPagerState = rememberPagerState(
+        initialPage = resolvedInitialTab.ordinal,
+        pageCount = { SettingsTab.entries.size }
+    )
+    LaunchedEffect(resolvedInitialTab) {
+        if (tabPagerState.currentPage != resolvedInitialTab.ordinal) {
+            tabPagerState.scrollToPage(resolvedInitialTab.ordinal)
+        }
+    }
+    val selectedTab by remember(tabPagerState) {
+        derivedStateOf { SettingsTab.entries[tabPagerState.currentPage] }
+    }
     val appliedThemePreset = remember(preferences.activeGlobalStylePreset) {
         preferences.activeGlobalStylePreset?.let { name ->
             GlobalStylePreset.entries.firstOrNull { it.name == name }
@@ -646,19 +661,26 @@ fun SettingsScreen(
         containerColor = MaterialTheme.colorScheme.background
     ) { innerPadding ->
         val selectSettingsTab: (SettingsTab) -> Unit = { tab ->
-            if (selectedTab != tab) {
+            val currentTab = SettingsTab.entries[tabPagerState.currentPage]
+            if (currentTab != tab) {
+                val currentListState = listStateFor(currentTab)
                 viewModel.saveSettingsPosition(
-                    selectedTab.name,
-                    listState.firstVisibleItemIndex,
-                    listState.firstVisibleItemScrollOffset
+                    currentTab.name,
+                    currentListState.firstVisibleItemIndex,
+                    currentListState.firstVisibleItemScrollOffset
                 )
-                selectedTab = tab
                 val targetListState = listStateFor(tab)
                 viewModel.saveSettingsPosition(
                     tab.name,
                     targetListState.firstVisibleItemIndex,
                     targetListState.firstVisibleItemScrollOffset
                 )
+                tabCoroutineScope.launch {
+                    tabPagerState.animateScrollToPage(
+                        page = tab.ordinal,
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                    )
+                }
             }
         }
 
@@ -810,8 +832,8 @@ fun SettingsScreen(
         }
         val showCategoryFolderBgInDrawerPreview = drawerPreviewFolderBgOverride ?: isCategoryBgFocused
 
-        val livePreviewSection: @Composable (Modifier, Boolean) -> Unit = { previewModifier, isSidePane ->
-            when (selectedTab) {
+        val livePreviewSection: @Composable (SettingsTab, Modifier, Boolean) -> Unit = { previewTab, previewModifier, isSidePane ->
+            when (previewTab) {
                 SettingsTab.HOME -> {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(if (isSidePane) 12.dp else 8.dp),
@@ -1021,9 +1043,10 @@ fun SettingsScreen(
                 calculateAdaptiveLayoutMetrics(maxWidth, maxHeight)
             }
 
-            val settingsListPane: @Composable (Modifier) -> Unit = { listModifier ->
+            val settingsListPane: @Composable (SettingsTab, Modifier) -> Unit = { pageTab, listModifier ->
+                val pageListState = listStateFor(pageTab)
                 LazyColumn(
-                    state = listState,
+                    state = pageListState,
                     contentPadding = PaddingValues(
                         horizontal = adaptive.settingsHorizontalPadding,
                         vertical = if (adaptive.isTablet) 18.dp else 14.dp
@@ -1031,9 +1054,9 @@ fun SettingsScreen(
                     modifier = listModifier
                         .fillMaxWidth()
                         .widthIn(max = adaptive.settingsContentMaxWidth)
-                        .testTag("settings_list")
+                        .then(if (pageTab == selectedTab) Modifier.testTag("settings_list") else Modifier)
                 ) {
-                    if (selectedTab == SettingsTab.HOME) {
+                    if (pageTab == SettingsTab.HOME) {
                         item(key = "home_layout_section") {
                             SettingsDropdownSectionCard(
                                 title = "Home Layout",
@@ -1533,7 +1556,7 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    if (selectedTab == SettingsTab.APPEARANCE) {
+                    if (pageTab == SettingsTab.APPEARANCE) {
                         item(key = "universal_backgrounds_section_item") {
                             val applyUniversalThemeNow: () -> Unit = {
                                 viewModel.applyGlobalStylePreset(stagedPreset)
@@ -2137,7 +2160,7 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    if (selectedTab == SettingsTab.APP_DRAWER) {
+                    if (pageTab == SettingsTab.APP_DRAWER) {
                         item(key = "drawer_layout_section") {
                             SettingsDropdownSectionCard(
                                 title = "Drawer Layout",
@@ -3216,7 +3239,7 @@ fun SettingsScreen(
                             }
                         }
                     }
-                    if (selectedTab == SettingsTab.GESTURES) {
+                    if (pageTab == SettingsTab.GESTURES) {
                         item(key = "gestures_home_section") {
                             SettingsDropdownSectionCard(
                                 title = "Home Gestures",
@@ -3310,20 +3333,36 @@ fun SettingsScreen(
                         }
                     }
 
-                    if (selectedTab != SettingsTab.GESTURES) {
-                        livePreviewSection(
-                            Modifier
-                                .fillMaxWidth()
-                                .widthIn(max = adaptive.settingsContentMaxWidth)
-                                .padding(horizontal = 16.dp, vertical = 10.dp),
-                            false
-                        )
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                        )
+                    HorizontalPager(
+                        state = tabPagerState,
+                        beyondViewportPageCount = 0,
+                        key = { SettingsTab.entries[it].name },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("settings_tab_pager")
+                    ) { pageIndex ->
+                        val pageTab = SettingsTab.entries[pageIndex]
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (pageTab != SettingsTab.GESTURES) {
+                                livePreviewSection(
+                                    pageTab,
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .widthIn(max = adaptive.settingsContentMaxWidth)
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    false
+                                )
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                            }
+                            settingsListPane(pageTab, Modifier.weight(1f))
+                        }
                     }
-
-                    settingsListPane(Modifier.weight(1f))
                 }
             } else {
                 // Medium & Expanded (Tablets): Left M3 NavigationRail + canonical content & supporting preview pane
@@ -3375,14 +3414,23 @@ fun SettingsScreen(
                     )
 
                     if (adaptive.useTwoPaneSettings) {
-                        // Expanded Tablet: Center settings column + dedicated right Live Preview supporting pane
-                        Box(
-                            contentAlignment = Alignment.TopCenter,
+                        // Expanded Tablet: Swipeable center settings column + dedicated right Live Preview supporting pane
+                        HorizontalPager(
+                            state = tabPagerState,
+                            beyondViewportPageCount = 0,
+                            key = { SettingsTab.entries[it].name },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                        ) {
-                            settingsListPane(Modifier.fillMaxHeight())
+                                .testTag("settings_tab_pager")
+                        ) { pageIndex ->
+                            val pageTab = SettingsTab.entries[pageIndex]
+                            Box(
+                                contentAlignment = Alignment.TopCenter,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                settingsListPane(pageTab, Modifier.fillMaxHeight())
+                            }
                         }
 
                         if (selectedTab != SettingsTab.GESTURES) {
@@ -3403,31 +3451,41 @@ fun SettingsScreen(
                                         .fillMaxSize()
                                         .padding(horizontal = 20.dp, vertical = 20.dp)
                                 ) {
-                                    livePreviewSection(Modifier.fillMaxWidth(), true)
+                                    livePreviewSection(selectedTab, Modifier.fillMaxWidth(), true)
                                 }
                             }
                         }
                     } else {
-                        // Medium Tablet: NavigationRail + cleanly centered preview + settings column
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                        // Medium Tablet: NavigationRail + swipeable centered preview & settings column
+                        HorizontalPager(
+                            state = tabPagerState,
+                            beyondViewportPageCount = 0,
+                            key = { SettingsTab.entries[it].name },
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                        ) {
-                            if (selectedTab != SettingsTab.GESTURES) {
-                                livePreviewSection(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = adaptive.settingsContentMaxWidth)
-                                        .padding(horizontal = adaptive.settingsHorizontalPadding, vertical = 14.dp),
-                                    false
-                                )
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                )
+                                .testTag("settings_tab_pager")
+                        ) { pageIndex ->
+                            val pageTab = SettingsTab.entries[pageIndex]
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                if (pageTab != SettingsTab.GESTURES) {
+                                    livePreviewSection(
+                                        pageTab,
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .widthIn(max = adaptive.settingsContentMaxWidth)
+                                            .padding(horizontal = adaptive.settingsHorizontalPadding, vertical = 14.dp),
+                                        false
+                                    )
+                                    HorizontalDivider(
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                    )
+                                }
+                                settingsListPane(pageTab, Modifier.weight(1f))
                             }
-                            settingsListPane(Modifier.weight(1f))
                         }
                     }
                 }

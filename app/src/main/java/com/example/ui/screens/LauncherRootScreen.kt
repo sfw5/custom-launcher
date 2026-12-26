@@ -677,7 +677,7 @@ private fun LauncherPagerHome(
     var draggingDrawerCategory by remember { mutableStateOf<DrawerCategoryFolder?>(null) }
     var draggingWidget by remember { mutableStateOf<HomeWidgetItem?>(null) }
     var hoveredWidgetDropCell by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
-    val widgetGridMetricsMap = remember { mutableStateMapOf<Int, HomeWidgetGridMetrics>() }
+    val widgetGridMetricsMap = remember { HashMap<Int, HomeWidgetGridMetrics>() }
     var draggingFromDrawer by remember { mutableStateOf(false) }
     var draggingFromDock by remember { mutableStateOf(false) }
     var draggingSourceHomePageIndex by remember { mutableStateOf<Int?>(null) }
@@ -2326,10 +2326,9 @@ private fun LauncherPagerHome(
                                 val pageOffset = abs(
                                     (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                                 ).coerceIn(0f, 1f)
-                                val pageScale = 1f - (0.04f * pageOffset)
+                                val pageScale = 1f - (0.03f * pageOffset)
                                 scaleX = pageScale
                                 scaleY = pageScale
-                                alpha = 1f - (0.28f * pageOffset)
                             }
                             .testTag("drawer_last_page")
                     )
@@ -2443,10 +2442,9 @@ private fun LauncherPagerHome(
                                 val pageOffset = abs(
                                     (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
                                 ).coerceIn(0f, 1f)
-                                val pageScale = 1f - (0.04f * pageOffset)
+                                val pageScale = 1f - (0.03f * pageOffset)
                                 scaleX = pageScale
                                 scaleY = pageScale
-                                alpha = 1f - (0.28f * pageOffset)
                             }
                             .pointerInput(multiTouchPanThresholdPx) {
                                 awaitEachGesture {
@@ -2687,8 +2685,11 @@ private fun LauncherPagerHome(
             val isFeedMostlyOpen by remember {
                 derivedStateOf { feedOverlayProgress > 0.5f }
             }
+            val isDrawerPagePastHalf by remember {
+                derivedStateOf { drawerPageProgress > 0.5f }
+            }
             val latestBlockBottomBarOnDrawerPage by rememberUpdatedState(
-                !isDraggingAny && drawerPageProgress > 0.5f
+                !isDraggingAny && isDrawerPagePastHalf
             )
             if (isHomeBottomBarMounted) {
                 StationaryHomeBottomBar(

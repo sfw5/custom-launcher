@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Application
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.ViewCarousel
@@ -12,13 +13,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.test.core.app.ApplicationProvider
+import com.example.model.LauncherPreferences
 import com.example.ui.screens.LocalSettingsSectionExpansionState
 import com.example.ui.screens.SettingsDropdownSectionCard
+import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SettingsSectionExpansionController
+import com.example.ui.screens.SettingsTab
 import com.example.ui.screens.SettingsToggleDropdownCard
+import com.example.viewmodel.LauncherViewModel
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -121,5 +131,49 @@ class SettingsSectionWindowRobolectricTest {
         composeTestRule.onNodeWithTag("inline_dock_toggle").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("inline_dock_content").assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsTabs_supportHorizontalSwipingBetweenAllTabs() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = LauncherViewModel(app)
+
+        composeTestRule.setContent {
+            SettingsScreen(
+                preferences = LauncherPreferences(),
+                installedApps = emptyList(),
+                externalIconPacks = emptyList(),
+                externalIconMap = emptyMap(),
+                viewModel = viewModel,
+                initialTab = SettingsTab.HOME,
+                onNavigateBack = {}
+            )
+        }
+
+        // Starts on Home tab
+        composeTestRule.onNodeWithTag("settings_tab_home").assertIsSelected()
+        composeTestRule.onNodeWithTag("home_settings_pinned_preview").assertIsDisplayed()
+
+        // Swipe left -> Appearance tab
+        composeTestRule.onNodeWithTag("settings_tab_pager").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsSelected()
+        composeTestRule.onNodeWithTag("appearance_settings_pinned_preview").assertIsDisplayed()
+
+        // Swipe left -> App Drawer tab
+        composeTestRule.onNodeWithTag("settings_tab_pager").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").assertIsSelected()
+        composeTestRule.onNodeWithTag("app_drawer_settings_pinned_preview").assertIsDisplayed()
+
+        // Swipe left -> Miscellaneous (Gestures) tab
+        composeTestRule.onNodeWithTag("settings_tab_pager").performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_gestures").assertIsSelected()
+
+        // Swipe right -> back to App Drawer tab
+        composeTestRule.onNodeWithTag("settings_tab_pager").performTouchInput { swipeRight() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_app_drawer").assertIsSelected()
     }
 }

@@ -144,8 +144,8 @@ fun HomeFolderGridTile(
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val tilePosition = remember { mutableStateOf(Offset.Zero) }
-    val tileSize = remember { mutableStateOf(Offset(120f, 120f)) }
+    val tilePosition = remember { object { var value = Offset.Zero } }
+    val tileSize = remember { object { var value = Offset(120f, 120f) } }
     val currentOnOpen = rememberUpdatedState(onOpen)
     val currentOnLongPressMenu = rememberUpdatedState(onLongPressMenu)
     val currentOnStartDrag = rememberUpdatedState(onStartDrag)
