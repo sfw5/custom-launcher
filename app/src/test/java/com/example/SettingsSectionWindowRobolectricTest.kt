@@ -174,7 +174,7 @@ class SettingsSectionWindowRobolectricTest {
     }
 
     @Test
-    fun settingsMenuHeaders_openIntoRightSectionPane_andSwitchCleanly() {
+    fun settingsSubheaders_expandIntoSeparateRightFolder_withPinnedSubtitle_andTopTabs() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val viewModel = LauncherViewModel(app)
 
@@ -190,36 +190,50 @@ class SettingsSectionWindowRobolectricTest {
             )
         }
 
-        // Starts closed: no right pane open
+        // Tabs remain at the top (no left navigation rail) and no folder is open initially
+        composeTestRule.onNodeWithTag("settings_tab_home").assertIsDisplayed().assertIsSelected()
+        composeTestRule.onNodeWithTag("settings_navigation_rail").assertDoesNotExist()
         composeTestRule.onNodeWithTag("settings_home_layout_section_header").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_right_section_pane").assertDoesNotExist()
 
-        // Tap Home Layout header -> opens to the RIGHT of the Menu Header rail
+        // Tap Home Layout subheader -> expands into separate folder with pinned subheader subtitle
         composeTestRule.onNodeWithTag("settings_home_layout_section_header").performClick()
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("settings_right_section_pane").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_home_layout_section_folder_subtitle").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_home_layout_section_right_pane").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_layout_locked_toggle").assertIsDisplayed()
 
-        val headerBounds = composeTestRule.onNodeWithTag("settings_home_layout_section_header")
+        val subtitleBounds = composeTestRule.onNodeWithTag("settings_home_layout_section_folder_subtitle")
             .fetchSemanticsNode().boundsInRoot
-        val rightPaneBounds = composeTestRule.onNodeWithTag("settings_home_layout_section_right_pane")
+        val folderBounds = composeTestRule.onNodeWithTag("settings_home_layout_section_right_pane")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "Expected right section pane (${rightPaneBounds.left}) to open to the right of menu header (${headerBounds.right})",
-            rightPaneBounds.left >= headerBounds.right - 2f
+            "Expected pinned subheader subtitle (${subtitleBounds.bottom}) to sit above folder content (${folderBounds.top})",
+            subtitleBounds.bottom <= folderBounds.top + 2f
         )
 
-        // Tap Dock header on the left -> switches right pane to Dock controls
-        composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("settings_dock_section_right_pane").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("settings_home_layout_section_right_pane").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("dock_grid_size_row").assertIsDisplayed()
-
-        // Tap close button in right pane header -> closes right pane cleanly
-        composeTestRule.onNodeWithTag("settings_dock_section_minimize_button").assertIsDisplayed().performClick()
+        // Tap Back button in pinned subtitle bar -> closes folder and returns to subheader list
+        composeTestRule.onNodeWithTag("settings_home_layout_section_minimize_button")
+            .assertIsDisplayed()
+            .performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_right_section_pane").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_dock_section_header").assertIsDisplayed()
+
+        // Tap Dock subheader -> opens Dock folder with pinned subtitle bar and toggle switch
+        composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_dock_section_folder_subtitle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_dock_section_right_pane").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("show_dock_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("dock_grid_size_row").assertIsDisplayed()
+
+        // Re-tapping the active Home top tab closes the open folder and returns to the tab subheaders
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_right_section_pane").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_home_layout_section_header").assertIsDisplayed()
     }
 }

@@ -87,8 +87,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -698,6 +696,8 @@ fun SettingsScreen(
                         )
                     }
                 }
+            } else if (sectionExpansionController.activeExpandedSection(tab) != null) {
+                sectionExpansionController.closeActiveSection(tab)
             }
         }
 
@@ -3381,116 +3381,39 @@ fun SettingsScreen(
                 }
             }
 
-            if (!adaptive.useNavigationRail) {
-                // Compact (Phone): Top tab bar + pinned preview + scrollable settings list
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally
+            Column(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                PrimaryScrollableTabRow(
+                    selectedTabIndex = selectedTab.ordinal,
+                    edgePadding = 12.dp,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    PrimaryScrollableTabRow(
-                        selectedTabIndex = selectedTab.ordinal,
-                        edgePadding = 12.dp,
-                        containerColor = MaterialTheme.colorScheme.background,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        SettingsTab.entries.forEach { tab ->
-                            Tab(
-                                selected = selectedTab == tab,
-                                onClick = { selectSettingsTab(tab) },
-                                text = {
-                                    Text(
-                                        text = tab.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                modifier = Modifier.testTag("settings_tab_${tab.name.lowercase()}")
-                            )
-                        }
+                    SettingsTab.entries.forEach { tab ->
+                        Tab(
+                            selected = selectedTab == tab,
+                            onClick = { selectSettingsTab(tab) },
+                            text = {
+                                Text(
+                                    text = tab.label,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            modifier = Modifier.testTag("settings_tab_${tab.name.lowercase()}")
+                        )
                     }
+                }
 
-                    HorizontalPager(
-                        state = tabPagerState,
-                        beyondViewportPageCount = if (isSettingsTestEnv) 0 else 1,
-                        key = { SettingsTab.entries[it].name },
+                if (adaptive.useTwoPaneSettings) {
+                    // Expanded Tablet: Top tabs + swipeable settings folder area + dedicated right Live Preview supporting pane
+                    Row(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .testTag("settings_tab_pager")
-                    ) { pageIndex ->
-                        val pageTab = SettingsTab.entries[pageIndex]
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            if (pageTab != SettingsTab.GESTURES) {
-                                livePreviewSection(
-                                    pageTab,
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = adaptive.settingsContentMaxWidth)
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    false
-                                )
-                                HorizontalDivider(
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                )
-                            }
-                            settingsListPane(pageTab, Modifier.weight(1f))
-                        }
-                    }
-                }
-            } else {
-                // Medium & Expanded (Tablets): Left M3 NavigationRail + canonical content & supporting preview pane
-                Row(modifier = Modifier.fillMaxSize()) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .padding(vertical = 8.dp)
-                            .testTag("settings_navigation_rail")
                     ) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        SettingsTab.entries.forEach { tab ->
-                            val tabIcon = when (tab) {
-                                SettingsTab.HOME -> Icons.Outlined.Home
-                                SettingsTab.APPEARANCE -> Icons.Outlined.Palette
-                                SettingsTab.APP_DRAWER -> Icons.Outlined.Apps
-                                SettingsTab.GESTURES -> Icons.Outlined.Tune
-                            }
-                            val railLabel = when (tab) {
-                                SettingsTab.APP_DRAWER -> "Drawer"
-                                else -> tab.label
-                            }
-                            NavigationRailItem(
-                                selected = selectedTab == tab,
-                                onClick = { selectSettingsTab(tab) },
-                                icon = {
-                                    Icon(
-                                        imageVector = tabIcon,
-                                        contentDescription = tab.label
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        text = railLabel,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                modifier = Modifier
-                                    .padding(vertical = 4.dp)
-                                    .testTag("settings_tab_${tab.name.lowercase()}")
-                            )
-                        }
-                    }
-
-                    VerticalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    )
-
-                    if (adaptive.useTwoPaneSettings) {
-                        // Expanded Tablet: Swipeable center settings column + dedicated right Live Preview supporting pane
                         HorizontalPager(
                             state = tabPagerState,
                             beyondViewportPageCount = if (isSettingsTestEnv) 0 else 1,
@@ -3531,37 +3454,40 @@ fun SettingsScreen(
                                 }
                             }
                         }
-                    } else {
-                        // Medium Tablet: NavigationRail + swipeable centered preview & settings column
-                        HorizontalPager(
-                            state = tabPagerState,
-                            beyondViewportPageCount = if (isSettingsTestEnv) 0 else 1,
-                            key = { SettingsTab.entries[it].name },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("settings_tab_pager")
-                        ) { pageIndex ->
-                            val pageTab = SettingsTab.entries[pageIndex]
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.fillMaxSize()
-                            ) {
-                                if (pageTab != SettingsTab.GESTURES) {
-                                    livePreviewSection(
-                                        pageTab,
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .widthIn(max = adaptive.settingsContentMaxWidth)
-                                            .padding(horizontal = adaptive.settingsHorizontalPadding, vertical = 14.dp),
-                                        false
-                                    )
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                    )
-                                }
-                                settingsListPane(pageTab, Modifier.weight(1f))
+                    }
+                } else {
+                    // Compact & Medium: Top tab bar + pinned preview + subheaders expanding into right-side folders
+                    HorizontalPager(
+                        state = tabPagerState,
+                        beyondViewportPageCount = if (isSettingsTestEnv) 0 else 1,
+                        key = { SettingsTab.entries[it].name },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("settings_tab_pager")
+                    ) { pageIndex ->
+                        val pageTab = SettingsTab.entries[pageIndex]
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            if (pageTab != SettingsTab.GESTURES) {
+                                livePreviewSection(
+                                    pageTab,
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .widthIn(max = adaptive.settingsContentMaxWidth)
+                                        .padding(
+                                            horizontal = adaptive.settingsHorizontalPadding,
+                                            vertical = if (adaptive.isTablet) 14.dp else 10.dp
+                                        ),
+                                    false
+                                )
+                                HorizontalDivider(
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
                             }
+                            settingsListPane(pageTab, Modifier.weight(1f))
                         }
                     }
                 }

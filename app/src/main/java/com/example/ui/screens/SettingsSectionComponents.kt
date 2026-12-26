@@ -4,19 +4,22 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -40,12 +43,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -71,7 +74,6 @@ import androidx.compose.ui.layout.ContentScale
 import com.example.ui.components.ThemedAppIcon
 import com.example.ui.theme.DockColorSwatches
 import com.example.ui.theme.IconLabelColorSwatches
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
@@ -94,9 +96,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -229,9 +234,6 @@ internal val LocalSettingsSectionExpansionState =
 internal val LocalSettingsPageTab =
     compositionLocalOf { SettingsTab.HOME }
 
-internal val LocalSettingsHeaderRailCompact =
-    compositionLocalOf { false }
-
 @Composable
 internal fun SettingsSplitTabLayout(
     pageTab: SettingsTab,
@@ -243,141 +245,202 @@ internal fun SettingsSplitTabLayout(
     modifier: Modifier = Modifier,
     headersContent: @Composable ColumnScope.() -> Unit
 ) {
-    BoxWithConstraints(
+    val activeSpec = controller.activeSpecFor(pageTab)
+    val isFolderOpen = activeSpec != null
+    var lastActiveSpec by remember { mutableStateOf<SettingsRightSectionSpec?>(null) }
+    SideEffect {
+        if (activeSpec != null) {
+            lastActiveSpec = activeSpec
+        }
+    }
+    val folderSpec = activeSpec ?: lastActiveSpec
+    val headersScrollState = rememberScrollState()
+    val listSlideProgress by animateFloatAsState(
+        targetValue = if (isFolderOpen) 1f else 0f,
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "settings_subheaders_slide"
+    )
+
+    Box(
         contentAlignment = Alignment.TopCenter,
         modifier = modifier.fillMaxSize()
     ) {
-        val activeSpec = controller.activeSpecFor(pageTab)
-        val isSplitOpen = activeSpec != null
-        val compactRail = isSplitOpen && maxWidth < 520.dp
-        val railWidth = when {
-            !isSplitOpen -> maxWidth
-            maxWidth < 520.dp -> 108.dp
-            maxWidth < 760.dp -> 180.dp
-            else -> 220.dp
-        }
-        val outerMaxWidth = if (isSplitOpen) {
-            maxOf(maxContentWidth + 140.dp, 820.dp)
-        } else {
-            maxContentWidth
-        }
-        val outerHPadding = if (compactRail) 10.dp else horizontalPadding
-        val outerVPadding = if (compactRail) 10.dp else verticalPadding
-        val headersScrollState = rememberScrollState()
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(if (compactRail) 8.dp else 14.dp),
+        // Layer 1: Tab subheaders list (kept composed so section launchers/collectors stay alive)
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = outerMaxWidth)
-                .padding(horizontal = outerHPadding, vertical = outerVPadding)
-        ) {
-            CompositionLocalProvider(LocalSettingsHeaderRailCompact provides compactRail) {
-                Column(
-                    modifier = (if (isSplitOpen) Modifier.width(railWidth) else Modifier.fillMaxWidth())
-                        .fillMaxHeight()
-                        .verticalScroll(headersScrollState)
-                        .then(if (isSelectedTab) Modifier.testTag("settings_list") else Modifier)
-                ) {
-                    headersContent()
-                    Spacer(modifier = Modifier.height(20.dp))
+                .widthIn(max = maxContentWidth)
+                .graphicsLayer {
+                    translationX = -size.width * 0.16f * listSlideProgress
+                    alpha = 1f - (0.35f * listSlideProgress)
                 }
-            }
+                .verticalScroll(headersScrollState)
+                .padding(horizontal = horizontalPadding, vertical = verticalPadding)
+                .then(
+                    when {
+                        isFolderOpen -> Modifier.clearAndSetSemantics {}
+                        isSelectedTab -> Modifier.testTag("settings_list")
+                        else -> Modifier
+                    }
+                )
+        ) {
+            headersContent()
+            Spacer(modifier = Modifier.height(20.dp))
+        }
 
-            if (activeSpec != null) {
+        // Layer 2: Separate full-width folder sliding in from the right with pinned subheader subtitle
+        AnimatedVisibility(
+            visible = isFolderOpen,
+            enter = slideInHorizontally(
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                initialOffsetX = { it }
+            ) + fadeIn(animationSpec = tween(durationMillis = 160)),
+            exit = slideOutHorizontally(
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                targetOffsetX = { it }
+            ) + fadeOut(animationSpec = tween(durationMillis = 140)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val spec = folderSpec
+            if (spec != null) {
                 val detailScrollState = rememberScrollState()
-                LaunchedEffect(activeSpec.sectionKey) {
+                LaunchedEffect(spec.sectionKey) {
                     detailScrollState.scrollTo(0)
                 }
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    tonalElevation = 0.dp,
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
-                    ),
+                    color = MaterialTheme.colorScheme.background,
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .testTag("${activeSpec.sectionKey}_right_pane")
+                        .fillMaxSize()
+                        .pointerInput(Unit) { detectTapGestures {} }
+                        .testTag("settings_right_section_pane")
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("settings_right_section_pane")
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
-                        ) {
-                            if (activeSpec.icon != null) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(MaterialTheme.colorScheme.primaryContainer)
-                                ) {
-                                    Icon(
-                                        imageVector = activeSpec.icon,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = activeSpec.title,
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            val toggleInfo = activeSpec.toggleInfo
-                            if (compactRail && toggleInfo != null) {
-                                Switch(
-                                    checked = toggleInfo.checked,
-                                    onCheckedChange = { next ->
-                                        controller.setExpanded(pageTab, activeSpec.sectionKey, next)
-                                        toggleInfo.onCheckedChange(next)
-                                    },
-                                    modifier = Modifier.testTag(toggleInfo.toggleTag)
-                                )
-                            }
-                            IconButton(
-                                onClick = { controller.closeActiveSection(pageTab) },
-                                modifier = Modifier.testTag("${activeSpec.sectionKey}_minimize_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = "Close ${activeSpec.title}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        HorizontalDivider(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                        )
                         Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(detailScrollState)
-                                .padding(horizontal = 12.dp, vertical = 12.dp)
-                                .testTag("settings_right_section_content")
+                                .fillMaxSize()
+                                .widthIn(max = maxContentWidth)
+                                .padding(horizontal = horizontalPadding, vertical = 10.dp)
                         ) {
-                            activeSpec.content(this)
-                            Spacer(modifier = Modifier.height(16.dp))
+                            // Pinned subheader subtitle bar (remains in view while scrolling the folder)
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                tonalElevation = 0.dp,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("${spec.sectionKey}_folder_subtitle")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = { controller.closeActiveSection(pageTab) },
+                                        modifier = Modifier.testTag("${spec.sectionKey}_minimize_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                            contentDescription = "Back to ${pageTab.label}",
+                                            tint = MaterialTheme.colorScheme.onSurface,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    if (spec.icon != null) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                        ) {
+                                            Icon(
+                                                imageVector = spec.icon,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = spec.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontSize = 15.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        val subtitleCaption = if (!spec.subtitle.isNullOrBlank()) {
+                                            "${pageTab.label} · ${spec.subtitle}"
+                                        } else {
+                                            pageTab.label
+                                        }
+                                        Text(
+                                            text = subtitleCaption,
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontSize = 12.sp,
+                                                lineHeight = 16.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    val toggleInfo = spec.toggleInfo
+                                    if (toggleInfo != null) {
+                                        Switch(
+                                            checked = toggleInfo.checked,
+                                            onCheckedChange = { next ->
+                                                controller.setExpanded(pageTab, spec.sectionKey, next)
+                                                toggleInfo.onCheckedChange(next)
+                                            },
+                                            modifier = Modifier.testTag(toggleInfo.toggleTag)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Scrollable separate folder surface
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                tonalElevation = 0.dp,
+                                border = BorderStroke(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .testTag("${spec.sectionKey}_right_pane")
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .verticalScroll(detailScrollState)
+                                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                                        .testTag("settings_right_section_content")
+                                ) {
+                                    spec.content(this)
+                                    Spacer(modifier = Modifier.height(20.dp))
+                                }
+                            }
                         }
                     }
                 }
@@ -495,7 +558,6 @@ internal fun SettingsDropdownSectionCard(
 ) {
     val expansionController = LocalSettingsSectionExpansionState.current
     val pageTab = LocalSettingsPageTab.current
-    val compactRail = LocalSettingsHeaderRailCompact.current
     val useRightPane = expansionController?.useRightSectionPane == true
     val sectionKey = sectionTag ?: title
     val rememberedExpanded = remember(sectionKey, expansionController) {
@@ -564,78 +626,6 @@ internal fun SettingsDropdownSectionCard(
     val minimizeSection: () -> Unit = {
         inlineExpanded = false
         expansionController?.setExpanded(pageTab, sectionKey, false)
-    }
-
-    if (useRightPane && compactRail) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (expanded) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            },
-            contentColor = if (expanded) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            tonalElevation = 0.dp,
-            border = BorderStroke(
-                width = if (expanded) 1.5.dp else 1.dp,
-                color = if (expanded) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
-                }
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp)
-                .then(if (sectionTag != null) Modifier.testTag(sectionTag) else Modifier)
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clickable(onClick = toggleExpand)
-                    .then(
-                        if (sectionTag != null) Modifier.testTag("${sectionTag}_header") else Modifier
-                    )
-                    .padding(horizontal = 6.dp, vertical = 10.dp)
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (expanded) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.5.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium
-                    ),
-                    color = if (expanded) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        return
     }
 
     Column(
@@ -898,7 +888,6 @@ internal fun SettingsToggleDropdownCard(
 ) {
     val expansionController = LocalSettingsSectionExpansionState.current
     val pageTab = LocalSettingsPageTab.current
-    val compactRail = LocalSettingsHeaderRailCompact.current
     val useRightPane = expansionController?.useRightSectionPane == true
     val rememberedExpanded = remember(sectionTag, expansionController) {
         expansionController?.getExpanded(sectionTag)
@@ -969,97 +958,6 @@ internal fun SettingsToggleDropdownCard(
     val minimizeSection: () -> Unit = {
         inlineExpanded = false
         expansionController?.setExpanded(pageTab, sectionTag, false)
-    }
-
-    if (useRightPane && compactRail) {
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = if (showContent) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            },
-            contentColor = if (showContent) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            tonalElevation = 0.dp,
-            border = BorderStroke(
-                width = if (showContent) 1.5.dp else 1.dp,
-                color = if (showContent) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-                } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
-                }
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp)
-                .testTag(sectionTag)
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clickable {
-                        if (checked || allowExpandWhenUnchecked) {
-                            val nextExpanded = !expanded
-                            inlineExpanded = nextExpanded
-                            expansionController?.setExpanded(pageTab, sectionTag, nextExpanded)
-                        } else {
-                            onCheckedChange(true)
-                            inlineExpanded = true
-                            expansionController?.setExpanded(pageTab, sectionTag, true)
-                        }
-                    }
-                    .testTag("${sectionTag}_header")
-                    .padding(horizontal = 6.dp, vertical = 9.dp)
-            ) {
-                if (icon != null) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (showContent) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else if (checked) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.5.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = if (showContent) FontWeight.SemiBold else FontWeight.Medium
-                    ),
-                    color = if (showContent) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
-                    textAlign = TextAlign.Center,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = if (checked) "On" else "Off",
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    color = if (checked) {
-                        if (showContent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                )
-            }
-        }
-        return
     }
 
     Column(
@@ -1204,7 +1102,7 @@ internal fun SettingsToggleDropdownCard(
                         expansionController?.setExpanded(pageTab, sectionTag, next)
                         onCheckedChange(next)
                     },
-                    modifier = Modifier.testTag(toggleTag)
+                    modifier = if (useRightPane && showContent) Modifier else Modifier.testTag(toggleTag)
                 )
             }
         }
