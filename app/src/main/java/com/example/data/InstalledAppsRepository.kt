@@ -26,6 +26,7 @@ import com.example.model.AppOverride
 import com.example.model.ExternalIconPackInfo
 import com.example.model.IconPackDrawableEntry
 import com.example.model.LauncherAppInfo
+import com.example.ui.components.toImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -137,7 +138,7 @@ class InstalledAppsRepository(private val context: Context) {
                 val pkg = activityInfo.packageName
                 if (pkg == selfPackage) return@mapNotNull null
                 val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
-                val icon = runCatching { info.loadIcon(pm) }.getOrNull()
+                val icon = runCatching { info.loadIcon(pm) }.getOrNull()?.also { it.toImageBitmap() }
                 val pkgInfo = pkgInfoCache.getOrPut(pkg) {
                     runCatching {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -305,7 +306,9 @@ class InstalledAppsRepository(private val context: Context) {
         runCatching {
             val pm = context.packageManager
             val res = pm.getResourcesForApplication(packPackage)
-            parseIconPackFromResources(res, packPackage, installedAppsList, appOverrides)
+            parseIconPackFromResources(res, packPackage, installedAppsList, appOverrides).also { map ->
+                map.values.forEach { it.toImageBitmap() }
+            }
         }.getOrDefault(emptyMap())
     }
 

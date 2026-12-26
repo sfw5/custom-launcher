@@ -494,6 +494,7 @@ fun AppDrawerCategoryFoldersGrid(
     externalIconMap: Map<String, Drawable>,
     gridState: LazyGridState,
     folderScrollState: ScrollState = rememberScrollState(),
+    preResolvedFolders: List<DrawerCategoryFolder>? = null,
     onOpenFolder: (DrawerCategoryFolder) -> Unit,
     onCustomizeFolder: (DrawerCategoryFolder, Rect?) -> Unit = { _, _ -> },
     onStartCategoryDrag: ((DrawerCategoryFolder, Offset) -> Unit)? = null,
@@ -504,13 +505,13 @@ fun AppDrawerCategoryFoldersGrid(
     onResetAutoFolders: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val (folders, _) = remember(
+    val folders = preResolvedFolders ?: remember(
         apps,
         preferences.drawerFolders,
         preferences.drawerFoldersCustomized,
         preferences.drawerRecentCategoryHidden
     ) {
-        resolveEffectiveDrawerFolders(apps, preferences)
+        resolveEffectiveDrawerFolders(apps, preferences).first
     }
     val contentTint = drawerContentColor(preferences)
     val haptic = LocalHapticFeedback.current
@@ -694,7 +695,25 @@ fun AppDrawerCategoryFoldersGrid(
                 .padding(top = effectiveTopPad, bottom = effectiveBottomPad)
         ) {
             val dragThresholdPx = with(density) { 28.dp.toPx() }
-            val rows = folders.chunked(targetCols)
+            val rows = remember(folders, targetCols) { folders.chunked(targetCols) }
+            val folderLabelStyle = drawerLabelTextStyle(preferences)
+            val cardMetrics = remember(
+                cardVisualSide,
+                folderScale,
+                roundnessPercent,
+                preferences.drawerIconSizeDp,
+                cardFitRatio,
+                preferences.drawerFolderPaddingDp
+            ) {
+                resolveDrawerFolderMetrics(
+                    availableSide = cardVisualSide,
+                    folderScale = folderScale,
+                    roundnessPercent = roundnessPercent,
+                    drawerIconSizeDp = preferences.drawerIconSizeDp,
+                    cardFitRatio = cardFitRatio,
+                    bezelPaddingDp = preferences.drawerFolderPaddingDp
+                )
+            }
             rows.forEach { rowFolders ->
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(expandedRowSpacing, Alignment.CenterHorizontally),
@@ -733,7 +752,7 @@ fun AppDrawerCategoryFoldersGrid(
                             }
                         }
 
-                        val pressScale by animateFloatAsState(
+                        val pressScaleState = animateFloatAsState(
                             targetValue = if (isPressed) 0.94f else 1f,
                             animationSpec = spring(dampingRatio = 0.65f, stiffness = 560f),
                             label = "drawer_folder_press_scale"
@@ -752,8 +771,9 @@ fun AppDrawerCategoryFoldersGrid(
                                     }
                                 }
                                 .graphicsLayer {
-                                    scaleX = pressScale
-                                    scaleY = pressScale
+                                    val s = pressScaleState.value
+                                    scaleX = s
+                                    scaleY = s
                                 }
                                 .clip(RoundedCornerShape(18.dp))
                                 .semantics(mergeDescendants = true) {
@@ -927,55 +947,44 @@ fun AppDrawerCategoryFoldersGrid(
                                         )
                                     }
                                 } else {
-                                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                                        val availableSide = minOf(maxWidth, maxHeight)
-                                        val metrics = resolveDrawerFolderMetrics(
-                                            availableSide = availableSide,
-                                            folderScale = folderScale,
-                                            roundnessPercent = roundnessPercent,
-                                            drawerIconSizeDp = preferences.drawerIconSizeDp,
-                                            cardFitRatio = cardFitRatio,
-                                            bezelPaddingDp = preferences.drawerFolderPaddingDp
-                                        )
-                                        val miniIconSize = metrics.miniIconSize
-                                        Column(
-                                            verticalArrangement = Arrangement.spacedBy(
-                                                metrics.iconSpacing,
-                                                Alignment.CenterVertically
-                                            ),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .padding(metrics.innerPadding)
-                                        ) {
-                                            for (row in 0..1) {
-                                                Row(
-                                                    horizontalArrangement = Arrangement.spacedBy(
-                                                        metrics.iconSpacing,
-                                                        Alignment.CenterHorizontally
-                                                    ),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    for (col in 0..1) {
-                                                        val app = previewApps.getOrNull(row * 2 + col)
-                                                        Box(
-                                                            contentAlignment = Alignment.Center,
-                                                            modifier = Modifier.size(miniIconSize)
-                                                        ) {
-                                                            if (app != null) {
-                                                                val override = preferences.appOverrides[app.key.serialized()]
-                                                                val ext = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
-                                                                    ?: externalIconMap[app.key.packageName]
-                                                                ThemedAppIcon(
-                                                                    app = app,
-                                                                    iconPackStyle = preferences.iconPackStyle,
-                                                                    size = miniIconSize,
-                                                                    override = override,
-                                                                    externalDrawable = ext
-                                                                )
-                                                            } else {
-                                                                Spacer(modifier = Modifier.size(miniIconSize))
-                                                            }
+                                    val miniIconSize = cardMetrics.miniIconSize
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(
+                                            cardMetrics.iconSpacing,
+                                            Alignment.CenterVertically
+                                        ),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(cardMetrics.innerPadding)
+                                    ) {
+                                        for (row in 0..1) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(
+                                                    cardMetrics.iconSpacing,
+                                                    Alignment.CenterHorizontally
+                                                ),
+                                                modifier = Modifier.fillMaxWidth()
+                                            ) {
+                                                for (col in 0..1) {
+                                                    val app = previewApps.getOrNull(row * 2 + col)
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier.size(miniIconSize)
+                                                    ) {
+                                                        if (app != null) {
+                                                            val override = preferences.appOverrides[app.key.serialized()]
+                                                            val ext = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
+                                                                ?: externalIconMap[app.key.packageName]
+                                                            ThemedAppIcon(
+                                                                app = app,
+                                                                iconPackStyle = preferences.iconPackStyle,
+                                                                size = miniIconSize,
+                                                                override = override,
+                                                                externalDrawable = ext
+                                                            )
+                                                        } else {
+                                                            Spacer(modifier = Modifier.size(miniIconSize))
                                                         }
                                                     }
                                                 }
@@ -1006,7 +1015,7 @@ fun AppDrawerCategoryFoldersGrid(
                             ) {
                                 AppLabelText(
                                     text = "${folder.name} (${folder.apps.size})",
-                                    style = drawerLabelTextStyle(preferences),
+                                    style = folderLabelStyle,
                                     highContrast = preferences.effectiveDrawerLabelHighContrast,
                                     maxLines = 1
                                 )

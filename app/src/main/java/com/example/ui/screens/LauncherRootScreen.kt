@@ -3592,7 +3592,11 @@ private fun LauncherPagerHome(
                     onLaunchApp = { app ->
                         launchAppWithAnimation(app)
                     },
-                    onDismiss = { showQuickSearch = false }
+                    onDismiss = { showQuickSearch = false },
+                    onOpenSettingsTab = { tab ->
+                        showQuickSearch = false
+                        onOpenSettings(tab)
+                    }
                 )
             }
 

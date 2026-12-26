@@ -3,13 +3,10 @@ package com.example.ui.screens
 import android.graphics.drawable.Drawable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1796,7 +1793,7 @@ private fun PersistentGoogleSearchBar(
     val promptLabel = when {
         style == SearchBarStyle.MINI_PILL -> "Search"
         isGoogleMode -> "Search Google"
-        else -> "Search apps & web"
+        else -> "Search apps, settings & web"
     }
     val rawRadiusDp = (if (preferences.searchBarMatchDock) {
         preferences.dockCornerRadiusDp
@@ -2062,17 +2059,19 @@ fun HomeAppTile(
     var isLaunchingPop by remember { mutableStateOf(false) }
     var isHoldingWiggle by remember { mutableStateOf(false) }
 
-    val wiggleTransition = rememberInfiniteTransition(label = "icon_wiggle")
-    val wiggleAngle by wiggleTransition.animateFloat(
-        initialValue = -4.2f,
-        targetValue = 4.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "icon_wiggle_angle"
-    )
-    val tileScale by animateFloatAsState(
+    val wiggleAngle = remember { Animatable(0f) }
+    LaunchedEffect(isHoldingWiggle) {
+        if (isHoldingWiggle) {
+            wiggleAngle.snapTo(-4.2f)
+            while (true) {
+                wiggleAngle.animateTo(4.2f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+                wiggleAngle.animateTo(-4.2f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+            }
+        } else if (wiggleAngle.value != 0f) {
+            wiggleAngle.snapTo(0f)
+        }
+    }
+    val tileScaleState = animateFloatAsState(
         targetValue = when {
             isHoldingWiggle -> 1.09f
             isLaunchingPop -> 1.13f
@@ -2241,9 +2240,10 @@ fun HomeAppTile(
                 tileSize.value = Offset(coords.size.width.toFloat(), coords.size.height.toFloat())
             }
             .graphicsLayer {
-                rotationZ = if (isHoldingWiggle) wiggleAngle else 0f
-                scaleX = tileScale
-                scaleY = tileScale
+                val scale = tileScaleState.value
+                rotationZ = wiggleAngle.value
+                scaleX = scale
+                scaleY = scale
             }
             .then(gestureModifier)
             .padding(vertical = 2.dp, horizontal = 2.dp)

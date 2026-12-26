@@ -5,13 +5,10 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -122,6 +119,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -570,6 +568,7 @@ fun AppDrawerScreen(
                                 externalIconMap = externalIconMap,
                                 gridState = folderGridState,
                                 folderScrollState = folderScrollState,
+                                preResolvedFolders = resolvedFolders,
                                 onOpenFolder = { folder -> updateActiveFolderId(folder.id) },
                                 onCustomizeFolder = { folder, _ ->
                                     editingDrawerFolder = folder
@@ -641,6 +640,11 @@ fun AppDrawerScreen(
                                 ) {
                                     val listSectionAccent = preferences.effectiveDrawerLabelColorHex?.let { Color(it) }
                                         ?: drawerContentColor(preferences)
+                                    val listLabelStyle = drawerLabelTextStyle(
+                                        preferences = preferences,
+                                        scaleFactor = 1.2f,
+                                        textAlign = TextAlign.Start
+                                    )
                                     LazyColumn(
                                         state = listState,
                                         userScrollEnabled = !isDraggingApp,
@@ -651,7 +655,7 @@ fun AppDrawerScreen(
                                             .testTag("drawer_vertical_list")
                                     ) {
                                         if (showRecentBlock) {
-                                            item(key = "header_recent_apps") {
+                                            item(key = "header_recent_apps", contentType = "drawer_header") {
                                                 DrawerSectionHeader(
                                                     title = "Recent",
                                                     icon = Icons.Outlined.History,
@@ -664,7 +668,8 @@ fun AppDrawerScreen(
                                             if (listCols > 1) {
                                                 items(
                                                     items = recentRows,
-                                                    key = { row -> "recent_row_${row.first().key.serialized()}" }
+                                                    key = { row -> "recent_row_${row.first().key.serialized()}" },
+                                                    contentType = { "drawer_list_multi_row" }
                                                 ) { rowApps ->
                                                     Row(
                                                         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -680,6 +685,7 @@ fun AppDrawerScreen(
                                                                 onStartAppDrag = onStartAppDrag,
                                                                 onUpdateAppDrag = onUpdateAppDrag,
                                                                 onEndAppDrag = onEndAppDrag,
+                                                                labelStyleOverride = listLabelStyle,
                                                                 modifier = Modifier.weight(1f)
                                                             )
                                                         }
@@ -689,7 +695,11 @@ fun AppDrawerScreen(
                                                     }
                                                 }
                                             } else {
-                                                items(recentApps, key = { "recent_${it.key.serialized()}" }) { app ->
+                                                items(
+                                                    items = recentApps,
+                                                    key = { "recent_${it.key.serialized()}" },
+                                                    contentType = { "drawer_list_row" }
+                                                ) { app ->
                                                     DrawerListAppRow(
                                                         app = app,
                                                         preferences = preferences,
@@ -698,18 +708,19 @@ fun AppDrawerScreen(
                                                         onLongPressApp = onLongPressApp,
                                                         onStartAppDrag = onStartAppDrag,
                                                         onUpdateAppDrag = onUpdateAppDrag,
-                                                        onEndAppDrag = onEndAppDrag
+                                                        onEndAppDrag = onEndAppDrag,
+                                                        labelStyleOverride = listLabelStyle
                                                     )
                                                 }
                                             }
-                                            item(key = "divider_recent_apps") {
+                                            item(key = "divider_recent_apps", contentType = "drawer_divider") {
                                                 HorizontalDivider(
                                                     thickness = 1.25.dp,
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                                     color = listSectionAccent.copy(alpha = 0.36f)
                                                 )
                                             }
-                                            item(key = "header_all_apps") {
+                                            item(key = "header_all_apps", contentType = "drawer_header") {
                                                 DrawerSectionHeader(
                                                     title = "All Apps",
                                                     icon = Icons.Outlined.Apps,
@@ -721,7 +732,8 @@ fun AppDrawerScreen(
                                         if (listCols > 1) {
                                             items(
                                                 items = visibleRows,
-                                                key = { row -> "row_${row.first().key.serialized()}" }
+                                                key = { row -> "row_${row.first().key.serialized()}" },
+                                                contentType = { "drawer_list_multi_row" }
                                             ) { rowApps ->
                                                 Row(
                                                     horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -737,6 +749,7 @@ fun AppDrawerScreen(
                                                             onStartAppDrag = onStartAppDrag,
                                                             onUpdateAppDrag = onUpdateAppDrag,
                                                             onEndAppDrag = onEndAppDrag,
+                                                            labelStyleOverride = listLabelStyle,
                                                             modifier = Modifier.weight(1f)
                                                         )
                                                     }
@@ -746,7 +759,11 @@ fun AppDrawerScreen(
                                                 }
                                             }
                                         } else {
-                                            items(visibleApps, key = { it.key.serialized() }) { app ->
+                                            items(
+                                                items = visibleApps,
+                                                key = { it.key.serialized() },
+                                                contentType = { "drawer_list_row" }
+                                            ) { app ->
                                                 DrawerListAppRow(
                                                     app = app,
                                                     preferences = preferences,
@@ -755,12 +772,13 @@ fun AppDrawerScreen(
                                                     onLongPressApp = onLongPressApp,
                                                     onStartAppDrag = onStartAppDrag,
                                                     onUpdateAppDrag = onUpdateAppDrag,
-                                                    onEndAppDrag = onEndAppDrag
+                                                    onEndAppDrag = onEndAppDrag,
+                                                    labelStyleOverride = listLabelStyle
                                                 )
                                             }
                                         }
                                         if (query.isNotBlank()) {
-                                            item {
+                                            item(contentType = "drawer_web_search") {
                                                 WebSearchRow(
                                                     query = query,
                                                     onClick = { openWebSearch(query) }
@@ -813,6 +831,7 @@ fun AppDrawerScreen(
                                     cellHeight = cellHeight,
                                     labelReserveDp = labelExtra.dp
                                 )
+                                val gridLabelStyle = drawerLabelTextStyle(preferences = preferences)
                                 LazyVerticalGrid(
                                     state = gridState,
                                     columns = GridCells.Fixed(cols),
@@ -827,7 +846,8 @@ fun AppDrawerScreen(
                                     if (recentGridApps.isNotEmpty()) {
                                         item(
                                             key = "recent_grid_section",
-                                            span = { GridItemSpan(maxLineSpan) }
+                                            span = { GridItemSpan(maxLineSpan) },
+                                            contentType = "drawer_recent_section"
                                         ) {
                                             Column(modifier = Modifier.fillMaxWidth()) {
                                                 Column(
@@ -866,6 +886,7 @@ fun AppDrawerScreen(
                                                                 onStartAppDrag = onStartAppDrag,
                                                                 onUpdateAppDrag = onUpdateAppDrag,
                                                                 onEndAppDrag = onEndAppDrag,
+                                                                labelStyleOverride = gridLabelStyle,
                                                                 iconSizeDpOverride = iconDp,
                                                                 modifier = Modifier
                                                                     .weight(1f)
@@ -897,7 +918,11 @@ fun AppDrawerScreen(
                                             }
                                         }
                                     }
-                                    items(visibleApps, key = { it.key.serialized() }) { app ->
+                                    items(
+                                        items = visibleApps,
+                                        key = { it.key.serialized() },
+                                        contentType = { "drawer_grid_tile" }
+                                    ) { app ->
                                         DrawerGridAppTile(
                                             app = app,
                                             preferences = preferences,
@@ -907,6 +932,7 @@ fun AppDrawerScreen(
                                             onStartAppDrag = onStartAppDrag,
                                             onUpdateAppDrag = onUpdateAppDrag,
                                             onEndAppDrag = onEndAppDrag,
+                                            labelStyleOverride = gridLabelStyle,
                                             iconSizeDpOverride = iconDp,
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1208,6 +1234,7 @@ private fun HorizontalPagedDrawerContent(
         val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { pages.size })
         val dotTint = preferences.effectiveDrawerLabelColorHex?.let { Color(it) }
             ?: drawerContentColor(preferences)
+        val pagedLabelStyle = drawerLabelTextStyle(preferences = preferences)
 
         LaunchedEffect(pagerState.currentPage) {
             onPageChanged(pagerState.currentPage)
@@ -1254,6 +1281,7 @@ private fun HorizontalPagedDrawerContent(
                                 onStartAppDrag = onStartAppDrag,
                                 onUpdateAppDrag = onUpdateAppDrag,
                                 onEndAppDrag = onEndAppDrag,
+                                labelStyleOverride = pagedLabelStyle,
                                 iconSizeDpOverride = recentIconDp,
                                 modifier = Modifier
                                     .weight(1f)
@@ -1329,6 +1357,7 @@ private fun HorizontalPagedDrawerContent(
                                         onStartAppDrag = onStartAppDrag,
                                         onUpdateAppDrag = onUpdateAppDrag,
                                         onEndAppDrag = onEndAppDrag,
+                                        labelStyleOverride = pagedLabelStyle,
                                         iconSizeDpOverride = iconDp,
                                         modifier = Modifier
                                             .weight(1f)
@@ -1394,6 +1423,7 @@ private fun DrawerListAppRow(
     onStartAppDrag: (LauncherAppInfo, Offset) -> Unit,
     onUpdateAppDrag: (Offset) -> Unit,
     onEndAppDrag: (cancelled: Boolean) -> Unit,
+    labelStyleOverride: TextStyle? = null,
     modifier: Modifier = Modifier
 ) {
     val override = preferences.appOverrides[app.key.serialized()]
@@ -1436,7 +1466,7 @@ private fun DrawerListAppRow(
             Column(modifier = Modifier.weight(1f)) {
                 AppLabelText(
                     text = displayLabel,
-                    style = drawerLabelTextStyle(
+                    style = labelStyleOverride ?: drawerLabelTextStyle(
                         preferences = preferences,
                         scaleFactor = 1.2f,
                         textAlign = TextAlign.Start
@@ -1468,6 +1498,7 @@ internal fun DrawerGridAppTile(
     onUpdateAppDrag: (Offset) -> Unit,
     onEndAppDrag: (cancelled: Boolean) -> Unit,
     labelColorOverride: Color? = null,
+    labelStyleOverride: TextStyle? = null,
     iconSizeDpOverride: Int? = null,
     isInteractive: Boolean = true,
     modifier: Modifier = Modifier
@@ -1510,7 +1541,7 @@ internal fun DrawerGridAppTile(
             Spacer(modifier = Modifier.height(6.dp))
             AppLabelText(
                 text = displayLabel,
-                style = drawerLabelTextStyle(
+                style = labelStyleOverride ?: drawerLabelTextStyle(
                     preferences = preferences,
                     colorOverride = labelColorOverride
                 ),
@@ -1566,17 +1597,19 @@ private fun Modifier.drawerAppDragGesture(
         }
     }
 
-    val wiggleTransition = rememberInfiniteTransition(label = "drawer_icon_wiggle")
-    val wiggleAngle by wiggleTransition.animateFloat(
-        initialValue = -4.2f,
-        targetValue = 4.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 120, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "drawer_wiggle_angle"
-    )
-    val tileScale by animateFloatAsState(
+    val wiggleAngle = remember(app.key) { Animatable(0f) }
+    LaunchedEffect(isHoldingWiggle) {
+        if (isHoldingWiggle) {
+            wiggleAngle.snapTo(-4.2f)
+            while (true) {
+                wiggleAngle.animateTo(4.2f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+                wiggleAngle.animateTo(-4.2f, tween(durationMillis = 120, easing = FastOutSlowInEasing))
+            }
+        } else if (wiggleAngle.value != 0f) {
+            wiggleAngle.snapTo(0f)
+        }
+    }
+    val tileScaleState = animateFloatAsState(
         targetValue = when {
             isHoldingWiggle -> 1.08f
             isLaunchingPop -> 1.12f
@@ -1748,9 +1781,10 @@ private fun Modifier.drawerAppDragGesture(
             }
         }
         .graphicsLayer {
-            rotationZ = if (isHoldingWiggle) wiggleAngle else 0f
-            scaleX = tileScale
-            scaleY = tileScale
+            val scale = tileScaleState.value
+            rotationZ = wiggleAngle.value
+            scaleX = scale
+            scaleY = scale
         }
 }
 

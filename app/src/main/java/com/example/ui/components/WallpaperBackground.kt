@@ -59,6 +59,7 @@ import com.example.model.WallpaperStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -66,11 +67,49 @@ private const val MAX_BLUR_CACHE_ENTRIES = 16
 private val blurredWallpaperCache = ConcurrentHashMap<String, ImageBitmap>()
 private val wallpaperLuminanceCache = ConcurrentHashMap<String, Float>()
 
-@Volatile
-private var cachedSystemWallpaperTriple: Triple<Color, Color, Color>? = null
+private val systemWallpaperTripleState = mutableStateOf<Triple<Color, Color, Color>?>(null)
+private val systemWallpaperLuminanceState = mutableStateOf<Float?>(null)
+private val systemWallpaperListenerRegistered = AtomicBoolean(false)
 
-@Volatile
-private var cachedSystemWallpaperLuminance: Float? = null
+private fun ensureSystemWallpaperColorsObserved(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+    val appContext = context.applicationContext ?: context
+    if (systemWallpaperLuminanceState.value == null || systemWallpaperTripleState.value == null) {
+        val colors = runCatching {
+            WallpaperManager.getInstance(appContext).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
+        }.getOrNull()
+        if (colors != null) {
+            val p = Color(colors.primaryColor.toArgb())
+            val s = colors.secondaryColor?.let { Color(it.toArgb()) } ?: p
+            val t = colors.tertiaryColor?.let { Color(it.toArgb()) } ?: s
+            systemWallpaperTripleState.value = Triple(p, s, t)
+            wallpaperColorsLuminance(colors)?.let { systemWallpaperLuminanceState.value = it }
+        }
+    }
+    if (systemWallpaperListenerRegistered.compareAndSet(false, true)) {
+        val wm = runCatching { WallpaperManager.getInstance(appContext) }.getOrNull()
+        if (wm != null) {
+            val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
+                if (colors != null && (which and WallpaperManager.FLAG_SYSTEM) != 0) {
+                    val p = Color(colors.primaryColor.toArgb())
+                    val s = colors.secondaryColor?.let { Color(it.toArgb()) } ?: p
+                    val t = colors.tertiaryColor?.let { Color(it.toArgb()) } ?: s
+                    systemWallpaperTripleState.value = Triple(p, s, t)
+                    wallpaperColorsLuminance(colors)?.let { systemWallpaperLuminanceState.value = it }
+                }
+            }
+            val registered = runCatching {
+                wm.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
+                true
+            }.getOrDefault(false)
+            if (!registered) {
+                systemWallpaperListenerRegistered.set(false)
+            }
+        } else {
+            systemWallpaperListenerRegistered.set(false)
+        }
+    }
+}
 
 private fun wallpaperDrawableResId(style: WallpaperStyle): Int? = when (style) {
     WallpaperStyle.ALPINE_DAWN -> R.drawable.img_wallpaper_alpine_dawn
@@ -247,25 +286,18 @@ private fun rememberSystemWallpaperColors(
     fallbackSecondary: Color,
     fallbackTertiary: Color
 ): Triple<Color, Color, Color> {
-    val context = LocalContext.current
-    return remember(useSystemColors, fallbackPrimary, fallbackSecondary, fallbackTertiary) {
-        if (!useSystemColors || Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+    if (!useSystemColors || Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+        return remember(fallbackPrimary, fallbackSecondary, fallbackTertiary) {
             Triple(fallbackPrimary, fallbackSecondary, fallbackTertiary)
-        } else {
-            cachedSystemWallpaperTriple ?: run {
-                val colors = runCatching {
-                    WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-                }.getOrNull()
-                if (colors != null) {
-                    val p = Color(colors.primaryColor.toArgb())
-                    val s = colors.secondaryColor?.let { Color(it.toArgb()) } ?: p
-                    val t = colors.tertiaryColor?.let { Color(it.toArgb()) } ?: s
-                    Triple(p, s, t).also { cachedSystemWallpaperTriple = it }
-                } else {
-                    Triple(fallbackPrimary, fallbackSecondary, fallbackTertiary)
-                }
-            }
         }
+    }
+    val context = LocalContext.current
+    remember(context) {
+        ensureSystemWallpaperColorsObserved(context)
+        Unit
+    }
+    return systemWallpaperTripleState.value ?: remember(fallbackPrimary, fallbackSecondary, fallbackTertiary) {
+        Triple(fallbackPrimary, fallbackSecondary, fallbackTertiary)
     }
 }
 
@@ -937,6 +969,14 @@ fun rememberAdaptiveWallpaperLuminance(
     val context = LocalContext.current
     val fallbackLuminance = MaterialTheme.colorScheme.background.luminance()
 
+    if (style == WallpaperStyle.SYSTEM_LIVE) {
+        remember(context) {
+            ensureSystemWallpaperColorsObserved(context)
+            Unit
+        }
+        return systemWallpaperLuminanceState.value ?: fallbackLuminance
+    }
+
     val cacheKey = remember(style, customWallpaperUri) {
         when (style) {
             WallpaperStyle.ALPINE_DAWN -> "res_alpine_dawn"
@@ -968,21 +1008,7 @@ fun rememberAdaptiveWallpaperLuminance(
                     wallpaperLuminanceCache["res_mist"] ?: 0.70f
                 }
             }
-            WallpaperStyle.SYSTEM_LIVE -> {
-                cachedSystemWallpaperLuminance ?: run {
-                    val systemColors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                        runCatching {
-                            WallpaperManager.getInstance(context)
-                                .getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
-                        }.getOrNull()
-                    } else null
-                    val computed = wallpaperColorsLuminance(systemColors)
-                    if (computed != null) {
-                        cachedSystemWallpaperLuminance = computed
-                    }
-                    computed ?: fallbackLuminance
-                }
-            }
+            WallpaperStyle.SYSTEM_LIVE -> fallbackLuminance
         }
     }
 
@@ -1008,30 +1034,6 @@ fun rememberAdaptiveWallpaperLuminance(
                 }
             }
             if (sampled != null) luminance = sampled
-        }
-    }
-
-    if (style == WallpaperStyle.SYSTEM_LIVE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-        DisposableEffect(context, style) {
-            val wm = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
-            val listener = WallpaperManager.OnColorsChangedListener { colors, which ->
-                if (colors != null && (which and WallpaperManager.FLAG_SYSTEM) != 0) {
-                    val p = Color(colors.primaryColor.toArgb())
-                    val s = colors.secondaryColor?.let { Color(it.toArgb()) } ?: p
-                    val t = colors.tertiaryColor?.let { Color(it.toArgb()) } ?: s
-                    cachedSystemWallpaperTriple = Triple(p, s, t)
-                    wallpaperColorsLuminance(colors)?.let {
-                        cachedSystemWallpaperLuminance = it
-                        luminance = it
-                    }
-                }
-            }
-            runCatching {
-                wm?.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper()))
-            }
-            onDispose {
-                runCatching { wm?.removeOnColorsChangedListener(listener) }
-            }
         }
     }
 
@@ -1442,12 +1444,73 @@ private fun FrostedSurfaceContainer(
         null
     }
 
+    val blurOpacityFactor = (clampedOpacity / 0.25f).coerceIn(0f, 1f)
+    val systemGradientBrush = remember(useFrosted, systemColors, fallbackSurfaceHigh, blurOpacityFactor) {
+        if (useFrosted && systemColors != null) {
+            Brush.linearGradient(
+                colors = listOf(
+                    systemColors.first.copy(alpha = 0.42f * blurOpacityFactor),
+                    fallbackSurfaceHigh.copy(alpha = 0.65f * blurOpacityFactor),
+                    systemColors.third.copy(alpha = 0.36f * blurOpacityFactor)
+                )
+            )
+        } else {
+            null
+        }
+    }
+    val duskGradientBrush = remember(useFrosted, wallpaperStyle, fallbackPrimary, fallbackBg, fallbackSurfaceHigh, blurOpacityFactor) {
+        if (useFrosted && wallpaperStyle == WallpaperStyle.GRADIENT_DUSK) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    fallbackPrimary.copy(alpha = 0.28f * blurOpacityFactor),
+                    fallbackBg.copy(alpha = 0.55f * blurOpacityFactor),
+                    fallbackSurfaceHigh.copy(alpha = 0.45f * blurOpacityFactor)
+                )
+            )
+        } else {
+            null
+        }
+    }
+    val frostTintBrush = remember(useFrosted, baseColor, clampedOpacity) {
+        if (useFrosted) {
+            val frostTintAlpha = (clampedOpacity * 0.78f).coerceIn(0.10f, 0.90f)
+            Brush.verticalGradient(
+                colors = listOf(
+                    baseColor.copy(alpha = (frostTintAlpha * 1.12f).coerceAtMost(0.95f)),
+                    baseColor.copy(alpha = frostTintAlpha),
+                    baseColor.copy(alpha = (frostTintAlpha * 0.88f).coerceAtMost(0.95f))
+                )
+            )
+        } else {
+            null
+        }
+    }
+    val sheenBrush = remember(useFrosted, baseColor, clampedBlur, clampedOpacity) {
+        if (useFrosted) {
+            val blurStrength = (clampedBlur / 24f).coerceIn(0.15f, 1f)
+            val sheenBase = if (baseColor.luminance() > 0.5f) {
+                Color.White
+            } else {
+                Color.White.copy(alpha = 0.85f)
+            }
+            Brush.verticalGradient(
+                colors = listOf(
+                    sheenBase.copy(alpha = 0.20f * blurStrength * (1f - (clampedOpacity * 0.25f))),
+                    sheenBase.copy(alpha = 0.05f * blurStrength),
+                    sheenBase.copy(alpha = 0.12f * blurStrength)
+                )
+            )
+        } else {
+            null
+        }
+    }
+    val solidFillColor = remember(baseColor, clampedOpacity) { baseColor.copy(alpha = clampedOpacity) }
+
     Box(
         modifier = modifier
             .clip(shape)
             .drawBehind {
                 if (useFrosted) {
-                    val blurOpacityFactor = (clampedOpacity / 0.25f).coerceIn(0f, 1f)
                     if (cachedBlurredBitmap != null && size.width > 0f && size.height > 0f) {
                         val bw = cachedBlurredBitmap.width
                         val bh = cachedBlurredBitmap.height
@@ -1476,55 +1539,20 @@ private fun FrostedSurfaceContainer(
                                 filterQuality = FilterQuality.Medium
                             )
                         }
-                    } else if (systemColors != null) {
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    systemColors.first.copy(alpha = 0.42f * blurOpacityFactor),
-                                    fallbackSurfaceHigh.copy(alpha = 0.65f * blurOpacityFactor),
-                                    systemColors.third.copy(alpha = 0.36f * blurOpacityFactor)
-                                )
-                            )
-                        )
-                    } else if (wallpaperStyle == WallpaperStyle.GRADIENT_DUSK) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    fallbackPrimary.copy(alpha = 0.28f * blurOpacityFactor),
-                                    fallbackBg.copy(alpha = 0.55f * blurOpacityFactor),
-                                    fallbackSurfaceHigh.copy(alpha = 0.45f * blurOpacityFactor)
-                                )
-                            )
-                        )
+                    } else if (systemGradientBrush != null) {
+                        drawRect(brush = systemGradientBrush)
+                    } else if (duskGradientBrush != null) {
+                        drawRect(brush = duskGradientBrush)
                     }
 
-                    val frostTintAlpha = (clampedOpacity * 0.78f).coerceIn(0.10f, 0.90f)
-                    val blurStrength = (clampedBlur / 24f).coerceIn(0.15f, 1f)
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                baseColor.copy(alpha = (frostTintAlpha * 1.12f).coerceAtMost(0.95f)),
-                                baseColor.copy(alpha = frostTintAlpha),
-                                baseColor.copy(alpha = (frostTintAlpha * 0.88f).coerceAtMost(0.95f))
-                            )
-                        )
-                    )
-                    val sheenBase = if (baseColor.luminance() > 0.5f) {
-                        Color.White
-                    } else {
-                        Color.White.copy(alpha = 0.85f)
+                    if (frostTintBrush != null) {
+                        drawRect(brush = frostTintBrush)
                     }
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                sheenBase.copy(alpha = 0.20f * blurStrength * (1f - (clampedOpacity * 0.25f))),
-                                sheenBase.copy(alpha = 0.05f * blurStrength),
-                                sheenBase.copy(alpha = 0.12f * blurStrength)
-                            )
-                        )
-                    )
+                    if (sheenBrush != null) {
+                        drawRect(brush = sheenBrush)
+                    }
                 } else if (clampedOpacity > 0.005f) {
-                    drawRect(color = baseColor.copy(alpha = clampedOpacity))
+                    drawRect(color = solidFillColor)
                 }
             }
             .then(

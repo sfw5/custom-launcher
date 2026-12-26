@@ -139,7 +139,7 @@ internal fun AppearanceLivePreviewCard(
         val promptText = when {
             style == SearchBarStyle.MINI_PILL -> "Search"
             preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH -> "Search Google"
-            else -> "Search apps & web"
+            else -> "Search apps, settings & web"
         }
         val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
         val previewBarHeight: Dp? = null
@@ -834,7 +834,7 @@ internal fun LiveStylePreviewCard(
         val promptText = when {
             style == SearchBarStyle.MINI_PILL -> "Search"
             preferences.searchBarMode == SearchBarMode.GOOGLE_SEARCH -> "Search Google"
-            else -> "Search apps & web"
+            else -> "Search apps, settings & web"
         }
         val accentTint = preferences.searchBarAppIconColorHex?.let { Color(it) } ?: contentTint
         val previewBarHeight: Dp? = null

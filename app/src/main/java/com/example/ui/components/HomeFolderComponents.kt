@@ -2,12 +2,9 @@ package com.example.ui.components
 
 import android.graphics.drawable.Drawable
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -159,17 +156,19 @@ fun HomeFolderGridTile(
 
     var isPressedDown by remember(folder.id) { mutableStateOf(false) }
     var isWiggling by remember(folder.id) { mutableStateOf(false) }
-    val wiggleTransition = rememberInfiniteTransition(label = "folder_wiggle")
-    val wiggleAngle by wiggleTransition.animateFloat(
-        initialValue = -3.4f,
-        targetValue = 3.4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 120, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "folder_wiggle_angle"
-    )
-    val animatedTileScale by animateFloatAsState(
+    val wiggleAngle = remember(folder.id) { Animatable(0f) }
+    LaunchedEffect(isWiggling) {
+        if (isWiggling) {
+            wiggleAngle.snapTo(-3.4f)
+            while (true) {
+                wiggleAngle.animateTo(3.4f, tween(durationMillis = 120, easing = LinearEasing))
+                wiggleAngle.animateTo(-3.4f, tween(durationMillis = 120, easing = LinearEasing))
+            }
+        } else if (wiggleAngle.value != 0f) {
+            wiggleAngle.snapTo(0f)
+        }
+    }
+    val animatedTileScaleState = animateFloatAsState(
         targetValue = when {
             isDropTarget -> 1.13f
             isWiggling -> 1.06f
@@ -212,9 +211,10 @@ fun HomeFolderGridTile(
                 tileSize.value = Offset(coords.size.width.toFloat(), coords.size.height.toFloat())
             }
             .graphicsLayer {
-                rotationZ = if (isWiggling) wiggleAngle else 0f
-                scaleX = animatedTileScale
-                scaleY = animatedTileScale
+                val scale = animatedTileScaleState.value
+                rotationZ = wiggleAngle.value
+                scaleX = scale
+                scaleY = scale
             }
             .alpha(if (isBeingDragged) 0.22f else 1f)
             .pointerInput(folder.id) {

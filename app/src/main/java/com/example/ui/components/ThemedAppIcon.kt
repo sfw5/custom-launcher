@@ -156,6 +156,19 @@ fun Map<String, Drawable>.resolveExternalIcon(app: LauncherAppInfo): Drawable? {
         ?: if (!app.isInternalSettings) this[app.key.packageName] else null
 }
 
+private val monochromeIconColorFilter: ColorFilter = ColorFilter.colorMatrix(
+    ColorMatrix().apply { setToSaturation(0f) }
+)
+private val glassIconColorFilter: ColorFilter = ColorFilter.colorMatrix(
+    ColorMatrix().apply { setToSaturation(0.84f) }
+)
+private val pastelClayIconColorFilter: ColorFilter = ColorFilter.colorMatrix(
+    ColorMatrix().apply { setToSaturation(0.68f) }
+)
+
+private val iconBitmapCacheLock = Any()
+private val iconBitmapCache = java.util.WeakHashMap<Drawable, ImageBitmap>()
+
 @Composable
 fun ThemedAppIcon(
     app: LauncherAppInfo,
@@ -184,7 +197,7 @@ fun ThemedAppIcon(
     val customGlyph = override?.customGlyphName
 
     val effectiveDrawable = externalDrawable ?: app.icon
-    val imageBitmap = remember(effectiveDrawable, size) {
+    val imageBitmap = remember(effectiveDrawable) {
         effectiveDrawable?.toImageBitmap()
     }
 
@@ -240,9 +253,7 @@ fun ThemedAppIcon(
     }
     val imageColorFilter = remember(effectiveBuiltInStyle, primaryColor) {
         when (effectiveBuiltInStyle) {
-            IconPackStyle.MONOCHROME -> ColorFilter.colorMatrix(
-                ColorMatrix().apply { setToSaturation(0f) }
-            )
+            IconPackStyle.MONOCHROME -> monochromeIconColorFilter
             IconPackStyle.MATERIAL_TONAL -> {
                 val r = (primaryColor.red * 0.72f + 0.28f).coerceIn(0.2f, 1.15f)
                 val g = (primaryColor.green * 0.72f + 0.28f).coerceIn(0.2f, 1.15f)
@@ -258,12 +269,8 @@ fun ThemedAppIcon(
                     )
                 )
             }
-            IconPackStyle.GLASS -> ColorFilter.colorMatrix(
-                ColorMatrix().apply { setToSaturation(0.84f) }
-            )
-            IconPackStyle.PASTEL_CLAY -> ColorFilter.colorMatrix(
-                ColorMatrix().apply { setToSaturation(0.68f) }
-            )
+            IconPackStyle.GLASS -> glassIconColorFilter
+            IconPackStyle.PASTEL_CLAY -> pastelClayIconColorFilter
             else -> null
         }
     }
@@ -657,18 +664,26 @@ private fun buildLabelTextStyle(
 }
 
 fun Drawable.toImageBitmap(): ImageBitmap? {
-    return runCatching {
+    synchronized(iconBitmapCacheLock) {
+        iconBitmapCache[this]?.let { return it }
+    }
+    val rasterized = runCatching {
         if (this is BitmapDrawable && bitmap != null && !bitmap.isRecycled) {
-            return bitmap.asImageBitmap()
+            bitmap.asImageBitmap()
+        } else {
+            val width = intrinsicWidth.takeIf { it > 0 } ?: 128
+            val height = intrinsicHeight.takeIf { it > 0 } ?: 128
+            val safeW = width.coerceIn(64, 160)
+            val safeH = height.coerceIn(64, 160)
+            val bmp = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            setBounds(0, 0, canvas.width, canvas.height)
+            draw(canvas)
+            bmp.asImageBitmap()
         }
-        val width = intrinsicWidth.takeIf { it > 0 } ?: 128
-        val height = intrinsicHeight.takeIf { it > 0 } ?: 128
-        val safeW = width.coerceIn(64, 192)
-        val safeH = height.coerceIn(64, 192)
-        val bmp = Bitmap.createBitmap(safeW, safeH, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        setBounds(0, 0, canvas.width, canvas.height)
-        draw(canvas)
-        bmp.asImageBitmap()
-    }.getOrNull()
+    }.getOrNull() ?: return null
+    synchronized(iconBitmapCacheLock) {
+        iconBitmapCache[this] = rasterized
+    }
+    return rasterized
 }
