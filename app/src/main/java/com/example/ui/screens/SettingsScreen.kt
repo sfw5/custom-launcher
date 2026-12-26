@@ -6,6 +6,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -109,11 +110,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -209,6 +210,10 @@ private enum class GesturePickerCategory(val label: String, val tag: String) {
 
 private val DRAWER_COLUMN_OPTIONS = listOf(0, 2, 3, 4, 5, 6, 7, 8)
 private val DOCK_COLUMN_OPTIONS = (3..12).toList()
+
+private interface SettingsTabSectionCollector {
+    fun item(key: Any? = null, content: @Composable () -> Unit)
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -347,7 +352,8 @@ fun SettingsScreen(
         SettingsSectionExpansionController(
             getPersistedExpanded = viewModel::getSettingsSectionExpanded,
             persistExpanded = viewModel::setSettingsSectionExpanded,
-            singleOpenInGroup = !isSettingsTestEnv
+            singleOpenInGroup = !isSettingsTestEnv,
+            useRightSectionPane = !isSettingsTestEnv
         )
     }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
@@ -626,6 +632,14 @@ fun SettingsScreen(
         }
     }
 
+    BackHandler(
+        enabled = !isSettingsTestEnv &&
+            !showGoogleFeedSetupPage &&
+            sectionExpansionController.activeExpandedSection(selectedTab) != null
+    ) {
+        sectionExpansionController.closeActiveSection(selectedTab)
+    }
+
     CompositionLocalProvider(LocalSettingsSectionExpansionState provides sectionExpansionController) {
     Box(modifier = Modifier.fillMaxSize()) {
     Scaffold(
@@ -746,8 +760,16 @@ fun SettingsScreen(
         var drawerFolderStyleSectionExpanded by remember(selectedTab) { mutableStateOf(false) }
         var interactedFolderStyle by remember(selectedTab) { mutableStateOf(false) }
 
-        val isCategoryBgVisible = visibleDrawerSectionFlags.first
-        val isFolderStyleVisible = visibleDrawerSectionFlags.second
+        val isCategoryBgVisible = if (!isSettingsTestEnv) {
+            drawerFolderBackdropSectionExpanded
+        } else {
+            visibleDrawerSectionFlags.first
+        }
+        val isFolderStyleVisible = if (!isSettingsTestEnv) {
+            drawerFolderStyleSectionExpanded
+        } else {
+            visibleDrawerSectionFlags.second
+        }
 
         LaunchedEffect(isCategoryBgVisible, drawerFolderBackdropSectionExpanded) {
             if (!drawerFolderBackdropSectionExpanded || (interactedCategoryBg && !isCategoryBgVisible)) {
@@ -1042,18 +1064,13 @@ fun SettingsScreen(
 
             val settingsListPane: @Composable (SettingsTab, Modifier) -> Unit = { pageTab, listModifier ->
                 val pageListState = listStateFor(pageTab)
-                CompositionLocalProvider(LocalSettingsPageTab provides pageTab) {
-                LazyColumn(
-                    state = pageListState,
-                    contentPadding = PaddingValues(
-                        horizontal = adaptive.settingsHorizontalPadding,
-                        vertical = if (adaptive.isTablet) 18.dp else 14.dp
-                    ),
-                    modifier = listModifier
-                        .fillMaxWidth()
-                        .widthIn(max = adaptive.settingsContentMaxWidth)
-                        .then(if (pageTab == selectedTab) Modifier.testTag("settings_list") else Modifier)
-                ) {
+                val collectedItems = mutableListOf<Pair<Any?, @Composable () -> Unit>>()
+                val collector = object : SettingsTabSectionCollector {
+                    override fun item(key: Any?, content: @Composable () -> Unit) {
+                        collectedItems.add(key to content)
+                    }
+                }
+                with(collector) {
                     if (pageTab == SettingsTab.HOME) {
                         item(key = "home_layout_section") {
                             SettingsDropdownSectionCard(
@@ -3323,6 +3340,44 @@ fun SettingsScreen(
                         item { Spacer(modifier = Modifier.height(24.dp)) }
                     }
                 }
+                CompositionLocalProvider(LocalSettingsPageTab provides pageTab) {
+                    if (isSettingsTestEnv) {
+                        LazyColumn(
+                            state = pageListState,
+                            contentPadding = PaddingValues(
+                                horizontal = adaptive.settingsHorizontalPadding,
+                                vertical = if (adaptive.isTablet) 18.dp else 14.dp
+                            ),
+                            modifier = listModifier
+                                .fillMaxWidth()
+                                .widthIn(max = adaptive.settingsContentMaxWidth)
+                                .then(if (pageTab == selectedTab) Modifier.testTag("settings_list") else Modifier)
+                        ) {
+                            collectedItems.forEach { (itemKey, itemContent) ->
+                                if (itemKey != null) {
+                                    item(key = itemKey) { itemContent() }
+                                } else {
+                                    item { itemContent() }
+                                }
+                            }
+                        }
+                    } else {
+                        SettingsSplitTabLayout(
+                            pageTab = pageTab,
+                            controller = sectionExpansionController,
+                            horizontalPadding = adaptive.settingsHorizontalPadding,
+                            verticalPadding = if (adaptive.isTablet) 18.dp else 14.dp,
+                            maxContentWidth = adaptive.settingsContentMaxWidth,
+                            isSelectedTab = pageTab == selectedTab,
+                            modifier = listModifier
+                        ) {
+                            collectedItems.forEach { (itemKey, itemContent) ->
+                                if (itemKey != null) {
+                                    key(itemKey) { itemContent() }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

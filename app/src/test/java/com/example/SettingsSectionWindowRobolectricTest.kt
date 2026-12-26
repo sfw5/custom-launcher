@@ -172,4 +172,54 @@ class SettingsSectionWindowRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_tab_app_drawer").assertIsSelected()
     }
+
+    @Test
+    fun settingsMenuHeaders_openIntoRightSectionPane_andSwitchCleanly() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val viewModel = LauncherViewModel(app)
+
+        composeTestRule.setContent {
+            SettingsScreen(
+                preferences = LauncherPreferences(showDock = true),
+                installedApps = emptyList(),
+                externalIconPacks = emptyList(),
+                externalIconMap = emptyMap(),
+                viewModel = viewModel,
+                initialTab = SettingsTab.HOME,
+                onNavigateBack = {}
+            )
+        }
+
+        // Starts closed: no right pane open
+        composeTestRule.onNodeWithTag("settings_home_layout_section_header").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_right_section_pane").assertDoesNotExist()
+
+        // Tap Home Layout header -> opens to the RIGHT of the Menu Header rail
+        composeTestRule.onNodeWithTag("settings_home_layout_section_header").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("settings_home_layout_section_right_pane").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("home_layout_locked_toggle").assertIsDisplayed()
+
+        val headerBounds = composeTestRule.onNodeWithTag("settings_home_layout_section_header")
+            .fetchSemanticsNode().boundsInRoot
+        val rightPaneBounds = composeTestRule.onNodeWithTag("settings_home_layout_section_right_pane")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Expected right section pane (${rightPaneBounds.left}) to open to the right of menu header (${headerBounds.right})",
+            rightPaneBounds.left >= headerBounds.right - 2f
+        )
+
+        // Tap Dock header on the left -> switches right pane to Dock controls
+        composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_dock_section_right_pane").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_home_layout_section_right_pane").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("dock_grid_size_row").assertIsDisplayed()
+
+        // Tap close button in right pane header -> closes right pane cleanly
+        composeTestRule.onNodeWithTag("settings_dock_section_minimize_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_right_section_pane").assertDoesNotExist()
+    }
 }

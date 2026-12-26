@@ -16,22 +16,27 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -40,6 +45,7 @@ import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -65,9 +71,13 @@ import androidx.compose.ui.layout.ContentScale
 import com.example.ui.components.ThemedAppIcon
 import com.example.ui.theme.DockColorSwatches
 import com.example.ui.theme.IconLabelColorSwatches
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -91,6 +101,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.GlobalStylePreset
@@ -131,19 +142,73 @@ private fun swatchCheckTint(swatchColor: Color): Color =
 private val isRunningInTest: Boolean
     get() = System.getProperty("IS_ROBOLECTRIC_TEST") == "true"
 
+internal data class SettingsSectionToggleInfo(
+    val checked: Boolean,
+    val onCheckedChange: (Boolean) -> Unit,
+    val toggleTag: String,
+    val allowExpandWhenUnchecked: Boolean = false
+)
+
+internal class SettingsRightSectionSpec(
+    val sectionKey: String,
+    val title: String,
+    val subtitle: String?,
+    val icon: ImageVector?,
+    val toggleInfo: SettingsSectionToggleInfo? = null,
+    val content: @Composable ColumnScope.() -> Unit
+)
+
 internal class SettingsSectionExpansionController(
     private val getPersistedExpanded: (String) -> Boolean?,
     private val persistExpanded: (String, Boolean) -> Unit,
-    val singleOpenInGroup: Boolean = false
+    val singleOpenInGroup: Boolean = false,
+    val useRightSectionPane: Boolean = false
 ) {
     private val activeExpandedByTab = mutableStateMapOf<SettingsTab, String?>()
+    private val sectionSpecHolders = HashMap<Pair<SettingsTab, String>, MutableState<SettingsRightSectionSpec>>()
+    private var specRegistryVersion by mutableIntStateOf(0)
 
     fun getExpanded(sectionKey: String): Boolean? = getPersistedExpanded(sectionKey)
 
     fun activeExpandedSection(tab: SettingsTab): String? = activeExpandedByTab[tab]
 
+    fun seedActiveIfUnset(tab: SettingsTab, sectionKey: String) {
+        if (useRightSectionPane && activeExpandedByTab[tab] == null) {
+            activeExpandedByTab[tab] = sectionKey
+        }
+    }
+
+    fun registerSectionSpec(tab: SettingsTab, spec: SettingsRightSectionSpec) {
+        val mapKey = tab to spec.sectionKey
+        val existing = sectionSpecHolders[mapKey]
+        if (existing == null) {
+            sectionSpecHolders[mapKey] = mutableStateOf(spec)
+            specRegistryVersion++
+        } else {
+            existing.value = spec
+        }
+    }
+
+    fun activeSpecFor(tab: SettingsTab): SettingsRightSectionSpec? {
+        @Suppress("UNUSED_VARIABLE")
+        val version = specRegistryVersion
+        val activeKey = activeExpandedByTab[tab] ?: return null
+        val spec = sectionSpecHolders[tab to activeKey]?.value ?: return null
+        val toggle = spec.toggleInfo
+        if (toggle != null && !toggle.allowExpandWhenUnchecked && !toggle.checked) {
+            return null
+        }
+        return spec
+    }
+
+    fun closeActiveSection(tab: SettingsTab) {
+        val prev = activeExpandedByTab[tab] ?: return
+        activeExpandedByTab[tab] = null
+        persistExpanded(prev, false)
+    }
+
     fun setExpanded(tab: SettingsTab, sectionKey: String, expanded: Boolean) {
-        if (singleOpenInGroup) {
+        if (singleOpenInGroup || useRightSectionPane) {
             val prev = activeExpandedByTab[tab]
             if (expanded) {
                 if (prev != null && prev != sectionKey) {
@@ -163,6 +228,163 @@ internal val LocalSettingsSectionExpansionState =
 
 internal val LocalSettingsPageTab =
     compositionLocalOf { SettingsTab.HOME }
+
+internal val LocalSettingsHeaderRailCompact =
+    compositionLocalOf { false }
+
+@Composable
+internal fun SettingsSplitTabLayout(
+    pageTab: SettingsTab,
+    controller: SettingsSectionExpansionController,
+    horizontalPadding: Dp,
+    verticalPadding: Dp,
+    maxContentWidth: Dp,
+    isSelectedTab: Boolean,
+    modifier: Modifier = Modifier,
+    headersContent: @Composable ColumnScope.() -> Unit
+) {
+    BoxWithConstraints(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier.fillMaxSize()
+    ) {
+        val activeSpec = controller.activeSpecFor(pageTab)
+        val isSplitOpen = activeSpec != null
+        val compactRail = isSplitOpen && maxWidth < 520.dp
+        val railWidth = when {
+            !isSplitOpen -> maxWidth
+            maxWidth < 520.dp -> 108.dp
+            maxWidth < 760.dp -> 180.dp
+            else -> 220.dp
+        }
+        val outerMaxWidth = if (isSplitOpen) {
+            maxOf(maxContentWidth + 140.dp, 820.dp)
+        } else {
+            maxContentWidth
+        }
+        val outerHPadding = if (compactRail) 10.dp else horizontalPadding
+        val outerVPadding = if (compactRail) 10.dp else verticalPadding
+        val headersScrollState = rememberScrollState()
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (compactRail) 8.dp else 14.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = outerMaxWidth)
+                .padding(horizontal = outerHPadding, vertical = outerVPadding)
+        ) {
+            CompositionLocalProvider(LocalSettingsHeaderRailCompact provides compactRail) {
+                Column(
+                    modifier = (if (isSplitOpen) Modifier.width(railWidth) else Modifier.fillMaxWidth())
+                        .fillMaxHeight()
+                        .verticalScroll(headersScrollState)
+                        .then(if (isSelectedTab) Modifier.testTag("settings_list") else Modifier)
+                ) {
+                    headersContent()
+                    Spacer(modifier = Modifier.height(20.dp))
+                }
+            }
+
+            if (activeSpec != null) {
+                val detailScrollState = rememberScrollState()
+                LaunchedEffect(activeSpec.sectionKey) {
+                    detailScrollState.scrollTo(0)
+                }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 0.dp,
+                    border = BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .testTag("${activeSpec.sectionKey}_right_pane")
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("settings_right_section_pane")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                        ) {
+                            if (activeSpec.icon != null) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.primaryContainer)
+                                ) {
+                                    Icon(
+                                        imageVector = activeSpec.icon,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = activeSpec.title,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            val toggleInfo = activeSpec.toggleInfo
+                            if (compactRail && toggleInfo != null) {
+                                Switch(
+                                    checked = toggleInfo.checked,
+                                    onCheckedChange = { next ->
+                                        controller.setExpanded(pageTab, activeSpec.sectionKey, next)
+                                        toggleInfo.onCheckedChange(next)
+                                    },
+                                    modifier = Modifier.testTag(toggleInfo.toggleTag)
+                                )
+                            }
+                            IconButton(
+                                onClick = { controller.closeActiveSection(pageTab) },
+                                modifier = Modifier.testTag("${activeSpec.sectionKey}_minimize_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Close ${activeSpec.title}",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(detailScrollState)
+                                .padding(horizontal = 12.dp, vertical = 12.dp)
+                                .testTag("settings_right_section_content")
+                        ) {
+                            activeSpec.content(this)
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun IndentedSettingsListBranch(
@@ -273,26 +495,51 @@ internal fun SettingsDropdownSectionCard(
 ) {
     val expansionController = LocalSettingsSectionExpansionState.current
     val pageTab = LocalSettingsPageTab.current
+    val compactRail = LocalSettingsHeaderRailCompact.current
+    val useRightPane = expansionController?.useRightSectionPane == true
     val sectionKey = sectionTag ?: title
     val rememberedExpanded = remember(sectionKey, expansionController) {
         expansionController?.getExpanded(sectionKey)
     }
     val resolvedInitialExpanded = rememberedExpanded ?: initialExpanded
-    var expanded by rememberSaveable(title, sectionTag, resolvedInitialExpanded) {
+    var inlineExpanded by rememberSaveable(title, sectionTag, resolvedInitialExpanded) {
         mutableStateOf(resolvedInitialExpanded)
     }
     var previousInitialExpanded by rememberSaveable(title, sectionTag) { mutableStateOf(initialExpanded) }
     LaunchedEffect(initialExpanded) {
         if (initialExpanded != previousInitialExpanded) {
-            expanded = initialExpanded
+            inlineExpanded = initialExpanded
             previousInitialExpanded = initialExpanded
         }
     }
+    LaunchedEffect(useRightPane, sectionKey, pageTab) {
+        if (useRightPane && resolvedInitialExpanded) {
+            expansionController?.seedActiveIfUnset(pageTab, sectionKey)
+        }
+    }
     val activeKeyForTab = expansionController?.activeExpandedSection(pageTab)
+    val expanded = if (useRightPane) {
+        activeKeyForTab == sectionKey
+    } else {
+        inlineExpanded
+    }
+    if (useRightPane) {
+        val spec = SettingsRightSectionSpec(
+            sectionKey = sectionKey,
+            title = title,
+            subtitle = subtitle,
+            icon = icon,
+            toggleInfo = null,
+            content = content
+        )
+        SideEffect {
+            expansionController?.registerSectionSpec(pageTab, spec)
+        }
+    }
     LaunchedEffect(expansionController?.singleOpenInGroup, activeKeyForTab) {
-        if (expansionController?.singleOpenInGroup == true) {
-            if (activeKeyForTab != null && activeKeyForTab != sectionKey && expanded) {
-                expanded = false
+        if (!useRightPane && expansionController?.singleOpenInGroup == true) {
+            if (activeKeyForTab != null && activeKeyForTab != sectionKey && inlineExpanded) {
+                inlineExpanded = false
             }
         }
     }
@@ -300,7 +547,7 @@ internal fun SettingsDropdownSectionCard(
         onExpandedChange?.invoke(expanded)
     }
     val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 90f else 0f,
+        targetValue = if (!useRightPane && expanded) 90f else 0f,
         animationSpec = tween(durationMillis = 200),
         label = "settings_indented_chevron"
     )
@@ -311,12 +558,84 @@ internal fun SettingsDropdownSectionCard(
         } else {
             !expanded
         }
-        expanded = nextExpanded
+        inlineExpanded = nextExpanded
         expansionController?.setExpanded(pageTab, sectionKey, nextExpanded)
     }
     val minimizeSection: () -> Unit = {
-        expanded = false
+        inlineExpanded = false
         expansionController?.setExpanded(pageTab, sectionKey, false)
+    }
+
+    if (useRightPane && compactRail) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (expanded) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+            contentColor = if (expanded) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            tonalElevation = 0.dp,
+            border = BorderStroke(
+                width = if (expanded) 1.5.dp else 1.dp,
+                color = if (expanded) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+                }
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+                .then(if (sectionTag != null) Modifier.testTag(sectionTag) else Modifier)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable(onClick = toggleExpand)
+                    .then(
+                        if (sectionTag != null) Modifier.testTag("${sectionTag}_header") else Modifier
+                    )
+                    .padding(horizontal = 6.dp, vertical = 10.dp)
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (expanded) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = if (expanded) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (expanded) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        return
     }
 
     Column(
@@ -328,16 +647,20 @@ internal fun SettingsDropdownSectionCard(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = if (expanded) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                if (useRightPane) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
             } else {
                 MaterialTheme.colorScheme.surfaceContainer
             },
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
             border = BorderStroke(
-                width = 1.dp,
+                width = if (expanded && useRightPane) 1.5.dp else 1.dp,
                 color = if (expanded) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+                    MaterialTheme.colorScheme.primary.copy(alpha = if (useRightPane) 0.62f else 0.36f)
                 } else {
                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
                 }
@@ -548,13 +871,15 @@ internal fun SettingsDropdownSectionCard(
             }
         }
 
-        IndentedSettingsListBranch(
-            visible = expanded,
-            sectionTitle = title,
-            sectionTag = sectionTag,
-            onMinimize = minimizeSection,
-            content = content
-        )
+        if (!useRightPane) {
+            IndentedSettingsListBranch(
+                visible = expanded,
+                sectionTitle = title,
+                sectionTag = sectionTag,
+                onMinimize = minimizeSection,
+                content = content
+            )
+        }
     }
 }
 
@@ -573,44 +898,168 @@ internal fun SettingsToggleDropdownCard(
 ) {
     val expansionController = LocalSettingsSectionExpansionState.current
     val pageTab = LocalSettingsPageTab.current
+    val compactRail = LocalSettingsHeaderRailCompact.current
+    val useRightPane = expansionController?.useRightSectionPane == true
     val rememberedExpanded = remember(sectionTag, expansionController) {
         expansionController?.getExpanded(sectionTag)
     }
     val resolvedInitialExpanded = rememberedExpanded ?: initialExpanded
-    var expanded by rememberSaveable(sectionTag, resolvedInitialExpanded) {
+    var inlineExpanded by rememberSaveable(sectionTag, resolvedInitialExpanded) {
         mutableStateOf(resolvedInitialExpanded)
     }
     var previousInitialExpanded by rememberSaveable(sectionTag, initialExpanded) { mutableStateOf(initialExpanded) }
     LaunchedEffect(initialExpanded) {
         if (initialExpanded != previousInitialExpanded) {
-            expanded = initialExpanded
+            inlineExpanded = initialExpanded
             previousInitialExpanded = initialExpanded
         }
     }
+    LaunchedEffect(useRightPane, sectionTag, pageTab) {
+        if (useRightPane && resolvedInitialExpanded && (checked || allowExpandWhenUnchecked)) {
+            expansionController?.seedActiveIfUnset(pageTab, sectionTag)
+        }
+    }
     val activeKeyForTab = expansionController?.activeExpandedSection(pageTab)
+    val expanded = if (useRightPane) {
+        activeKeyForTab == sectionTag
+    } else {
+        inlineExpanded
+    }
+    if (useRightPane) {
+        val spec = SettingsRightSectionSpec(
+            sectionKey = sectionTag,
+            title = title,
+            subtitle = subtitle,
+            icon = icon,
+            toggleInfo = SettingsSectionToggleInfo(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                toggleTag = toggleTag,
+                allowExpandWhenUnchecked = allowExpandWhenUnchecked
+            ),
+            content = content
+        )
+        SideEffect {
+            expansionController?.registerSectionSpec(pageTab, spec)
+        }
+    }
     LaunchedEffect(expansionController?.singleOpenInGroup, activeKeyForTab) {
-        if (expansionController?.singleOpenInGroup == true) {
-            if (activeKeyForTab != null && activeKeyForTab != sectionTag && expanded) {
-                expanded = false
+        if (!useRightPane && expansionController?.singleOpenInGroup == true) {
+            if (activeKeyForTab != null && activeKeyForTab != sectionTag && inlineExpanded) {
+                inlineExpanded = false
             }
         }
     }
     var previousChecked by rememberSaveable(sectionTag) { mutableStateOf(checked) }
     LaunchedEffect(checked) {
         if (checked != previousChecked) {
-            expanded = checked
+            inlineExpanded = checked
+            if (useRightPane && !checked && !allowExpandWhenUnchecked && activeKeyForTab == sectionTag) {
+                expansionController?.setExpanded(pageTab, sectionTag, false)
+            }
             previousChecked = checked
         }
     }
     val showContent = if (allowExpandWhenUnchecked) expanded else (checked && expanded)
     val chevronRotation by animateFloatAsState(
-        targetValue = if (showContent) 90f else 0f,
+        targetValue = if (!useRightPane && showContent) 90f else 0f,
         animationSpec = tween(durationMillis = 200),
         label = "settings_toggle_indented_chevron"
     )
     val minimizeSection: () -> Unit = {
-        expanded = false
+        inlineExpanded = false
         expansionController?.setExpanded(pageTab, sectionTag, false)
+    }
+
+    if (useRightPane && compactRail) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = if (showContent) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+            contentColor = if (showContent) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+            tonalElevation = 0.dp,
+            border = BorderStroke(
+                width = if (showContent) 1.5.dp else 1.dp,
+                color = if (showContent) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+                }
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 8.dp)
+                .testTag(sectionTag)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clickable {
+                        if (checked || allowExpandWhenUnchecked) {
+                            val nextExpanded = !expanded
+                            inlineExpanded = nextExpanded
+                            expansionController?.setExpanded(pageTab, sectionTag, nextExpanded)
+                        } else {
+                            onCheckedChange(true)
+                            inlineExpanded = true
+                            expansionController?.setExpanded(pageTab, sectionTag, true)
+                        }
+                    }
+                    .testTag("${sectionTag}_header")
+                    .padding(horizontal = 6.dp, vertical = 9.dp)
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (showContent) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else if (checked) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp,
+                        fontWeight = if (showContent) FontWeight.SemiBold else FontWeight.Medium
+                    ),
+                    color = if (showContent) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (checked) "On" else "Off",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = if (checked) {
+                        if (showContent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
+        return
     }
 
     Column(
@@ -622,16 +1071,20 @@ internal fun SettingsToggleDropdownCard(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = if (showContent) {
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                if (useRightPane) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
             } else {
                 MaterialTheme.colorScheme.surfaceContainer
             },
             contentColor = MaterialTheme.colorScheme.onSurface,
             tonalElevation = 0.dp,
             border = BorderStroke(
-                width = 1.dp,
+                width = if (showContent && useRightPane) 1.5.dp else 1.dp,
                 color = if (showContent) {
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+                    MaterialTheme.colorScheme.primary.copy(alpha = if (useRightPane) 0.62f else 0.36f)
                 } else {
                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
                 }
@@ -652,10 +1105,11 @@ internal fun SettingsToggleDropdownCard(
                         .clickable {
                             if (checked || allowExpandWhenUnchecked) {
                                 val nextExpanded = !expanded
-                                expanded = nextExpanded
+                                inlineExpanded = nextExpanded
                                 expansionController?.setExpanded(pageTab, sectionTag, nextExpanded)
                             } else {
                                 onCheckedChange(true)
+                                inlineExpanded = true
                                 expansionController?.setExpanded(pageTab, sectionTag, true)
                             }
                         }
@@ -746,7 +1200,7 @@ internal fun SettingsToggleDropdownCard(
                 Switch(
                     checked = checked,
                     onCheckedChange = { next ->
-                        expanded = next
+                        inlineExpanded = next
                         expansionController?.setExpanded(pageTab, sectionTag, next)
                         onCheckedChange(next)
                     },
@@ -755,13 +1209,15 @@ internal fun SettingsToggleDropdownCard(
             }
         }
 
-        IndentedSettingsListBranch(
-            visible = showContent,
-            sectionTitle = title,
-            sectionTag = sectionTag,
-            onMinimize = minimizeSection,
-            content = content
-        )
+        if (!useRightPane) {
+            IndentedSettingsListBranch(
+                visible = showContent,
+                sectionTitle = title,
+                sectionTag = sectionTag,
+                onMinimize = minimizeSection,
+                content = content
+            )
+        }
     }
 }
 
