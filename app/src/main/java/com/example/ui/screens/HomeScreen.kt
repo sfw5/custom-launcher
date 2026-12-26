@@ -154,7 +154,9 @@ data class HomeWidgetGridMetrics(
     val cellWPx: Float,
     val cellHPx: Float,
     val cols: Int,
-    val maxRows: Int
+    val maxRows: Int,
+    val cellInnerWPx: Float = cellWPx,
+    val cellInnerHPx: Float = cellHPx
 ) {
     fun resolveCellForWidget(widget: HomeWidgetItem, pointerInRoot: Offset): Pair<Int, Int> {
         val wCols = widget.colSpan.coerceIn(1, cols)
@@ -167,6 +169,161 @@ data class HomeWidgetGridMetrics(
             .coerceIn(0, (maxRows - wRows).coerceAtLeast(0))
         return targetCol to targetRow
     }
+}
+
+data class HomeAppDropResolution(
+    val target: HomeDropTarget.HomeSlot,
+    val isDirectOccupiedHit: Boolean
+)
+
+fun resolveHomeAppDropTarget(
+    position: Offset,
+    pageIndex: Int,
+    pageSlots: List<String>,
+    pageWidgets: List<HomeWidgetItem>,
+    cols: Int,
+    maxRows: Int,
+    gridMetrics: HomeWidgetGridMetrics?,
+    slotBounds: Map<HomeDropTarget, Rect> = emptyMap(),
+    draggedAppKeySerialized: String? = null
+): HomeAppDropResolution {
+    val safeCols = cols.coerceIn(3, 8)
+    val safeRows = maxRows.coerceIn(4, 8)
+    val capacity = safeCols * safeRows
+
+    fun isWidgetCell(col: Int, row: Int): Boolean =
+        pageWidgets.any { it.occupiesCell(col, row, safeCols, safeRows) }
+
+    fun tokenAt(slotIdx: Int): String? =
+        pageSlots.getOrNull(slotIdx)?.takeIf { it.isNotBlank() }
+
+    fun isOccupied(slotIdx: Int): Boolean {
+        val token = tokenAt(slotIdx) ?: return false
+        return draggedAppKeySerialized == null || token != draggedAppKeySerialized
+    }
+
+    val freeSlots = (0 until capacity).filter { idx ->
+        val c = idx % safeCols
+        val r = idx / safeCols
+        !isWidgetCell(c, r) && !isOccupied(idx)
+    }
+
+    fun isCoreIconHit(rect: Rect, p: Offset): Boolean {
+        if (rect.width <= 0f || rect.height <= 0f) return false
+        val insetH = rect.width * 0.22f
+        val insetTop = rect.height * 0.08f
+        val insetBottom = rect.height * 0.35f
+        val coreLeft = (rect.left + insetH).coerceAtMost(rect.center.x)
+        val coreRight = (rect.right - insetH).coerceAtLeast(rect.center.x)
+        val coreTop = (rect.top + insetTop).coerceAtMost(rect.center.y)
+        val coreBottom = (rect.bottom - insetBottom).coerceAtLeast(rect.center.y)
+        return p.x in coreLeft..coreRight && p.y in coreTop..coreBottom
+    }
+
+    fun distSq(a: Offset, b: Offset): Float {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        return dx * dx + dy * dy
+    }
+
+    val metrics = gridMetrics?.takeIf {
+        it.pageIndex == pageIndex && it.cellWPx > 0f && it.cellHPx > 0f
+    }
+
+    if (metrics != null) {
+        val innerW = metrics.cellInnerWPx.coerceAtLeast(1f)
+        val innerH = metrics.cellInnerHPx.coerceAtLeast(1f)
+
+        fun cellRect(col: Int, row: Int): Rect {
+            val left = metrics.gridBoundsInRoot.left + metrics.gridMarginHPx + metrics.cellWPx * col
+            val top = metrics.gridBoundsInRoot.top + metrics.gridMarginTopPx + metrics.cellHPx * row
+            return Rect(left, top, left + innerW, top + innerH)
+        }
+
+        for (row in 0 until safeRows) {
+            for (col in 0 until safeCols) {
+                if (isWidgetCell(col, row)) continue
+                val rect = cellRect(col, row)
+                if (rect.contains(position)) {
+                    val slotIdx = row * safeCols + col
+                    if (!isOccupied(slotIdx)) {
+                        return HomeAppDropResolution(
+                            target = HomeDropTarget.HomeSlot(pageIndex, slotIdx),
+                            isDirectOccupiedHit = false
+                        )
+                    }
+                    val actualBounds = slotBounds[HomeDropTarget.HomeSlot(pageIndex, slotIdx)]
+                        ?.takeIf { it.width > 0f && it.height > 0f }
+                        ?: rect
+                    if (isCoreIconHit(actualBounds, position)) {
+                        return HomeAppDropResolution(
+                            target = HomeDropTarget.HomeSlot(pageIndex, slotIdx),
+                            isDirectOccupiedHit = true
+                        )
+                    }
+                    val nearestFree = freeSlots.minByOrNull { idx ->
+                        distSq(cellRect(idx % safeCols, idx / safeCols).center, position)
+                    }
+                    return HomeAppDropResolution(
+                        target = HomeDropTarget.HomeSlot(pageIndex, nearestFree ?: slotIdx),
+                        isDirectOccupiedHit = false
+                    )
+                }
+            }
+        }
+
+        val nearestFree = freeSlots.minByOrNull { idx ->
+            distSq(cellRect(idx % safeCols, idx / safeCols).center, position)
+        }
+        val fallbackSlot = nearestFree ?: (0 until capacity).firstOrNull { idx ->
+            !isWidgetCell(idx % safeCols, idx / safeCols)
+        } ?: (capacity - 1)
+        return HomeAppDropResolution(
+            target = HomeDropTarget.HomeSlot(pageIndex, fallbackSlot),
+            isDirectOccupiedHit = false
+        )
+    }
+
+    val validHomeSlots = slotBounds.entries.filter { (key, rect) ->
+        key is HomeDropTarget.HomeSlot &&
+            key.pageIndex == pageIndex &&
+            key.index in 0 until capacity &&
+            !isWidgetCell(key.index % safeCols, key.index / safeCols) &&
+            rect.width > 0f &&
+            rect.height > 0f
+    }
+
+    val exactSlot = validHomeSlots.firstOrNull { (_, rect) -> rect.contains(position) }
+    if (exactSlot != null) {
+        val slotIdx = (exactSlot.key as HomeDropTarget.HomeSlot).index
+        if (!isOccupied(slotIdx)) {
+            return HomeAppDropResolution(
+                target = HomeDropTarget.HomeSlot(pageIndex, slotIdx),
+                isDirectOccupiedHit = false
+            )
+        }
+        if (isCoreIconHit(exactSlot.value, position)) {
+            return HomeAppDropResolution(
+                target = HomeDropTarget.HomeSlot(pageIndex, slotIdx),
+                isDirectOccupiedHit = true
+            )
+        }
+    }
+
+    val nearestFreeFromBounds = validHomeSlots
+        .filter { (key, _) -> (key as HomeDropTarget.HomeSlot).index in freeSlots }
+        .minByOrNull { (_, rect) -> distSq(rect.center, position) }
+        ?.key as? HomeDropTarget.HomeSlot
+
+    val fallbackIdx = nearestFreeFromBounds?.index
+        ?: freeSlots.firstOrNull()
+        ?: (0 until capacity).firstOrNull { idx -> !isWidgetCell(idx % safeCols, idx / safeCols) }
+        ?: (capacity - 1)
+
+    return HomeAppDropResolution(
+        target = HomeDropTarget.HomeSlot(pageIndex, fallbackIdx),
+        isDirectOccupiedHit = false
+    )
 }
 
 fun resolveDockDropTarget(
@@ -266,6 +423,7 @@ fun HomeScreen(
     val slotBoundsMap = remember(pageIndex) { mutableStateMapOf<HomeDropTarget, Rect>() }
     val widgetBoundsMap = remember(pageIndex) { mutableStateMapOf<String, Rect>() }
     var gridBoundsInRoot by remember(pageIndex) { mutableStateOf<Rect?>(null) }
+    var currentGridMetrics by remember(pageIndex) { mutableStateOf<HomeWidgetGridMetrics?>(null) }
     val isDraggingAppOrFolder = draggingApp != null || draggingFolder != null
     val isDragging = isDraggingAppOrFolder || draggingWidget != null
     var childTouchActive by remember { mutableStateOf(false) }
@@ -273,6 +431,23 @@ fun HomeScreen(
     var resizingWidgetId by remember(pageIndex) { mutableStateOf<String?>(null) }
     var draggingWidgetId by remember(pageIndex) { mutableStateOf<String?>(null) }
     val liveResizePreviews = remember(pageIndex) { mutableStateMapOf<String, WidgetGridBounds>() }
+
+    LaunchedEffect(pageIndex, cols, maxRows, pageWidgets, slotTokens) {
+        val validKeys = buildSet {
+            for (rowIdx in 0 until maxRows) {
+                for (colIdx in 0 until cols) {
+                    if (pageWidgets.none { it.occupiesCell(colIdx, rowIdx, cols, maxRows) }) {
+                        add(HomeDropTarget.HomeSlot(pageIndex, rowIdx * cols + colIdx))
+                    }
+                }
+            }
+        }
+        slotBoundsMap.keys.toList().forEach { key ->
+            if (key !in validKeys) {
+                slotBoundsMap.remove(key)
+            }
+        }
+    }
 
     // Clear editing state if the active widget was removed or home layout was locked
     LaunchedEffect(pageWidgets, preferences.homeLayoutLocked) {
@@ -305,19 +480,23 @@ fun HomeScreen(
     val dockHitPaddingPx = with(LocalDensity.current) { 24.dp.toPx() }
     val dockCols = preferences.dockColumns.coerceIn(3, 12)
 
-    val hoveredDropTarget = remember(
+    val hoveredDropResolution = remember(
         isActivePage,
         isDraggingAppOrFolder,
         isDraggingFromDrawer,
+        draggingApp?.key,
         draggingFolder,
         dragPositionInRoot,
+        currentGridMetrics,
         slotBoundsMap.toMap(),
         dockContainerBounds,
         dockSlotBounds,
         dockCols,
         dockHitPaddingPx,
-        firstEmptyHomeSlot,
-        slotTokens,
+        pageSlots,
+        pageWidgets,
+        cols,
+        maxRows,
         pageIndex
     ) {
         if (!isActivePage || !isDraggingAppOrFolder || dragPositionInRoot == null) {
@@ -335,33 +514,24 @@ fun HomeScreen(
                 null
             }
             if (dockHit != null) {
-                dockHit
+                dockHit to false
             } else {
-                val validSlots = slotBoundsMap.entries.filter { (key, rect) ->
-                    key is HomeDropTarget.HomeSlot &&
-                        key.pageIndex == pageIndex &&
-                        rect.width > 0f &&
-                        rect.height > 0f
-                }
-                val exactHomeHit = validSlots.firstOrNull { (_, rect) ->
-                    rect.contains(dragPositionInRoot)
-                }?.key
-                if (isDraggingFromDrawer) {
-                    exactHomeHit ?: validSlots.minByOrNull { (_, rect) ->
-                        val dx = rect.center.x - dragPositionInRoot.x
-                        val dy = rect.center.y - dragPositionInRoot.y
-                        dx * dx + dy * dy
-                    }?.key ?: HomeDropTarget.HomeSlot(pageIndex, firstEmptyHomeSlot)
-                } else {
-                    exactHomeHit ?: validSlots.minByOrNull { (_, rect) ->
-                        val dx = rect.center.x - dragPositionInRoot.x
-                        val dy = rect.center.y - dragPositionInRoot.y
-                        dx * dx + dy * dy
-                    }?.key ?: HomeDropTarget.HomeSlot(pageIndex, firstEmptyHomeSlot)
-                }
+                val resolved = resolveHomeAppDropTarget(
+                    position = dragPositionInRoot,
+                    pageIndex = pageIndex,
+                    pageSlots = pageSlots,
+                    pageWidgets = pageWidgets,
+                    cols = cols,
+                    maxRows = maxRows,
+                    gridMetrics = currentGridMetrics,
+                    slotBounds = slotBoundsMap.toMap(),
+                    draggedAppKeySerialized = if (!isDraggingFromDrawer) draggingApp?.key?.serialized() else null
+                )
+                resolved.target to resolved.isDirectOccupiedHit
             }
         }
     }
+    val hoveredDropTarget = hoveredDropResolution?.first
 
     LaunchedEffect(isActivePage, hoveredDropTarget) {
         if (isActivePage) {
@@ -435,7 +605,14 @@ fun HomeScreen(
                     .onGloballyPositioned { coords ->
                         gridBoundsInRoot = coords.boundsInRoot()
                     }
-                    .testTag(if (isDragging) "home_drag_drop_zone" else "home_fixed_grid")
+                    .testTag(
+                        when {
+                            isDragging && pageIndex == 0 -> "home_drag_drop_zone"
+                            isDragging -> "home_drag_drop_zone_$pageIndex"
+                            pageIndex == 0 -> "home_fixed_grid"
+                            else -> "home_fixed_grid_$pageIndex"
+                        }
+                    )
             ) {
                 val gridMarginH = adaptive.homeGridMarginH
                 val gridMarginTop = adaptive.homeGridMarginV
@@ -449,6 +626,8 @@ fun HomeScreen(
                 val density = LocalDensity.current
                 val cellWPx = with(density) { (cellW + gapX).toPx() }
                 val cellHPx = with(density) { (cellH + gapY).toPx() }
+                val cellInnerWPx = with(density) { cellW.toPx() }
+                val cellInnerHPx = with(density) { cellH.toPx() }
                 val gridMarginHPx = with(density) { gridMarginH.toPx() }
                 val gridMarginTopPx = with(density) { gridMarginTop.toPx() }
 
@@ -459,23 +638,27 @@ fun HomeScreen(
                     gridMarginTopPx,
                     cellWPx,
                     cellHPx,
+                    cellInnerWPx,
+                    cellInnerHPx,
                     cols,
                     maxRows
                 ) {
                     val bounds = gridBoundsInRoot ?: return@LaunchedEffect
                     if (cellWPx > 0f && cellHPx > 0f) {
-                        onWidgetGridMetricsChanged(
-                            HomeWidgetGridMetrics(
-                                pageIndex = pageIndex,
-                                gridBoundsInRoot = bounds,
-                                gridMarginHPx = gridMarginHPx,
-                                gridMarginTopPx = gridMarginTopPx,
-                                cellWPx = cellWPx,
-                                cellHPx = cellHPx,
-                                cols = cols,
-                                maxRows = maxRows
-                            )
+                        val metrics = HomeWidgetGridMetrics(
+                            pageIndex = pageIndex,
+                            gridBoundsInRoot = bounds,
+                            gridMarginHPx = gridMarginHPx,
+                            gridMarginTopPx = gridMarginTopPx,
+                            cellWPx = cellWPx,
+                            cellHPx = cellHPx,
+                            cols = cols,
+                            maxRows = maxRows,
+                            cellInnerWPx = cellInnerWPx,
+                            cellInnerHPx = cellInnerHPx
                         )
+                        currentGridMetrics = metrics
+                        onWidgetGridMetricsChanged(metrics)
                     }
                 }
 
@@ -639,7 +822,11 @@ fun HomeScreen(
                             val externalDrawable = externalIconMap["ComponentInfo{${app.key.packageName}/${app.key.activityName}}"]
                                 ?: externalIconMap[app.key.packageName]
                             val isBeingDragged = draggingApp?.key == app.key
-                            val isFolderMergeTarget = isHovered && draggingApp != null && !isBeingDragged
+                            val isFolderMergeTarget = isHovered &&
+                                draggingApp != null &&
+                                !isBeingDragged &&
+                                isDraggingFromDrawer &&
+                                (hoveredDropResolution?.second == true)
 
                             Box(
                                 contentAlignment = Alignment.Center,

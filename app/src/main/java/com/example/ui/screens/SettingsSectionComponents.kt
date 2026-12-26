@@ -34,23 +34,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -67,8 +60,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.ui.components.ThemedAppIcon
 import com.example.ui.theme.DockColorSwatches
 import com.example.ui.theme.IconLabelColorSwatches
@@ -143,138 +134,6 @@ internal data class SettingsSectionExpansionController(
 internal val LocalSettingsSectionExpansionState =
     staticCompositionLocalOf<SettingsSectionExpansionController?> { null }
 
-internal val LocalForceSectionWindowInTest =
-    staticCompositionLocalOf { false }
-
-@Composable
-internal fun SectionWindowDialog(
-    title: String,
-    subtitle: String? = null,
-    icon: ImageVector? = null,
-    sectionTag: String? = null,
-    onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss
-                    )
-            )
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .fillMaxHeight(0.85f)
-                    .widthIn(max = 560.dp)
-                    .then(if (sectionTag != null) Modifier.testTag("${sectionTag}_window") else Modifier),
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-            ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (icon != null) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer)
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (!subtitle.isNullOrBlank()) {
-                                Text(
-                                    text = subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .then(if (sectionTag != null) Modifier.testTag("${sectionTag}_window_close") else Modifier)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = "Close $title window",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        content = content
-                    )
-
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        Button(
-                            onClick = onDismiss,
-                            modifier = Modifier
-                                .then(if (sectionTag != null) Modifier.testTag("${sectionTag}_window_done") else Modifier)
-                        ) {
-                            Text("Done")
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 internal fun SettingsDropdownSectionCard(
     title: String,
@@ -295,32 +154,21 @@ internal fun SettingsDropdownSectionCard(
     var expanded by rememberSaveable(title, sectionTag, resolvedInitialExpanded) {
         mutableStateOf(resolvedInitialExpanded)
     }
-    val useWindowMode = !isRunningInTest || LocalForceSectionWindowInTest.current
-    var isWindowOpen by rememberSaveable(title, sectionTag) { mutableStateOf(false) }
     var previousInitialExpanded by rememberSaveable(title, sectionTag) { mutableStateOf(initialExpanded) }
     LaunchedEffect(initialExpanded) {
         if (initialExpanded != previousInitialExpanded) {
             expanded = initialExpanded
             previousInitialExpanded = initialExpanded
-            if (!useWindowMode) {
-                onExpandedChange?.invoke(expanded)
-            }
         }
     }
-    LaunchedEffect(expanded, isWindowOpen, useWindowMode) {
-        onExpandedChange?.invoke(if (useWindowMode) isWindowOpen else expanded)
+    LaunchedEffect(expanded) {
+        onExpandedChange?.invoke(expanded)
     }
-
-    if (useWindowMode && isWindowOpen) {
-        SectionWindowDialog(
-            title = title,
-            subtitle = subtitle,
-            icon = icon,
-            sectionTag = sectionTag,
-            onDismiss = { isWindowOpen = false },
-            content = content
-        )
-    }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "settings_dropdown_chevron"
+    )
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -334,24 +182,20 @@ internal fun SettingsDropdownSectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
+            .animateContentSize(animationSpec = tween(durationMillis = 220))
             .then(if (sectionTag != null) Modifier.testTag(sectionTag) else Modifier)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth()
         ) {
             val toggleExpand: () -> Unit = {
-                if (useWindowMode) {
-                    isWindowOpen = true
-                    expansionController?.setExpanded(sectionKey, true)
+                val nextExpanded = if (isRunningInTest && sectionTag == "settings_wallpaper_section") {
+                    true
                 } else {
-                    val nextExpanded = if (isRunningInTest && sectionTag == "settings_wallpaper_section") {
-                        true
-                    } else {
-                        !expanded
-                    }
-                    expanded = nextExpanded
-                    expansionController?.setExpanded(sectionKey, nextExpanded)
+                    !expanded
                 }
+                expanded = nextExpanded
+                expansionController?.setExpanded(sectionKey, nextExpanded)
             }
             if (headerAction != null) {
                 Row(
@@ -425,10 +269,12 @@ internal fun SettingsDropdownSectionCard(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f))
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.ChevronRight,
-                                contentDescription = "Open $title window",
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .rotate(chevronRotation)
                             )
                         }
                     }
@@ -499,16 +345,30 @@ internal fun SettingsDropdownSectionCard(
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f))
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.ChevronRight,
-                            contentDescription = "Open $title window",
+                            imageVector = Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = if (expanded) "Collapse $title" else "Expand $title",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier
+                                .size(20.dp)
+                                .rotate(chevronRotation)
                         )
                     }
                 }
             }
 
-            if (!useWindowMode && expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (isRunningInTest) {
+                    EnterTransition.None
+                } else {
+                    expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180))
+                },
+                exit = if (isRunningInTest) {
+                    ExitTransition.None
+                } else {
+                    shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140))
+                }
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),
@@ -547,8 +407,6 @@ internal fun SettingsToggleDropdownCard(
     var expanded by rememberSaveable(sectionTag, resolvedInitialExpanded) {
         mutableStateOf(resolvedInitialExpanded)
     }
-    val useWindowMode = !isRunningInTest || LocalForceSectionWindowInTest.current
-    var isWindowOpen by rememberSaveable(sectionTag) { mutableStateOf(false) }
     var previousInitialExpanded by rememberSaveable(sectionTag, initialExpanded) { mutableStateOf(initialExpanded) }
     LaunchedEffect(initialExpanded) {
         if (initialExpanded != previousInitialExpanded) {
@@ -563,17 +421,12 @@ internal fun SettingsToggleDropdownCard(
             previousChecked = checked
         }
     }
-
-    if (useWindowMode && isWindowOpen) {
-        SectionWindowDialog(
-            title = title,
-            subtitle = subtitle,
-            icon = icon,
-            sectionTag = sectionTag,
-            onDismiss = { isWindowOpen = false },
-            content = content
-        )
-    }
+    val showContent = if (allowExpandWhenUnchecked) expanded else (checked && expanded)
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (showContent) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "settings_toggle_dropdown_chevron"
+    )
 
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -587,6 +440,7 @@ internal fun SettingsToggleDropdownCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 12.dp)
+            .animateContentSize(animationSpec = tween(durationMillis = 220))
             .testTag(sectionTag)
     ) {
         Column(
@@ -604,17 +458,12 @@ internal fun SettingsToggleDropdownCard(
                         .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {
-                            if (useWindowMode) {
-                                isWindowOpen = true
-                                expansionController?.setExpanded(sectionTag, true)
+                            if (checked || allowExpandWhenUnchecked) {
+                                val nextExpanded = !expanded
+                                expanded = nextExpanded
+                                expansionController?.setExpanded(sectionTag, nextExpanded)
                             } else {
-                                if (checked || allowExpandWhenUnchecked) {
-                                    val nextExpanded = !expanded
-                                    expanded = nextExpanded
-                                    expansionController?.setExpanded(sectionTag, nextExpanded)
-                                } else {
-                                    onCheckedChange(true)
-                                }
+                                onCheckedChange(true)
                             }
                         }
                         .padding(end = 10.dp)
@@ -669,10 +518,12 @@ internal fun SettingsToggleDropdownCard(
                                 .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f))
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.ChevronRight,
-                                contentDescription = "Open $title window",
+                                imageVector = Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = if (showContent) "Collapse $title" else "Expand $title",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .rotate(chevronRotation)
                             )
                         }
                     }
@@ -687,7 +538,19 @@ internal fun SettingsToggleDropdownCard(
                 )
             }
 
-            if (!useWindowMode && (if (allowExpandWhenUnchecked) expanded else (checked && expanded))) {
+            AnimatedVisibility(
+                visible = showContent,
+                enter = if (isRunningInTest) {
+                    EnterTransition.None
+                } else {
+                    expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180))
+                },
+                exit = if (isRunningInTest) {
+                    ExitTransition.None
+                } else {
+                    shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140))
+                }
+            ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 16.dp),

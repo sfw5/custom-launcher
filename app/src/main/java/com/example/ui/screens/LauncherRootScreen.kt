@@ -1446,7 +1446,31 @@ private fun LauncherPagerHome(
             } else {
                 null
             }
-            val target = if (droppedOnTrash) null else (dockHitOnRelease ?: hoveredDropTarget)
+            val activePageSlots = homePages.getOrElse(dropPage) { emptyList() }
+            val activePageWidgets = preferences.widgets.filter { it.pageIndex == dropPage }
+            val liveHomeResolution = if (!droppedOnTrash &&
+                dockHitOnRelease == null &&
+                (droppedApp != null || droppedFolder != null || droppedDrawerCategory != null)
+            ) {
+                resolveHomeAppDropTarget(
+                    position = dragPositionInRoot,
+                    pageIndex = dropPage,
+                    pageSlots = activePageSlots,
+                    pageWidgets = activePageWidgets,
+                    cols = preferences.gridColumns.coerceIn(3, 8),
+                    maxRows = preferences.gridRows.coerceIn(4, 8),
+                    gridMetrics = widgetGridMetricsMap[dropPage],
+                    slotBounds = emptyMap(),
+                    draggedAppKeySerialized = if (!fromDrawer && fromHomeFolderId == null) droppedApp?.key?.serialized() else null
+                )
+            } else {
+                null
+            }
+            val target = if (droppedOnTrash) {
+                null
+            } else {
+                dockHitOnRelease ?: liveHomeResolution?.target ?: hoveredDropTarget
+            }
             draggingApp = null
             draggingFolder = null
             draggingDrawerCategory = null
@@ -1534,11 +1558,12 @@ private fun LauncherPagerHome(
                         }
                         is HomeDropTarget.HomeSlot -> {
                             val matchingSlot = if (target.pageIndex == dropPage) target.index else null
+                            val allowMerge = matchingSlot != null && (liveHomeResolution?.isDirectOccupiedHit == true)
                             viewModel.pinAppFromDrawerToHome(
                                 appKey = droppedApp.key,
                                 pageIndex = dropPage,
                                 targetIndex = matchingSlot,
-                                allowMergeAtTarget = matchingSlot != null
+                                allowMergeAtTarget = allowMerge
                             )
                         }
                         null -> {

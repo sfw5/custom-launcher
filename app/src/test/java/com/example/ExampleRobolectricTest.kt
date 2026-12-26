@@ -7704,6 +7704,161 @@ class ExampleRobolectricTest {
             popupBounds.width < rootBounds.width * 0.90f && popupBounds.height < rootBounds.height * 0.80f
         }
     }
+
+    @Test
+    fun resolveHomeAppDropTarget_emptyGapMarginAndEdge_neverTargetsOccupiedApp() {
+        val metrics = com.example.ui.screens.HomeWidgetGridMetrics(
+            pageIndex = 0,
+            gridBoundsInRoot = androidx.compose.ui.geometry.Rect(0f, 100f, 1000f, 1500f),
+            gridMarginHPx = 40f,
+            gridMarginTopPx = 20f,
+            cellWPx = 240f,
+            cellHPx = 280f,
+            cols = 4,
+            maxRows = 5,
+            cellInnerWPx = 200f,
+            cellInnerHPx = 240f
+        )
+        // Slot 0 and slot 1 are occupied; all remaining slots (2..19) are empty
+        val slots = MutableList(20) { "" }.apply {
+            this[0] = "app_a|ActA"
+            this[1] = "app_b|ActB"
+        }
+
+        // 1. Directly inside empty slot 2 -> targets slot 2, not occupied
+        val emptyCenter = Offset(40f + 240f * 2 + 100f, 120f + 120f)
+        val emptyHit = com.example.ui.screens.resolveHomeAppDropTarget(
+            position = emptyCenter,
+            pageIndex = 0,
+            pageSlots = slots,
+            pageWidgets = emptyList(),
+            cols = 4,
+            maxRows = 5,
+            gridMetrics = metrics
+        )
+        assertEquals(com.example.ui.screens.HomeDropTarget.HomeSlot(0, 2), emptyHit.target)
+        assertFalse(emptyHit.isDirectOccupiedHit)
+
+        // 2. Inter-cell gap between occupied slots 0 and 1 -> snaps to nearest FREE empty slot, NEVER slot 0 or 1
+        val gapBetweenOccupied = Offset(40f + 220f, 120f + 120f)
+        val gapHit = com.example.ui.screens.resolveHomeAppDropTarget(
+            position = gapBetweenOccupied,
+            pageIndex = 0,
+            pageSlots = slots,
+            pageWidgets = emptyList(),
+            cols = 4,
+            maxRows = 5,
+            gridMetrics = metrics
+        )
+        assertTrue(
+            "Expected gap drop to choose an empty slot, got ${gapHit.target.index}",
+            gapHit.target.index !in setOf(0, 1)
+        )
+        assertFalse(gapHit.isDirectOccupiedHit)
+
+        // 3. Outer bottom label/margin of occupied slot 1 -> snaps to nearest FREE empty slot, not merge
+        val bottomLabelOfSlot1 = Offset(40f + 240f + 100f, 120f + 220f)
+        val labelEdgeHit = com.example.ui.screens.resolveHomeAppDropTarget(
+            position = bottomLabelOfSlot1,
+            pageIndex = 0,
+            pageSlots = slots,
+            pageWidgets = emptyList(),
+            cols = 4,
+            maxRows = 5,
+            gridMetrics = metrics
+        )
+        assertTrue(
+            "Expected bottom-label edge drop to choose an empty slot, got ${labelEdgeHit.target.index}",
+            labelEdgeHit.target.index !in setOf(0, 1)
+        )
+        assertFalse(labelEdgeHit.isDirectOccupiedHit)
+
+        // 4. Left grid margin next to occupied slot 0 -> snaps to nearest FREE empty slot, not slot 0
+        val leftMargin = Offset(10f, 120f + 120f)
+        val marginHit = com.example.ui.screens.resolveHomeAppDropTarget(
+            position = leftMargin,
+            pageIndex = 0,
+            pageSlots = slots,
+            pageWidgets = emptyList(),
+            cols = 4,
+            maxRows = 5,
+            gridMetrics = metrics
+        )
+        assertTrue(
+            "Expected left-margin drop to choose an empty slot, got ${marginHit.target.index}",
+            marginHit.target.index !in setOf(0, 1)
+        )
+        assertFalse(marginHit.isDirectOccupiedHit)
+
+        // 5. Center icon core of occupied slot 1 -> intentional direct occupied hit
+        val coreOfSlot1 = Offset(40f + 240f + 100f, 120f + 100f)
+        val coreHit = com.example.ui.screens.resolveHomeAppDropTarget(
+            position = coreOfSlot1,
+            pageIndex = 0,
+            pageSlots = slots,
+            pageWidgets = emptyList(),
+            cols = 4,
+            maxRows = 5,
+            gridMetrics = metrics
+        )
+        assertEquals(com.example.ui.screens.HomeDropTarget.HomeSlot(0, 1), coreHit.target)
+        assertTrue(coreHit.isDirectOccupiedHit)
+    }
+
+    @Test
+    fun draggingDrawerAppToEmptyHomeSpot_pinsDirectlyWithoutCreatingFolder() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val stillKey = AppKey.STILL_SETTINGS.serialized()
+        // Populate first few slots with non-Still apps (or synthetic tokens), leaving lower rows completely empty
+        runBlocking {
+            val page0 = MutableList(20) { "" }.apply {
+                this[0] = "com.example.placeholder_a|Main"
+                this[1] = "com.example.placeholder_b|Main"
+            }
+            repo.update {
+                it.copy(
+                    homePages = listOf(page0),
+                    pinnedHomeKeys = page0,
+                    homeFolders = emptyMap(),
+                    drawerLayoutMode = com.example.model.DrawerLayoutMode.CLEAN_GRID
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        val homeRootBounds = composeTestRule.onNodeWithTag("home_screen_root").fetchSemanticsNode().boundsInRoot
+        val emptyLowerSpot = Offset(homeRootBounds.center.x, homeRootBounds.center.y + 80f)
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+
+        val drawerTileTag = "drawer_tile_${AppKey.STILL_SETTINGS.packageName}"
+        val drawerTileBounds = composeTestRule.onNodeWithTag(drawerTileTag).fetchSemanticsNode().boundsInRoot
+        val deltaToEmptySpot = emptyLowerSpot - drawerTileBounds.center
+
+        composeTestRule.onNodeWithTag(drawerTileTag).performTouchInput {
+            down(center)
+            advanceEventTime(750L)
+            // Drag briefly near top area, then swiftly move to empty Home spot and release immediately
+            moveBy(Offset(0f, 110f))
+            advanceEventTime(40L)
+            moveBy(Offset(deltaToEmptySpot.x, deltaToEmptySpot.y - 110f))
+            up()
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { stillKey in repo.preferencesFlow.first().effectiveHomePages[0] }
+        }
+        val finalPrefs = runBlocking { repo.preferencesFlow.first() }
+        assertTrue(
+            "Expected no folder created when dropping app onto an empty spot, got ${finalPrefs.homeFolders}",
+            finalPrefs.homeFolders.isEmpty()
+        )
+        assertTrue(
+            "Expected dragged app pinned directly into page 0 without creating folder tokens",
+            finalPrefs.effectiveHomePages[0].contains(stillKey) &&
+                finalPrefs.effectiveHomePages[0].none { it.startsWith("folder:") }
+        )
+    }
 }
-
-
