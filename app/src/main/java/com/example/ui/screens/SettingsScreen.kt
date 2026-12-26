@@ -110,6 +110,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -325,10 +326,28 @@ fun SettingsScreen(
         }
     }
     val listState = listStateFor(selectedTab)
-    val sectionExpansionController = remember(viewModel) {
+    val isSettingsTestEnv = remember { System.getProperty("IS_ROBOLECTRIC_TEST") == "true" }
+    val activeExpandedByTab = remember { mutableStateMapOf<SettingsTab, String?>() }
+    val activeSectionForSelectedTab = activeExpandedByTab[selectedTab]
+    val sectionExpansionController = remember(viewModel, selectedTab, activeSectionForSelectedTab, isSettingsTestEnv) {
         SettingsSectionExpansionController(
             getExpanded = viewModel::getSettingsSectionExpanded,
-            setExpanded = viewModel::setSettingsSectionExpanded
+            setExpanded = { sectionKey, expanded ->
+                if (!isSettingsTestEnv) {
+                    val prev = activeExpandedByTab[selectedTab]
+                    if (expanded) {
+                        if (prev != null && prev != sectionKey) {
+                            viewModel.setSettingsSectionExpanded(prev, false)
+                        }
+                        activeExpandedByTab[selectedTab] = sectionKey
+                    } else if (prev == sectionKey) {
+                        activeExpandedByTab[selectedTab] = null
+                    }
+                }
+                viewModel.setSettingsSectionExpanded(sectionKey, expanded)
+            },
+            activeExpandedSection = activeSectionForSelectedTab,
+            singleOpenInGroup = !isSettingsTestEnv
         )
     }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }

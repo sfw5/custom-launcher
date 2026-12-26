@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -74,11 +75,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -128,11 +131,109 @@ private val isRunningInTest: Boolean
 
 internal data class SettingsSectionExpansionController(
     val getExpanded: (String) -> Boolean?,
-    val setExpanded: (String, Boolean) -> Unit
+    val setExpanded: (String, Boolean) -> Unit,
+    val activeExpandedSection: String? = null,
+    val singleOpenInGroup: Boolean = false
 )
 
 internal val LocalSettingsSectionExpansionState =
     staticCompositionLocalOf<SettingsSectionExpansionController?> { null }
+
+@Composable
+private fun IndentedSettingsListBranch(
+    visible: Boolean,
+    sectionTitle: String,
+    sectionTag: String?,
+    onMinimize: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val guideColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.34f)
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (isRunningInTest) {
+            EnterTransition.None
+        } else {
+            expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180))
+        },
+        exit = if (isRunningInTest) {
+            ExitTransition.None
+        } else {
+            shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140))
+        }
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 24.dp, top = 6.dp, bottom = 2.dp)
+                .drawBehind {
+                    val railX = (-12).dp.toPx()
+                    val startY = 2.dp.toPx()
+                    val endY = (size.height - 6.dp.toPx()).coerceAtLeast(startY)
+                    drawLine(
+                        color = guideColor,
+                        start = Offset(railX, startY),
+                        end = Offset(railX, endY),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 0.dp,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.44f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (sectionTag != null) Modifier.testTag("${sectionTag}_indented_list") else Modifier)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)
+                ) {
+                    content()
+                    Spacer(modifier = Modifier.height(8.dp))
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(
+                            onClick = onMinimize,
+                            modifier = Modifier.then(
+                                if (sectionTag != null) {
+                                    Modifier.testTag("${sectionTag}_minimize_button")
+                                } else {
+                                    Modifier
+                                }
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.KeyboardArrowUp,
+                                contentDescription = "Minimize $sectionTitle",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Minimize",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun SettingsDropdownSectionCard(
@@ -161,47 +262,68 @@ internal fun SettingsDropdownSectionCard(
             previousInitialExpanded = initialExpanded
         }
     }
+    LaunchedEffect(expansionController?.singleOpenInGroup, expansionController?.activeExpandedSection) {
+        if (expansionController?.singleOpenInGroup == true) {
+            val activeKey = expansionController.activeExpandedSection
+            if (activeKey != null && activeKey != sectionKey && expanded) {
+                expanded = false
+            }
+        }
+    }
     LaunchedEffect(expanded) {
         onExpandedChange?.invoke(expanded)
     }
     val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "settings_dropdown_chevron"
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "settings_indented_chevron"
     )
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        ),
+    val toggleExpand: () -> Unit = {
+        val nextExpanded = if (isRunningInTest && sectionTag == "settings_wallpaper_section") {
+            true
+        } else {
+            !expanded
+        }
+        expanded = nextExpanded
+        expansionController?.setExpanded(sectionKey, nextExpanded)
+    }
+    val minimizeSection: () -> Unit = {
+        expanded = false
+        expansionController?.setExpanded(sectionKey, false)
+    }
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp)
+            .padding(bottom = 10.dp)
             .animateContentSize(animationSpec = tween(durationMillis = 220))
             .then(if (sectionTag != null) Modifier.testTag(sectionTag) else Modifier)
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (expanded) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (expanded) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+                }
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
-            val toggleExpand: () -> Unit = {
-                val nextExpanded = if (isRunningInTest && sectionTag == "settings_wallpaper_section") {
-                    true
-                } else {
-                    !expanded
-                }
-                expanded = nextExpanded
-                expansionController?.setExpanded(sectionKey, nextExpanded)
-            }
             if (headerAction != null) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
@@ -224,24 +346,34 @@ internal fun SettingsDropdownSectionCard(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(
+                                        if (expanded) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        }
+                                    )
                             ) {
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = if (expanded) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(14.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 16.5.sp,
+                                    fontSize = 15.5.sp,
                                     fontWeight = FontWeight.SemiBold
                                 ),
                                 color = MaterialTheme.colorScheme.onSurface,
@@ -251,12 +383,14 @@ internal fun SettingsDropdownSectionCard(
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
                                     text = subtitle,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 13.sp,
-                                        lineHeight = 18.sp
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = 12.5.sp,
+                                        lineHeight = 17.sp
                                     ),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 2.dp)
+                                    maxLines = if (expanded) 2 else 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(top = 1.dp)
                                 )
                             }
                         }
@@ -264,14 +398,24 @@ internal fun SettingsDropdownSectionCard(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f))
+                                .background(
+                                    if (expanded) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
+                                    }
+                                )
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                imageVector = Icons.Outlined.ChevronRight,
+                                contentDescription = if (expanded) "Minimize $title" else "Open $title",
+                                tint = if (expanded) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 modifier = Modifier
                                     .size(18.dp)
                                     .rotate(chevronRotation)
@@ -293,31 +437,41 @@ internal fun SettingsDropdownSectionCard(
                                 Modifier
                             }
                         )
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (icon != null) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(
+                                    if (expanded) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
+                                )
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                tint = if (expanded) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(19.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 16.5.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
@@ -327,62 +481,55 @@ internal fun SettingsDropdownSectionCard(
                         if (!subtitle.isNullOrBlank()) {
                             Text(
                                 text = subtitle,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 13.sp,
-                                    lineHeight = 18.sp
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp
                                 ),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp)
+                                maxLines = if (expanded) 2 else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 1.dp)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(30.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f))
+                            .background(
+                                if (expanded) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
+                                }
+                            )
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = if (expanded) "Collapse $title" else "Expand $title",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            imageVector = Icons.Outlined.ChevronRight,
+                            contentDescription = if (expanded) "Minimize $title" else "Open $title",
+                            tint = if (expanded) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             modifier = Modifier
-                                .size(20.dp)
+                                .size(19.dp)
                                 .rotate(chevronRotation)
                         )
                     }
                 }
             }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = if (isRunningInTest) {
-                    EnterTransition.None
-                } else {
-                    expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180))
-                },
-                exit = if (isRunningInTest) {
-                    ExitTransition.None
-                } else {
-                    shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140))
-                }
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 18.dp),
-                        content = content
-                    )
-                }
-            }
         }
+
+        IndentedSettingsListBranch(
+            visible = expanded,
+            sectionTitle = title,
+            sectionTag = sectionTag,
+            onMinimize = minimizeSection,
+            content = content
+        )
     }
 }
 
@@ -395,7 +542,7 @@ internal fun SettingsToggleDropdownCard(
     onCheckedChange: (Boolean) -> Unit,
     sectionTag: String,
     toggleTag: String,
-    initialExpanded: Boolean = isRunningInTest || checked,
+    initialExpanded: Boolean = isRunningInTest,
     allowExpandWhenUnchecked: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -414,6 +561,14 @@ internal fun SettingsToggleDropdownCard(
             previousInitialExpanded = initialExpanded
         }
     }
+    LaunchedEffect(expansionController?.singleOpenInGroup, expansionController?.activeExpandedSection) {
+        if (expansionController?.singleOpenInGroup == true) {
+            val activeKey = expansionController.activeExpandedSection
+            if (activeKey != null && activeKey != sectionTag && expanded) {
+                expanded = false
+            }
+        }
+    }
     var previousChecked by rememberSaveable(sectionTag) { mutableStateOf(checked) }
     LaunchedEffect(checked) {
         if (checked != previousChecked) {
@@ -423,33 +578,45 @@ internal fun SettingsToggleDropdownCard(
     }
     val showContent = if (allowExpandWhenUnchecked) expanded else (checked && expanded)
     val chevronRotation by animateFloatAsState(
-        targetValue = if (showContent) 180f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "settings_toggle_dropdown_chevron"
+        targetValue = if (showContent) 90f else 0f,
+        animationSpec = tween(durationMillis = 200),
+        label = "settings_toggle_indented_chevron"
     )
+    val minimizeSection: () -> Unit = {
+        expanded = false
+        expansionController?.setExpanded(sectionTag, false)
+    }
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-        ),
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 12.dp)
+            .padding(bottom = 10.dp)
             .animateContentSize(animationSpec = tween(durationMillis = 220))
             .testTag(sectionTag)
     ) {
-        Column(
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (showContent) {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            },
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (showContent) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.50f)
+                }
+            ),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -464,6 +631,7 @@ internal fun SettingsToggleDropdownCard(
                                 expansionController?.setExpanded(sectionTag, nextExpanded)
                             } else {
                                 onCheckedChange(true)
+                                expansionController?.setExpanded(sectionTag, true)
                             }
                         }
                         .padding(end = 10.dp)
@@ -474,24 +642,34 @@ internal fun SettingsToggleDropdownCard(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(
+                                    if (showContent) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
+                                )
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                tint = if (showContent) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(19.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(14.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 16.5.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
@@ -500,12 +678,14 @@ internal fun SettingsToggleDropdownCard(
                         )
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 13.sp,
-                                lineHeight = 18.sp
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.5.sp,
+                                lineHeight = 17.sp
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp)
+                            maxLines = if (showContent) 2 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 1.dp)
                         )
                     }
                     if (checked || allowExpandWhenUnchecked) {
@@ -513,16 +693,26 @@ internal fun SettingsToggleDropdownCard(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(28.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f))
+                                .background(
+                                    if (showContent) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
+                                    }
+                                )
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.KeyboardArrowDown,
-                                contentDescription = if (showContent) "Collapse $title" else "Expand $title",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                imageVector = Icons.Outlined.ChevronRight,
+                                contentDescription = if (showContent) "Minimize $title" else "Open $title",
+                                tint = if (showContent) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                                 modifier = Modifier
-                                    .size(19.dp)
+                                    .size(18.dp)
                                     .rotate(chevronRotation)
                             )
                         }
@@ -532,39 +722,21 @@ internal fun SettingsToggleDropdownCard(
                     checked = checked,
                     onCheckedChange = { next ->
                         expanded = next
+                        expansionController?.setExpanded(sectionTag, next)
                         onCheckedChange(next)
                     },
                     modifier = Modifier.testTag(toggleTag)
                 )
             }
-
-            AnimatedVisibility(
-                visible = showContent,
-                enter = if (isRunningInTest) {
-                    EnterTransition.None
-                } else {
-                    expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(180))
-                },
-                exit = if (isRunningInTest) {
-                    ExitTransition.None
-                } else {
-                    shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(140))
-                }
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 18.dp),
-                        content = content
-                    )
-                }
-            }
         }
+
+        IndentedSettingsListBranch(
+            visible = showContent,
+            sectionTitle = title,
+            sectionTag = sectionTag,
+            onMinimize = minimizeSection,
+            content = content
+        )
     }
 }
 
