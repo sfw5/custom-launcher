@@ -1087,7 +1087,7 @@ fun SettingsScreen(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = "If Google Discover stops loading after an update: open Google App Info → tap ⋮ → Uninstall updates, then open Play Store → Google App → tap ⋮ → uncheck Enable auto-update.",
+                                            text = "Recommended: open Google App Info → tap ⋮ → Uninstall updates, then open Play Store → Google App → tap ⋮ → uncheck Enable auto-update.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.testTag("google_app_info_text")

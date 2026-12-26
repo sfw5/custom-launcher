@@ -204,12 +204,104 @@ internal fun GoogleFeedSetupPage(
                     }
                 }
 
+                item(key = "option_uninstall_updates") {
+                    FeedSetupCard(
+                        icon = Icons.Outlined.Restore,
+                        badge = "Recommended · Step 1",
+                        title = "Uninstall Google App Updates",
+                        description = "Rolling back Google App updates is the recommended way to restore the native Google Discover feed panel on your home screen.",
+                        tag = "feed_setup_option_uninstall"
+                    ) {
+                        SetupStepRow(number = "1", text = "Tap Open Google App Info below.")
+                        SetupStepRow(number = "2", text = "Tap the three-dot menu (⋮) in the top-right corner.")
+                        SetupStepRow(number = "3", text = "Select Uninstall updates and confirm.")
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = ::openGoogleAppInfo,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("feed_setup_app_info_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Open Google App Info")
+                        }
+                    }
+                }
+
+                item(key = "option_disable_auto_update") {
+                    FeedSetupCard(
+                        icon = Icons.Outlined.SyncDisabled,
+                        badge = "Recommended · Step 2",
+                        title = "Disable Auto-Update in Play Store",
+                        description = "Prevent the Play Store from automatically updating the Google App again so the native Discover feed continues to work.",
+                        tag = "feed_setup_option_auto_update"
+                    ) {
+                        SetupStepRow(number = "1", text = "Tap Open in Play Store below to view the Google App page.")
+                        SetupStepRow(number = "2", text = "Tap the three-dot menu (⋮) in the top-right corner.")
+                        SetupStepRow(number = "3", text = "Uncheck Enable auto-update.")
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = ::openGooglePlayStore,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("feed_setup_play_store_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Open in Play Store")
+                        }
+                    }
+                }
+
+                item(key = "option_embedded_feed") {
+                    FeedSetupCard(
+                        icon = Icons.Outlined.ViewCarousel,
+                        badge = "Option 2 · Built-in Overlay",
+                        title = "Live Google Discover Feed Panel",
+                        description = "Slides the Google Discover overlay directly beside Page 0 once Google App updates are uninstalled and auto-update is disabled.",
+                        tag = "feed_setup_option_overlay"
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text(
+                                    text = "Google Discover Feed",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (preferences.feedPluginEnabled) "Enabled" else "Disabled",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = preferences.feedPluginEnabled,
+                                onCheckedChange = onToggleFeedPlugin,
+                                modifier = Modifier.testTag("feed_setup_plugin_toggle")
+                            )
+                        }
+                    }
+                }
+
                 item(key = "option_swipe_right") {
                     FeedSetupCard(
                         icon = Icons.Outlined.SwipeRight,
-                        badge = "Option 1 · Recommended",
+                        badge = "Option 3 · Fallback Gesture",
                         title = "Swipe-Right Gesture to Open Google Feed",
-                        description = "Works reliably on all Android and Google App versions. Swiping right from Page 0 launches the Google App Discover feed directly.",
+                        description = "Fallback if you prefer not to roll back Google App updates. Swiping right from Page 0 launches the Google App Discover feed directly.",
                         tag = "feed_setup_option_swipe_right"
                     ) {
                         SetupStepRow(number = "1", text = "Set your Page 0 Swipe Right gesture to Open Google App.")
@@ -240,7 +332,7 @@ internal fun GoogleFeedSetupPage(
                                 }
                             }
                         } else {
-                            Button(
+                            OutlinedButton(
                                 onClick = {
                                     onSetSwipeRightAction(GestureBinding(GestureAction.OPEN_GOOGLE_APP))
                                 },
@@ -250,98 +342,6 @@ internal fun GoogleFeedSetupPage(
                             ) {
                                 Text("Enable Swipe-Right Open Google App")
                             }
-                        }
-                    }
-                }
-
-                item(key = "option_embedded_feed") {
-                    FeedSetupCard(
-                        icon = Icons.Outlined.ViewCarousel,
-                        badge = "Option 2 · Built-in Overlay",
-                        title = "Live Google Discover Feed Panel",
-                        description = "Slides the Google Discover overlay directly beside Page 0. Some newer Google App updates restrict this panel for third-party launchers.",
-                        tag = "feed_setup_option_overlay"
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                                Text(
-                                    text = "Google Discover Feed",
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (preferences.feedPluginEnabled) "Enabled" else "Disabled",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Switch(
-                                checked = preferences.feedPluginEnabled,
-                                onCheckedChange = onToggleFeedPlugin,
-                                modifier = Modifier.testTag("feed_setup_plugin_toggle")
-                            )
-                        }
-                    }
-                }
-
-                item(key = "option_uninstall_updates") {
-                    FeedSetupCard(
-                        icon = Icons.Outlined.Restore,
-                        badge = "Option 3 · Fix Broken Feed",
-                        title = "Uninstall Google App Updates",
-                        description = "If the live Discover overlay stops loading or stays blank after a Google App update, rolling back updates often restores compatibility.",
-                        tag = "feed_setup_option_uninstall"
-                    ) {
-                        SetupStepRow(number = "1", text = "Tap Open Google App Info below.")
-                        SetupStepRow(number = "2", text = "Tap the three-dot menu (⋮) in the top-right corner.")
-                        SetupStepRow(number = "3", text = "Select Uninstall updates and confirm.")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = ::openGoogleAppInfo,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("feed_setup_app_info_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Open Google App Info")
-                        }
-                    }
-                }
-
-                item(key = "option_disable_auto_update") {
-                    FeedSetupCard(
-                        icon = Icons.Outlined.SyncDisabled,
-                        badge = "Option 4 · Keep It Working",
-                        title = "Disable Auto-Update in Play Store",
-                        description = "Prevent the Play Store from automatically updating the Google App again so the Discover overlay continues to work.",
-                        tag = "feed_setup_option_auto_update"
-                    ) {
-                        SetupStepRow(number = "1", text = "Tap Open in Play Store below to view the Google App page.")
-                        SetupStepRow(number = "2", text = "Tap the three-dot menu (⋮) in the top-right corner.")
-                        SetupStepRow(number = "3", text = "Uncheck Enable auto-update.")
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = ::openGooglePlayStore,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("feed_setup_play_store_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Open in Play Store")
                         }
                     }
                 }
@@ -366,9 +366,9 @@ internal fun GoogleFeedSetupPage(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "• Restart Still after uninstalling Google App updates so the Discover bridge reconnects cleanly.\n" +
+                                text = "• Restart Still after uninstalling Google App updates and disabling auto-update so the Discover bridge reconnects cleanly.\n" +
                                     "• Make sure the Google App is enabled and signed into your Google account.\n" +
-                                    "• If your device still blocks the overlay, use Option 1 (Swipe-Right to Open Google App) for instant access.",
+                                    "• If you prefer not to roll back updates, use Option 3 (Swipe-Right to Open Google App) as a fallback.",
                                 style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
