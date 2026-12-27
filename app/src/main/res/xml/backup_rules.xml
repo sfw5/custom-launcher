@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<full-backup-content>
-    <include domain="file" path="datastore/still_launcher_prefs.preferences_pb" />
-    <include domain="file" path="still_saved_profiles.json" />
-    <include domain="sharedpref" path="." />
-</full-backup-content>
