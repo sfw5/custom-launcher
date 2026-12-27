@@ -202,6 +202,13 @@ class PreferencesRepository(private val context: Context) {
         val FULLSCREEN_FOLDER_HEIGHT_PERCENT = intPreferencesKey("fullscreen_folder_height_percent")
         val NAV_AND_PAGE_DOTS_AUTO_INVERT = booleanPreferencesKey("nav_and_page_dots_auto_invert")
         val MATCH_UNTHEMED_ICON_SHAPE = booleanPreferencesKey("match_unthemed_icon_shape")
+        val UNIVERSAL_APPLY_HOME_SCREEN = booleanPreferencesKey("universal_apply_home_screen")
+        val UNIVERSAL_APPLY_DOCK = booleanPreferencesKey("universal_apply_dock")
+        val UNIVERSAL_APPLY_SEARCH_BARS = booleanPreferencesKey("universal_apply_search_bars")
+        val UNIVERSAL_APPLY_WIDGETS = booleanPreferencesKey("universal_apply_widgets")
+        val UNIVERSAL_APPLY_DRAWER = booleanPreferencesKey("universal_apply_drawer")
+        val UNIVERSAL_APPLY_CATEGORY = booleanPreferencesKey("universal_apply_category")
+        val UNIVERSAL_APPLY_FOLDER = booleanPreferencesKey("universal_apply_folder")
         val NAV_AND_PAGE_DOTS_COLOR_HEX = stringPreferencesKey("nav_and_page_dots_color_hex")
         val GOOGLE_SEARCH_HISTORY = stringPreferencesKey("google_search_history")
         val SWIPE_UP_ACTION = stringPreferencesKey("swipe_up_action")
@@ -600,6 +607,13 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.FULLSCREEN_FOLDER_HEIGHT_PERCENT] = next.fullscreenFolderHeightPercent.coerceIn(50, 100)
             prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT] = next.navAndPageDotsAutoInvert
             prefs[Keys.MATCH_UNTHEMED_ICON_SHAPE] = next.matchUnthemedIconShape
+            prefs[Keys.UNIVERSAL_APPLY_HOME_SCREEN] = next.universalApplyHomeScreen
+            prefs[Keys.UNIVERSAL_APPLY_DOCK] = next.universalApplyDock
+            prefs[Keys.UNIVERSAL_APPLY_SEARCH_BARS] = next.universalApplySearchBars
+            prefs[Keys.UNIVERSAL_APPLY_WIDGETS] = next.universalApplyWidgets
+            prefs[Keys.UNIVERSAL_APPLY_DRAWER] = next.universalApplyDrawer
+            prefs[Keys.UNIVERSAL_APPLY_CATEGORY] = next.universalApplyCategory
+            prefs[Keys.UNIVERSAL_APPLY_FOLDER] = next.universalApplyFolder
             if (next.navAndPageDotsColorHex != null) {
                 prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] = next.navAndPageDotsColorHex.toString()
             } else {
@@ -970,7 +984,7 @@ class PreferencesRepository(private val context: Context) {
             dockStyle = enumOrDefault(prefs[Keys.DOCK_STYLE], DockStyle.ROUNDED),
             dockColumns = (prefs[Keys.DOCK_COLUMNS] ?: 5).coerceIn(3, 12),
             dockIconSizeDp = (prefs[Keys.DOCK_ICON_SIZE_DP] ?: (prefs[Keys.ICON_SIZE_DP] ?: 52)).coerceIn(36, 84),
-            dockIconSizeAuto = prefs[Keys.DOCK_ICON_SIZE_AUTO] ?: true,
+            dockIconSizeAuto = prefs[Keys.DOCK_ICON_SIZE_AUTO] ?: false,
             dockWidthPercent = (prefs[Keys.DOCK_WIDTH_PERCENT] ?: 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
             dockHeightDp = (prefs[Keys.DOCK_HEIGHT_DP] ?: 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },
             dockBackgroundEnabled = prefs[Keys.DOCK_BG_ENABLED] ?: true,
@@ -1066,6 +1080,13 @@ class PreferencesRepository(private val context: Context) {
             navAndPageDotsAutoInvert = prefs[Keys.NAV_AND_PAGE_DOTS_AUTO_INVERT]
                 ?: (prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX] == null),
             matchUnthemedIconShape = prefs[Keys.MATCH_UNTHEMED_ICON_SHAPE] ?: true,
+            universalApplyHomeScreen = prefs[Keys.UNIVERSAL_APPLY_HOME_SCREEN] ?: true,
+            universalApplyDock = prefs[Keys.UNIVERSAL_APPLY_DOCK] ?: true,
+            universalApplySearchBars = prefs[Keys.UNIVERSAL_APPLY_SEARCH_BARS] ?: true,
+            universalApplyWidgets = prefs[Keys.UNIVERSAL_APPLY_WIDGETS] ?: true,
+            universalApplyDrawer = prefs[Keys.UNIVERSAL_APPLY_DRAWER] ?: true,
+            universalApplyCategory = prefs[Keys.UNIVERSAL_APPLY_CATEGORY] ?: true,
+            universalApplyFolder = prefs[Keys.UNIVERSAL_APPLY_FOLDER] ?: true,
             navAndPageDotsColorHex = prefs[Keys.NAV_AND_PAGE_DOTS_COLOR_HEX]?.toLongOrNull(),
             googleSearchHistory = parseStringList(prefs[Keys.GOOGLE_SEARCH_HISTORY]),
             swipeUpAction = GestureBinding.parse(prefs[Keys.SWIPE_UP_ACTION], GestureBinding(GestureAction.OPEN_DRAWER)),
@@ -2063,7 +2084,7 @@ class PreferencesRepository(private val context: Context) {
                 iconSizeDp = obj.optInt("iconSizeDp", 52).coerceIn(40, 84),
                 dockColumns = obj.optInt("dockColumns", 5).coerceIn(3, 12),
                 dockIconSizeDp = obj.optInt("dockIconSizeDp", 52).coerceIn(36, 84),
-                dockIconSizeAuto = obj.optBoolean("dockIconSizeAuto", true),
+                dockIconSizeAuto = obj.optBoolean("dockIconSizeAuto", false),
                 dockWidthPercent = obj.optInt("dockWidthPercent", 0).let { if (it <= 0) 0 else it.coerceIn(40, 100) },
                 dockHeightDp = obj.optInt("dockHeightDp", 0).let { if (it <= 0) 0 else it.coerceIn(52, 180) },
                 drawerGridColumns = normalizeDrawerColumns(obj.optInt("drawerGridColumns", 0)),

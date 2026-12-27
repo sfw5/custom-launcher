@@ -9,9 +9,11 @@ import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -21,6 +23,8 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import androidx.core.content.ContextCompat
+import com.example.R
 import com.example.model.AppKey
 import com.example.model.AppOverride
 import com.example.model.ExternalIconPackInfo
@@ -487,7 +491,7 @@ class InstalledAppsRepository(private val context: Context) {
         )
     }
 
-    private fun parseIconPackFromResources(
+    internal fun parseIconPackFromResources(
         res: Resources,
         packPackage: String,
         installedAppsList: List<LauncherAppInfo>,
@@ -522,18 +526,37 @@ class InstalledAppsRepository(private val context: Context) {
         if (includeUnthemedBackground && (iconBack != null || iconMask != null)) {
             installedAppsList.forEach { app ->
                 val compKey = "ComponentInfo{${app.key.packageName}/${app.key.activityName}}"
-                if (!result.containsKey(compKey) && !result.containsKey(app.key.packageName) &&
-                    !app.isInternalSettings && app.icon != null
-                ) {
-                    composeMaskedIcon(
-                        original = app.icon,
-                        iconBack = iconBack,
-                        iconMask = iconMask,
-                        iconUpon = iconUpon,
-                        scale = maskData.scaleFactor
-                    )?.let { composed ->
-                        result[compKey] = composed
-                        result.putIfAbsent(app.key.packageName, composed)
+                val serializedKey = app.key.serialized()
+                val alreadyMapped = if (app.isInternalSettings) {
+                    result.containsKey(compKey) || result.containsKey(serializedKey)
+                } else {
+                    result.containsKey(compKey) || result.containsKey(app.key.packageName)
+                }
+                if (!alreadyMapped) {
+                    val originalDrawable = app.icon ?: if (app.isInternalSettings) {
+                        resolveInternalSettingsGlyphDrawable(iconBack)
+                    } else {
+                        null
+                    }
+                    if (originalDrawable != null) {
+                        composeMaskedIcon(
+                            original = originalDrawable,
+                            iconBack = iconBack,
+                            iconMask = iconMask,
+                            iconUpon = iconUpon,
+                            scale = if (app.isInternalSettings) {
+                                (maskData.scaleFactor * 0.8f).coerceIn(0.42f, 0.72f)
+                            } else {
+                                maskData.scaleFactor
+                            }
+                        )?.let { composed ->
+                            result[compKey] = composed
+                            if (app.isInternalSettings) {
+                                result.putIfAbsent(serializedKey, composed)
+                            } else {
+                                result.putIfAbsent(app.key.packageName, composed)
+                            }
+                        }
                     }
                 }
             }
@@ -610,6 +633,49 @@ class InstalledAppsRepository(private val context: Context) {
 
             BitmapDrawable(context.resources, outBmp)
         }.getOrNull()
+    }
+
+    private fun resolveInternalSettingsGlyphDrawable(iconBack: Drawable?): Drawable? {
+        val glyph = ContextCompat.getDrawable(context, R.drawable.ic_still_settings_glyph)
+            ?.mutate()
+            ?: return null
+        val isDarkBackground = if (iconBack != null) {
+            runCatching {
+                val sampleSize = 24
+                val bmp = Bitmap.createBitmap(sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                iconBack.setBounds(0, 0, sampleSize, sampleSize)
+                iconBack.draw(canvas)
+                var lumSum = 0.0
+                var weightSum = 0.0
+                for (y in 6 until 18 step 3) {
+                    for (x in 6 until 18 step 3) {
+                        val px = bmp.getPixel(x, y)
+                        val alpha = Color.alpha(px) / 255.0
+                        if (alpha > 0.1) {
+                            val r = Color.red(px) / 255.0
+                            val g = Color.green(px) / 255.0
+                            val b = Color.blue(px) / 255.0
+                            lumSum += (0.2126 * r + 0.7152 * g + 0.0722 * b) * alpha
+                            weightSum += alpha
+                        }
+                    }
+                }
+                bmp.recycle()
+                if (weightSum > 0.0) {
+                    (lumSum / weightSum) < 0.52
+                } else {
+                    (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                        Configuration.UI_MODE_NIGHT_YES
+                }
+            }.getOrDefault(true)
+        } else {
+            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+        }
+        val tintColor = if (isDarkBackground) Color.parseColor("#F5F7FA") else Color.parseColor("#1C2026")
+        glyph.setTint(tintColor)
+        return glyph
     }
 
     private fun extractPackageFromComponent(component: String): String? {

@@ -47,7 +47,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.RestartAlt
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -316,8 +315,6 @@ fun WidgetCustomizeSheet(
         if (!isDraggingTextSize && widgetItem != null) textSizeDraft = widgetItem.textSizeScale
     }
 
-    var justSyncedAll by remember(snapshot.key) { mutableStateOf(false) }
-
     val isFolderTarget = target is CustomizeTarget.HomeFolder
     val isCategoryBackdropTarget = target is CustomizeTarget.DrawerCategoryBackdrop
     val isUniversalBackdropActive = preferences.appearanceHomeSyncEnabled || preferences.syncAllWidgetBackgrounds
@@ -341,7 +338,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun applyBackgroundEnabled(enabled: Boolean) {
-        justSyncedAll = false
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBackgroundEnabled(target.widgetId, enabled)
             is CustomizeTarget.Dock -> viewModel.setDockBackgroundEnabled(enabled)
@@ -358,7 +354,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun applyBackgroundColor(hex: Long?) {
-        justSyncedAll = false
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBackgroundColorHex(target.widgetId, hex)
             is CustomizeTarget.Dock -> viewModel.setDockBackgroundColorHex(hex)
@@ -376,7 +371,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun applyBackgroundOpacity(opacity: Float) {
-        justSyncedAll = false
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBackgroundOpacity(target.widgetId, opacity)
             is CustomizeTarget.Dock -> viewModel.setDockBackgroundOpacity(opacity)
@@ -393,7 +387,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun applyBackgroundBlur(blurDp: Float) {
-        justSyncedAll = false
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBackgroundBlurDp(target.widgetId, blurDp)
             is CustomizeTarget.Dock -> viewModel.setDockBackgroundBlurDp(blurDp)
@@ -410,7 +403,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun applyCornerRadius(radiusDp: Int) {
-        justSyncedAll = false
         val clamped = radiusDp.coerceIn(0, 36)
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemCornerRadiusDp(target.widgetId, clamped)
@@ -429,7 +421,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun applyShowBorder(show: Boolean) {
-        justSyncedAll = false
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemShowBorder(target.widgetId, show)
             is CustomizeTarget.Dock -> viewModel.setDockShowBorder(show)
@@ -446,7 +437,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun applyBorderColor(hex: Long?) {
-        justSyncedAll = false
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBorderColorHex(target.widgetId, hex)
             is CustomizeTarget.Dock -> viewModel.setDockBorderColorHex(hex)
@@ -463,7 +453,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun applyBorderWidth(widthDp: Float) {
-        justSyncedAll = false
         val clamped = widthDp.coerceIn(0.5f, 5f)
         when (target) {
             is CustomizeTarget.Widget -> viewModel.setWidgetItemBorderWidthDp(target.widgetId, clamped)
@@ -490,7 +479,6 @@ fun WidgetCustomizeSheet(
         updateColor: Boolean = false,
         useWallpaper: Boolean = false
     ) {
-        justSyncedAll = false
         when (target) {
             is CustomizeTarget.Widget -> {
                 viewModel.applyWidgetDesignPreset(
@@ -570,7 +558,6 @@ fun WidgetCustomizeSheet(
     }
 
     fun resetTargetStyle() {
-        justSyncedAll = false
         when (target) {
             is CustomizeTarget.Widget -> viewModel.resetWidgetStyle(target.widgetId)
             is CustomizeTarget.Dock -> viewModel.resetDockStyle()
@@ -1459,8 +1446,26 @@ fun WidgetCustomizeSheet(
                                 valueRange = 48f..180f,
                                 modifier = Modifier.testTag("customize_dock_height_slider")
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Auto Dock Icon Size",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Switch(
+                                    checked = preferences.dockIconSizeAuto,
+                                    onCheckedChange = viewModel::setDockIconSizeAuto,
+                                    modifier = Modifier.testTag("customize_dock_icon_size_auto_toggle")
+                                )
+                            }
                             Text(
-                                text = "Dock Icon Size (${preferences.dockIconSizeDp} dp)",
+                                text = "Dock Icon Size (${if (preferences.dockIconSizeAuto) "Auto" else "${preferences.dockIconSizeDp} dp"})",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -1468,6 +1473,7 @@ fun WidgetCustomizeSheet(
                                 value = preferences.dockIconSizeDp.coerceIn(36, 84).toFloat(),
                                 onValueChange = { viewModel.setDockIconSizeDp(it.roundToInt()) },
                                 valueRange = 36f..84f,
+                                enabled = !preferences.dockIconSizeAuto,
                                 modifier = Modifier.testTag("customize_dock_icon_size_slider")
                             )
                         }
@@ -1496,7 +1502,6 @@ fun WidgetCustomizeSheet(
                                 FilterChip(
                                     selected = w.fontPreset == null,
                                     onClick = {
-                                        justSyncedAll = false
                                         viewModel.setWidgetItemFontPreset(w.id, null)
                                     },
                                     label = { Text("Theme") },
@@ -1520,7 +1525,6 @@ fun WidgetCustomizeSheet(
                                     FilterChip(
                                         selected = w.fontPreset == preset,
                                         onClick = {
-                                            justSyncedAll = false
                                             viewModel.setWidgetItemFontPreset(w.id, preset)
                                         },
                                         label = {
@@ -1554,7 +1558,6 @@ fun WidgetCustomizeSheet(
                                 WidgetTextColorRow(
                                     selectedHex = w.textColorHex,
                                     onSelectHex = { hex ->
-                                        justSyncedAll = false
                                         viewModel.setWidgetItemTextColorHex(w.id, hex)
                                     }
                                 )
@@ -1568,7 +1571,6 @@ fun WidgetCustomizeSheet(
                                 Slider(
                                     value = textSizeDraft,
                                     onValueChange = { scale ->
-                                        justSyncedAll = false
                                         isDraggingTextSize = true
                                         textSizeDraft = scale
                                         viewModel.setWidgetItemTextSizeScale(w.id, scale)
@@ -1586,7 +1588,6 @@ fun WidgetCustomizeSheet(
                                     subtitle = "Give widget typography a stronger weight",
                                     checked = w.textBold,
                                     onCheckedChange = { bold ->
-                                        justSyncedAll = false
                                         viewModel.setWidgetItemTextBold(w.id, bold)
                                     },
                                     modifier = Modifier.testTag("customize_widget_text_bold_toggle")
@@ -1597,7 +1598,6 @@ fun WidgetCustomizeSheet(
                                     subtitle = "Add a soft drop shadow for contrast over wallpapers",
                                     checked = w.textShadowEnabled,
                                     onCheckedChange = { shadow ->
-                                        justSyncedAll = false
                                         viewModel.setWidgetItemTextShadowEnabled(w.id, shadow)
                                     },
                                     modifier = Modifier.testTag("customize_widget_text_shadow_toggle")
@@ -1608,7 +1608,6 @@ fun WidgetCustomizeSheet(
                                     subtitle = "Boost legibility with crisp ink and a protective backdrop",
                                     checked = w.textHighContrast,
                                     onCheckedChange = { hc ->
-                                        justSyncedAll = false
                                         viewModel.setWidgetItemTextHighContrast(w.id, hc)
                                     },
                                     modifier = Modifier.testTag("customize_widget_text_high_contrast_toggle")
@@ -1628,7 +1627,6 @@ fun WidgetCustomizeSheet(
                             BuiltInWidgetControlsSection(
                                 widget = w,
                                 onUpdate = { updated ->
-                                    justSyncedAll = false
                                     viewModel.updateWidgetItem(w.id) { updated }
                                 }
                             )
@@ -1701,38 +1699,6 @@ fun WidgetCustomizeSheet(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                }
-                                if (!isCategoryBackdropTarget) {
-                                    Button(
-                                        onClick = {
-                                            viewModel.syncAllFromDesign(
-                                                backgroundEnabled = snapshot.backgroundEnabled,
-                                                backgroundColorHex = snapshot.backgroundColorHex,
-                                                backgroundOpacity = snapshot.backgroundOpacity,
-                                                backgroundBlurDp = snapshot.backgroundBlurDp,
-                                                cornerRadiusDp = snapshot.cornerRadiusDp,
-                                                showBorder = snapshot.showBorder,
-                                                borderColorHex = snapshot.borderColorHex,
-                                                borderWidthDp = snapshot.borderWidthDp
-                                            )
-                                            justSyncedAll = true
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("customize_sync_all_button")
-                                    ) {
-                                        Icon(
-                                            imageVector = if (justSyncedAll) Icons.Outlined.Check else Icons.Outlined.Sync,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (justSyncedAll) "Synchronized" else "Synchronize",
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
                                 }
                             }
                         }

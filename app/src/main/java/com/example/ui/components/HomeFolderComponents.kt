@@ -218,7 +218,7 @@ fun HomeFolderGridTile(
             }
             .alpha(if (isBeingDragged) 0.22f else 1f)
             .pointerInput(folder.id) {
-                val moveSlopPx = with(density) { 10.dp.toPx() }
+                val moveSlopPx = with(density) { 14.dp.toPx() }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     isPressedDown = true

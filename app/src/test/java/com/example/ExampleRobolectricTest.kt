@@ -1901,37 +1901,32 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("home_folder_immersive_view").assertIsDisplayed()
         composeTestRule.onNodeWithTag("home_folder_customize_button").assertIsDisplayed()
 
-        // Tap Customize button inside the open folder -> opens customization controls with Immersive / Window Popup
+        // Tap Edit button inside the open folder -> navigates to Settings -> Home -> Folder section
         composeTestRule.onNodeWithTag("home_folder_customize_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_folder_open_style_row").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_folder_open_window").performClick()
-
-        // Live open folder switches immediately to Window Popup mode and persists the choice
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
-                composeTestRule.onNodeWithTag("home_folder_window_popup").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("settings_list").assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
-        val persistedWindow = runBlocking {
-            repo.preferencesFlow.first().homeFolders[folderId]?.openStyle
-        }
-        assertEquals(com.example.model.HomeFolderOpenStyle.WINDOW_POPUP, persistedWindow)
-
-        // Switch back to Immersive Full Screen
-        composeTestRule.onNodeWithTag("customize_folder_open_immersive").performClick()
+        scrollSettingsToTag("settings_home_folder_section")
+        composeTestRule.onNodeWithTag("settings_home_folder_section").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_open_window")
+        composeTestRule.onNodeWithTag("home_folder_open_window").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runCatching {
-                composeTestRule.onNodeWithTag("home_folder_immersive_view").assertIsDisplayed()
-                true
-            }.getOrDefault(false)
+            runBlocking {
+                repo.preferencesFlow.first().homeFolderOpenStyle ==
+                    com.example.model.HomeFolderOpenStyle.WINDOW_POPUP
+            }
         }
-        val persistedImmersive = runBlocking {
-            repo.preferencesFlow.first().homeFolders[folderId]?.openStyle
+        scrollSettingsToTag("home_folder_open_immersive")
+        composeTestRule.onNodeWithTag("home_folder_open_immersive").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking {
+                repo.preferencesFlow.first().homeFolderOpenStyle ==
+                    com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN
+            }
         }
-        assertEquals(com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN, persistedImmersive)
     }
 
     @Test
@@ -2350,35 +2345,32 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_folder_customize_button").performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_home_folder_section").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
 
-        // Renamed to "Fullscreen" and exposes standard presets + Wallpaper preset and Border/Corner controls
-        composeTestRule.onNodeWithText("Fullscreen").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Immersive Full Screen").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("customize_widget_preset_outline").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_widget_preset_clear").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_widget_preset_wallpaper").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_bg_enabled_toggle").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_widget_border_toggle").performScrollTo().assertIsDisplayed()
-
-        // Solid preset sets 100% opacity + Alabaster on fullscreen folder preferences
-        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
+        // Open Folder controls in Home -> Folder section expose Fullscreen presets, Color, Corner Radius, Border
+        scrollSettingsToTag("home_folder_bg_preset_solid")
+        composeTestRule.onNodeWithTag("home_folder_bg_preset_solid").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             prefs.fullscreenFolderBackgroundEnabled &&
                 !prefs.fullscreenFolderUseWallpaper &&
-                prefs.fullscreenFolderBackgroundOpacity >= 0.99f &&
-                prefs.fullscreenFolderColorHex == 0xFFF4F1EAL
+                prefs.fullscreenFolderBackgroundOpacity >= 0.99f
         }
-
-        // Wallpaper preset covers background apps with wallpaper backdrop
-        composeTestRule.onNodeWithTag("customize_widget_preset_wallpaper").performScrollTo().performClick()
+        scrollSettingsToTag("home_folder_bg_preset_wallpaper")
+        composeTestRule.onNodeWithTag("home_folder_bg_preset_wallpaper").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             prefs.fullscreenFolderUseWallpaper && prefs.fullscreenFolderBackgroundEnabled
         }
-        composeTestRule.onNodeWithTag("home_folder_wallpaper_backdrop", useUnmergedTree = true).assertExists()
+        scrollSettingsToTag("home_folder_bg_corner_radius_slider")
+        composeTestRule.onNodeWithTag("home_folder_bg_corner_radius_slider").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_bg_border_toggle")
+        composeTestRule.onNodeWithTag("home_folder_bg_border_toggle").assertIsDisplayed()
     }
 
     @Test
@@ -2495,73 +2487,43 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("home_folder_$folderId").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_folder_customize_button").performClick()
-        composeTestRule.waitForIdle()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_home_folder_section").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
 
-        // Fullscreen now exposes Clear, Wallpaper, Corner Radius, and Show Background toggle
-        composeTestRule.onNodeWithTag("customize_widget_preset_clear").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_widget_preset_wallpaper").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_bg_enabled_toggle").performScrollTo().assertIsDisplayed()
-
-        // Frosted preset exposes Color, Opacity, and Blur
-        composeTestRule.onNodeWithTag("customize_widget_preset_frosted").performScrollTo().performClick()
+        // Open Folder backdrop presets in Home -> Folder section
+        scrollSettingsToTag("home_folder_bg_preset_clear")
+        composeTestRule.onNodeWithTag("home_folder_bg_preset_clear").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_bg_preset_wallpaper")
+        composeTestRule.onNodeWithTag("home_folder_bg_preset_wallpaper").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_bg_preset_frosted")
+        composeTestRule.onNodeWithTag("home_folder_bg_preset_frosted").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().fullscreenFolderBackgroundEnabled }
         }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("customize_color_row").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_opacity_slider").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_blur_slider").performScrollTo().assertIsDisplayed()
+        scrollSettingsToTag("home_folder_bg_color_row")
+        composeTestRule.onNodeWithTag("home_folder_bg_color_row").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_bg_opacity_slider")
+        composeTestRule.onNodeWithTag("home_folder_bg_opacity_slider").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_bg_blur_slider")
+        composeTestRule.onNodeWithTag("home_folder_bg_blur_slider").assertIsDisplayed()
 
-        // Solid preset exposes Opacity, hides Blur, and exposes Background Color
-        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
+        // Solid preset hides blur slider and keeps opacity/color
+        scrollSettingsToTag("home_folder_bg_preset_solid")
+        composeTestRule.onNodeWithTag("home_folder_bg_preset_solid").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runBlocking { repo.preferencesFlow.first().fullscreenFolderBackgroundOpacity >= 0.99f }
         }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("customize_opacity_slider").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_blur_slider").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("customize_color_row").performScrollTo().assertIsDisplayed()
-
-        // Switching to Window Popup restores popup controls; Solid Alabaster disables Alabaster border swatch
-        composeTestRule.onNodeWithTag("customize_folder_open_window").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("home_folder_bg_blur_slider").assertDoesNotExist()
+        scrollSettingsToTag("home_folder_icon_preset_solid")
+        composeTestRule.onNodeWithTag("home_folder_icon_preset_solid").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking {
-                repo.preferencesFlow.first().homeFolders[folderId]?.openStyle ==
-                    com.example.model.HomeFolderOpenStyle.WINDOW_POPUP
-            }
+            val p = runBlocking { repo.preferencesFlow.first() }
+            p.drawerFolderBackgroundOpacity >= 0.99f && p.drawerFolderColorHex == 0xFFF4F1EAL
         }
-        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking {
-                val p = repo.preferencesFlow.first()
-                p.drawerFolderBackgroundOpacity >= 0.99f && p.drawerFolderColorHex == 0xFFF4F1EAL
-            }
-        }
-        // In Solid Window Popup, Folder Color is Alabaster (0xFFF4F1EAL) -> Alabaster border swatch is disabled
-        composeTestRule.onNodeWithTag("customize_border_color_row").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_border_color_alabaster").assertIsNotEnabled()
-
-        // Outline hides Folder Border toggle, Opacity, and Blur; shows Border Width; Folder Color changes border color
-        composeTestRule.onNodeWithTag("customize_widget_preset_outline").performScrollTo().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val prefs = runBlocking { repo.preferencesFlow.first() }
-            prefs.drawerFolderBackgroundEnabled &&
-                prefs.drawerFolderBackgroundOpacity <= 0.01f &&
-                prefs.drawerFolderBackgroundBlurDp <= 0.5f &&
-                prefs.drawerFolderShowBorder
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("customize_widget_border_toggle").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("customize_opacity_slider").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("customize_blur_slider").assertDoesNotExist()
-        composeTestRule.onNodeWithTag("customize_widget_border_width_slider").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_color_row").performScrollTo()
-        composeTestRule.onNodeWithTag("customize_color_alabaster").performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().drawerFolderBorderColorHex == 0xFFF4F1EAL }
-        }
-        composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -3853,8 +3815,8 @@ class ExampleRobolectricTest {
             w != null && !w.backgroundEnabled && !w.showBorder
         }
 
-        // Click Sync All to synchronize
-        composeTestRule.onNodeWithTag("customize_sync_all_button").performScrollTo().performClick()
+        // Synchronize button removed from widget design popup
+        composeTestRule.onNodeWithTag("customize_sync_all_button").assertDoesNotExist()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
@@ -4312,22 +4274,13 @@ class ExampleRobolectricTest {
         }
         composeTestRule.onNodeWithTag("customize_widget_corner_radius_slider").assertDoesNotExist()
 
-        // 4. Sync All updates Dock/Search Bar/Home Folders while leaving App Drawer Categories untouched
+        // 4. Synchronize button removed from widget design popup
         composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val w = runBlocking { repo.preferencesFlow.first().widgets.firstOrNull { it.id == quickNoteWidget.id } }
             w != null && w.backgroundEnabled && w.backgroundOpacity >= 0.99f
         }
-        composeTestRule.onNodeWithTag("customize_sync_all_button").performScrollTo().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.dockBackgroundEnabled && p.dockBackgroundOpacity >= 0.99f
-        }
-        val prefsAfterSync = runBlocking { repo.preferencesFlow.first() }
-        assertTrue(prefsAfterSync.drawerFolderBackgroundEnabled)
-        assertEquals(1.0f, prefsAfterSync.drawerFolderBackgroundOpacity, 0.02f)
-        assertTrue(prefsAfterSync.drawerSearchBarBackgroundEnabled)
-        assertEquals(1.0f, prefsAfterSync.drawerSearchBarOpacity, 0.02f)
+        composeTestRule.onNodeWithTag("customize_sync_all_button").assertDoesNotExist()
 
         // 5. "Change Theme" button in Widget Text presets navigates to Appearance -> Theme
         composeTestRule.onNodeWithTag("customize_widget_change_theme_link").performScrollTo().performClick()
@@ -4712,18 +4665,11 @@ class ExampleRobolectricTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_sync_all_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Synchronize").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("customize_sync_all_button").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Synchronize").assertDoesNotExist()
         composeTestRule.onNodeWithText("Sync All").assertDoesNotExist()
         composeTestRule.onNodeWithTag("customize_widget_preset_solid").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("customize_sync_all_button").performScrollTo().performClick()
-        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            val p = runBlocking { repo.preferencesFlow.first() }
-            p.appearanceHomeSyncEnabled && p.dockBackgroundEnabled && p.searchBarBackgroundEnabled &&
-                p.widgets.all { it.backgroundEnabled }
-        }
-        composeTestRule.onNodeWithText("Synchronized").assertIsDisplayed()
         composeTestRule.onNodeWithTag("widget_customize_close_button").performClick()
         composeTestRule.waitForIdle()
 
@@ -6631,33 +6577,30 @@ class ExampleRobolectricTest {
 
     @Test
     fun homeCustomizeDropdown_defaultsDisabled_customThemeCollapsed_andClearDrawerBg_workCleanly() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val repo = PreferencesRepository(context)
-
         // 1. Presets are disabled by default
         val defaults = com.example.model.LauncherPreferences()
         assertEquals(null, defaults.activeGlobalStylePreset)
         assertTrue(defaults.activeSectionPresets.isEmpty())
 
-        // 2. Open Page Manager -> Customize dropdown toggles Home Labels & Lock Home Layout
+        // 2. Open Page Manager -> Customize button is removed; Settings opens Appearance Universal Backdrop
         composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput { longClick() }
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
-                composeTestRule.onNodeWithTag("page_manager_customize_button").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("page_manager_settings_button").assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
-        composeTestRule.onNodeWithTag("page_manager_customize_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_customize_dropdown_menu").assertIsDisplayed()
-        val initialLabels = runBlocking { repo.preferencesFlow.first().showAppLabelsHome }
-        composeTestRule.onNodeWithTag("home_customize_toggle_labels").performClick()
+        composeTestRule.onNodeWithTag("page_manager_customize_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("page_manager_wallpaper_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("page_manager_widgets_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("page_manager_settings_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
-            runBlocking { repo.preferencesFlow.first().showAppLabelsHome != initialLabels }
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_tab_appearance").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
         }
-        composeTestRule.onNodeWithTag("page_manager_customize_button").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("home_customize_open_themes").performClick()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
                 composeTestRule.onNodeWithTag("universal_backgrounds_section_header").assertExists()
@@ -6672,6 +6615,7 @@ class ExampleRobolectricTest {
         scrollSettingsToTag("global_theme_presets_row")
         composeTestRule.onNodeWithTag("global_theme_presets_row").assertIsDisplayed()
         composeTestRule.onNodeWithTag("universal_theme_apply_button").assertDoesNotExist()
+        scrollSettingsToTag("universal_theme_apply_status")
         composeTestRule.onNodeWithTag("universal_theme_apply_status").assertIsDisplayed()
         composeTestRule.onNodeWithTag("custom_theme_editor_hub").assertDoesNotExist()
     }
@@ -8032,6 +7976,7 @@ class ExampleRobolectricTest {
                     drawerLayoutMode = com.example.model.DrawerLayoutMode.CATEGORY_FOLDERS,
                     homeFolderOpenStyle = com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN,
                     syncAllWidgetBackgrounds = true,
+                    activeGlobalStylePreset = "MATTE_SOLID",
                     drawerCategoryBgOverwrite = false
                 )
             }
@@ -8057,24 +8002,26 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("drawer_folder_settings_button").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
-                composeTestRule.onNodeWithTag("widget_customize_sheet").assertIsDisplayed()
+                composeTestRule.onNodeWithTag("drawer_category_bg_card").assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
 
         // Universal Backdrop active with Overwrite OFF -> options hidden
-        composeTestRule.onNodeWithTag("customize_category_bg_disabled_notice").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("customize_widget_preset_solid").assertDoesNotExist()
+        scrollSettingsToTag("drawer_category_bg_overwrite_toggle")
+        composeTestRule.onNodeWithTag("drawer_category_bg_overwrite_toggle").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_solid").assertDoesNotExist()
 
         // Enable Overwrite -> backdrop presets appear and can update Category Folder backdrop
-        composeTestRule.onNodeWithTag("customize_category_bg_overwrite_toggle").performClick()
+        composeTestRule.onNodeWithTag("drawer_category_bg_overwrite_toggle").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             runCatching {
-                composeTestRule.onNodeWithTag("customize_widget_preset_solid").assertIsDisplayed()
+                scrollSettingsToTag("drawer_category_bg_preset_solid")
+                composeTestRule.onNodeWithTag("drawer_category_bg_preset_solid").assertIsDisplayed()
                 true
             }.getOrDefault(false)
         }
-        composeTestRule.onNodeWithTag("customize_widget_preset_solid").performClick()
+        composeTestRule.onNodeWithTag("drawer_category_bg_preset_solid").performClick()
         composeTestRule.waitUntil(timeoutMillis = 3_000L) {
             val prefs = runBlocking { repo.preferencesFlow.first() }
             prefs.drawerCategoryBgOverwrite &&
@@ -8501,5 +8448,455 @@ class ExampleRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun resolveHomeAppDropTarget_orphanUnrenderedToken_neverCreatesFolder() {
+        val metrics = com.example.ui.screens.HomeWidgetGridMetrics(
+            pageIndex = 0,
+            gridBoundsInRoot = androidx.compose.ui.geometry.Rect(0f, 100f, 1000f, 1500f),
+            gridMarginHPx = 40f,
+            gridMarginTopPx = 20f,
+            cellWPx = 240f,
+            cellHPx = 280f,
+            cols = 4,
+            maxRows = 5,
+            cellInnerWPx = 200f,
+            cellInnerHPx = 240f
+        )
+        val orphanFolderToken = com.example.model.HomeFolderItem.folderSlotToken("hf_deleted")
+        val slots = MutableList(20) { "" }.apply {
+            this[0] = "uninstalled.pkg|MainActivity"
+            this[1] = orphanFolderToken
+            this[2] = "real.pkg|MainActivity"
+        }
+        val rendered: (String) -> Boolean = { it == "real.pkg|MainActivity" }
+
+        val orphanAppHit = com.example.ui.screens.resolveHomeAppDropTarget(
+            position = Offset(40f + 100f, 120f + 100f),
+            pageIndex = 0,
+            pageSlots = slots,
+            pageWidgets = emptyList(),
+            cols = 4,
+            maxRows = 5,
+            gridMetrics = metrics,
+            isTokenRendered = rendered
+        )
+        assertEquals(com.example.ui.screens.HomeDropTarget.HomeSlot(0, 0), orphanAppHit.target)
+        assertFalse(orphanAppHit.isDirectOccupiedHit)
+
+        val orphanFolderHit = com.example.ui.screens.resolveHomeAppDropTarget(
+            position = Offset(40f + 240f + 100f, 120f + 100f),
+            pageIndex = 0,
+            pageSlots = slots,
+            pageWidgets = emptyList(),
+            cols = 4,
+            maxRows = 5,
+            gridMetrics = metrics,
+            isTokenRendered = rendered
+        )
+        assertEquals(com.example.ui.screens.HomeDropTarget.HomeSlot(0, 1), orphanFolderHit.target)
+        assertFalse(orphanFolderHit.isDirectOccupiedHit)
+
+        val realAppHit = com.example.ui.screens.resolveHomeAppDropTarget(
+            position = Offset(40f + 240f * 2 + 100f, 120f + 100f),
+            pageIndex = 0,
+            pageSlots = slots,
+            pageWidgets = emptyList(),
+            cols = 4,
+            maxRows = 5,
+            gridMetrics = metrics,
+            isTokenRendered = rendered
+        )
+        assertEquals(com.example.ui.screens.HomeDropTarget.HomeSlot(0, 2), realAppHit.target)
+        assertTrue(realAppHit.isDirectOccupiedHit)
+    }
+
+    @Test
+    fun holdingFolderNearEdge_doesNotTriggerPageSwitch() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        val folderId = "hf_edge_test"
+        val folderToken = com.example.model.HomeFolderItem.folderSlotToken(folderId)
+        val stillKey = AppKey.STILL_SETTINGS.serialized()
+
+        runBlocking {
+            val page0 = MutableList(20) { "" }.apply {
+                this[0] = folderToken
+            }
+            val page1 = MutableList(20) { "" }
+            repo.update {
+                it.copy(
+                    gridColumns = 4,
+                    gridRows = 5,
+                    widgets = emptyList(),
+                    homePages = listOf(page0, page1),
+                    pinnedHomeKeys = page0,
+                    homeFolders = mapOf(
+                        folderId to com.example.model.HomeFolderItem(
+                            id = folderId,
+                            name = "Edge",
+                            appKeys = listOf(stillKey)
+                        )
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("home_slot_0").assertIsDisplayed()
+
+        // Touch and hold the folder directly inside the left edge zone with minor thumb movement, holding past the 300ms edge dwell.
+        composeTestRule.mainClock.autoAdvance = false
+        try {
+            composeTestRule.onNodeWithTag("home_slot_0").performTouchInput {
+                down(Offset(10f, center.y))
+                advanceEventTime(650L)
+                moveBy(Offset(-6f, 0f))
+                advanceEventTime(900L)
+            }
+            composeTestRule.mainClock.advanceTimeBy(1200L)
+            composeTestRule.onNodeWithTag("home_screen_root").assertIsDisplayed()
+            assertFalse(
+                "Expected page 1 to stay offscreen while holding folder near left edge",
+                runCatching {
+                    composeTestRule.onNodeWithTag("home_screen_page_1").assertIsDisplayed()
+                    true
+                }.getOrDefault(false)
+            )
+            composeTestRule.onNodeWithTag("home_slot_0").performTouchInput {
+                up()
+            }
+        } finally {
+            composeTestRule.mainClock.autoAdvance = true
+        }
+        composeTestRule.waitForIdle()
+        val pagesAfter = runBlocking { repo.preferencesFlow.first().effectiveHomePages }
+        assertEquals(2, pagesAfter.size)
+        assertEquals(folderToken, pagesAfter[0].getOrNull(0))
+    }
+
+    @Test
+    fun autoDockIconSize_toggleDisablesSlider_andAdaptsSize() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update { it.copy(dockIconSizeAuto = false, dockIconSizeDp = 52, dockHeightDp = 0) }
+        }
+        composeTestRule.waitForIdle()
+
+        val manual = com.example.model.LauncherPreferences(dockIconSizeAuto = false, dockIconSizeDp = 52, dockHeightDp = 0)
+        assertEquals(52, com.example.ui.screens.resolveEffectiveDockIconSizeDp(manual, fullTrackSlotWidthDp = 82f, labelExtraDp = 8))
+        val autoWide = manual.copy(dockIconSizeAuto = true)
+        val autoNarrow = manual.copy(dockIconSizeAuto = true)
+        val wideSize = com.example.ui.screens.resolveEffectiveDockIconSizeDp(autoWide, fullTrackSlotWidthDp = 82f, labelExtraDp = 8)
+        val narrowSize = com.example.ui.screens.resolveEffectiveDockIconSizeDp(autoNarrow, fullTrackSlotWidthDp = 52f, labelExtraDp = 8)
+        assertTrue("Auto dock icon size should be larger on wider slots ($wideSize vs $narrowSize)", wideSize > narrowSize)
+        val heightClamped = com.example.ui.screens.resolveEffectiveDockIconSizeDp(
+            autoWide.copy(dockHeightDp = 72),
+            fullTrackSlotWidthDp = 82f,
+            labelExtraDp = 8,
+            dockVerticalPaddingDp = 8f,
+            shelfBottomLiftDp = 0f
+        )
+        assertEquals(48, heightClamped)
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("settings_dock_section_header")
+        composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("dock_icon_size_auto_toggle")
+        composeTestRule.onNodeWithTag("dock_icon_size_auto_toggle").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().dockIconSizeAuto }
+        }
+        composeTestRule.onNodeWithTag("dock_icon_size_slider").assertIsNotEnabled()
+    }
+
+    @Test
+    fun appearancePreview_iconSizeSwitchesToHomeIcons_andUnthemedLabelUpdated() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update { it.copy(showDock = true, iconSizeDp = 52, gridColumns = 4) }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
+
+        runBlocking {
+            repo.update { it.copy(iconSizeDp = 68) }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("appearance_preview_home_icons_row", useUnmergedTree = true).assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("appearance_preview_dock").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_preview_home_icon_0", useUnmergedTree = true).assertIsDisplayed()
+
+        scrollSettingsToTag("settings_icons_section")
+        composeTestRule.onNodeWithTag("settings_icons_section").assertIsDisplayed()
+        scrollSettingsToTag("match_unthemed_icon_shape_toggle")
+        composeTestRule.onNodeWithText("Unthemed Background (if provided)").assertIsDisplayed()
+    }
+
+    @Test
+    fun universalBackdrop_checklist_gatesSelectedTargets() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    dockBackgroundOpacity = 0.25f,
+                    searchBarOpacity = 0.25f,
+                    activeGlobalStylePreset = null
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        scrollSettingsToTag("universal_backgrounds_section_header")
+        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_backdrop_checklist")
+
+        val expectedTags = listOf(
+            "universal_checklist_home_screen",
+            "universal_checklist_dock",
+            "universal_checklist_search_bars",
+            "universal_checklist_widgets",
+            "universal_checklist_drawer",
+            "universal_checklist_category",
+            "universal_checklist_folder"
+        )
+        expectedTags.forEach { tag ->
+            scrollSettingsToTag(tag)
+            composeTestRule.onNodeWithTag(tag).assertIsDisplayed()
+        }
+
+        // Uncheck Dock and apply a preset — Dock opacity should stay untouched while Search Bar updates
+        scrollSettingsToTag("universal_checklist_dock")
+        composeTestRule.onNodeWithTag("universal_checklist_dock").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            !runBlocking { repo.preferencesFlow.first().universalApplyDock }
+        }
+        scrollSettingsToTag("global_preset_midnight_amoled")
+        composeTestRule.onNodeWithTag("global_preset_midnight_amoled").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset != null }
+        }
+        val after = runBlocking { repo.preferencesFlow.first() }
+        assertEquals(0.25f, after.dockBackgroundOpacity, 0.01f)
+        assertTrue(
+            "Checked Search Bars should update when Universal Backdrop preset is applied",
+            after.searchBarOpacity != 0.25f
+        )
+    }
+
+    @Test
+    fun customUniversalBackdrop_showsControls_andThemePresetKeepsPreviewElement() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    showDock = true,
+                    persistentSearchBarEnabled = true,
+                    activeGlobalStylePreset = null,
+                    universalThemeCustomStylesDirty = false,
+                    universalBackgroundEnabled = true,
+                    universalBackgroundOpacity = 0.34f
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+
+        // Starting on Custom: expand Universal Backdrop and verify Customize controls are visible
+        composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
+        scrollSettingsToTag("universal_backgrounds_section_header")
+        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_custom_backdrop_controls")
+        composeTestRule.onNodeWithTag("universal_custom_backdrop_controls").assertIsDisplayed()
+        scrollSettingsToTag("universal_bg_preset_solid")
+        composeTestRule.onNodeWithTag("universal_bg_preset_solid").assertIsDisplayed().performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().universalBackgroundOpacity >= 0.99f }
+        }
+
+        // Apply a non-Custom theme preset: Customize controls hide AND live preview stays on Dock (doesn't jump to Text)
+        scrollSettingsToTag("global_preset_midnight_amoled")
+        composeTestRule.onNodeWithTag("global_preset_midnight_amoled").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == "MIDNIGHT_AMOLED" }
+        }
+        composeTestRule.onNodeWithTag("universal_custom_backdrop_controls").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("appearance_preview_dock").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_text_sample").assertDoesNotExist()
+
+        // Switch preview to Search, apply another theme preset, verify preview stays on Search
+        composeTestRule.onNodeWithTag("appearance_preview_tab_search").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("appearance_preview_search_bar").assertIsDisplayed()
+        scrollSettingsToTag("global_preset_matte_solid")
+        composeTestRule.onNodeWithTag("global_preset_matte_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runBlocking { repo.preferencesFlow.first().activeGlobalStylePreset == "MATTE_SOLID" }
+        }
+        composeTestRule.onNodeWithTag("appearance_preview_search_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("appearance_preview_text_sample").assertDoesNotExist()
+    }
+
+    @Test
+    fun homeTabFolderSection_hasIconAndBackdropSettings_andSubheaderMiddleClickClosesSection() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = PreferencesRepository(context)
+        runBlocking {
+            repo.update {
+                it.copy(
+                    activeGlobalStylePreset = null,
+                    homeFolderOpenStyle = com.example.model.HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("open_drawer_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("drawer_settings_button").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        scrollSettingsToTag("settings_home_folder_section_header")
+        composeTestRule.onNodeWithTag("settings_home_folder_section_header").performClick()
+        composeTestRule.waitForIdle()
+
+        scrollSettingsToTag("home_folder_icon_preset_row")
+        composeTestRule.onNodeWithTag("home_folder_icon_preset_row").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_size_slider")
+        composeTestRule.onNodeWithTag("home_folder_size_slider").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_roundness_slider")
+        composeTestRule.onNodeWithTag("home_folder_roundness_slider").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_open_style_row")
+        composeTestRule.onNodeWithTag("home_folder_open_style_row").assertIsDisplayed()
+        scrollSettingsToTag("home_folder_bg_preset_solid")
+        composeTestRule.onNodeWithTag("home_folder_bg_preset_solid").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            val prefs = runBlocking { repo.preferencesFlow.first() }
+            prefs.fullscreenFolderBackgroundEnabled && prefs.fullscreenFolderBackgroundOpacity >= 0.99f
+        }
+    }
+
+    @Test
+    fun livePreview_switchesToActiveSectionOrElement_andPageManagerHidesCustomize() {
+        composeTestRule.onNodeWithTag("home_wallpaper_background").performTouchInput { longClick() }
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("page_manager_settings_button").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        composeTestRule.onNodeWithTag("page_manager_customize_button").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("page_manager_settings_button").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("settings_tab_home").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        composeTestRule.onNodeWithTag("settings_tab_home").performClick()
+        composeTestRule.waitForIdle()
+
+        // Expanding Widgets shows Widget in the live preview
+        scrollSettingsToTag("home_widget_bg_card_header")
+        composeTestRule.onNodeWithTag("home_widget_bg_card_header").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_clock_widget").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Expanding Folder shows Folder in the live preview
+        scrollSettingsToTag("settings_home_folder_section_header")
+        composeTestRule.onNodeWithTag("settings_home_folder_section_header").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_home_folder").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Expanding Dock shows Dock in the live preview
+        scrollSettingsToTag("settings_dock_section_header")
+        composeTestRule.onNodeWithTag("settings_dock_section_header").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_dock_row").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Updating Search Bar shows Search Bar in the live preview
+        scrollSettingsToTag("search_bar_mode_app_search")
+        composeTestRule.onNodeWithTag("search_bar_mode_app_search").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("preview_search_bar").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+
+        // Appearance tab checklist updates preview to Widgets / Folder
+        composeTestRule.onNodeWithTag("settings_tab_appearance").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_backgrounds_section_header")
+        composeTestRule.onNodeWithTag("universal_backgrounds_section_header").performClick()
+        composeTestRule.waitForIdle()
+        scrollSettingsToTag("universal_checklist_widgets")
+        composeTestRule.onNodeWithTag("universal_checklist_widgets").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("appearance_preview_widget").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+        scrollSettingsToTag("universal_checklist_folder")
+        composeTestRule.onNodeWithTag("universal_checklist_folder").performClick()
+        composeTestRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching {
+                composeTestRule.onNodeWithTag("appearance_preview_folder").assertIsDisplayed()
+                true
+            }.getOrDefault(false)
+        }
+    }
 }
+
 

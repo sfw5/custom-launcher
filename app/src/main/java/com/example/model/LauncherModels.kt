@@ -673,7 +673,7 @@ data class FormFactorLayoutSnapshot(
     val iconSizeDp: Int = 52,
     val dockColumns: Int = 5,
     val dockIconSizeDp: Int = 52,
-    val dockIconSizeAuto: Boolean = true,
+    val dockIconSizeAuto: Boolean = false,
     val dockWidthPercent: Int = 0,
     val dockHeightDp: Int = 0,
     val drawerGridColumns: Int = 0,
@@ -726,10 +726,27 @@ fun normalizeDrawerColumns(value: Int): Int = if (value <= 0) 0 else value.coerc
 const val MIN_DRAWER_FOLDER_SIZE_SCALE = 0.65f
 const val MAX_DRAWER_FOLDER_SIZE_SCALE = 1.50f
 
+enum class UniversalBackdropTarget(val label: String, val key: String) {
+    HOME_SCREEN("Home screen", "home_screen"),
+    DOCK("Dock", "dock"),
+    SEARCH_BARS("Search Bars", "search_bars"),
+    WIDGETS("Widgets", "widgets"),
+    DRAWER("Drawer", "drawer"),
+    CATEGORY("Category", "category"),
+    FOLDER("Folder", "folder")
+}
+
 data class LauncherPreferences(
     val activeGlobalStylePreset: String? = null,
     val universalThemeCustomStylesDirty: Boolean = false,
     val universalBackdropSavedCustomSnapshot: String? = null,
+    val universalApplyHomeScreen: Boolean = true,
+    val universalApplyDock: Boolean = true,
+    val universalApplySearchBars: Boolean = true,
+    val universalApplyWidgets: Boolean = true,
+    val universalApplyDrawer: Boolean = true,
+    val universalApplyCategory: Boolean = true,
+    val universalApplyFolder: Boolean = true,
     val activeSectionPresets: Map<String, String> = emptyMap(),
     val presetListSections: Set<String> = emptySet(),
     val separateTabletLayoutEnabled: Boolean = true,
@@ -811,7 +828,7 @@ data class LauncherPreferences(
     val dockStyle: DockStyle = DockStyle.ROUNDED,
     val dockColumns: Int = 5,
     val dockIconSizeDp: Int = 52,
-    val dockIconSizeAuto: Boolean = true,
+    val dockIconSizeAuto: Boolean = false,
     val dockWidthPercent: Int = 0,
     val dockHeightDp: Int = 0,
     val dockBackgroundEnabled: Boolean = true,

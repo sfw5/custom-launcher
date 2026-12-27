@@ -47,6 +47,7 @@ import com.example.model.SearchBarPosition
 import com.example.model.ThemeMode
 import com.example.model.SearchBarStyle
 import com.example.model.TypographyPreset
+import com.example.model.UniversalBackdropTarget
 import com.example.model.WallpaperStyle
 import com.example.model.defaultClockWidgetItem
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -915,7 +916,33 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                                     homeFolders = folders,
                                     hiddenKeys = prefs.hiddenKeys - raw
                                 )
+                            } else {
+                                // Orphan/deleted folder token in an empty space -> overwrite cleanly
+                                if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                                    pages[fromPageIdx][fromSlotIdx] = ""
+                                }
+                                pages[safePageIdx][explicitSlot] = raw
+                                val trimmed = pages.map { trimTrailingBlankSlots(it) }
+                                return@update prefs.copy(
+                                    homePages = trimmed,
+                                    pinnedHomeKeys = trimmed.first(),
+                                    homeFolders = folders,
+                                    hiddenKeys = prefs.hiddenKeys - raw
+                                )
                             }
+                        } else if (!isValidFolderMergeOccupant(occupant, raw, folders)) {
+                            // Uninstalled/orphan app token in an empty space -> overwrite cleanly without creating a folder
+                            if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
+                                pages[fromPageIdx][fromSlotIdx] = ""
+                            }
+                            pages[safePageIdx][explicitSlot] = raw
+                            val trimmed = pages.map { trimTrailingBlankSlots(it) }
+                            return@update prefs.copy(
+                                homePages = trimmed,
+                                pinnedHomeKeys = trimmed.first(),
+                                homeFolders = folders,
+                                hiddenKeys = prefs.hiddenKeys - raw
+                            )
                         } else {
                             if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
                                 pages[fromPageIdx][fromSlotIdx] = ""
@@ -1012,6 +1039,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             removeFromDock = removeFromDock,
             allowFolderMerge = true
         )
+    }
+
+    private fun isValidFolderMergeOccupant(
+        occupant: String,
+        raw: String,
+        folders: Map<String, HomeFolderItem>
+    ): Boolean {
+        if (occupant.isBlank() || occupant == raw) return false
+        val occupantFolderId = HomeFolderItem.folderIdFromSlot(occupant)
+        if (occupantFolderId != null) return folders.containsKey(occupantFolderId)
+        val knownApps = installedApps.value
+        return knownApps.isEmpty() || knownApps.any { it.key.serialized() == occupant }
     }
 
     fun moveAppToHomePageSlot(
@@ -1112,7 +1151,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             folders[occupantFolderId] = targetFolder.copy(appKeys = targetFolder.appKeys + raw)
                         }
                     }
-                } else if (allowFolderMerge && targetSlot != null && occupant.isNotBlank() && occupant != raw) {
+                } else if (allowFolderMerge && targetSlot != null && isValidFolderMergeOccupant(occupant, raw, folders)) {
                     // Drop onto another Home App -> create a new Home Folder combining both apps!
                     detachFromSourceFolder()
                     if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
@@ -1126,10 +1165,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     )
                     targetSlots[destIdx] = HomeFolderItem.folderSlotToken(newFolderId)
                 } else {
-                    // Empty slot or non-merge placement: shift icons out of the way
+                    // Empty slot, orphan/unrendered token, or non-merge placement: shift icons out of the way
                     detachFromSourceFolder()
                     if (fromPageIdx >= 0 && fromSlotIdx >= 0) {
                         pages[fromPageIdx][fromSlotIdx] = ""
+                    }
+                    if (occupant.isNotBlank() && !isValidFolderMergeOccupant(occupant, raw, folders)) {
+                        targetSlots[destIdx] = ""
                     }
                     placeItemWithShift(
                         targetSlots = targetSlots,
@@ -1492,7 +1534,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     } else {
                         pages[targetPage][finalSlot] = raw
                     }
-                } else if (allowFolderMerge && !hitsWidget && existing.isNotBlank() && existing != raw) {
+                } else if (allowFolderMerge && !hitsWidget && isValidFolderMergeOccupant(existing, raw, folders)) {
                     val newFolderId = "hf_${System.currentTimeMillis()}"
                     folders[newFolderId] = HomeFolderItem(
                         id = newFolderId,
@@ -1502,7 +1544,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     pages[targetPage][finalSlot] = HomeFolderItem.folderSlotToken(newFolderId)
                 } else {
                     pages[targetPage][finalSlot] = raw
-                    if (existing.isNotBlank() && existing != raw) {
+                    if (isValidFolderMergeOccupant(existing, raw, folders)) {
                         val displacedSlot = findFirstFreeAppSlot(targetPage, pages[targetPage], cols, rows, prefs.widgets)
                         while (pages[targetPage].size <= displacedSlot) {
                             pages[targetPage].add("")
@@ -3899,41 +3941,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         respectSectionOverwrites: Boolean = false
     ): LauncherPreferences {
         val clampedTextSize = s.textSizeSp.coerceIn(9, 18)
-        val applyDock = !respectSectionOverwrites || !prefs.dockBackgroundOverwrite
-        val applySearchBar = !respectSectionOverwrites || !prefs.searchBarBackgroundOverwrite
-        val applyWidgets = !respectSectionOverwrites || !prefs.widgetBackgroundOverwrite
-        val applyDrawerFolder = !respectSectionOverwrites || !prefs.drawerFolderBackgroundOverwrite
-        val applyDrawerBg = !respectSectionOverwrites || !prefs.drawerBackgroundOverwrite
+        val applyHome = prefs.universalApplyHomeScreen
+        val applyDock = prefs.universalApplyDock && (!respectSectionOverwrites || !prefs.dockBackgroundOverwrite)
+        val applySearchBar = prefs.universalApplySearchBars && (!respectSectionOverwrites || !prefs.searchBarBackgroundOverwrite)
+        val applyWidgets = prefs.universalApplyWidgets && (!respectSectionOverwrites || !prefs.widgetBackgroundOverwrite)
+        val applyDrawerBg = prefs.universalApplyDrawer && (!respectSectionOverwrites || !prefs.drawerBackgroundOverwrite)
+        val applyCategory = prefs.universalApplyCategory && (!respectSectionOverwrites || !prefs.drawerCategoryBgOverwrite)
+        val applyDrawerFolder = prefs.universalApplyCategory && (!respectSectionOverwrites || !prefs.drawerFolderBackgroundOverwrite)
+        val applyFolder = prefs.universalApplyFolder
         return prefs.copy(
-            themeMode = s.themeMode,
-            accentPalette = s.accentPalette,
-            dynamicColorEnabled = s.dynamicColorEnabled ?: prefs.dynamicColorEnabled,
-            typographyPreset = s.typographyPreset,
-            wallpaperStyle = s.wallpaperStyle ?: prefs.wallpaperStyle,
-            showAppLabelsHome = s.showHomeLabels,
-            showDockLabels = s.showDockLabels,
-            showSearchBarLabels = true,
-            showAppLabelsDrawer = true,
-            themeHideText = s.hideText,
-            themeTextSizeSp = clampedTextSize,
-            themeTextBold = s.textBold,
-            themeTextShadowEnabled = s.textShadow,
-            themeTextHighContrast = s.textHighContrast,
-            themeTextColorHex = s.textColorHex,
-            iconLabelUseTheme = true,
-            iconLabelFontPreset = s.typographyPreset,
-            iconLabelSizeSp = clampedTextSize,
-            iconLabelBold = s.textBold,
-            iconLabelShadowEnabled = s.textShadow,
-            iconLabelHighContrast = s.textHighContrast,
-            iconLabelColorHex = s.textColorHex,
-            drawerLabelUseTheme = true,
-            drawerLabelFontPreset = s.typographyPreset,
-            drawerLabelSizeSp = clampedTextSize,
-            drawerLabelBold = s.textBold,
-            drawerLabelShadowEnabled = s.textShadow,
-            drawerLabelHighContrast = s.textHighContrast,
-            drawerLabelColorHex = s.textColorHex,
+            themeMode = if (applyHome) s.themeMode else prefs.themeMode,
+            accentPalette = if (applyHome) s.accentPalette else prefs.accentPalette,
+            dynamicColorEnabled = if (applyHome) (s.dynamicColorEnabled ?: prefs.dynamicColorEnabled) else prefs.dynamicColorEnabled,
+            typographyPreset = if (applyHome) s.typographyPreset else prefs.typographyPreset,
+            wallpaperStyle = if (applyHome) (s.wallpaperStyle ?: prefs.wallpaperStyle) else prefs.wallpaperStyle,
+            showAppLabelsHome = if (applyHome) s.showHomeLabels else prefs.showAppLabelsHome,
+            showDockLabels = if (applyDock) s.showDockLabels else prefs.showDockLabels,
+            showSearchBarLabels = if (applySearchBar) true else prefs.showSearchBarLabels,
+            showAppLabelsDrawer = if (applyDrawerBg) true else prefs.showAppLabelsDrawer,
+            themeHideText = if (applyHome) s.hideText else prefs.themeHideText,
+            themeTextSizeSp = if (applyHome) clampedTextSize else prefs.themeTextSizeSp,
+            themeTextBold = if (applyHome) s.textBold else prefs.themeTextBold,
+            themeTextShadowEnabled = if (applyHome) s.textShadow else prefs.themeTextShadowEnabled,
+            themeTextHighContrast = if (applyHome) s.textHighContrast else prefs.themeTextHighContrast,
+            themeTextColorHex = if (applyHome) s.textColorHex else prefs.themeTextColorHex,
+            iconLabelUseTheme = if (applyHome) true else prefs.iconLabelUseTheme,
+            iconLabelFontPreset = if (applyHome) s.typographyPreset else prefs.iconLabelFontPreset,
+            iconLabelSizeSp = if (applyHome) clampedTextSize else prefs.iconLabelSizeSp,
+            iconLabelBold = if (applyHome) s.textBold else prefs.iconLabelBold,
+            iconLabelShadowEnabled = if (applyHome) s.textShadow else prefs.iconLabelShadowEnabled,
+            iconLabelHighContrast = if (applyHome) s.textHighContrast else prefs.iconLabelHighContrast,
+            iconLabelColorHex = if (applyHome) s.textColorHex else prefs.iconLabelColorHex,
+            drawerLabelUseTheme = if (applyDrawerBg) true else prefs.drawerLabelUseTheme,
+            drawerLabelFontPreset = if (applyDrawerBg) s.typographyPreset else prefs.drawerLabelFontPreset,
+            drawerLabelSizeSp = if (applyDrawerBg) clampedTextSize else prefs.drawerLabelSizeSp,
+            drawerLabelBold = if (applyDrawerBg) s.textBold else prefs.drawerLabelBold,
+            drawerLabelShadowEnabled = if (applyDrawerBg) s.textShadow else prefs.drawerLabelShadowEnabled,
+            drawerLabelHighContrast = if (applyDrawerBg) s.textHighContrast else prefs.drawerLabelHighContrast,
+            drawerLabelColorHex = if (applyDrawerBg) s.textColorHex else prefs.drawerLabelColorHex,
             // Dock
             dockBackgroundEnabled = if (applyDock) s.bgEnabled else prefs.dockBackgroundEnabled,
             dockBackgroundColorHex = if (applyDock) s.colorHex else prefs.dockBackgroundColorHex,
@@ -3954,14 +3999,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             searchBarBorderColorHex = if (applySearchBar) s.borderColorHex else prefs.searchBarBorderColorHex,
             searchBarBorderWidthDp = if (applySearchBar) s.borderWidthDp else prefs.searchBarBorderWidthDp,
             // Drawer Search Bar
-            drawerSearchBarBackgroundEnabled = if (applyDrawerFolder) s.bgEnabled else prefs.drawerSearchBarBackgroundEnabled,
-            drawerSearchBarColorHex = if (applyDrawerFolder) s.colorHex else prefs.drawerSearchBarColorHex,
-            drawerSearchBarOpacity = if (applyDrawerFolder) s.opacity else prefs.drawerSearchBarOpacity,
-            drawerSearchBarBlurDp = if (applyDrawerFolder) s.blurDp else prefs.drawerSearchBarBlurDp,
-            drawerSearchBarCornerRadiusDp = if (applyDrawerFolder) s.cornerRadiusDp else prefs.drawerSearchBarCornerRadiusDp,
-            drawerSearchBarShowBorder = if (applyDrawerFolder) s.showBorder else prefs.drawerSearchBarShowBorder,
-            drawerSearchBarBorderColorHex = if (applyDrawerFolder) s.borderColorHex else prefs.drawerSearchBarBorderColorHex,
-            drawerSearchBarBorderWidthDp = if (applyDrawerFolder) s.borderWidthDp else prefs.drawerSearchBarBorderWidthDp,
+            drawerSearchBarBackgroundEnabled = if (applySearchBar) s.bgEnabled else prefs.drawerSearchBarBackgroundEnabled,
+            drawerSearchBarColorHex = if (applySearchBar) s.colorHex else prefs.drawerSearchBarColorHex,
+            drawerSearchBarOpacity = if (applySearchBar) s.opacity else prefs.drawerSearchBarOpacity,
+            drawerSearchBarBlurDp = if (applySearchBar) s.blurDp else prefs.drawerSearchBarBlurDp,
+            drawerSearchBarCornerRadiusDp = if (applySearchBar) s.cornerRadiusDp else prefs.drawerSearchBarCornerRadiusDp,
+            drawerSearchBarShowBorder = if (applySearchBar) s.showBorder else prefs.drawerSearchBarShowBorder,
+            drawerSearchBarBorderColorHex = if (applySearchBar) s.borderColorHex else prefs.drawerSearchBarBorderColorHex,
+            drawerSearchBarBorderWidthDp = if (applySearchBar) s.borderWidthDp else prefs.drawerSearchBarBorderWidthDp,
             // Home Widget Style + all existing widgets
             clockBackgroundEnabled = if (applyWidgets) s.widgetBgEnabled else prefs.clockBackgroundEnabled,
             clockBackgroundColorHex = if (applyWidgets) s.widgetColorHex else prefs.clockBackgroundColorHex,
@@ -3989,7 +4034,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             } else {
                 prefs.widgets
             },
-            // Drawer Category Tiles
+            // Drawer Category Tiles & Category Backdrop
             drawerFolderBackgroundEnabled = if (applyDrawerFolder) s.bgEnabled else prefs.drawerFolderBackgroundEnabled,
             drawerFolderColorHex = if (applyDrawerFolder) s.folderColorHex else prefs.drawerFolderColorHex,
             drawerFolderBackgroundOpacity = if (applyDrawerFolder) s.opacity else prefs.drawerFolderBackgroundOpacity,
@@ -3998,6 +4043,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             drawerFolderShowBorder = if (applyDrawerFolder) s.showBorder else prefs.drawerFolderShowBorder,
             drawerFolderBorderColorHex = if (applyDrawerFolder) s.borderColorHex else prefs.drawerFolderBorderColorHex,
             drawerFolderBorderWidthDp = if (applyDrawerFolder) s.borderWidthDp else prefs.drawerFolderBorderWidthDp,
+            drawerCategoryBgEnabled = if (applyCategory) s.drawerBgEnabled else prefs.drawerCategoryBgEnabled,
+            drawerCategoryBgColorHex = if (applyCategory) s.drawerBgColorHex else prefs.drawerCategoryBgColorHex,
+            drawerCategoryBgOpacity = if (applyCategory) s.drawerBgOpacity else prefs.drawerCategoryBgOpacity,
+            drawerCategoryBgBlurDp = if (applyCategory) s.drawerBgBlurDp else prefs.drawerCategoryBgBlurDp,
+            // Home Folder Backdrop
+            fullscreenFolderBackgroundEnabled = if (applyFolder) s.bgEnabled else prefs.fullscreenFolderBackgroundEnabled,
+            fullscreenFolderColorHex = if (applyFolder) s.folderColorHex else prefs.fullscreenFolderColorHex,
+            fullscreenFolderBackgroundOpacity = if (applyFolder) s.opacity else prefs.fullscreenFolderBackgroundOpacity,
+            fullscreenFolderBackgroundBlurDp = if (applyFolder) s.blurDp else prefs.fullscreenFolderBackgroundBlurDp,
+            fullscreenFolderCornerRadiusDp = if (applyFolder) s.folderCornerRadiusDp else prefs.fullscreenFolderCornerRadiusDp,
+            fullscreenFolderShowBorder = if (applyFolder) s.showBorder else prefs.fullscreenFolderShowBorder,
+            fullscreenFolderBorderColorHex = if (applyFolder) s.borderColorHex else prefs.fullscreenFolderBorderColorHex,
+            fullscreenFolderBorderWidthDp = if (applyFolder) s.borderWidthDp else prefs.fullscreenFolderBorderWidthDp,
             // Drawer Background
             drawerBackgroundEnabled = if (applyDrawerBg) s.drawerBgEnabled else prefs.drawerBackgroundEnabled,
             drawerBackgroundColorHex = if (applyDrawerBg) s.drawerBgColorHex else prefs.drawerBackgroundColorHex,
@@ -4495,14 +4553,39 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (next == prefs.presetListSections) prefs else prefs.copy(presetListSections = next)
     }
 
-    fun setUniversalBackgroundEnabled(enabled: Boolean) = updatePref { it.copy(universalBackgroundEnabled = enabled) }
-    fun setUniversalBackgroundColorHex(colorHex: Long?) = updatePref { it.copy(universalBackgroundColorHex = colorHex) }
-    fun setUniversalBackgroundOpacity(opacity: Float) = updatePref { it.copy(universalBackgroundOpacity = opacity.coerceIn(0f, 1f)) }
-    fun setUniversalBackgroundBlurDp(blurDp: Float) = updatePref { it.copy(universalBackgroundBlurDp = blurDp.coerceIn(0f, 24f)) }
-    fun setUniversalBackgroundCornerRadiusDp(radius: Int) = updatePref { it.copy(universalBackgroundCornerRadiusDp = radius.coerceIn(0, 36)) }
-    fun setUniversalBackgroundShowBorder(show: Boolean) = updatePref { it.copy(universalBackgroundShowBorder = show) }
-    fun setUniversalBackgroundBorderColorHex(colorHex: Long?) = updatePref { it.copy(universalBackgroundBorderColorHex = colorHex) }
-    fun setUniversalBackgroundBorderWidthDp(width: Float) = updatePref { it.copy(universalBackgroundBorderWidthDp = width.coerceIn(0.5f, 5f)) }
+    private fun applyCustomUniversalBackgroundIfActive(updated: LauncherPreferences): LauncherPreferences {
+        return if (updated.activeGlobalStylePreset == GlobalStylePreset.CUSTOM.name) {
+            val s = globalPresetSurfaceStyle(GlobalStylePreset.CUSTOM, updated)
+            applySurfaceStyleToPrefs(updated, s, respectSectionOverwrites = true)
+        } else {
+            updated
+        }
+    }
+
+    fun setUniversalBackgroundEnabled(enabled: Boolean) = updatePref(markCustomStyleIfChanged = false) {
+        applyCustomUniversalBackgroundIfActive(it.copy(universalBackgroundEnabled = enabled))
+    }
+    fun setUniversalBackgroundColorHex(colorHex: Long?) = updatePref(markCustomStyleIfChanged = false) {
+        applyCustomUniversalBackgroundIfActive(it.copy(universalBackgroundColorHex = colorHex))
+    }
+    fun setUniversalBackgroundOpacity(opacity: Float) = updatePref(markCustomStyleIfChanged = false) {
+        applyCustomUniversalBackgroundIfActive(it.copy(universalBackgroundOpacity = opacity.coerceIn(0f, 1f)))
+    }
+    fun setUniversalBackgroundBlurDp(blurDp: Float) = updatePref(markCustomStyleIfChanged = false) {
+        applyCustomUniversalBackgroundIfActive(it.copy(universalBackgroundBlurDp = blurDp.coerceIn(0f, 24f)))
+    }
+    fun setUniversalBackgroundCornerRadiusDp(radius: Int) = updatePref(markCustomStyleIfChanged = false) {
+        applyCustomUniversalBackgroundIfActive(it.copy(universalBackgroundCornerRadiusDp = radius.coerceIn(0, 36)))
+    }
+    fun setUniversalBackgroundShowBorder(show: Boolean) = updatePref(markCustomStyleIfChanged = false) {
+        applyCustomUniversalBackgroundIfActive(it.copy(universalBackgroundShowBorder = show))
+    }
+    fun setUniversalBackgroundBorderColorHex(colorHex: Long?) = updatePref(markCustomStyleIfChanged = false) {
+        applyCustomUniversalBackgroundIfActive(it.copy(universalBackgroundBorderColorHex = colorHex))
+    }
+    fun setUniversalBackgroundBorderWidthDp(width: Float) = updatePref(markCustomStyleIfChanged = false) {
+        applyCustomUniversalBackgroundIfActive(it.copy(universalBackgroundBorderWidthDp = width.coerceIn(0.5f, 5f)))
+    }
 
     fun applyUniversalBackgroundDesignPreset(
         backgroundEnabled: Boolean,
@@ -4512,28 +4595,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         showBorder: Boolean,
         colorHex: Long?,
         updateColor: Boolean
-    ) = updatePref { prefs ->
-        prefs.copy(
-            universalBackgroundEnabled = backgroundEnabled,
-            universalBackgroundOpacity = opacity,
-            universalBackgroundBlurDp = blurDp,
-            universalBackgroundCornerRadiusDp = cornerRadiusDp ?: prefs.universalBackgroundCornerRadiusDp,
-            universalBackgroundShowBorder = showBorder,
-            universalBackgroundColorHex = if (updateColor) colorHex else prefs.universalBackgroundColorHex
+    ) = updatePref(markCustomStyleIfChanged = false) { prefs ->
+        applyCustomUniversalBackgroundIfActive(
+            prefs.copy(
+                universalBackgroundEnabled = backgroundEnabled,
+                universalBackgroundOpacity = opacity,
+                universalBackgroundBlurDp = blurDp,
+                universalBackgroundCornerRadiusDp = cornerRadiusDp ?: prefs.universalBackgroundCornerRadiusDp,
+                universalBackgroundShowBorder = showBorder,
+                universalBackgroundColorHex = if (updateColor) colorHex else prefs.universalBackgroundColorHex
+            )
         )
     }
 
-    fun resetUniversalBackgroundStyle() = updatePref { prefs ->
+    fun resetUniversalBackgroundStyle() = updatePref(markCustomStyleIfChanged = false) { prefs ->
         val d = LauncherPreferences()
-        prefs.copy(
-            universalBackgroundEnabled = d.universalBackgroundEnabled,
-            universalBackgroundColorHex = d.universalBackgroundColorHex,
-            universalBackgroundOpacity = d.universalBackgroundOpacity,
-            universalBackgroundBlurDp = d.universalBackgroundBlurDp,
-            universalBackgroundCornerRadiusDp = d.universalBackgroundCornerRadiusDp,
-            universalBackgroundShowBorder = d.universalBackgroundShowBorder,
-            universalBackgroundBorderColorHex = d.universalBackgroundBorderColorHex,
-            universalBackgroundBorderWidthDp = d.universalBackgroundBorderWidthDp
+        applyCustomUniversalBackgroundIfActive(
+            prefs.copy(
+                universalBackgroundEnabled = d.universalBackgroundEnabled,
+                universalBackgroundColorHex = d.universalBackgroundColorHex,
+                universalBackgroundOpacity = d.universalBackgroundOpacity,
+                universalBackgroundBlurDp = d.universalBackgroundBlurDp,
+                universalBackgroundCornerRadiusDp = d.universalBackgroundCornerRadiusDp,
+                universalBackgroundShowBorder = d.universalBackgroundShowBorder,
+                universalBackgroundBorderColorHex = d.universalBackgroundBorderColorHex,
+                universalBackgroundBorderWidthDp = d.universalBackgroundBorderWidthDp
+            )
         )
     }
 
@@ -4550,6 +4637,26 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             universalBackdropSavedCustomSnapshot = null
         )
     }
+
+    fun setUniversalApplyTarget(target: UniversalBackdropTarget, enabled: Boolean) =
+        updatePref(markCustomStyleIfChanged = false) { prefs ->
+            val updated = when (target) {
+                UniversalBackdropTarget.HOME_SCREEN -> prefs.copy(universalApplyHomeScreen = enabled)
+                UniversalBackdropTarget.DOCK -> prefs.copy(universalApplyDock = enabled)
+                UniversalBackdropTarget.SEARCH_BARS -> prefs.copy(universalApplySearchBars = enabled)
+                UniversalBackdropTarget.WIDGETS -> prefs.copy(universalApplyWidgets = enabled)
+                UniversalBackdropTarget.DRAWER -> prefs.copy(universalApplyDrawer = enabled)
+                UniversalBackdropTarget.CATEGORY -> prefs.copy(universalApplyCategory = enabled)
+                UniversalBackdropTarget.FOLDER -> prefs.copy(universalApplyFolder = enabled)
+            }
+            val activePreset = activeGlobalStylePresetOrNull(updated)
+            if (enabled && activePreset != null) {
+                val s = globalPresetSurfaceStyle(activePreset, updated)
+                applySurfaceStyleToPrefs(updated, s, respectSectionOverwrites = true)
+            } else {
+                updated
+            }
+        }
 
     fun applyHomeLayoutPreset(
         showLabels: Boolean,
@@ -5131,7 +5238,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setMatchUnthemedIconShape(enabled: Boolean) = updatePref { it.copy(matchUnthemedIconShape = enabled) }
 
     fun setIconSizeDp(size: Int) = updatePref { it.copy(iconSizeDp = size.coerceIn(40, 84)) }
-    fun setDockIconSizeDp(size: Int) = updatePref { it.copy(dockIconSizeDp = size.coerceIn(36, 84)) }
+    fun setDockIconSizeDp(size: Int) = updatePref {
+        it.copy(dockIconSizeDp = size.coerceIn(36, 84), dockIconSizeAuto = false)
+    }
     fun setDockIconSizeAuto(auto: Boolean) = updatePref { it.copy(dockIconSizeAuto = auto) }
     fun setFeedPluginEnabled(enabled: Boolean) = updatePref { it.copy(feedPluginEnabled = enabled) }
     fun setFeedConnectionMode(mode: FeedConnectionMode) = updatePref { it.copy(feedConnectionMode = mode) }

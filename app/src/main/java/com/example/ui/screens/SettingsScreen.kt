@@ -46,9 +46,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -80,6 +82,7 @@ import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -93,6 +96,7 @@ import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -224,6 +228,7 @@ fun SettingsScreen(
     viewModel: LauncherViewModel,
     initialTab: SettingsTab? = null,
     scrollToTheme: Boolean = false,
+    initialSectionKey: String? = null,
     feedStatusSummary: String = "Standby",
     onNavigateBack: () -> Unit
 ) {
@@ -303,12 +308,18 @@ fun SettingsScreen(
             preferences
         }
     }
-    val rememberedScrollPositions = remember(viewModel, scrollToTheme) {
+    val rememberedScrollPositions = remember(viewModel, scrollToTheme, initialSectionKey) {
         SettingsTab.entries.associateWith { tab ->
-            if (scrollToTheme && tab == SettingsTab.APPEARANCE) {
-                0 to 0
-            } else {
-                viewModel.getSettingsScrollPosition(tab.name)
+            val targetSectionIndex = when {
+                tab == SettingsTab.HOME && initialSectionKey == "settings_home_folder_section" -> 4
+                tab == SettingsTab.APP_DRAWER && initialSectionKey == "drawer_folder_style_card" -> 4
+                tab == SettingsTab.APP_DRAWER && initialSectionKey == "drawer_category_bg_card" -> 5
+                else -> null
+            }
+            when {
+                scrollToTheme && tab == SettingsTab.APPEARANCE -> 0 to 0
+                targetSectionIndex != null -> targetSectionIndex to 0
+                else -> viewModel.getSettingsScrollPosition(tab.name)
             }
         }
     }
@@ -345,6 +356,20 @@ fun SettingsScreen(
             singleOpenInGroup = !isSettingsTestEnv,
             useRightSectionPane = !isSettingsTestEnv
         )
+    }
+    LaunchedEffect(resolvedInitialTab, initialSectionKey) {
+        if (!initialSectionKey.isNullOrBlank()) {
+            sectionExpansionController.setExpanded(resolvedInitialTab, initialSectionKey, true)
+            val targetIndex = when {
+                resolvedInitialTab == SettingsTab.HOME && initialSectionKey == "settings_home_folder_section" -> 4
+                resolvedInitialTab == SettingsTab.APP_DRAWER && initialSectionKey == "drawer_folder_style_card" -> 4
+                resolvedInitialTab == SettingsTab.APP_DRAWER && initialSectionKey == "drawer_category_bg_card" -> 5
+                else -> null
+            }
+            if (targetIndex != null) {
+                listStateFor(resolvedInitialTab).scrollToItem(targetIndex)
+            }
+        }
     }
     var showHiddenAppsDialog by remember { mutableStateOf(false) }
     var showSaveCustomThemeDialog by remember { mutableStateOf(false) }
@@ -869,7 +894,8 @@ fun SettingsScreen(
                             preferences = preferences,
                             homeApps = previewHomeApps,
                             dockApps = previewDockApps,
-                            externalIconMap = externalIconMap
+                            externalIconMap = externalIconMap,
+                            activeSectionKey = sectionExpansionController.activeOrInteractedSection(SettingsTab.HOME)
                         )
                     }
                 }
@@ -910,8 +936,10 @@ fun SettingsScreen(
                         ) {
                             AppearanceLivePreviewCard(
                                 preferences = appearancePreviewPreferences,
+                                homeApps = previewHomeApps,
                                 dockApps = previewDockApps,
-                                externalIconMap = externalIconMap
+                                externalIconMap = externalIconMap,
+                                activeSectionKey = sectionExpansionController.activeOrInteractedSection(SettingsTab.APPEARANCE)
                             )
                         }
                     }
@@ -1253,14 +1281,23 @@ fun SettingsScreen(
                                     }
                                 }
                                 Spacer(modifier = Modifier.height(10.dp))
+                                ToggleRow(
+                                    title = "Auto Dock Icon Size",
+                                    subtitle = "Automatically size icons to fit the Dock",
+                                    checked = preferences.dockIconSizeAuto,
+                                    onCheckedChange = viewModel::setDockIconSizeAuto,
+                                    modifier = Modifier.testTag("dock_icon_size_auto_toggle")
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
                                 SettingsSliderHeader(
                                     label = "Dock Icon Size",
-                                    valueText = "${preferences.dockIconSizeDp} dp"
+                                    valueText = if (preferences.dockIconSizeAuto) "Auto" else "${preferences.dockIconSizeDp} dp"
                                 )
                                 Slider(
                                     value = preferences.dockIconSizeDp.coerceIn(36, 84).toFloat(),
                                     onValueChange = { viewModel.setDockIconSizeDp(it.roundToInt()) },
                                     valueRange = 36f..84f,
+                                    enabled = !preferences.dockIconSizeAuto,
                                     modifier = Modifier.testTag("dock_icon_size_slider")
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -1546,6 +1583,464 @@ fun SettingsScreen(
                                 )
                             }
                         }
+
+                        item(key = "home_folder_section") {
+                            val homeFolderClear = !preferences.drawerFolderBackgroundEnabled &&
+                                !preferences.drawerFolderShowBorder
+                            val homeFolderOutline = !preferences.drawerFolderBackgroundEnabled &&
+                                preferences.drawerFolderShowBorder
+                            val homeFolderSolid = preferences.drawerFolderBackgroundEnabled &&
+                                preferences.drawerFolderBackgroundBlurDp <= 0.5f
+                            val homeFolderFrosted = preferences.drawerFolderBackgroundEnabled &&
+                                preferences.drawerFolderBackgroundBlurDp > 0.5f
+                            val homeFolderTileBackdropEnabled = !isUniversalBackdropActive ||
+                                preferences.drawerFolderBackgroundOverwrite
+
+                            val openUseWallpaper = preferences.fullscreenFolderUseWallpaper
+                            val openEnabled = preferences.fullscreenFolderBackgroundEnabled
+                            val openOpacity = preferences.fullscreenFolderBackgroundOpacity
+                            val openBlur = preferences.fullscreenFolderBackgroundBlurDp
+                            val openClear = !openUseWallpaper && (!openEnabled || openOpacity <= 0.01f)
+                            val openSolid = !openUseWallpaper && openEnabled && openOpacity > 0.01f && openBlur <= 0.5f
+                            val openFrosted = !openUseWallpaper && openEnabled && openOpacity > 0.01f && openBlur > 0.5f
+
+                            SettingsDropdownSectionCard(
+                                title = "Folder",
+                                subtitle = "Icon style, size, open mode, and backdrop for Home folders",
+                                icon = Icons.Outlined.FolderOpen,
+                                sectionTag = "settings_home_folder_section",
+                                initialExpanded = initialSectionKey == "settings_home_folder_section"
+                            ) {
+                                SettingsSubheader("Folder Icon Backdrop")
+                                if (isUniversalBackdropActive) {
+                                    UniversalBackdropNoticeBanner(
+                                        notice = "Managed by Universal Backdrop. Toggle on to customize Folder Icon Backdrop independently.",
+                                        tagPrefix = "home_folder_icon",
+                                        overwriteEnabled = preferences.drawerFolderBackgroundOverwrite,
+                                        onToggleOverwrite = viewModel::setDrawerFolderBackgroundOverwrite
+                                    )
+                                }
+                                BackdropOverwriteOptionsContainer(visible = homeFolderTileBackdropEnabled) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("home_folder_icon_preset_row")
+                                    ) {
+                                        FilterChip(
+                                            selected = homeFolderFrosted,
+                                            enabled = homeFolderTileBackdropEnabled,
+                                            onClick = {
+                                                viewModel.applyDrawerFolderStylePreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 0.34f,
+                                                    blurDp = 10f,
+                                                    showBorder = true
+                                                )
+                                            },
+                                            label = { Text("Frosted") },
+                                            modifier = Modifier.testTag("home_folder_icon_preset_frosted")
+                                        )
+                                        FilterChip(
+                                            selected = homeFolderSolid,
+                                            enabled = homeFolderTileBackdropEnabled,
+                                            onClick = {
+                                                viewModel.applyDrawerFolderStylePreset(
+                                                    backgroundEnabled = true,
+                                                    opacity = 1.0f,
+                                                    blurDp = 0f,
+                                                    showBorder = true,
+                                                    colorHex = 0xFFF4F1EAL,
+                                                    updateColor = true
+                                                )
+                                            },
+                                            label = { Text("Solid") },
+                                            modifier = Modifier.testTag("home_folder_icon_preset_solid")
+                                        )
+                                        FilterChip(
+                                            selected = homeFolderOutline,
+                                            enabled = homeFolderTileBackdropEnabled,
+                                            onClick = {
+                                                viewModel.applyDrawerFolderStylePreset(
+                                                    backgroundEnabled = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    showBorder = true
+                                                )
+                                            },
+                                            label = { Text("Outline") },
+                                            modifier = Modifier.testTag("home_folder_icon_preset_outline")
+                                        )
+                                        FilterChip(
+                                            selected = homeFolderClear,
+                                            enabled = homeFolderTileBackdropEnabled,
+                                            onClick = {
+                                                viewModel.applyDrawerFolderStylePreset(
+                                                    backgroundEnabled = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    showBorder = false
+                                                )
+                                            },
+                                            label = { Text("Clear") },
+                                            modifier = Modifier.testTag("home_folder_icon_preset_clear")
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    val activeHomeFolderColor = if (homeFolderOutline) {
+                                        preferences.drawerFolderBorderColorHex ?: preferences.drawerFolderColorHex
+                                    } else {
+                                        preferences.drawerFolderColorHex
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.testTag("home_folder_icon_color_row")
+                                    ) {
+                                        com.example.ui.components.FOLDER_COLOR_SWATCHES.forEachIndexed { idx, hex ->
+                                            val selected = activeHomeFolderColor == hex
+                                            val swatchColor = hex?.let { Color(it) }
+                                                ?: MaterialTheme.colorScheme.surfaceContainerHighest
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(swatchColor)
+                                                    .border(
+                                                        width = if (selected) 2.5.dp else 1.dp,
+                                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable(enabled = homeFolderTileBackdropEnabled) {
+                                                        if (homeFolderOutline) {
+                                                            viewModel.setDrawerFolderBorderColorHex(hex, syncDrawerSearchBar = true)
+                                                            viewModel.setDrawerFolderColorHex(hex, syncDrawerSearchBar = true)
+                                                        } else {
+                                                            viewModel.setDrawerFolderColorHex(hex, syncDrawerSearchBar = true)
+                                                        }
+                                                    }
+                                                    .testTag("home_folder_icon_color_$idx")
+                                            ) {
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Check,
+                                                        contentDescription = "Selected folder icon color",
+                                                        tint = contrastingSwatchCheckTint(swatchColor),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    if (homeFolderFrosted || homeFolderSolid) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        SettingsSliderHeader(
+                                            label = "Icon Backdrop Opacity",
+                                            valueText = "${(preferences.drawerFolderBackgroundOpacity * 100).roundToInt()}%"
+                                        )
+                                        Slider(
+                                            value = preferences.drawerFolderBackgroundOpacity.coerceIn(0f, 1f),
+                                            enabled = homeFolderTileBackdropEnabled,
+                                            onValueChange = { viewModel.setDrawerFolderBackgroundOpacity(it, activateCustom = false, syncDrawerSearchBar = true) },
+                                            valueRange = 0f..1f,
+                                            modifier = Modifier.testTag("home_folder_icon_opacity_slider")
+                                        )
+                                    }
+
+                                    if (homeFolderFrosted) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        SettingsSliderHeader(
+                                            label = "Icon Frosted Blur",
+                                            valueText = "${preferences.drawerFolderBackgroundBlurDp.roundToInt()} dp"
+                                        )
+                                        Slider(
+                                            value = preferences.drawerFolderBackgroundBlurDp.coerceIn(1f, 24f),
+                                            enabled = homeFolderTileBackdropEnabled,
+                                            onValueChange = { viewModel.setDrawerFolderBackgroundBlurDp(it.coerceIn(1f, 24f), activateCustom = false, syncDrawerSearchBar = true) },
+                                            valueRange = 1f..24f,
+                                            modifier = Modifier.testTag("home_folder_icon_blur_slider")
+                                        )
+                                    }
+
+                                    if (!homeFolderOutline) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        ToggleRow(
+                                            title = "Icon Border",
+                                            subtitle = "Draw an outline around Home folder icons",
+                                            checked = preferences.drawerFolderShowBorder,
+                                            enabled = homeFolderTileBackdropEnabled,
+                                            onCheckedChange = { viewModel.setDrawerFolderShowBorder(it, syncDrawerSearchBar = true) },
+                                            modifier = Modifier.testTag("home_folder_icon_border_toggle")
+                                        )
+                                    }
+                                    if (preferences.drawerFolderShowBorder || homeFolderOutline) {
+                                        SettingsSliderHeader(
+                                            label = "Icon Border Width",
+                                            valueText = "${String.format(java.util.Locale.US, "%.1f", preferences.drawerFolderBorderWidthDp)} dp"
+                                        )
+                                        Slider(
+                                            value = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f),
+                                            enabled = homeFolderTileBackdropEnabled,
+                                            onValueChange = { viewModel.setDrawerFolderBorderWidthDp(it, syncDrawerSearchBar = true) },
+                                            valueRange = 0.5f..5f,
+                                            modifier = Modifier.testTag("home_folder_icon_border_width_slider")
+                                        )
+                                    }
+                                }
+
+                                SettingsSubheader("Folder Icon Size & Shape", showTopDivider = true)
+                                SettingsSliderHeader(
+                                    label = "Folder Icon Size",
+                                    valueText = "${(preferences.drawerFolderSizeScale * 100).roundToInt()}%"
+                                )
+                                Slider(
+                                    value = preferences.drawerFolderSizeScale.coerceIn(
+                                        com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+                                        com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+                                    ),
+                                    onValueChange = viewModel::setDrawerFolderSizeScale,
+                                    valueRange = com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE..com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE,
+                                    modifier = Modifier.testTag("home_folder_size_slider")
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                val homeFolderRoundness = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
+                                SettingsSliderHeader(
+                                    label = "Roundness",
+                                    valueText = if (homeFolderRoundness >= 48) "Circle" else "$homeFolderRoundness%"
+                                )
+                                Slider(
+                                    value = homeFolderRoundness.toFloat(),
+                                    onValueChange = { viewModel.setDrawerFolderCornerRadiusDp(it.roundToInt(), syncDrawerSearchBar = true) },
+                                    valueRange = 6f..50f,
+                                    modifier = Modifier.testTag("home_folder_roundness_slider")
+                                )
+                                if (homeFolderTileBackdropEnabled) {
+                                    TextButton(
+                                        onClick = { viewModel.resetDrawerFolderStyle(syncDrawerSearchBar = true) },
+                                        modifier = Modifier.testTag("home_folder_icon_reset_button")
+                                    ) {
+                                        Text("Reset Icon Style")
+                                    }
+                                }
+
+                                SettingsSubheader("Open Folder Layout", showTopDivider = true)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.testTag("home_folder_open_style_row")
+                                ) {
+                                    FilterChip(
+                                        selected = preferences.homeFolderOpenStyle == HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN,
+                                        onClick = { viewModel.setHomeFolderOpenStyle("", HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN) },
+                                        label = { Text(HomeFolderOpenStyle.IMMERSIVE_FULL_SCREEN.displayName) },
+                                        modifier = Modifier.testTag("home_folder_open_immersive")
+                                    )
+                                    FilterChip(
+                                        selected = preferences.homeFolderOpenStyle == HomeFolderOpenStyle.WINDOW_POPUP,
+                                        onClick = { viewModel.setHomeFolderOpenStyle("", HomeFolderOpenStyle.WINDOW_POPUP) },
+                                        label = { Text(HomeFolderOpenStyle.WINDOW_POPUP.displayName) },
+                                        modifier = Modifier.testTag("home_folder_open_window")
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                if (preferences.homeFolderOpenStyle == HomeFolderOpenStyle.WINDOW_POPUP) {
+                                    SettingsSliderHeader(
+                                        label = "Popup Width",
+                                        valueText = "${preferences.windowFolderWidthPercent}%"
+                                    )
+                                    Slider(
+                                        value = preferences.windowFolderWidthPercent.coerceIn(48, 92).toFloat(),
+                                        onValueChange = { viewModel.setWindowFolderWidthPercent(it.roundToInt()) },
+                                        valueRange = 48f..92f,
+                                        modifier = Modifier.testTag("home_folder_width_slider")
+                                    )
+                                    SettingsSliderHeader(
+                                        label = "Popup Max Height",
+                                        valueText = "${preferences.windowFolderHeightPercent}%"
+                                    )
+                                    Slider(
+                                        value = preferences.windowFolderHeightPercent.coerceIn(28, 76).toFloat(),
+                                        onValueChange = { viewModel.setWindowFolderHeightPercent(it.roundToInt()) },
+                                        valueRange = 28f..76f,
+                                        modifier = Modifier.testTag("home_folder_height_slider")
+                                    )
+                                } else {
+                                    SettingsSliderHeader(
+                                        label = "Fullscreen Width",
+                                        valueText = "${preferences.fullscreenFolderWidthPercent}%"
+                                    )
+                                    Slider(
+                                        value = preferences.fullscreenFolderWidthPercent.coerceIn(65, 100).toFloat(),
+                                        onValueChange = { viewModel.setFullscreenFolderWidthPercent(it.roundToInt()) },
+                                        valueRange = 65f..100f,
+                                        modifier = Modifier.testTag("home_folder_width_slider")
+                                    )
+                                    SettingsSliderHeader(
+                                        label = "Fullscreen Height",
+                                        valueText = "${preferences.fullscreenFolderHeightPercent}%"
+                                    )
+                                    Slider(
+                                        value = preferences.fullscreenFolderHeightPercent.coerceIn(50, 100).toFloat(),
+                                        onValueChange = { viewModel.setFullscreenFolderHeightPercent(it.roundToInt()) },
+                                        valueRange = 50f..100f,
+                                        modifier = Modifier.testTag("home_folder_height_slider")
+                                    )
+
+                                    SettingsSubheader("Open Folder Backdrop", showTopDivider = true)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("home_folder_bg_preset_row")
+                                    ) {
+                                        FilterChip(
+                                            selected = openFrosted,
+                                            onClick = {
+                                                viewModel.applyFullscreenFolderDesignPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = false,
+                                                    opacity = 0.85f,
+                                                    blurDp = 12f,
+                                                    cornerRadiusDp = preferences.fullscreenFolderCornerRadiusDp,
+                                                    showBorder = preferences.fullscreenFolderShowBorder
+                                                )
+                                            },
+                                            label = { Text("Frosted") },
+                                            modifier = Modifier.testTag("home_folder_bg_preset_frosted")
+                                        )
+                                        FilterChip(
+                                            selected = openSolid,
+                                            onClick = {
+                                                viewModel.applyFullscreenFolderDesignPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = false,
+                                                    opacity = 1.0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = preferences.fullscreenFolderCornerRadiusDp,
+                                                    showBorder = preferences.fullscreenFolderShowBorder
+                                                )
+                                            },
+                                            label = { Text("Solid") },
+                                            modifier = Modifier.testTag("home_folder_bg_preset_solid")
+                                        )
+                                        FilterChip(
+                                            selected = openClear,
+                                            onClick = {
+                                                viewModel.applyFullscreenFolderDesignPreset(
+                                                    backgroundEnabled = false,
+                                                    useWallpaper = false,
+                                                    opacity = 0f,
+                                                    blurDp = 0f,
+                                                    cornerRadiusDp = preferences.fullscreenFolderCornerRadiusDp,
+                                                    showBorder = false
+                                                )
+                                            },
+                                            label = { Text("Clear") },
+                                            modifier = Modifier.testTag("home_folder_bg_preset_clear")
+                                        )
+                                        FilterChip(
+                                            selected = openUseWallpaper,
+                                            onClick = {
+                                                viewModel.applyFullscreenFolderDesignPreset(
+                                                    backgroundEnabled = true,
+                                                    useWallpaper = true,
+                                                    opacity = 0.25f,
+                                                    blurDp = 10f,
+                                                    cornerRadiusDp = preferences.fullscreenFolderCornerRadiusDp,
+                                                    showBorder = false
+                                                )
+                                            },
+                                            label = { Text("Wallpaper") },
+                                            modifier = Modifier.testTag("home_folder_bg_preset_wallpaper")
+                                        )
+                                    }
+
+                                    if (openEnabled || openUseWallpaper) {
+                                        SettingsSubheader(
+                                            text = if (openUseWallpaper) "Tint Overlay" else "Backdrop Color",
+                                            showTopDivider = true
+                                        )
+                                        SurfaceColorSwatchRow(
+                                            selectedHex = preferences.fullscreenFolderColorHex,
+                                            defaultSwatchColor = MaterialTheme.colorScheme.surface,
+                                            rowTag = "home_folder_bg_color_row",
+                                            itemTagPrefix = "home_folder_bg_color",
+                                            onSelectHex = viewModel::setFullscreenFolderColorHex
+                                        )
+                                    }
+
+                                    if (!openClear) {
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        SettingsSliderHeader(
+                                            label = if (openUseWallpaper) "Tint Opacity" else "Backdrop Opacity",
+                                            valueText = "${(openOpacity.coerceIn(0f, 1f) * 100).roundToInt()}%"
+                                        )
+                                        Slider(
+                                            value = openOpacity.coerceIn(0f, 1f),
+                                            onValueChange = viewModel::setFullscreenFolderBackgroundOpacity,
+                                            valueRange = 0f..1f,
+                                            modifier = Modifier.testTag("home_folder_bg_opacity_slider")
+                                        )
+                                    }
+
+                                    if (!openClear && (openBlur > 0.5f || openUseWallpaper)) {
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        SettingsSliderHeader(
+                                            label = "Backdrop Blur",
+                                            valueText = "${openBlur.roundToInt()} dp"
+                                        )
+                                        Slider(
+                                            value = openBlur.coerceIn(0f, 24f),
+                                            onValueChange = viewModel::setFullscreenFolderBackgroundBlurDp,
+                                            valueRange = if (openUseWallpaper) 0f..24f else 1f..24f,
+                                            modifier = Modifier.testTag("home_folder_bg_blur_slider")
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    SettingsSliderHeader(
+                                        label = "Corner Radius",
+                                        valueText = "${preferences.fullscreenFolderCornerRadiusDp} dp"
+                                    )
+                                    Slider(
+                                        value = preferences.fullscreenFolderCornerRadiusDp.coerceIn(0, 36).toFloat(),
+                                        onValueChange = { viewModel.setFullscreenFolderCornerRadiusDp(it.roundToInt()) },
+                                        valueRange = 0f..36f,
+                                        modifier = Modifier.testTag("home_folder_bg_corner_radius_slider")
+                                    )
+
+                                    ToggleRow(
+                                        title = "Show Border",
+                                        subtitle = "Draw an outline around opened Home folders",
+                                        checked = preferences.fullscreenFolderShowBorder,
+                                        onCheckedChange = viewModel::setFullscreenFolderShowBorder,
+                                        modifier = Modifier.testTag("home_folder_bg_border_toggle")
+                                    )
+                                    if (preferences.fullscreenFolderShowBorder) {
+                                        SettingsSliderHeader(
+                                            label = "Border Width",
+                                            valueText = "${String.format(java.util.Locale.US, "%.1f", preferences.fullscreenFolderBorderWidthDp)} dp"
+                                        )
+                                        Slider(
+                                            value = preferences.fullscreenFolderBorderWidthDp.coerceIn(0.5f, 5f),
+                                            onValueChange = viewModel::setFullscreenFolderBorderWidthDp,
+                                            valueRange = 0.5f..5f,
+                                            modifier = Modifier.testTag("home_folder_bg_border_width_slider")
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    TextButton(
+                                        onClick = viewModel::resetFullscreenFolderStyle,
+                                        modifier = Modifier.testTag("home_folder_bg_reset_button")
+                                    ) {
+                                        Text("Reset Backdrop Style")
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (pageTab == SettingsTab.APPEARANCE) {
                         item(key = "universal_backgrounds_section_item") {
@@ -1614,7 +2109,7 @@ fun SettingsScreen(
 
                             SettingsDropdownSectionCard(
                                 title = "Universal Backdrop",
-                                subtitle = "Tap a preset to apply across Dock, Search Bar, Widgets, Drawer, and Text",
+                                subtitle = "Tap a preset to apply to your checked areas",
                                 icon = Icons.Outlined.AutoAwesome,
                                 sectionTag = "universal_backgrounds_section",
                                 initialExpanded = false
@@ -1697,6 +2192,346 @@ fun SettingsScreen(
                                                 ) {
                                                     Text("Clear")
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+                                if (stagedPreset == GlobalStylePreset.CUSTOM) {
+                                    val uniBgEnabled = preferences.universalBackgroundEnabled
+                                    val uniFrosted = uniBgEnabled && preferences.universalBackgroundBlurDp > 0f && preferences.universalBackgroundOpacity < 0.85f
+                                    val uniSolid = uniBgEnabled && preferences.universalBackgroundOpacity >= 0.9f
+                                    val uniClear = !uniBgEnabled
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("universal_custom_backdrop_controls")
+                                    ) {
+                                        SettingsSubheader("Backdrop Customize", showTopDivider = true)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.testTag("universal_bg_preset_row")
+                                        ) {
+                                            FilterChip(
+                                                selected = uniFrosted,
+                                                onClick = {
+                                                    viewModel.applyUniversalBackgroundDesignPreset(
+                                                        backgroundEnabled = true,
+                                                        opacity = 0.34f,
+                                                        blurDp = 10f,
+                                                        cornerRadiusDp = 22,
+                                                        showBorder = true,
+                                                        colorHex = null,
+                                                        updateColor = false
+                                                    )
+                                                },
+                                                label = { Text("Frosted") },
+                                                modifier = Modifier.testTag("universal_bg_preset_frosted")
+                                            )
+                                            FilterChip(
+                                                selected = uniSolid,
+                                                onClick = {
+                                                    viewModel.applyUniversalBackgroundDesignPreset(
+                                                        backgroundEnabled = true,
+                                                        opacity = 1.0f,
+                                                        blurDp = 0f,
+                                                        cornerRadiusDp = 18,
+                                                        showBorder = true,
+                                                        colorHex = 0xFFF4F1EAL,
+                                                        updateColor = true
+                                                    )
+                                                },
+                                                label = { Text("Solid") },
+                                                modifier = Modifier.testTag("universal_bg_preset_solid")
+                                            )
+                                            FilterChip(
+                                                selected = uniClear,
+                                                onClick = {
+                                                    viewModel.applyUniversalBackgroundDesignPreset(
+                                                        backgroundEnabled = false,
+                                                        opacity = 0f,
+                                                        blurDp = 0f,
+                                                        cornerRadiusDp = null,
+                                                        showBorder = false,
+                                                        colorHex = null,
+                                                        updateColor = true
+                                                    )
+                                                },
+                                                label = { Text("Clear") },
+                                                modifier = Modifier.testTag("universal_bg_preset_clear")
+                                            )
+                                        }
+                                        if (uniBgEnabled) {
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Text(
+                                                text = "Backdrop Color",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            LazyRow(
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                modifier = Modifier.testTag("universal_bg_color_row")
+                                            ) {
+                                                items(DockColorSwatches) { (name, hex) ->
+                                                    val displayName = if (hex == null) "Clear" else name
+                                                    val selected = preferences.universalBackgroundColorHex == hex
+                                                    val swatchColor = hex?.let { Color(it) }
+                                                        ?: MaterialTheme.colorScheme.surface
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .clickable { viewModel.setUniversalBackgroundColorHex(hex) }
+                                                            .padding(4.dp)
+                                                            .testTag("universal_bg_color_${name.lowercase()}")
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(34.dp)
+                                                                .clip(CircleShape)
+                                                                .background(swatchColor)
+                                                                .border(
+                                                                    width = if (selected) 2.5.dp else 1.dp,
+                                                                    color = if (selected) {
+                                                                        MaterialTheme.colorScheme.primary
+                                                                    } else {
+                                                                        MaterialTheme.colorScheme.outlineVariant
+                                                                    },
+                                                                    shape = CircleShape
+                                                                ),
+                                                            contentAlignment = Alignment.Center
+                                                        ) {
+                                                            if (selected) {
+                                                                Icon(
+                                                                    imageVector = Icons.Outlined.Check,
+                                                                    contentDescription = displayName,
+                                                                    tint = contrastingSwatchCheckTint(swatchColor),
+                                                                    modifier = Modifier.size(16.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        Spacer(modifier = Modifier.height(4.dp))
+                                                        Text(
+                                                            text = displayName,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurface
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(10.dp))
+                                            SettingsSliderHeader(
+                                                label = "Backdrop Opacity",
+                                                valueText = "${(preferences.universalBackgroundOpacity * 100).roundToInt()}%"
+                                            )
+                                            Slider(
+                                                value = preferences.universalBackgroundOpacity.coerceIn(0f, 1f),
+                                                onValueChange = viewModel::setUniversalBackgroundOpacity,
+                                                valueRange = 0f..1f,
+                                                modifier = Modifier.testTag("universal_bg_opacity_slider")
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            SettingsSliderHeader(
+                                                label = "Backdrop Blur",
+                                                valueText = "${preferences.universalBackgroundBlurDp.roundToInt()} dp"
+                                            )
+                                            Slider(
+                                                value = preferences.universalBackgroundBlurDp.coerceIn(0f, 24f),
+                                                onValueChange = viewModel::setUniversalBackgroundBlurDp,
+                                                valueRange = 0f..24f,
+                                                modifier = Modifier.testTag("universal_bg_blur_slider")
+                                            )
+                                            Spacer(modifier = Modifier.height(6.dp))
+                                            SettingsSliderHeader(
+                                                label = "Corner Radius",
+                                                valueText = "${preferences.universalBackgroundCornerRadiusDp} dp"
+                                            )
+                                            Slider(
+                                                value = preferences.universalBackgroundCornerRadiusDp.coerceIn(0, 36).toFloat(),
+                                                onValueChange = { viewModel.setUniversalBackgroundCornerRadiusDp(it.roundToInt()) },
+                                                valueRange = 0f..36f,
+                                                modifier = Modifier.testTag("universal_bg_corner_radius_slider")
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            ToggleRow(
+                                                title = "Show Border",
+                                                subtitle = "Outline backdrops with a subtle border",
+                                                checked = preferences.universalBackgroundShowBorder,
+                                                onCheckedChange = viewModel::setUniversalBackgroundShowBorder,
+                                                modifier = Modifier.testTag("universal_bg_show_border_toggle")
+                                            )
+                                            if (preferences.universalBackgroundShowBorder) {
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                Text(
+                                                    text = "Border Color",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Spacer(modifier = Modifier.height(6.dp))
+                                                LazyRow(
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                    modifier = Modifier.testTag("universal_bg_border_color_row")
+                                                ) {
+                                                    items(DockColorSwatches) { (name, hex) ->
+                                                        val displayName = if (hex == null) "Default" else name
+                                                        val selected = preferences.universalBackgroundBorderColorHex == hex
+                                                        val swatchColor = hex?.let { Color(it) }
+                                                            ?: MaterialTheme.colorScheme.outline
+                                                        Column(
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            modifier = Modifier
+                                                                .minimumInteractiveComponentSize()
+                                                                .clip(RoundedCornerShape(12.dp))
+                                                                .clickable { viewModel.setUniversalBackgroundBorderColorHex(hex) }
+                                                                .padding(4.dp)
+                                                                .testTag("universal_bg_border_color_${name.lowercase()}")
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(30.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(swatchColor)
+                                                                    .border(
+                                                                        width = if (selected) 2.5.dp else 1.dp,
+                                                                        color = if (selected) {
+                                                                            MaterialTheme.colorScheme.primary
+                                                                        } else {
+                                                                            MaterialTheme.colorScheme.outlineVariant
+                                                                        },
+                                                                        shape = CircleShape
+                                                                    ),
+                                                                contentAlignment = Alignment.Center
+                                                            ) {
+                                                                if (selected) {
+                                                                    Icon(
+                                                                        imageVector = Icons.Outlined.Check,
+                                                                        contentDescription = displayName,
+                                                                        tint = contrastingSwatchCheckTint(swatchColor),
+                                                                        modifier = Modifier.size(14.dp)
+                                                                    )
+                                                                }
+                                                            }
+                                                            Spacer(modifier = Modifier.height(4.dp))
+                                                            Text(
+                                                                text = displayName,
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                SettingsSliderHeader(
+                                                    label = "Border Width",
+                                                    valueText = String.format(java.util.Locale.US, "%.1f dp", preferences.universalBackgroundBorderWidthDp)
+                                                )
+                                                Slider(
+                                                    value = preferences.universalBackgroundBorderWidthDp.coerceIn(0.5f, 5f),
+                                                    onValueChange = viewModel::setUniversalBackgroundBorderWidthDp,
+                                                    valueRange = 0.5f..5f,
+                                                    modifier = Modifier.testTag("universal_bg_border_width_slider")
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        OutlinedButton(
+                                            onClick = viewModel::resetUniversalBackgroundStyle,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("universal_bg_reset_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Restore,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Reset Custom Backdrop")
+                                        }
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(10.dp))
+                                val checklistItems = listOf(
+                                    com.example.model.UniversalBackdropTarget.HOME_SCREEN to preferences.universalApplyHomeScreen,
+                                    com.example.model.UniversalBackdropTarget.DOCK to preferences.universalApplyDock,
+                                    com.example.model.UniversalBackdropTarget.SEARCH_BARS to preferences.universalApplySearchBars,
+                                    com.example.model.UniversalBackdropTarget.WIDGETS to preferences.universalApplyWidgets,
+                                    com.example.model.UniversalBackdropTarget.DRAWER to preferences.universalApplyDrawer,
+                                    com.example.model.UniversalBackdropTarget.CATEGORY to preferences.universalApplyCategory,
+                                    com.example.model.UniversalBackdropTarget.FOLDER to preferences.universalApplyFolder
+                                )
+                                val checkedCount = checklistItems.count { it.second }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Apply to",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "$checkedCount / ${checklistItems.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.testTag("universal_checklist_count")
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("universal_backdrop_checklist")
+                                ) {
+                                    checklistItems.forEach { (target, isChecked) ->
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = if (isChecked) {
+                                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.55f)
+                                            },
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (isChecked) {
+                                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                                }
+                                            ),
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .toggleable(
+                                                    value = isChecked,
+                                                    role = Role.Checkbox,
+                                                    onValueChange = { viewModel.setUniversalApplyTarget(target, it) }
+                                                )
+                                                .testTag("universal_checklist_${target.key}")
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.padding(start = 6.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)
+                                            ) {
+                                                Checkbox(
+                                                    checked = isChecked,
+                                                    onCheckedChange = null,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = target.label,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
                                             }
                                         }
                                     }
@@ -2633,6 +3468,7 @@ fun SettingsScreen(
                                 subtitle = "Category tiles & search bar tint, size, roundness, and border",
                                 icon = Icons.Outlined.FolderOpen,
                                 sectionTag = "drawer_folder_style_card",
+                                initialExpanded = initialSectionKey == "drawer_folder_style_card",
                                 onExpandedChange = { expanded ->
                                     drawerFolderStyleSectionExpanded = expanded
                                     if (expanded) {
@@ -2959,7 +3795,7 @@ fun SettingsScreen(
                                 subtitle = "Backdrop behind apps when a drawer folder is opened",
                                 icon = Icons.Outlined.Wallpaper,
                                 sectionTag = "drawer_category_bg_card",
-                                initialExpanded = false,
+                                initialExpanded = initialSectionKey == "drawer_category_bg_card",
                                 onExpandedChange = { expanded ->
                                     drawerFolderBackdropSectionExpanded = expanded
                                 }
@@ -3982,7 +4818,7 @@ private fun IconsAndBadgesSectionCard(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
                 ToggleRow(
-                    title = "Unthemed Background",
+                    title = "Unthemed Background (if provided)",
                     subtitle = if (preferences.matchUnthemedIconShape) {
                         "Show icon pack background behind unthemed icons"
                     } else {

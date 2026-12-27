@@ -172,6 +172,7 @@ internal class SettingsSectionExpansionController(
     val useRightSectionPane: Boolean = false
 ) {
     private val activeExpandedByTab = mutableStateMapOf<SettingsTab, String?>()
+    private val lastInteractedByTab = mutableStateMapOf<SettingsTab, String?>()
     private val sectionSpecHolders = HashMap<Pair<SettingsTab, String>, MutableState<SettingsRightSectionSpec>>()
     private var specRegistryVersion by mutableIntStateOf(0)
 
@@ -179,9 +180,13 @@ internal class SettingsSectionExpansionController(
 
     fun activeExpandedSection(tab: SettingsTab): String? = activeExpandedByTab[tab]
 
+    fun activeOrInteractedSection(tab: SettingsTab): String? =
+        activeExpandedByTab[tab] ?: lastInteractedByTab[tab]
+
     fun seedActiveIfUnset(tab: SettingsTab, sectionKey: String) {
         if (useRightSectionPane && activeExpandedByTab[tab] == null) {
             activeExpandedByTab[tab] = sectionKey
+            lastInteractedByTab[tab] = sectionKey
         }
     }
 
@@ -209,12 +214,18 @@ internal class SettingsSectionExpansionController(
     }
 
     fun closeActiveSection(tab: SettingsTab) {
+        lastInteractedByTab[tab] = null
         val prev = activeExpandedByTab[tab] ?: return
         activeExpandedByTab[tab] = null
         persistExpanded(prev, false)
     }
 
     fun setExpanded(tab: SettingsTab, sectionKey: String, expanded: Boolean) {
+        if (expanded) {
+            lastInteractedByTab[tab] = sectionKey
+        } else if (lastInteractedByTab[tab] == sectionKey) {
+            lastInteractedByTab[tab] = null
+        }
         if (singleOpenInGroup || useRightSectionPane) {
             val prev = activeExpandedByTab[tab]
             if (expanded) {
@@ -333,6 +344,7 @@ internal fun SettingsSplitTabLayout(
                         ) {
                             // Pinned subheader subtitle bar (remains in view while scrolling the folder)
                             Surface(
+                                onClick = { controller.closeActiveSection(pageTab) },
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 contentColor = MaterialTheme.colorScheme.onSurface,

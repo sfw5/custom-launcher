@@ -182,7 +182,8 @@ fun resolveHomeAppDropTarget(
     maxRows: Int,
     gridMetrics: HomeWidgetGridMetrics?,
     slotBounds: Map<HomeDropTarget, Rect> = emptyMap(),
-    draggedAppKeySerialized: String? = null
+    draggedAppKeySerialized: String? = null,
+    isTokenRendered: ((String) -> Boolean)? = null
 ): HomeAppDropResolution {
     val safeCols = cols.coerceIn(3, 8)
     val safeRows = maxRows.coerceIn(4, 8)
@@ -196,7 +197,9 @@ fun resolveHomeAppDropTarget(
 
     fun isOccupied(slotIdx: Int): Boolean {
         val token = tokenAt(slotIdx) ?: return false
-        return draggedAppKeySerialized == null || token != draggedAppKeySerialized
+        if (draggedAppKeySerialized != null && token == draggedAppKeySerialized) return false
+        if (isTokenRendered != null && !isTokenRendered(token)) return false
+        return true
     }
 
     val freeSlots = (0 until capacity).filter { idx ->
@@ -406,7 +409,9 @@ fun HomeScreen(
     onHoveredDropTargetChanged: (HomeDropTarget?) -> Unit = {},
     onHoveredWidgetDropChanged: (pageIndex: Int, col: Int, row: Int, collides: Boolean) -> Unit = { _, _, _, _ -> },
     onWidgetGridMetricsChanged: (HomeWidgetGridMetrics) -> Unit = {},
+    onHomeSlotBoundsChanged: (pageIndex: Int, target: HomeDropTarget.HomeSlot, rect: Rect?) -> Unit = { _, _, _ -> },
     isActivePage: Boolean = true,
+    isPagerSettled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val cols = preferences.gridColumns.coerceIn(3, 8)
@@ -434,7 +439,9 @@ fun HomeScreen(
         }
     }
     val latestOnWidgetGridMetricsChanged by rememberUpdatedState(onWidgetGridMetricsChanged)
+    val latestOnHomeSlotBoundsChanged by rememberUpdatedState(onHomeSlotBoundsChanged)
     fun publishGridMetrics(bounds: Rect?) {
+        if (!isActivePage || !isPagerSettled) return
         val b = bounds ?: return
         val p = gridLayoutParamsRef
         if (p.cellWPx > 0f && p.cellHPx > 0f) {
@@ -452,6 +459,11 @@ fun HomeScreen(
             )
             currentGridMetricsRef.value = metrics
             latestOnWidgetGridMetricsChanged(metrics)
+        }
+    }
+    LaunchedEffect(isActivePage, isPagerSettled) {
+        if (isActivePage && isPagerSettled) {
+            publishGridMetrics(gridBoundsRef.value)
         }
     }
     val isDraggingAppOrFolder = draggingApp != null || draggingFolder != null
@@ -475,6 +487,9 @@ fun HomeScreen(
         slotBoundsMap.keys.toList().forEach { key ->
             if (key !in validKeys) {
                 slotBoundsMap.remove(key)
+                if (key is HomeDropTarget.HomeSlot) {
+                    latestOnHomeSlotBoundsChanged(pageIndex, key, null)
+                }
             }
         }
     }
@@ -553,7 +568,11 @@ fun HomeScreen(
                     maxRows = maxRows,
                     gridMetrics = currentGridMetricsRef.value,
                     slotBounds = slotBoundsMap,
-                    draggedAppKeySerialized = if (!isDraggingFromDrawer) draggingApp?.key?.serialized() else null
+                    draggedAppKeySerialized = if (!isDraggingFromDrawer) draggingApp?.key?.serialized() else null,
+                    isTokenRendered = { token ->
+                        val fid = HomeFolderItem.folderIdFromSlot(token)
+                        if (fid != null) preferences.homeFolders.containsKey(fid) else appsByKey.containsKey(token)
+                    }
                 )
                 resolved.target to resolved.isDirectOccupiedHit
             }
@@ -793,7 +812,11 @@ fun HomeScreen(
                                     .size(width = cellW, height = cellH)
                                     .testTag("home_slot_$slotIdx")
                                     .onGloballyPositioned { coords ->
-                                        slotBoundsMap[target] = coords.boundsInRoot()
+                                        val rect = coords.boundsInRoot()
+                                        slotBoundsMap[target] = rect
+                                        if (isActivePage && isPagerSettled) {
+                                            latestOnHomeSlotBoundsChanged(pageIndex, target, rect)
+                                        }
                                     }
                                     .then(
                                         if (isDraggingAppOrFolder) {
@@ -855,7 +878,11 @@ fun HomeScreen(
                                     .size(width = cellW, height = cellH)
                                     .testTag("home_slot_$slotIdx")
                                     .onGloballyPositioned { coords ->
-                                        slotBoundsMap[target] = coords.boundsInRoot()
+                                        val rect = coords.boundsInRoot()
+                                        slotBoundsMap[target] = rect
+                                        if (isActivePage && isPagerSettled) {
+                                            latestOnHomeSlotBoundsChanged(pageIndex, target, rect)
+                                        }
                                     }
                                     .then(
                                         if (isDraggingAppOrFolder) {
@@ -925,7 +952,11 @@ fun HomeScreen(
                                     .testTag("home_slot_$slotIdx")
                                     .onGloballyPositioned { coords ->
                                         if (isDraggingAppOrFolder) {
-                                            slotBoundsMap[target] = coords.boundsInRoot()
+                                            val rect = coords.boundsInRoot()
+                                            slotBoundsMap[target] = rect
+                                            if (isActivePage && isPagerSettled) {
+                                                latestOnHomeSlotBoundsChanged(pageIndex, target, rect)
+                                            }
                                         }
                                     }
                                     .clip(RoundedCornerShape(16.dp))
@@ -1554,6 +1585,30 @@ fun StationaryHomeBottomBar(
     }
 }
 
+fun resolveEffectiveDockIconSizeDp(
+    preferences: LauncherPreferences,
+    fullTrackSlotWidthDp: Float,
+    labelExtraDp: Int,
+    dockVerticalPaddingDp: Float = 8f,
+    shelfBottomLiftDp: Float = 0f,
+    minDp: Int = 36,
+    maxDp: Int = 84
+): Int {
+    val maxFitWidthDp = (fullTrackSlotWidthDp - 2f).toInt().coerceIn(minDp, maxDp)
+    if (!preferences.dockIconSizeAuto) {
+        return preferences.dockIconSizeDp.coerceIn(minDp, maxDp).coerceAtMost(maxFitWidthDp)
+    }
+    val maxFitHeightDp = if (preferences.dockHeightDp > 0) {
+        (preferences.dockHeightDp - dockVerticalPaddingDp * 2f - shelfBottomLiftDp - labelExtraDp)
+            .toInt()
+            .coerceIn(minDp, maxDp)
+    } else {
+        maxDp
+    }
+    val comfortableWidthDp = (fullTrackSlotWidthDp * 0.78f).roundToInt().coerceIn(minDp, 64)
+    return minOf(comfortableWidthDp, maxFitWidthDp, maxFitHeightDp).coerceAtLeast(minDp)
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeDockView(
@@ -1606,16 +1661,20 @@ fun HomeDockView(
         } else {
             maxWidth
         }
-        val requestedDockIconSizeDp = preferences.dockIconSizeDp.coerceIn(36, 84)
         val dockPageSize = dockCols
         val dockPages = (0 until dockSlotCount).chunked(dockPageSize)
         val visibleSlotsCount = if (dockPages.size > 1) dockCols else dockSlotCount
         // Clamp dock icon size strictly against the full available dock track width so changing
-        // Dock Width or Dock Height NEVER shrinks or resizes Dock Icons.
+        // Dock Width never squeezes Dock Icons.
         val fullTrackAvailableW = (maxWidth - (dockHorizontalPadding * 2)).coerceAtLeast(40.dp)
         val fullTrackSlotW = fullTrackAvailableW / visibleSlotsCount.coerceAtLeast(1)
-        val fullTrackMaxIconW = (fullTrackSlotW - 2.dp).coerceAtLeast(36.dp).value.toInt()
-        val renderedIconSizeDp = requestedDockIconSizeDp.coerceAtMost(fullTrackMaxIconW)
+        val renderedIconSizeDp = resolveEffectiveDockIconSizeDp(
+            preferences = preferences,
+            fullTrackSlotWidthDp = fullTrackSlotW.value,
+            labelExtraDp = labelExtraDp,
+            dockVerticalPaddingDp = dockVerticalPadding.value,
+            shelfBottomLiftDp = shelfBottomLift.value
+        )
         val singleRowSlotHeight = (renderedIconSizeDp + labelExtraDp).dp
         val naturalDockHeight = singleRowSlotHeight + (dockVerticalPadding * 2) + shelfBottomLift
         val backdropHeight = if (customHeightDp > 0) customHeightDp.dp else naturalDockHeight

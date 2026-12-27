@@ -8,6 +8,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.unit.Dp
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyRow
@@ -73,12 +75,15 @@ import com.example.model.BuiltInWidgetType
 import com.example.model.DockStyle
 import com.example.model.DrawerLayoutMode
 import com.example.model.DrawerScrollDirection
+import com.example.model.HomeFolderOpenStyle
+import com.example.model.HomeWidgetItem
 import com.example.model.LauncherAppInfo
 import com.example.model.LauncherPreferences
 import com.example.model.SearchBarMode
 import com.example.model.SearchBarPosition
 import com.example.model.SearchBarStyle
 import com.example.model.ThemeMode
+import com.example.model.defaultClockWidgetItem
 import com.example.ui.components.AppLabelText
 import com.example.ui.components.FrostedDockContainer
 import com.example.ui.components.FrostedDrawerContainer
@@ -105,12 +110,16 @@ internal enum class HomePreviewElement(val label: String) {
     DOCK("Dock"),
     ICONS("Icons"),
     SEARCH("Search"),
-    CLOCK("Clock")
+    CLOCK("Widget"),
+    FOLDER("Folder")
 }
 
 internal enum class AppearancePreviewElement(val label: String) {
     DOCK("Dock"),
+    ICONS("Icons"),
     SEARCH("Search"),
+    WIDGET("Widget"),
+    FOLDER("Folder"),
     TEXT("Text"),
     DOTS("Dots")
 }
@@ -131,6 +140,7 @@ private fun <T> PreviewElementSelectorRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .testTag(rowTag)
     ) {
         elements.forEach { element ->
@@ -164,7 +174,7 @@ private fun <T> PreviewElementSelectorRow(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp)
                 ) {
                     Text(
                         text = labelOf(element),
@@ -452,11 +462,15 @@ private fun TrueScaleDockPreview(
         } else {
             maxWidth
         }
-        val requestedDockIconSizeDp = preferences.dockIconSizeDp.coerceIn(36, 84)
         val fullTrackAvailableW = (maxWidth - (dockHorizontalPadding * 2)).coerceAtLeast(40.dp)
         val fullTrackSlotW = fullTrackAvailableW / visibleSlotsCount.coerceAtLeast(1)
-        val fullTrackMaxIconW = (fullTrackSlotW - 2.dp).coerceAtLeast(24.dp).value.toInt()
-        val renderedIconSizeDp = requestedDockIconSizeDp.coerceAtMost(fullTrackMaxIconW)
+        val renderedIconSizeDp = resolveEffectiveDockIconSizeDp(
+            preferences = preferences,
+            fullTrackSlotWidthDp = fullTrackSlotW.value,
+            labelExtraDp = labelExtraDp,
+            dockVerticalPaddingDp = dockVerticalPadding.value,
+            shelfBottomLiftDp = shelfBottomLift.value
+        )
         val singleRowSlotHeight = (renderedIconSizeDp + labelExtraDp).dp
         val naturalDockHeight = singleRowSlotHeight + (dockVerticalPadding * 2) + shelfBottomLift
         val backdropHeight = if (customHeightDp > 0) customHeightDp.dp else naturalDockHeight
@@ -567,6 +581,68 @@ private fun TrueScaleDockPreview(
 }
 
 @Composable
+private fun TrueScaleHomeIconsPreview(
+    preferences: LauncherPreferences,
+    homeApps: List<LauncherAppInfo>,
+    externalIconMap: Map<String, Drawable>,
+    rowTag: String,
+    iconTagPrefix: String,
+    modifier: Modifier = Modifier
+) {
+    val labelStyle = iconLabelTextStyle(preferences, scaleFactor = 1.0f)
+    BoxWithConstraints(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp)
+            .testTag(rowTag)
+    ) {
+        val cols = homeApps.size.coerceAtLeast(1)
+        val slotSpacing = if (cols >= 7) 2.dp else if (cols >= 5) 4.dp else 6.dp
+        val slotMaxWidth = ((maxWidth - slotSpacing * (cols - 1).coerceAtLeast(0)) / cols)
+            .coerceAtLeast(24.dp)
+        val homePreviewIconSize = preferences.iconSizeDp.coerceIn(32, 84).dp
+            .coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(24.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(slotSpacing, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.Top
+        ) {
+            homeApps.forEachIndexed { idx, app ->
+                val ext = externalIconMap.resolveExternalIcon(app)
+                val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    ThemedAppIcon(
+                        app = app,
+                        iconPackStyle = preferences.iconPackStyle,
+                        size = homePreviewIconSize,
+                        override = preferences.appOverrides[app.key.serialized()],
+                        externalDrawable = ext,
+                        showNotificationDot = preferences.notificationDotsEnabled && idx == 0,
+                        notificationCount = if (preferences.notificationDotsEnabled && idx == 0) 3 else 0,
+                        badgeStyle = preferences.notificationBadgeStyle,
+                        badgeColorHex = preferences.notificationBadgeColorHex,
+                        modifier = Modifier.testTag("${iconTagPrefix}_$idx")
+                    )
+                    if (preferences.showAppLabelsHome && !preferences.themeHideText) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        AppLabelText(
+                            text = displayLabel,
+                            style = labelStyle,
+                            highContrast = preferences.effectiveHomeLabelHighContrast,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun TrueScalePageDotsPreview(
     preferences: LauncherPreferences,
     dotRowTag: String,
@@ -619,27 +695,379 @@ private fun TrueScalePageDotsPreview(
 }
 
 @Composable
+private fun TrueScaleClockWidgetPreview(
+    preferences: LauncherPreferences,
+    clockWidget: HomeWidgetItem?,
+    containerTag: String,
+    modifier: Modifier = Modifier
+) {
+    val widget = clockWidget ?: defaultClockWidgetItem().copy(
+        backgroundEnabled = preferences.clockBackgroundEnabled,
+        backgroundColorHex = preferences.clockBackgroundColorHex,
+        backgroundOpacity = preferences.clockBackgroundOpacity,
+        backgroundBlurDp = preferences.clockBackgroundBlurDp,
+        cornerRadiusDp = preferences.widgetCornerRadiusDp,
+        showBorder = preferences.widgetShowBorder,
+        borderColorHex = preferences.widgetBorderColorHex,
+        borderWidthDp = preferences.widgetBorderWidthDp
+    )
+    val clockTypo = com.example.ui.components.resolveWidgetTypography(widget, preferences)
+    val actualWidgetRadius = widget.cornerRadiusDp.coerceIn(0, 36).dp
+    val baseTimeSp = if (widget.clockShowSeconds) 36f else 44f
+    val clockFontSp = (baseTimeSp * clockTypo.textSizeScale).coerceIn(18f, 62f)
+    val dateFontSp = (12.5f * clockTypo.textSizeScale).coerceIn(9.5f, 18f)
+    val timeSample = when {
+        widget.clockUse24Hour && widget.clockShowSeconds -> "09:41:00"
+        widget.clockUse24Hour -> "09:41"
+        widget.clockShowSeconds -> "9:41:00 AM"
+        else -> "9:41 AM"
+    }
+    FrostedWidgetContainer(
+        preferences = preferences,
+        backgroundEnabled = widget.backgroundEnabled,
+        backgroundColorHex = widget.backgroundColorHex,
+        backgroundOpacity = widget.backgroundOpacity,
+        backgroundBlurDp = widget.backgroundBlurDp,
+        showBorder = widget.showBorder,
+        borderColorHex = widget.borderColorHex,
+        borderWidthDp = widget.borderWidthDp,
+        shape = RoundedCornerShape(actualWidgetRadius),
+        isPreview = true,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(containerTag)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp)
+        ) {
+            Text(
+                text = timeSample,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = clockTypo.fontFamily,
+                    fontSize = clockFontSp.sp,
+                    lineHeight = (clockFontSp * 1.25f).coerceAtLeast(clockFontSp + 6f).sp,
+                    fontWeight = if (clockTypo.textBold) FontWeight.ExtraBold else FontWeight.Light,
+                    letterSpacing = (-0.8).sp,
+                    shadow = clockTypo.textShadow,
+                    platformStyle = PlatformTextStyle(includeFontPadding = true)
+                ),
+                color = clockTypo.contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "Saturday, Dec 26",
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFamily = clockTypo.fontFamily,
+                    fontSize = dateFontSp.sp,
+                    lineHeight = (dateFontSp * 1.38f).coerceAtLeast(dateFontSp + 4f).sp,
+                    fontWeight = if (clockTypo.textBold) FontWeight.Bold else FontWeight.Medium,
+                    shadow = clockTypo.textShadow,
+                    platformStyle = PlatformTextStyle(includeFontPadding = true)
+                ),
+                color = clockTypo.contentColor.copy(alpha = 0.85f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrueScaleHomeFolderPreview(
+    preferences: LauncherPreferences,
+    homeApps: List<LauncherAppInfo>,
+    externalIconMap: Map<String, Drawable>,
+    containerTag: String,
+    modifier: Modifier = Modifier
+) {
+    val folderApps = homeApps.take(4)
+    val folderScale = preferences.drawerFolderSizeScale.coerceIn(
+        com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE,
+        com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE
+    )
+    val roundnessPercent = preferences.drawerFolderCornerRadiusDp.coerceIn(6, 50)
+    val folderShape = RoundedCornerShape(percent = roundnessPercent)
+    val normalizedScale = (
+        (folderScale - com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE) /
+            (com.example.model.MAX_DRAWER_FOLDER_SIZE_SCALE - com.example.model.MIN_DRAWER_FOLDER_SIZE_SCALE)
+        ).coerceIn(0f, 1f)
+    val tileSide = (46f + 26f * normalizedScale).dp
+    val effectiveColor = preferences.drawerFolderColorHex
+    val folderBorder = when {
+        preferences.drawerFolderBorderColorHex != null -> Color(preferences.drawerFolderBorderColorHex)
+        !preferences.drawerFolderBackgroundEnabled && effectiveColor != null -> Color(effectiveColor)
+        !preferences.drawerFolderBackgroundEnabled -> adaptiveWallpaperContentColor(
+            style = preferences.wallpaperStyle,
+            customWallpaperUri = preferences.customWallpaperUri
+        ).copy(alpha = 0.80f)
+        effectiveColor != null -> Color(effectiveColor).copy(alpha = 0.55f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
+    val homeLabelStyle = iconLabelTextStyle(preferences, scaleFactor = 1.0f)
+
+    val isWindowPopup = preferences.homeFolderOpenStyle == HomeFolderOpenStyle.WINDOW_POPUP
+    val openBgEnabled = if (isWindowPopup) {
+        preferences.drawerFolderBackgroundEnabled
+    } else {
+        preferences.fullscreenFolderBackgroundEnabled
+    }
+    val openUseWallpaper = !isWindowPopup && preferences.fullscreenFolderUseWallpaper
+    val openColorHex = if (isWindowPopup) preferences.drawerFolderColorHex else preferences.fullscreenFolderColorHex
+    val openOpacity = if (isWindowPopup) {
+        preferences.drawerFolderBackgroundOpacity.coerceIn(0f, 1f)
+    } else {
+        preferences.fullscreenFolderBackgroundOpacity.coerceIn(0f, 1f)
+    }
+    val openBlurDp = if (isWindowPopup) {
+        preferences.drawerFolderBackgroundBlurDp.coerceIn(0f, 24f)
+    } else {
+        preferences.fullscreenFolderBackgroundBlurDp.coerceIn(0f, 24f)
+    }
+    val openCornerRadiusDp = if (isWindowPopup) 18.dp else preferences.fullscreenFolderCornerRadiusDp.coerceIn(0, 26).dp
+    val openShowBorder = if (isWindowPopup) true else preferences.fullscreenFolderShowBorder
+    val openBorderColor = if (isWindowPopup) {
+        preferences.drawerFolderBorderColorHex?.let { Color(it) }
+    } else {
+        preferences.fullscreenFolderBorderColorHex?.let { Color(it) }
+    }
+    val openBorderWidth = if (isWindowPopup) {
+        preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f).dp
+    } else {
+        preferences.fullscreenFolderBorderWidthDp.coerceIn(0.5f, 5f).dp
+    }
+    val sizeSummary = if (isWindowPopup) {
+        "Popup ${preferences.windowFolderWidthPercent}×${preferences.windowFolderHeightPercent}%"
+    } else {
+        "Full ${preferences.fullscreenFolderWidthPercent}×${preferences.fullscreenFolderHeightPercent}%"
+    }
+    val openContentColor = when {
+        openUseWallpaper -> adaptiveWallpaperContentColor(
+            style = preferences.wallpaperStyle,
+            customWallpaperUri = preferences.customWallpaperUri
+        )
+        openBgEnabled && openOpacity > 0.4f && openColorHex != null -> {
+            if (Color(openColorHex).luminance() < 0.48f) Color.White else Color(0xFF1A1C19)
+        }
+        openBgEnabled && openOpacity > 0.4f -> MaterialTheme.colorScheme.onSurface
+        else -> adaptiveWallpaperContentColor(
+            style = preferences.wallpaperStyle,
+            customWallpaperUri = preferences.customWallpaperUri
+        )
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(containerTag)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.weight(0.85f)
+        ) {
+            FrostedFolderContainer(
+                preferences = preferences,
+                colorHex = effectiveColor,
+                backgroundEnabled = preferences.drawerFolderBackgroundEnabled,
+                opacity = preferences.drawerFolderBackgroundOpacity.coerceIn(0f, 1f),
+                blurDp = preferences.drawerFolderBackgroundBlurDp.coerceIn(0f, 24f),
+                shape = folderShape,
+                showBorder = preferences.drawerFolderShowBorder,
+                borderColor = folderBorder,
+                borderWidth = preferences.drawerFolderBorderWidthDp.coerceIn(0.5f, 5f).dp,
+                isPreview = true,
+                modifier = Modifier.size(tileSide)
+            ) {
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val metrics = resolveDrawerFolderMetrics(
+                        availableSide = minOf(maxWidth, maxHeight),
+                        folderScale = folderScale,
+                        roundnessPercent = roundnessPercent,
+                        drawerIconSizeDp = preferences.iconSizeDp,
+                        bezelPaddingDp = preferences.drawerFolderPaddingDp
+                    )
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(metrics.iconSpacing, Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(metrics.innerPadding)
+                    ) {
+                        for (r in 0..1) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(metrics.iconSpacing, Alignment.CenterHorizontally),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                for (c in 0..1) {
+                                    val app = folderApps.getOrNull(r * 2 + c)
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.size(metrics.miniIconSize)
+                                    ) {
+                                        if (app != null) {
+                                            ThemedAppIcon(
+                                                app = app,
+                                                iconPackStyle = preferences.iconPackStyle,
+                                                size = metrics.miniIconSize,
+                                                override = preferences.appOverrides[app.key.serialized()],
+                                                externalDrawable = externalIconMap.resolveExternalIcon(app)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (preferences.showAppLabelsHome && !preferences.themeHideText) {
+                Spacer(modifier = Modifier.height(4.dp))
+                AppLabelText(
+                    text = "Apps",
+                    style = homeLabelStyle,
+                    highContrast = preferences.effectiveHomeLabelHighContrast,
+                    maxLines = 1
+                )
+            }
+        }
+
+        val openShape = RoundedCornerShape(openCornerRadiusDp)
+        Box(
+            modifier = Modifier
+                .weight(1.35f)
+                .height(106.dp)
+                .clip(openShape)
+        ) {
+            if (openUseWallpaper) {
+                WallpaperBackground(
+                    style = preferences.wallpaperStyle,
+                    customWallpaperUri = preferences.customWallpaperUri,
+                    blurDp = openBlurDp,
+                    isPreview = true,
+                    modifier = Modifier.matchParentSize()
+                )
+                if (openColorHex != null && openOpacity > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(Color(openColorHex).copy(alpha = (openOpacity * 0.45f).coerceIn(0f, 0.72f)))
+                    )
+                }
+            }
+            FrostedFolderContainer(
+                preferences = preferences,
+                colorHex = openColorHex,
+                backgroundEnabled = !openUseWallpaper && openBgEnabled,
+                opacity = openOpacity,
+                blurDp = openBlurDp,
+                shape = openShape,
+                showBorder = openShowBorder,
+                borderColor = openBorderColor,
+                borderWidth = openBorderWidth,
+                isPreview = true,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Apps",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = openContentColor,
+                            maxLines = 1
+                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = openContentColor.copy(alpha = 0.14f)
+                        ) {
+                            Text(
+                                text = sizeSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = openContentColor,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        folderApps.forEach { app ->
+                            ThemedAppIcon(
+                                app = app,
+                                iconPackStyle = preferences.iconPackStyle,
+                                size = 28.dp,
+                                override = preferences.appOverrides[app.key.serialized()],
+                                externalDrawable = externalIconMap.resolveExternalIcon(app)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun appearanceElementForSection(sectionKey: String?): AppearancePreviewElement? = when (sectionKey) {
+    "settings_icons_section" -> AppearancePreviewElement.ICONS
+    "home_text_settings_section" -> AppearancePreviewElement.TEXT
+    else -> null
+}
+
+@Composable
 internal fun AppearanceLivePreviewCard(
     preferences: LauncherPreferences,
+    homeApps: List<LauncherAppInfo> = emptyList(),
     dockApps: List<LauncherAppInfo> = emptyList(),
-    externalIconMap: Map<String, Drawable> = emptyMap()
+    externalIconMap: Map<String, Drawable> = emptyMap(),
+    activeSectionKey: String? = null
 ) {
+    val clockWidget = preferences.widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK }
     val availableElements = remember(preferences.showDock, preferences.persistentSearchBarEnabled) {
         buildList {
             if (preferences.showDock) add(AppearancePreviewElement.DOCK)
+            add(AppearancePreviewElement.ICONS)
             if (preferences.persistentSearchBarEnabled) add(AppearancePreviewElement.SEARCH)
+            add(AppearancePreviewElement.WIDGET)
+            add(AppearancePreviewElement.FOLDER)
             add(AppearancePreviewElement.TEXT)
             add(AppearancePreviewElement.DOTS)
         }
     }
     var selectedElement by remember {
         mutableStateOf(
-            when {
-                preferences.showDock -> AppearancePreviewElement.DOCK
-                preferences.persistentSearchBarEnabled -> AppearancePreviewElement.SEARCH
-                else -> AppearancePreviewElement.TEXT
-            }
+            appearanceElementForSection(activeSectionKey)?.takeIf { it in availableElements }
+                ?: if (preferences.showDock) AppearancePreviewElement.DOCK else AppearancePreviewElement.ICONS
         )
+    }
+    var prevActiveSectionKey by remember { mutableStateOf(activeSectionKey) }
+    LaunchedEffect(activeSectionKey) {
+        if (activeSectionKey != prevActiveSectionKey) {
+            prevActiveSectionKey = activeSectionKey
+            val mapped = appearanceElementForSection(activeSectionKey)
+            if (mapped != null && mapped in availableElements) {
+                selectedElement = mapped
+            }
+        }
     }
     LaunchedEffect(availableElements) {
         if (selectedElement !in availableElements) {
@@ -651,6 +1079,7 @@ internal fun AppearanceLivePreviewCard(
         preferences.showDock,
         preferences.dockColumns,
         preferences.dockIconSizeDp,
+        preferences.dockIconSizeAuto,
         preferences.dockWidthPercent,
         preferences.dockHeightDp,
         preferences.dockCornerRadiusDp,
@@ -662,12 +1091,15 @@ internal fun AppearanceLivePreviewCard(
         preferences.dockShowBorder,
         preferences.dockBorderColorHex,
         preferences.dockBorderWidthDp,
+        preferences.dockBackgroundOverwrite,
+        preferences.universalApplyDock,
         preferences.showDockLabels
     ) {
         listOf(
             preferences.showDock,
             preferences.dockColumns,
             preferences.dockIconSizeDp,
+            preferences.dockIconSizeAuto,
             preferences.dockWidthPercent,
             preferences.dockHeightDp,
             preferences.dockCornerRadiusDp,
@@ -679,18 +1111,41 @@ internal fun AppearanceLivePreviewCard(
             preferences.dockShowBorder,
             preferences.dockBorderColorHex,
             preferences.dockBorderWidthDp,
+            preferences.dockBackgroundOverwrite,
+            preferences.universalApplyDock,
             preferences.showDockLabels
         )
     }
     var prevDockSnapshot by remember { mutableStateOf(dockSnapshot) }
-    LaunchedEffect(dockSnapshot) {
-        if (dockSnapshot != prevDockSnapshot) {
-            prevDockSnapshot = dockSnapshot
-            if (AppearancePreviewElement.DOCK in availableElements) {
-                selectedElement = AppearancePreviewElement.DOCK
-            }
-        }
+
+    val iconsSnapshot = remember(
+        preferences.iconSizeDp,
+        preferences.gridColumns,
+        preferences.gridRows,
+        preferences.showAppLabelsHome,
+        preferences.notificationDotsEnabled,
+        preferences.notificationBadgeStyle,
+        preferences.notificationBadgeColorHex,
+        preferences.iconPackStyle,
+        preferences.externalIconPackPackage,
+        preferences.matchUnthemedIconShape,
+        preferences.universalApplyHomeScreen
+    ) {
+        listOf(
+            preferences.iconSizeDp,
+            preferences.gridColumns,
+            preferences.gridRows,
+            preferences.showAppLabelsHome,
+            preferences.notificationDotsEnabled,
+            preferences.notificationBadgeStyle,
+            preferences.notificationBadgeColorHex,
+            preferences.iconPackStyle,
+            preferences.externalIconPackPackage,
+            preferences.matchUnthemedIconShape,
+            preferences.universalApplyHomeScreen
+        )
     }
+    var prevIconsSnapshot by remember { mutableStateOf(iconsSnapshot) }
 
     val searchSnapshot = remember(
         preferences.persistentSearchBarEnabled,
@@ -706,6 +1161,8 @@ internal fun AppearanceLivePreviewCard(
         preferences.searchBarShowBorder,
         preferences.searchBarBorderColorHex,
         preferences.searchBarBorderWidthDp,
+        preferences.searchBarBackgroundOverwrite,
+        preferences.universalApplySearchBars,
         preferences.showSearchBarLabels,
         preferences.searchBarGoogleIconMonochrome,
         preferences.searchBarAppIconColorHex
@@ -724,20 +1181,128 @@ internal fun AppearanceLivePreviewCard(
             preferences.searchBarShowBorder,
             preferences.searchBarBorderColorHex,
             preferences.searchBarBorderWidthDp,
+            preferences.searchBarBackgroundOverwrite,
+            preferences.universalApplySearchBars,
             preferences.showSearchBarLabels,
             preferences.searchBarGoogleIconMonochrome,
             preferences.searchBarAppIconColorHex
         )
     }
     var prevSearchSnapshot by remember { mutableStateOf(searchSnapshot) }
-    LaunchedEffect(searchSnapshot) {
-        if (searchSnapshot != prevSearchSnapshot) {
-            prevSearchSnapshot = searchSnapshot
-            if (AppearancePreviewElement.SEARCH in availableElements) {
-                selectedElement = AppearancePreviewElement.SEARCH
-            }
-        }
+
+    val widgetSnapshot = remember(
+        clockWidget?.cornerRadiusDp,
+        clockWidget?.backgroundEnabled,
+        clockWidget?.backgroundColorHex,
+        clockWidget?.backgroundOpacity,
+        clockWidget?.backgroundBlurDp,
+        clockWidget?.showBorder,
+        clockWidget?.borderColorHex,
+        clockWidget?.borderWidthDp,
+        clockWidget?.clockUse24Hour,
+        clockWidget?.clockShowSeconds,
+        clockWidget?.fontPreset,
+        clockWidget?.textSizeScale,
+        clockWidget?.textBold,
+        clockWidget?.textShadowEnabled,
+        clockWidget?.textColorHex,
+        preferences.clockBackgroundEnabled,
+        preferences.clockBackgroundColorHex,
+        preferences.clockBackgroundOpacity,
+        preferences.clockBackgroundBlurDp,
+        preferences.widgetCornerRadiusDp,
+        preferences.widgetShowBorder,
+        preferences.widgetBorderColorHex,
+        preferences.widgetBorderWidthDp,
+        preferences.widgetBackgroundOverwrite,
+        preferences.universalApplyWidgets
+    ) {
+        listOf(
+            clockWidget?.cornerRadiusDp,
+            clockWidget?.backgroundEnabled,
+            clockWidget?.backgroundColorHex,
+            clockWidget?.backgroundOpacity,
+            clockWidget?.backgroundBlurDp,
+            clockWidget?.showBorder,
+            clockWidget?.borderColorHex,
+            clockWidget?.borderWidthDp,
+            clockWidget?.clockUse24Hour,
+            clockWidget?.clockShowSeconds,
+            clockWidget?.fontPreset,
+            clockWidget?.textSizeScale,
+            clockWidget?.textBold,
+            clockWidget?.textShadowEnabled,
+            clockWidget?.textColorHex,
+            preferences.clockBackgroundEnabled,
+            preferences.clockBackgroundColorHex,
+            preferences.clockBackgroundOpacity,
+            preferences.clockBackgroundBlurDp,
+            preferences.widgetCornerRadiusDp,
+            preferences.widgetShowBorder,
+            preferences.widgetBorderColorHex,
+            preferences.widgetBorderWidthDp,
+            preferences.widgetBackgroundOverwrite,
+            preferences.universalApplyWidgets
+        )
     }
+    var prevWidgetSnapshot by remember { mutableStateOf(widgetSnapshot) }
+
+    val folderSnapshot = remember(
+        preferences.drawerFolderColorHex,
+        preferences.drawerFolderSizeScale,
+        preferences.drawerFolderCornerRadiusDp,
+        preferences.drawerFolderBackgroundEnabled,
+        preferences.drawerFolderBackgroundOpacity,
+        preferences.drawerFolderBackgroundBlurDp,
+        preferences.drawerFolderShowBorder,
+        preferences.drawerFolderBorderColorHex,
+        preferences.drawerFolderBorderWidthDp,
+        preferences.drawerFolderBackgroundOverwrite,
+        preferences.universalApplyFolder,
+        preferences.homeFolderOpenStyle,
+        preferences.windowFolderWidthPercent,
+        preferences.windowFolderHeightPercent,
+        preferences.fullscreenFolderWidthPercent,
+        preferences.fullscreenFolderHeightPercent,
+        preferences.fullscreenFolderBackgroundEnabled,
+        preferences.fullscreenFolderUseWallpaper,
+        preferences.fullscreenFolderColorHex,
+        preferences.fullscreenFolderBackgroundOpacity,
+        preferences.fullscreenFolderBackgroundBlurDp,
+        preferences.fullscreenFolderCornerRadiusDp,
+        preferences.fullscreenFolderShowBorder,
+        preferences.fullscreenFolderBorderColorHex,
+        preferences.fullscreenFolderBorderWidthDp
+    ) {
+        listOf(
+            preferences.drawerFolderColorHex,
+            preferences.drawerFolderSizeScale,
+            preferences.drawerFolderCornerRadiusDp,
+            preferences.drawerFolderBackgroundEnabled,
+            preferences.drawerFolderBackgroundOpacity,
+            preferences.drawerFolderBackgroundBlurDp,
+            preferences.drawerFolderShowBorder,
+            preferences.drawerFolderBorderColorHex,
+            preferences.drawerFolderBorderWidthDp,
+            preferences.drawerFolderBackgroundOverwrite,
+            preferences.universalApplyFolder,
+            preferences.homeFolderOpenStyle,
+            preferences.windowFolderWidthPercent,
+            preferences.windowFolderHeightPercent,
+            preferences.fullscreenFolderWidthPercent,
+            preferences.fullscreenFolderHeightPercent,
+            preferences.fullscreenFolderBackgroundEnabled,
+            preferences.fullscreenFolderUseWallpaper,
+            preferences.fullscreenFolderColorHex,
+            preferences.fullscreenFolderBackgroundOpacity,
+            preferences.fullscreenFolderBackgroundBlurDp,
+            preferences.fullscreenFolderCornerRadiusDp,
+            preferences.fullscreenFolderShowBorder,
+            preferences.fullscreenFolderBorderColorHex,
+            preferences.fullscreenFolderBorderWidthDp
+        )
+    }
+    var prevFolderSnapshot by remember { mutableStateOf(folderSnapshot) }
 
     val textSnapshot = remember(
         preferences.typographyPreset,
@@ -771,12 +1336,6 @@ internal fun AppearanceLivePreviewCard(
         )
     }
     var prevTextSnapshot by remember { mutableStateOf(textSnapshot) }
-    LaunchedEffect(textSnapshot) {
-        if (textSnapshot != prevTextSnapshot) {
-            prevTextSnapshot = textSnapshot
-            selectedElement = AppearancePreviewElement.TEXT
-        }
-    }
 
     val dotsSnapshot = remember(
         preferences.showDrawerArrow,
@@ -790,10 +1349,49 @@ internal fun AppearanceLivePreviewCard(
         )
     }
     var prevDotsSnapshot by remember { mutableStateOf(dotsSnapshot) }
-    LaunchedEffect(dotsSnapshot) {
+    LaunchedEffect(
+        dockSnapshot,
+        iconsSnapshot,
+        searchSnapshot,
+        widgetSnapshot,
+        folderSnapshot,
+        textSnapshot,
+        dotsSnapshot
+    ) {
+        val changed = mutableListOf<AppearancePreviewElement>()
+        if (dockSnapshot != prevDockSnapshot) {
+            prevDockSnapshot = dockSnapshot
+            if (AppearancePreviewElement.DOCK in availableElements) changed.add(AppearancePreviewElement.DOCK)
+        }
+        if (iconsSnapshot != prevIconsSnapshot) {
+            prevIconsSnapshot = iconsSnapshot
+            changed.add(AppearancePreviewElement.ICONS)
+        }
+        if (searchSnapshot != prevSearchSnapshot) {
+            prevSearchSnapshot = searchSnapshot
+            if (AppearancePreviewElement.SEARCH in availableElements) changed.add(AppearancePreviewElement.SEARCH)
+        }
+        if (widgetSnapshot != prevWidgetSnapshot) {
+            prevWidgetSnapshot = widgetSnapshot
+            changed.add(AppearancePreviewElement.WIDGET)
+        }
+        if (folderSnapshot != prevFolderSnapshot) {
+            prevFolderSnapshot = folderSnapshot
+            changed.add(AppearancePreviewElement.FOLDER)
+        }
+        if (textSnapshot != prevTextSnapshot) {
+            prevTextSnapshot = textSnapshot
+            changed.add(AppearancePreviewElement.TEXT)
+        }
         if (dotsSnapshot != prevDotsSnapshot) {
             prevDotsSnapshot = dotsSnapshot
-            selectedElement = AppearancePreviewElement.DOTS
+            changed.add(AppearancePreviewElement.DOTS)
+        }
+        // Only auto-switch when the user changes a single element group;
+        // multi-group updates (like applying a Theme or Universal Backdrop preset)
+        // keep the user's currently visible preview element (e.g. Dock, Icons, or Search).
+        if (changed.size == 1) {
+            selectedElement = changed.first()
         }
     }
 
@@ -860,6 +1458,16 @@ internal fun AppearanceLivePreviewCard(
                             )
                         }
 
+                        AppearancePreviewElement.ICONS -> {
+                            TrueScaleHomeIconsPreview(
+                                preferences = preferences,
+                                homeApps = homeApps,
+                                externalIconMap = externalIconMap,
+                                rowTag = "appearance_preview_home_icons_row",
+                                iconTagPrefix = "appearance_preview_home_icon"
+                            )
+                        }
+
                         AppearancePreviewElement.SEARCH -> {
                             val positionTag = when (preferences.searchBarPosition) {
                                 SearchBarPosition.TOP -> "appearance_preview_search_bar_top"
@@ -870,6 +1478,23 @@ internal fun AppearanceLivePreviewCard(
                                 preferences = preferences,
                                 positionTag = positionTag,
                                 containerTag = "appearance_preview_search_bar"
+                            )
+                        }
+
+                        AppearancePreviewElement.WIDGET -> {
+                            TrueScaleClockWidgetPreview(
+                                preferences = preferences,
+                                clockWidget = clockWidget,
+                                containerTag = "appearance_preview_widget"
+                            )
+                        }
+
+                        AppearancePreviewElement.FOLDER -> {
+                            TrueScaleHomeFolderPreview(
+                                preferences = preferences,
+                                homeApps = homeApps,
+                                externalIconMap = externalIconMap,
+                                containerTag = "appearance_preview_folder"
                             )
                         }
 
@@ -1077,30 +1702,51 @@ internal fun AppearanceFocusedPreviewCard(
     }
 }
 
+private fun homeElementForSection(sectionKey: String?): HomePreviewElement? = when (sectionKey) {
+    "settings_home_layout_section" -> HomePreviewElement.ICONS
+    "settings_dock_section" -> HomePreviewElement.DOCK
+    "settings_search_bar_section" -> HomePreviewElement.SEARCH
+    "home_widget_bg_card" -> HomePreviewElement.CLOCK
+    "settings_home_folder_section" -> HomePreviewElement.FOLDER
+    else -> null
+}
+
 @Composable
 internal fun LiveStylePreviewCard(
     preferences: LauncherPreferences,
     homeApps: List<LauncherAppInfo>,
     dockApps: List<LauncherAppInfo>,
-    externalIconMap: Map<String, Drawable>
+    externalIconMap: Map<String, Drawable>,
+    activeSectionKey: String? = null
 ) {
     val clockWidget = preferences.widgets.firstOrNull { it.builtInType == BuiltInWidgetType.CLOCK }
     val availableElements = remember(
         preferences.showDock,
-        preferences.persistentSearchBarEnabled,
-        clockWidget != null
+        preferences.persistentSearchBarEnabled
     ) {
         buildList {
             if (preferences.showDock) add(HomePreviewElement.DOCK)
             add(HomePreviewElement.ICONS)
             if (preferences.persistentSearchBarEnabled) add(HomePreviewElement.SEARCH)
-            if (clockWidget != null) add(HomePreviewElement.CLOCK)
+            add(HomePreviewElement.CLOCK)
+            add(HomePreviewElement.FOLDER)
         }
     }
     var selectedElement by remember {
         mutableStateOf(
-            if (preferences.showDock) HomePreviewElement.DOCK else HomePreviewElement.ICONS
+            homeElementForSection(activeSectionKey)?.takeIf { it in availableElements }
+                ?: if (preferences.showDock) HomePreviewElement.DOCK else HomePreviewElement.ICONS
         )
+    }
+    var prevActiveSectionKey by remember { mutableStateOf(activeSectionKey) }
+    LaunchedEffect(activeSectionKey) {
+        if (activeSectionKey != prevActiveSectionKey) {
+            prevActiveSectionKey = activeSectionKey
+            val mapped = homeElementForSection(activeSectionKey)
+            if (mapped != null && mapped in availableElements) {
+                selectedElement = mapped
+            }
+        }
     }
     LaunchedEffect(availableElements) {
         if (selectedElement !in availableElements) {
@@ -1112,6 +1758,7 @@ internal fun LiveStylePreviewCard(
         preferences.showDock,
         preferences.dockColumns,
         preferences.dockIconSizeDp,
+        preferences.dockIconSizeAuto,
         preferences.dockWidthPercent,
         preferences.dockHeightDp,
         preferences.dockCornerRadiusDp,
@@ -1123,12 +1770,14 @@ internal fun LiveStylePreviewCard(
         preferences.dockShowBorder,
         preferences.dockBorderColorHex,
         preferences.dockBorderWidthDp,
+        preferences.dockBackgroundOverwrite,
         preferences.showDockLabels
     ) {
         listOf(
             preferences.showDock,
             preferences.dockColumns,
             preferences.dockIconSizeDp,
+            preferences.dockIconSizeAuto,
             preferences.dockWidthPercent,
             preferences.dockHeightDp,
             preferences.dockCornerRadiusDp,
@@ -1140,45 +1789,40 @@ internal fun LiveStylePreviewCard(
             preferences.dockShowBorder,
             preferences.dockBorderColorHex,
             preferences.dockBorderWidthDp,
+            preferences.dockBackgroundOverwrite,
             preferences.showDockLabels
         )
     }
     var prevDockSnapshot by remember { mutableStateOf(dockSnapshot) }
-    LaunchedEffect(dockSnapshot) {
-        if (dockSnapshot != prevDockSnapshot) {
-            prevDockSnapshot = dockSnapshot
-            if (HomePreviewElement.DOCK in availableElements) {
-                selectedElement = HomePreviewElement.DOCK
-            }
-        }
-    }
 
     val iconsSnapshot = remember(
         preferences.iconSizeDp,
         preferences.gridColumns,
+        preferences.gridRows,
         preferences.showAppLabelsHome,
+        preferences.showDrawerArrow,
         preferences.notificationDotsEnabled,
         preferences.notificationBadgeStyle,
         preferences.notificationBadgeColorHex,
-        preferences.iconPackStyle
+        preferences.iconPackStyle,
+        preferences.externalIconPackPackage,
+        preferences.matchUnthemedIconShape
     ) {
         listOf(
             preferences.iconSizeDp,
             preferences.gridColumns,
+            preferences.gridRows,
             preferences.showAppLabelsHome,
+            preferences.showDrawerArrow,
             preferences.notificationDotsEnabled,
             preferences.notificationBadgeStyle,
             preferences.notificationBadgeColorHex,
-            preferences.iconPackStyle
+            preferences.iconPackStyle,
+            preferences.externalIconPackPackage,
+            preferences.matchUnthemedIconShape
         )
     }
     var prevIconsSnapshot by remember { mutableStateOf(iconsSnapshot) }
-    LaunchedEffect(iconsSnapshot) {
-        if (iconsSnapshot != prevIconsSnapshot) {
-            prevIconsSnapshot = iconsSnapshot
-            selectedElement = HomePreviewElement.ICONS
-        }
-    }
 
     val searchSnapshot = remember(
         preferences.persistentSearchBarEnabled,
@@ -1194,6 +1838,7 @@ internal fun LiveStylePreviewCard(
         preferences.searchBarShowBorder,
         preferences.searchBarBorderColorHex,
         preferences.searchBarBorderWidthDp,
+        preferences.searchBarBackgroundOverwrite,
         preferences.showSearchBarLabels,
         preferences.searchBarGoogleIconMonochrome,
         preferences.searchBarAppIconColorHex
@@ -1212,20 +1857,13 @@ internal fun LiveStylePreviewCard(
             preferences.searchBarShowBorder,
             preferences.searchBarBorderColorHex,
             preferences.searchBarBorderWidthDp,
+            preferences.searchBarBackgroundOverwrite,
             preferences.showSearchBarLabels,
             preferences.searchBarGoogleIconMonochrome,
             preferences.searchBarAppIconColorHex
         )
     }
     var prevSearchSnapshot by remember { mutableStateOf(searchSnapshot) }
-    LaunchedEffect(searchSnapshot) {
-        if (searchSnapshot != prevSearchSnapshot) {
-            prevSearchSnapshot = searchSnapshot
-            if (HomePreviewElement.SEARCH in availableElements) {
-                selectedElement = HomePreviewElement.SEARCH
-            }
-        }
-    }
 
     val clockSnapshot = remember(
         clockWidget?.cornerRadiusDp,
@@ -1242,7 +1880,16 @@ internal fun LiveStylePreviewCard(
         clockWidget?.textSizeScale,
         clockWidget?.textBold,
         clockWidget?.textShadowEnabled,
-        clockWidget?.textColorHex
+        clockWidget?.textColorHex,
+        preferences.clockBackgroundEnabled,
+        preferences.clockBackgroundColorHex,
+        preferences.clockBackgroundOpacity,
+        preferences.clockBackgroundBlurDp,
+        preferences.widgetCornerRadiusDp,
+        preferences.widgetShowBorder,
+        preferences.widgetBorderColorHex,
+        preferences.widgetBorderWidthDp,
+        preferences.widgetBackgroundOverwrite
     ) {
         listOf(
             clockWidget?.cornerRadiusDp,
@@ -1259,22 +1906,109 @@ internal fun LiveStylePreviewCard(
             clockWidget?.textSizeScale,
             clockWidget?.textBold,
             clockWidget?.textShadowEnabled,
-            clockWidget?.textColorHex
+            clockWidget?.textColorHex,
+            preferences.clockBackgroundEnabled,
+            preferences.clockBackgroundColorHex,
+            preferences.clockBackgroundOpacity,
+            preferences.clockBackgroundBlurDp,
+            preferences.widgetCornerRadiusDp,
+            preferences.widgetShowBorder,
+            preferences.widgetBorderColorHex,
+            preferences.widgetBorderWidthDp,
+            preferences.widgetBackgroundOverwrite
         )
     }
     var prevClockSnapshot by remember { mutableStateOf(clockSnapshot) }
-    LaunchedEffect(clockSnapshot) {
+
+    val folderSnapshot = remember(
+        preferences.drawerFolderColorHex,
+        preferences.drawerFolderSizeScale,
+        preferences.drawerFolderCornerRadiusDp,
+        preferences.drawerFolderBackgroundEnabled,
+        preferences.drawerFolderBackgroundOpacity,
+        preferences.drawerFolderBackgroundBlurDp,
+        preferences.drawerFolderShowBorder,
+        preferences.drawerFolderBorderColorHex,
+        preferences.drawerFolderBorderWidthDp,
+        preferences.drawerFolderBackgroundOverwrite,
+        preferences.homeFolderOpenStyle,
+        preferences.windowFolderWidthPercent,
+        preferences.windowFolderHeightPercent,
+        preferences.fullscreenFolderWidthPercent,
+        preferences.fullscreenFolderHeightPercent,
+        preferences.fullscreenFolderBackgroundEnabled,
+        preferences.fullscreenFolderUseWallpaper,
+        preferences.fullscreenFolderColorHex,
+        preferences.fullscreenFolderBackgroundOpacity,
+        preferences.fullscreenFolderBackgroundBlurDp,
+        preferences.fullscreenFolderCornerRadiusDp,
+        preferences.fullscreenFolderShowBorder,
+        preferences.fullscreenFolderBorderColorHex,
+        preferences.fullscreenFolderBorderWidthDp
+    ) {
+        listOf(
+            preferences.drawerFolderColorHex,
+            preferences.drawerFolderSizeScale,
+            preferences.drawerFolderCornerRadiusDp,
+            preferences.drawerFolderBackgroundEnabled,
+            preferences.drawerFolderBackgroundOpacity,
+            preferences.drawerFolderBackgroundBlurDp,
+            preferences.drawerFolderShowBorder,
+            preferences.drawerFolderBorderColorHex,
+            preferences.drawerFolderBorderWidthDp,
+            preferences.drawerFolderBackgroundOverwrite,
+            preferences.homeFolderOpenStyle,
+            preferences.windowFolderWidthPercent,
+            preferences.windowFolderHeightPercent,
+            preferences.fullscreenFolderWidthPercent,
+            preferences.fullscreenFolderHeightPercent,
+            preferences.fullscreenFolderBackgroundEnabled,
+            preferences.fullscreenFolderUseWallpaper,
+            preferences.fullscreenFolderColorHex,
+            preferences.fullscreenFolderBackgroundOpacity,
+            preferences.fullscreenFolderBackgroundBlurDp,
+            preferences.fullscreenFolderCornerRadiusDp,
+            preferences.fullscreenFolderShowBorder,
+            preferences.fullscreenFolderBorderColorHex,
+            preferences.fullscreenFolderBorderWidthDp
+        )
+    }
+    var prevFolderSnapshot by remember { mutableStateOf(folderSnapshot) }
+
+    LaunchedEffect(dockSnapshot, iconsSnapshot, searchSnapshot, clockSnapshot, folderSnapshot) {
+        val changed = mutableListOf<HomePreviewElement>()
+        if (dockSnapshot != prevDockSnapshot) {
+            prevDockSnapshot = dockSnapshot
+            if (HomePreviewElement.DOCK in availableElements) changed.add(HomePreviewElement.DOCK)
+        }
+        if (iconsSnapshot != prevIconsSnapshot) {
+            prevIconsSnapshot = iconsSnapshot
+            changed.add(HomePreviewElement.ICONS)
+        }
+        if (searchSnapshot != prevSearchSnapshot) {
+            prevSearchSnapshot = searchSnapshot
+            if (HomePreviewElement.SEARCH in availableElements) changed.add(HomePreviewElement.SEARCH)
+        }
         if (clockSnapshot != prevClockSnapshot) {
             prevClockSnapshot = clockSnapshot
-            if (HomePreviewElement.CLOCK in availableElements) {
-                selectedElement = HomePreviewElement.CLOCK
+            if (HomePreviewElement.CLOCK in availableElements) changed.add(HomePreviewElement.CLOCK)
+        }
+        if (folderSnapshot != prevFolderSnapshot) {
+            prevFolderSnapshot = folderSnapshot
+            if (HomePreviewElement.FOLDER in availableElements) changed.add(HomePreviewElement.FOLDER)
+        }
+        if (changed.size == 1) {
+            selectedElement = changed.first()
+        } else {
+            val sectionTarget = homeElementForSection(activeSectionKey)
+            if (sectionTarget != null && sectionTarget in changed && sectionTarget in availableElements) {
+                selectedElement = sectionTarget
             }
         }
     }
 
     val activeElement = if (selectedElement in availableElements) selectedElement else availableElements.first()
     val previewMinHeight = 168.dp
-    val labelStyle = iconLabelTextStyle(preferences, scaleFactor = 1.0f)
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1337,56 +2071,13 @@ internal fun LiveStylePreviewCard(
                         }
 
                         HomePreviewElement.ICONS -> {
-                            BoxWithConstraints(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 4.dp)
-                                    .testTag("preview_home_icons_row")
-                            ) {
-                                val cols = homeApps.size.coerceAtLeast(1)
-                                val slotSpacing = if (cols >= 7) 2.dp else if (cols >= 5) 4.dp else 6.dp
-                                val slotMaxWidth = ((maxWidth - slotSpacing * (cols - 1).coerceAtLeast(0)) / cols)
-                                    .coerceAtLeast(24.dp)
-                                val homePreviewIconSize = preferences.iconSizeDp.coerceIn(32, 84).dp
-                                    .coerceAtMost((slotMaxWidth - 2.dp).coerceAtLeast(24.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(slotSpacing, Alignment.CenterHorizontally),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    homeApps.forEachIndexed { idx, app ->
-                                        val ext = externalIconMap.resolveExternalIcon(app)
-                                        val displayLabel = preferences.appOverrides[app.key.serialized()]?.customLabel ?: app.label
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            ThemedAppIcon(
-                                                app = app,
-                                                iconPackStyle = preferences.iconPackStyle,
-                                                size = homePreviewIconSize,
-                                                override = preferences.appOverrides[app.key.serialized()],
-                                                externalDrawable = ext,
-                                                showNotificationDot = preferences.notificationDotsEnabled && idx == 0,
-                                                notificationCount = if (preferences.notificationDotsEnabled && idx == 0) 3 else 0,
-                                                badgeStyle = preferences.notificationBadgeStyle,
-                                                badgeColorHex = preferences.notificationBadgeColorHex,
-                                                modifier = Modifier.testTag("preview_home_icon_$idx")
-                                            )
-                                            if (preferences.showAppLabelsHome && !preferences.themeHideText) {
-                                                Spacer(modifier = Modifier.height(4.dp))
-                                                AppLabelText(
-                                                    text = displayLabel,
-                                                    style = labelStyle,
-                                                    highContrast = preferences.effectiveHomeLabelHighContrast,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            TrueScaleHomeIconsPreview(
+                                preferences = preferences,
+                                homeApps = homeApps,
+                                externalIconMap = externalIconMap,
+                                rowTag = "preview_home_icons_row",
+                                iconTagPrefix = "preview_home_icon"
+                            )
                         }
 
                         HomePreviewElement.SEARCH -> {
@@ -1403,73 +2094,20 @@ internal fun LiveStylePreviewCard(
                         }
 
                         HomePreviewElement.CLOCK -> {
-                            if (clockWidget != null) {
-                                val clockTypo = com.example.ui.components.resolveWidgetTypography(clockWidget, preferences)
-                                val actualWidgetRadius = clockWidget.cornerRadiusDp.coerceIn(0, 36).dp
-                                val baseTimeSp = if (clockWidget.clockShowSeconds) 36f else 44f
-                                val clockFontSp = (baseTimeSp * clockTypo.textSizeScale).coerceIn(18f, 62f)
-                                val dateFontSp = (12.5f * clockTypo.textSizeScale).coerceIn(9.5f, 18f)
-                                val timeSample = when {
-                                    clockWidget.clockUse24Hour && clockWidget.clockShowSeconds -> "09:41:00"
-                                    clockWidget.clockUse24Hour -> "09:41"
-                                    clockWidget.clockShowSeconds -> "9:41:00 AM"
-                                    else -> "9:41 AM"
-                                }
-                                FrostedWidgetContainer(
-                                    preferences = preferences,
-                                    backgroundEnabled = clockWidget.backgroundEnabled,
-                                    backgroundColorHex = clockWidget.backgroundColorHex,
-                                    backgroundOpacity = clockWidget.backgroundOpacity,
-                                    backgroundBlurDp = clockWidget.backgroundBlurDp,
-                                    showBorder = clockWidget.showBorder,
-                                    borderColorHex = clockWidget.borderColorHex,
-                                    borderWidthDp = clockWidget.borderWidthDp,
-                                    shape = RoundedCornerShape(actualWidgetRadius),
-                                    isPreview = true,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("preview_clock_widget")
-                                ) {
-                                    Column(
-                                        verticalArrangement = Arrangement.Center,
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 14.dp)
-                                    ) {
-                                        Text(
-                                            text = timeSample,
-                                            style = MaterialTheme.typography.displayLarge.copy(
-                                                fontFamily = clockTypo.fontFamily,
-                                                fontSize = clockFontSp.sp,
-                                                lineHeight = (clockFontSp * 1.25f).coerceAtLeast(clockFontSp + 6f).sp,
-                                                fontWeight = if (clockTypo.textBold) FontWeight.ExtraBold else FontWeight.Light,
-                                                letterSpacing = (-0.8).sp,
-                                                shadow = clockTypo.textShadow,
-                                                platformStyle = PlatformTextStyle(includeFontPadding = true)
-                                            ),
-                                            color = clockTypo.contentColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = "Saturday, Dec 26",
-                                            style = MaterialTheme.typography.titleSmall.copy(
-                                                fontFamily = clockTypo.fontFamily,
-                                                fontSize = dateFontSp.sp,
-                                                lineHeight = (dateFontSp * 1.38f).coerceAtLeast(dateFontSp + 4f).sp,
-                                                fontWeight = if (clockTypo.textBold) FontWeight.Bold else FontWeight.Medium,
-                                                shadow = clockTypo.textShadow,
-                                                platformStyle = PlatformTextStyle(includeFontPadding = true)
-                                            ),
-                                            color = clockTypo.contentColor.copy(alpha = 0.85f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
+                            TrueScaleClockWidgetPreview(
+                                preferences = preferences,
+                                clockWidget = clockWidget,
+                                containerTag = "preview_clock_widget"
+                            )
+                        }
+
+                        HomePreviewElement.FOLDER -> {
+                            TrueScaleHomeFolderPreview(
+                                preferences = preferences,
+                                homeApps = homeApps,
+                                externalIconMap = externalIconMap,
+                                containerTag = "preview_home_folder"
+                            )
                         }
                     }
                 }

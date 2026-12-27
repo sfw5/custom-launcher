@@ -176,7 +176,7 @@ import kotlin.math.roundToInt
 
 private const val ROUTE_LAUNCHER = "launcher"
 private const val ROUTE_SETTINGS_BASE = "settings"
-private const val ROUTE_SETTINGS_PATTERN = "settings?tab={tab}&scrollToTheme={scrollToTheme}"
+private const val ROUTE_SETTINGS_PATTERN = "settings?tab={tab}&scrollToTheme={scrollToTheme}&section={section}"
 
 private fun com.example.model.FeedConnectionMode.effectiveConnectionPreference(): FeedConnectionPreference =
     when (this) {
@@ -474,11 +474,16 @@ fun LauncherRoot(
         }
     }
 
-    fun navigateToSettings(initialTab: SettingsTab? = null, scrollToTheme: Boolean = false) {
+    fun navigateToSettings(
+        initialTab: SettingsTab? = null,
+        scrollToTheme: Boolean = false,
+        sectionKey: String? = null
+    ) {
         val currentRoute = navController.currentDestination?.route
         if (currentRoute != ROUTE_SETTINGS_PATTERN) {
             val tabParam = initialTab?.name ?: "REMEMBER"
-            navController.navigate("$ROUTE_SETTINGS_BASE?tab=$tabParam&scrollToTheme=$scrollToTheme")
+            val sectionParam = sectionKey.orEmpty()
+            navController.navigate("$ROUTE_SETTINGS_BASE?tab=$tabParam&scrollToTheme=$scrollToTheme&section=$sectionParam")
         }
     }
 
@@ -564,6 +569,9 @@ fun LauncherRoot(
                     }
                 },
                 onOpenSettings = { tab -> navigateToSettings(tab) },
+                onOpenSettingsSection = { tab, sectionKey ->
+                    navigateToSettings(initialTab = tab, sectionKey = sectionKey)
+                },
                 onOpenAppearanceTheme = { navigateToSettings(SettingsTab.APPEARANCE, scrollToTheme = true) }
             )
         }
@@ -577,6 +585,10 @@ fun LauncherRoot(
                 navArgument("scrollToTheme") {
                     type = NavType.BoolType
                     defaultValue = false
+                },
+                navArgument("section") {
+                    type = NavType.StringType
+                    defaultValue = ""
                 }
             )
         ) { backStackEntry ->
@@ -587,6 +599,7 @@ fun LauncherRoot(
             val tabArg = backStackEntry.arguments?.getString("tab")
             val initialTab = SettingsTab.entries.firstOrNull { it.name == tabArg }
             val scrollToTheme = backStackEntry.arguments?.getBoolean("scrollToTheme") == true
+            val initialSectionKey = backStackEntry.arguments?.getString("section")?.takeIf { it.isNotBlank() }
             SettingsScreen(
                 preferences = preferences,
                 installedApps = installedApps,
@@ -595,6 +608,7 @@ fun LauncherRoot(
                 viewModel = viewModel,
                 initialTab = initialTab,
                 scrollToTheme = scrollToTheme,
+                initialSectionKey = initialSectionKey,
                 feedStatusSummary = feedOverlayState.summaryLabel(),
                 onNavigateBack = { navController.popBackStack() }
             )
@@ -623,6 +637,7 @@ private fun LauncherPagerHome(
     onSyncFeedOverlayState: () -> Unit = {},
     onOpenNativeFeedOverlay: () -> Boolean,
     onOpenSettings: (SettingsTab?) -> Unit,
+    onOpenSettingsSection: (SettingsTab, String) -> Unit = { tab, _ -> onOpenSettings(tab) },
     onOpenAppearanceTheme: () -> Unit = { onOpenSettings(SettingsTab.APPEARANCE) }
 ) {
     val context = LocalContext.current
@@ -681,6 +696,7 @@ private fun LauncherPagerHome(
     var draggingWidget by remember { mutableStateOf<HomeWidgetItem?>(null) }
     var hoveredWidgetDropCell by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }
     val widgetGridMetricsMap = remember { HashMap<Int, HomeWidgetGridMetrics>() }
+    val homeSlotBoundsMap = remember { HashMap<Int, HashMap<HomeDropTarget, Rect>>() }
     var draggingFromDrawer by remember { mutableStateOf(false) }
     var draggingFromDock by remember { mutableStateOf(false) }
     var draggingSourceHomePageIndex by remember { mutableStateOf<Int?>(null) }
@@ -1443,6 +1459,12 @@ private fun LauncherPagerHome(
             }
             val activePageSlots = homePages.getOrElse(dropPage) { emptyList() }
             val activePageWidgets = preferences.widgets.filter { it.pageIndex == dropPage }
+            val safeCols = preferences.gridColumns.coerceIn(3, 8)
+            val safeRows = preferences.gridRows.coerceIn(4, 8)
+            val isTokenRendered: (String) -> Boolean = { token ->
+                val fid = HomeFolderItem.folderIdFromSlot(token)
+                if (fid != null) preferences.homeFolders.containsKey(fid) else appsByKey.containsKey(token)
+            }
             val liveHomeResolution = if (!droppedOnTrash &&
                 dockHitOnRelease == null &&
                 (droppedApp != null || droppedFolder != null || droppedDrawerCategory != null)
@@ -1452,11 +1474,14 @@ private fun LauncherPagerHome(
                     pageIndex = dropPage,
                     pageSlots = activePageSlots,
                     pageWidgets = activePageWidgets,
-                    cols = preferences.gridColumns.coerceIn(3, 8),
-                    maxRows = preferences.gridRows.coerceIn(4, 8),
-                    gridMetrics = widgetGridMetricsMap[dropPage],
-                    slotBounds = emptyMap(),
-                    draggedAppKeySerialized = if (!fromDrawer && !fromDock && fromHomeFolderId == null) droppedApp?.key?.serialized() else null
+                    cols = safeCols,
+                    maxRows = safeRows,
+                    gridMetrics = widgetGridMetricsMap[dropPage]?.takeIf {
+                        it.pageIndex == dropPage && it.cols == safeCols && it.maxRows == safeRows
+                    },
+                    slotBounds = homeSlotBoundsMap[dropPage].orEmpty(),
+                    draggedAppKeySerialized = if (!fromDrawer && !fromDock && fromHomeFolderId == null) droppedApp?.key?.serialized() else null,
+                    isTokenRendered = isTokenRendered
                 )
             } else {
                 null
@@ -1466,6 +1491,10 @@ private fun LauncherPagerHome(
             } else {
                 dockHitOnRelease ?: liveHomeResolution?.target ?: hoveredDropTarget
             }
+            val canMergeAtTarget = liveHomeResolution != null &&
+                liveHomeResolution.isDirectOccupiedHit &&
+                liveHomeResolution.target == target &&
+                liveHomeResolution.target.pageIndex == dropPage
             draggingApp = null
             draggingFolder = null
             draggingDrawerCategory = null
@@ -1524,7 +1553,7 @@ private fun LauncherPagerHome(
                         is HomeDropTarget.HomeSlot -> {
                             val matchingSlot = if (target.pageIndex == dropPage) target.index else null
                             if (matchingSlot != null) {
-                                val allowMerge = liveHomeResolution?.isDirectOccupiedHit == true
+                                val allowMerge = canMergeAtTarget
                                 viewModel.moveAppFromHomeFolderToHomeSlot(
                                     folderId = fromHomeFolderId,
                                     appKey = droppedApp.key,
@@ -1555,7 +1584,7 @@ private fun LauncherPagerHome(
                         }
                         is HomeDropTarget.HomeSlot -> {
                             val matchingSlot = if (target.pageIndex == dropPage) target.index else null
-                            val allowMerge = matchingSlot != null && (liveHomeResolution?.isDirectOccupiedHit == true)
+                            val allowMerge = matchingSlot != null && canMergeAtTarget
                             viewModel.pinAppFromDrawerToHome(
                                 appKey = droppedApp.key,
                                 pageIndex = dropPage,
@@ -1579,7 +1608,7 @@ private fun LauncherPagerHome(
                         }
                         is HomeDropTarget.HomeSlot -> {
                             val matchingSlot = if (target.pageIndex == dropPage) target.index else null
-                            val allowMerge = matchingSlot != null && (liveHomeResolution?.isDirectOccupiedHit == true)
+                            val allowMerge = matchingSlot != null && canMergeAtTarget
                             viewModel.moveAppToHomePageSlot(
                                 appKey = droppedApp.key,
                                 pageIndex = dropPage,
@@ -1680,8 +1709,52 @@ private fun LauncherPagerHome(
         ) {
             val containerHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
             val containerWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
-            val edgeZonePx = with(density) { 64.dp.toPx() }
+            val edgeZonePx = with(density) { 32.dp.toPx() }
+            val edgeReentryMarginPx = with(density) { 18.dp.toPx() }
+            val edgeOutwardDragPx = with(density) { 20.dp.toPx() }
             val isDraggingAny = draggingApp != null || activeDraggedFolderPreview != null || draggingWidget != null
+            val activeDragKey = draggingApp?.key?.serialized()
+                ?: activeDraggedFolderPreview?.id
+                ?: draggingWidget?.id
+            var dragStartXInRoot by remember { mutableStateOf<Float?>(null) }
+            var leftEdgeArmed by remember { mutableStateOf(false) }
+            var rightEdgeArmed by remember { mutableStateOf(false) }
+            LaunchedEffect(activeDragKey) {
+                if (activeDragKey == null) {
+                    dragStartXInRoot = null
+                    leftEdgeArmed = false
+                    rightEdgeArmed = false
+                } else if (draggingFromDrawer) {
+                    // Drawer drags start inside the drawer sheet; allow edge page switching immediately.
+                    dragStartXInRoot = dragPositionInRoot.x
+                    leftEdgeArmed = true
+                    rightEdgeArmed = true
+                } else {
+                    val startX = dragPositionInRoot.x
+                    dragStartXInRoot = startX
+                    // Items picked up near an edge (especially folders in outer columns) must not
+                    // immediately trigger page switches when simply touched and held.
+                    leftEdgeArmed = startX > edgeZonePx
+                    rightEdgeArmed = startX < (containerWidthPx - edgeZonePx)
+                }
+            }
+            LaunchedEffect(activeDragKey, dragPositionInRoot.x, containerWidthPx) {
+                val startX = dragStartXInRoot ?: return@LaunchedEffect
+                if (!leftEdgeArmed) {
+                    if (dragPositionInRoot.x > (edgeZonePx + edgeReentryMarginPx) ||
+                        (activeDraggedFolderPreview == null && dragPositionInRoot.x <= startX - edgeOutwardDragPx)
+                    ) {
+                        leftEdgeArmed = true
+                    }
+                }
+                if (!rightEdgeArmed) {
+                    if (dragPositionInRoot.x < (containerWidthPx - edgeZonePx - edgeReentryMarginPx) ||
+                        (activeDraggedFolderPreview == null && dragPositionInRoot.x >= startX + edgeOutwardDragPx)
+                    ) {
+                        rightEdgeArmed = true
+                    }
+                }
+            }
 
             // Drag-to-edge auto page switching & automatic page creation (left or right edge)
             var edgeScrollRequest by remember { mutableStateOf<EdgeScrollRequest?>(null) }
@@ -1705,8 +1778,8 @@ private fun LauncherPagerHome(
             }
 
             val isHoveringTrash = isDraggingAny && isPositionInTrashZone(dragPositionInRoot)
-            val isAtLeftEdge = isDraggingAny && !isHoveringTrash && dragPositionInRoot.x <= edgeZonePx
-            val isAtRightEdge = isDraggingAny && !isHoveringTrash && dragPositionInRoot.x >= (containerWidthPx - edgeZonePx)
+            val isAtLeftEdge = isDraggingAny && !isHoveringTrash && leftEdgeArmed && dragPositionInRoot.x <= edgeZonePx
+            val isAtRightEdge = isDraggingAny && !isHoveringTrash && rightEdgeArmed && dragPositionInRoot.x >= (containerWidthPx - edgeZonePx)
             val latestHomePagesCount by rememberUpdatedState(homePages.size)
             val latestIsDraggingAny by rememberUpdatedState(isDraggingAny)
             val latestIsAtLeftEdge by rememberUpdatedState(isAtLeftEdge)
@@ -2355,13 +2428,9 @@ private fun LauncherPagerHome(
                         onSetFolderSizeScale = viewModel::setDrawerFolderSizeScale,
                         onSetFolderCornerRadiusDp = { viewModel.setDrawerFolderCornerRadiusDp(it) },
                         onResetFolderStyle = { viewModel.resetDrawerFolderStyle() },
-                        onCustomizeCategoryBackdrop = { folder, bounds ->
+                        onCustomizeCategoryBackdrop = { _, _ ->
                             if (!preferences.homeLayoutLocked) {
-                                customizeTarget = CustomizeTarget.DrawerCategoryBackdrop(
-                                    folderId = folder.id,
-                                    folderName = folder.name,
-                                    targetBoundsInRoot = bounds
-                                )
+                                onOpenSettingsSection(SettingsTab.APP_DRAWER, "drawer_category_bg_card")
                             }
                         },
                         isExternalCustomizeOpen = customizeTarget != null,
@@ -2730,7 +2799,16 @@ private fun LauncherPagerHome(
                             onWidgetGridMetricsChanged = { metrics ->
                                 widgetGridMetricsMap[metrics.pageIndex] = metrics
                             },
-                            isActivePage = (homePageIdx == activeHomePageIndex)
+                            onHomeSlotBoundsChanged = { pageIdx, target, rect ->
+                                val pageMap = homeSlotBoundsMap.getOrPut(pageIdx) { HashMap() }
+                                if (rect != null) {
+                                    pageMap[target] = rect
+                                } else {
+                                    pageMap.remove(target)
+                                }
+                            },
+                            isActivePage = (homePageIdx == activeHomePageIndex),
+                            isPagerSettled = !pagerState.isScrollInProgress
                         )
                     }
             }
@@ -3231,13 +3309,10 @@ private fun LauncherPagerHome(
                         onSetFolderSizeScale = viewModel::setDrawerFolderSizeScale,
                         onSetFolderCornerRadiusDp = { viewModel.setDrawerFolderCornerRadiusDp(it) },
                         onResetFolderStyle = { viewModel.resetDrawerFolderStyle() },
-                        onCustomizeCategoryBackdrop = { folder, bounds ->
+                        onCustomizeCategoryBackdrop = { _, _ ->
                             if (!preferences.homeLayoutLocked) {
-                                customizeTarget = CustomizeTarget.DrawerCategoryBackdrop(
-                                    folderId = folder.id,
-                                    folderName = folder.name,
-                                    targetBoundsInRoot = bounds
-                                )
+                                closeDrawer()
+                                onOpenSettingsSection(SettingsTab.APP_DRAWER, "drawer_category_bg_card")
                             }
                         },
                         isExternalCustomizeOpen = customizeTarget != null,
@@ -3637,7 +3712,8 @@ private fun LauncherPagerHome(
                         },
                         onCustomizeFolder = {
                             if (!preferences.homeLayoutLocked) {
-                                customizeTarget = CustomizeTarget.HomeFolder(folderId, null)
+                                activeHomeFolderId = null
+                                onOpenSettingsSection(SettingsTab.HOME, "settings_home_folder_section")
                             }
                         },
                         onDismissHelpTip = viewModel::dismissHelpTip,
@@ -3752,7 +3828,9 @@ private fun LauncherPagerHome(
                     anchorOffset = anchor,
                     onDismiss = { folderPopupTarget = null },
                     onOpenAndRename = { activeHomeFolderId = folder.id },
-                    onCustomize = { customizeTarget = CustomizeTarget.HomeFolder(folder.id, null) },
+                    onCustomize = {
+                        onOpenSettingsSection(SettingsTab.HOME, "settings_home_folder_section")
+                    },
                     onDissolve = { viewModel.dissolveHomeFolder(folder.id) },
                     onDelete = { viewModel.deleteHomeFolder(folder.id) }
                 )
